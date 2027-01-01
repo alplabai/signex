@@ -19,6 +19,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::io_ports::SavePick;
 use crate::keymap::AppCommandId;
 use crate::test_adapter::saves_to_disk;
+use crate::test_scope::OwnLines;
 
 mod admitted;
 mod replaced;
@@ -135,8 +136,8 @@ fn went_through(id: &str, outcome: &CommandOutcome) {
 }
 
 /// Whether Messages has a line with every one of `words`.
-fn said(words: &[&str]) -> bool {
-    let entries = crate::diagnostics::recent_entries();
+fn said(caught: &OwnLines, words: &[&str]) -> bool {
+    let entries = caught.lines();
     (entries.iter()).any(|entry| words.iter().all(|word| entry.message.contains(word)))
 }
 
@@ -293,7 +294,7 @@ fn a_bom_file_waits_for_the_reload_and_has_the_parts_of_the_new_branch() {
 
 #[test]
 fn a_bom_file_with_a_sheet_left_behind_is_not_written_and_messages_names_it() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut scene = Scene::exporting();
     let reloads = scene.switch();
     scene.leave_the_open_sheet_behind(reloads);
@@ -304,12 +305,12 @@ fn a_bom_file_with_a_sheet_left_behind_is_not_written_and_messages_names_it() {
     assert!(!file.exists());
     assert!(scene.app.document_view.error_notice.is_some());
     let sheet = scene.folder.join(OPEN).display().to_string();
-    assert!(said(&["Nothing was written", &sheet]));
+    assert!(said(&caught, &["Nothing was written", &sheet]));
 }
 
 #[test]
 fn a_bom_file_that_waits_ends_when_its_project_closes() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut scene = Scene::exporting();
     let _reloads = scene.switch();
     let (file, _timer) = scene.export_bom();
@@ -324,7 +325,7 @@ fn a_bom_file_that_waits_ends_when_its_project_closes() {
     assert!(scene.app.agent.readings.is_empty(), "the wait ended");
     assert!(!file.exists());
     let project = scene.folder.join(PROJECT).display().to_string();
-    assert!(said(&["Nothing was written", &project]));
+    assert!(said(&caught, &["Nothing was written", &project]));
 }
 
 /// The prompt shows what the netlist leaves out of the branch it was asked

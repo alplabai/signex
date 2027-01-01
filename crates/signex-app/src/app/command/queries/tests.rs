@@ -17,6 +17,7 @@ use crate::app::command::interaction_snapshot_tests::interaction_snapshot;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 pub(in crate::app) fn uid(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -616,6 +617,7 @@ fn queries_leave_the_persons_interaction_state_as_it_was() {
 
 #[test]
 fn two_documents_with_one_id_the_later_gets_a_new_one_and_a_message() {
+    let caught = OwnLines::begin();
     let mut app = app_with(&[("first.snxsch", SHEET), ("second.snxsch", SHEET)]);
     let listed = answer(&mut app, "list_documents", &[]);
     let docs = documents(&listed);
@@ -636,7 +638,8 @@ fn two_documents_with_one_id_the_later_gets_a_new_one_and_a_message() {
         "the new id is in the document, so its next save writes it"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("second.snxsch") && e.message.contains("same document id")),
         "Messages says so"

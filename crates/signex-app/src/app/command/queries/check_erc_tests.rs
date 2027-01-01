@@ -434,11 +434,11 @@ fn the_run_of_a_check_says_nothing_in_messages() {
     let (mut app, reference) = escaping_project(&dir);
 
     // The job a `check_erc` runs off the UI thread, run here.
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let job = app.erc_check_job(&top(&dir), app.document_state.projects.first());
     let checked = job();
     assert!(!checked.findings.is_empty());
-    let said = logged(mark, &reference);
+    let said = caught_lines(&caught, &reference);
     assert!(said.is_empty(), "{said:?}");
     // What Run ERC says in Messages is in the report instead, once, in its
     // words, though two sheet symbols make the reference.
@@ -449,9 +449,12 @@ fn the_run_of_a_check_says_nothing_in_messages() {
         .collect();
     assert_eq!(named, [&refusal_line(dir.path(), &reference)]);
 
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     app.run_erc_blocking();
-    assert!(!logged(mark, &reference).is_empty(), "Run ERC says it");
+    assert!(
+        !caught_lines(&caught, &reference).is_empty(),
+        "Run ERC says it"
+    );
 }
 
 /// The project of [`project_app`] whose closed child holds two sheet symbols
@@ -480,17 +483,6 @@ fn refusal_line(dir: &Path, reference: &str) -> String {
         resolved.display(),
         dir.display()
     )
-}
-
-/// The level and stored text of each line logged after `mark` containing
-/// `text`.
-fn logged_lines(mark: Option<u64>, text: &str) -> Vec<(DiagnosticLevel, String)> {
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .filter(|entry| entry.message.contains(text))
-        .map(|entry| (entry.level, entry.message))
-        .collect()
 }
 
 /// The level and stored text of each line `caught` took containing `text`.
@@ -558,16 +550,14 @@ fn run_erc_says_an_unreadable_rule_set_as_before() {
     );
     let line = "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's ERC rules (the User Default profile) are used.";
     let id = app.document_state.projects[0].id;
-    let mark = crate::diagnostics::newest_entry_id();
+    // Run ERC's job and its result both run here, on this thread.
+    let caught = OwnLines::begin();
     app.run_erc_blocking();
-    // Not through the shared log: this run took the fallback note.
+    // Not through the log: this run took the fallback note.
     assert!(app.document_state.erc_fallback_noted.contains(&id));
-    // The text is the same in every test, so another test's run may add
-    // lines to the shared log meanwhile: at least this run's one. That check
-    // alone can be met by a concurrent test (`erc_run/rules_tests.rs`). The
-    // filter is this origin's own wording, since a concurrent run without
-    // `User Default` says the built-in defaults (#3625).
-    let said = logged_lines(mark, "(the User Default profile) are used");
+    // The filter is this origin's own wording, not the built-in defaults'
+    // (#3625).
+    let said = caught_lines(&caught, "(the User Default profile) are used");
     assert!(!said.is_empty(), "{said:?}");
     for (level, stored) in &said {
         assert_eq!(*level, DiagnosticLevel::Warning, "{stored}");
@@ -823,7 +813,7 @@ fn an_agent_check_says_nothing_in_messages_about_a_page_it_does_not_read() {
 fn another_agent_query_still_names_a_page_it_does_not_read_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, name, outside) = project_with_outside_page(&dir);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let (outcome, task) = as_agent(&mut app, "list_documents", &[]);
     // The head read checks the page on its worker and names it when it lands
     // (#3745), so the task runs before the page goes.
@@ -841,7 +831,7 @@ fn another_agent_query_still_names_a_page_it_does_not_read_in_messages() {
         "{} is outside the project folder (or a link out of it); a headless run does not read it",
         page.display()
     );
-    let said = logged_lines(mark, &name);
+    let said = caught_lines(&caught, &name);
     assert_eq!(said.len(), 2, "{said:?}");
     for (level, stored) in &said {
         assert_eq!(*level, DiagnosticLevel::Warning, "{stored}");

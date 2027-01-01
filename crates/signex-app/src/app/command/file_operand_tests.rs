@@ -7,14 +7,13 @@ use std::path::{Path, PathBuf};
 
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex};
-use crate::diagnostics::{entries_since, init_logging, newest_entry_id};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
-/// The tests share one log and one headless picker, so they take turns.
+/// The tests share one headless picker, so they take turns.
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn headless_app() -> (Signex, HeadlessAnswers) {
@@ -30,23 +29,6 @@ fn command(name: &str) -> AppCommandId {
 
 fn settle(app: &mut Signex, task: iced::Task<Message>) {
     TaskDriver::new().settle(app, task).expect("settles");
-}
-
-/// Where the log stands now; what is logged after it is `messages_since`.
-fn log_mark() -> Option<u64> {
-    let _ = init_logging();
-    newest_entry_id()
-}
-
-/// The log lines after `mark` that name `needle` (a path or an extension
-/// unique to the test, so a test in another module cannot satisfy it).
-fn messages_since(mark: Option<u64>, needle: &str) -> Vec<String> {
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|message| message.contains(needle))
-        .collect()
 }
 
 /// The lines `caught` holds that name `needle`.
@@ -212,7 +194,7 @@ fn a_missing_file_ran_the_open_but_made_no_document_and_the_read_failure_is_logg
     let dir = dir();
     let gone = dir.path().join("gone.snxsch");
     let (mut app, _) = headless_app();
-    let mark = log_mark();
+    let caught = OwnLines::begin();
 
     let outcome = run_with_operand(&mut app, "open_document", &gone, &[]);
 
@@ -222,7 +204,7 @@ fn a_missing_file_ran_the_open_but_made_no_document_and_the_read_failure_is_logg
     );
     let named = gone.display().to_string();
     assert!(
-        !messages_since(mark, &named).is_empty(),
+        !messages_in(&caught, &named).is_empty(),
         "the read failure is logged"
     );
 }
@@ -279,7 +261,7 @@ fn a_second_new_project_at_one_path_is_refused_and_logged_whatever_overwrite_say
         run_with_operand(&mut app, "new_document", &project, &[]),
         CommandOutcome::Answered(_)
     ));
-    let mark = log_mark();
+    let caught = OwnLines::begin();
 
     let outcome = run_with_operand(&mut app, "new_document", &project, &["overwrite=true"]);
 
@@ -288,7 +270,7 @@ fn a_second_new_project_at_one_path_is_refused_and_logged_whatever_overwrite_say
         "{outcome:?}"
     );
     let named = dir.path().display().to_string();
-    let log = messages_since(mark, &named);
+    let log = messages_in(&caught, &named);
     assert!(
         log.iter()
             .any(|m| m.contains("Failed to create new project")),
@@ -416,7 +398,7 @@ fn a_new_project_path_that_is_not_a_project_file_is_refused_with_its_reason() {
     let id = command("new_document");
     let operand = format!("path={}", file.display());
     let args = CommandArgs::parse_operands(&id, &[operand.as_str()]).expect("operands");
-    let mark = log_mark();
+    let caught = OwnLines::begin();
 
     let (outcome, _) = app.run_operands(&id, &args);
 
@@ -425,7 +407,7 @@ fn a_new_project_path_that_is_not_a_project_file_is_refused_with_its_reason() {
     };
     let reason = reason.render_en_us();
     assert!(reason.contains("must end in .snxprj"), "{reason}");
-    let log = messages_since(mark, &file.display().to_string());
+    let log = messages_in(&caught, &file.display().to_string());
     assert!(
         log.iter()
             .any(|m| m.contains("Failed to create new project")),

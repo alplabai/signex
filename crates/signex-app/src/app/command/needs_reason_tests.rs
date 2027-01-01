@@ -8,6 +8,7 @@ use super::needs::Needs;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// The English each reason was before the catalog. A `match`, so a new need
 /// cannot be left out.
@@ -123,13 +124,9 @@ fn the_agent_reply_and_the_messages_line_keep_their_text() {
         crate::app::agent::outcome_verdict(app.commands.catalog(), command.as_str(), outcome, None);
     assert_eq!(reply.1.as_deref(), Some("No schematic or PCB is open"));
 
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
     let _ = app.run_menu_command(&command, None);
-    let logged: Vec<String> = crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|entry| entry.id > since)
-        .map(|entry| entry.message)
-        .collect();
+    let logged = caught.messages();
     assert!(
         logged
             .iter()

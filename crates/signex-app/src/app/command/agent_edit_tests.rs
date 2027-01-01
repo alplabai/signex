@@ -14,6 +14,7 @@ use crate::app::Signex;
 use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 // #2877: the drawing order and `delete_selection` in a list.
 mod list_order_tests;
@@ -393,13 +394,9 @@ fn one_undo_reverts_exactly_the_batch() {
 
     // A person's Ctrl+Z on that sheet takes the whole batch, and Messages
     // says which step it was.
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     assert!(app.apply_engine_undo(false));
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said = caught.messages();
     assert!(
         said.iter()
             .any(|m| m.starts_with("Undone: Command client: place_junction")),
@@ -1276,9 +1273,8 @@ fn undo_of_a_mixed_agent_step_repaints_every_kind() {
 #[test]
 fn a_rolled_back_list_reports_only_its_refusal() {
     let mut app = app_idle();
-    let mark = crate::diagnostics::newest_entry_id();
-    // A summary no other test sends: the log is shared with the tests running
-    // beside this one, and other lists of these two ids do apply (#2227).
+    let caught = OwnLines::begin();
+    // A summary that names this list alone (#2227).
     let current = revision(&app, "b.snxsch");
     let edits = json!([
         {"id": "place_junction", "args": {"at": [20, 20]}},
@@ -1295,11 +1291,7 @@ fn a_rolled_back_list_reports_only_its_refusal() {
         ],
     ));
     assert!(reason.contains("Nothing was applied"), "{reason}");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said = caught.messages();
     assert!(
         // The label this list would have had.
         said.iter().all(|m| !m.contains("rolled back list 2227")),
@@ -1359,14 +1351,7 @@ fn a_move_armed_on_another_sheets_window_does_not_stop_a_revert() {
 /// leaves no line behind, a landed one shows it.
 #[test]
 fn a_rolled_back_list_shows_no_handler_line_and_a_landed_one_does() {
-    let said_since = |mark| -> Vec<String> {
-        crate::diagnostics::entries_since(mark)
-            .entries
-            .into_iter()
-            .map(|entry| entry.message)
-            .collect()
-    };
-    // One sheet per case: the log is shared with the tests running beside.
+    // One sheet per case.
     for (file, lands) in [("held-2178-a.snxsch", false), ("held-2178-b.snxsch", true)] {
         let mut app = app_with_grid(&[(file, 150)], 1.0);
         app.ui_state.snap_enabled = false;
@@ -1375,13 +1360,13 @@ fn a_rolled_back_list_shows_no_handler_line_and_a_landed_one_does() {
             file,
             json!([{"id": "color_net", "args": {"at": [5, 0], "color": "#336699"}}]),
         );
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
         let mut edits = vec![json!({"id": "clear_all_net_colors"})];
         if !lands {
             edits.push(json!({"id": "place_wire", "args": {"start": [5, 5], "end": [5, 5]}}));
         }
         let outcome = apply(&mut app, file, json!(edits));
-        let said = said_since(mark);
+        let said = caught.messages();
         let cleared = format!("Cleared net-color overrides on {file}");
         assert_eq!(
             said.iter().any(|m| m.contains(&cleared)),

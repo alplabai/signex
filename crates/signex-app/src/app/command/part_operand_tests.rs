@@ -23,6 +23,7 @@ use crate::app::handlers::canvas::placement_tests::{click, grid, sheet_shape};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::keymap::AppCommandId;
 use crate::library::LibraryMessage;
+use crate::test_scope::OwnLines;
 
 /// A library on disk with one two-unit symbol (`U?`; pin 1 on unit 1, pin 2
 /// on unit 2, pin 3 shared) and two rows bound to it that share the
@@ -675,12 +676,10 @@ fn a_part_placed_by_command_with_a_body_text_in_a_missing_font_is_said() {
     let mut lib = library();
     with_body_text_in(&mut lib, GHOST);
     let mut app = app(&lib);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     answered(place(&mut app, &lib, grid(8.0, 16.0), &[]));
 
-    let said = (crate::diagnostics::entries_since(mark).entries.into_iter())
-        .filter(|entry| entry.message.contains(GHOST))
-        .count();
+    let said = caught.count(GHOST);
     assert_eq!(said, 1);
 }

@@ -173,8 +173,8 @@ fn a_variable_set_on_a_named_sheet_is_reported_for_that_sheet() {
     let (named, front) = (dir.path().join("main.snxsch"), dir.path().join("f.snxsch"));
     let mut app = app_in(dir.path());
     add_sheet_with(&mut app, &front, SchematicSheet::default());
-    let said = |sheet: &Path| crate::diagnostics::logged_count(&format!("{}: ", sheet.display()));
-    let before = (said(&named), said(&front));
+    let caught = crate::test_scope::OwnLines::begin();
+    let said = |sheet: &Path| caught.count(&format!("{}: ", sheet.display()));
 
     let document = format!("document={}", named.display());
     let outcome = run(&mut app, &["name=GAIN", "value== NOWHERE * 2", &document]);
@@ -183,7 +183,7 @@ fn a_variable_set_on_a_named_sheet_is_reported_for_that_sheet() {
     let set = &app.document_state.engines[&named].document().variables;
     assert_eq!(set.get("GAIN").map(String::as_str), Some("= NOWHERE * 2"));
     assert!(variables(&app).is_empty(), "the sheet in view");
-    assert_eq!((said(&named), said(&front)), (before.0 + 1, before.1));
+    assert_eq!((said(&named), said(&front)), (1, 0));
 }
 
 fn pair(name: &str, value: &str) -> (String, String) {

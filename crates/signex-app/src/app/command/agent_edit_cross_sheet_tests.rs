@@ -12,6 +12,7 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 pub(super) fn run(app: &mut Signex, name: &str, operands: &[String]) -> CommandOutcome {
     let command = AppCommandId::new(name).expect("a valid id");
@@ -373,14 +374,10 @@ fn a_later_step_on_one_sheet_blocks_both_the_persons_undo_and_the_revert() {
 
     // Ctrl+Z on the top sheet would revert the group underneath the child's
     // later step: refused, nothing moves.
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     assert!(!app.apply_engine_undo(false));
     assert_eq!((state(&app, &top), state(&app, &kid)), held);
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said = caught.messages();
     assert!(
         said.iter().any(
             |m| m.contains("Cannot undo the cross-sheet command client edit")

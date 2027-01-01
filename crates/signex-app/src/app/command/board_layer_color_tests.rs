@@ -16,10 +16,10 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::WindowKind;
 use crate::app::{EditMsg, LayerTabMenuMsg, Message, PcbMsg, PcbViewMsg, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::{DockMessage, PanelPosition};
 use crate::keymap::AppCommandId;
 use crate::panels::{PanelKind, PanelMsg};
+use crate::test_scope::OwnLines;
 
 const TOP: PcbLayer = PcbLayer::Copper(CopperLayer::Top);
 const GREEN: Color = Color::new(0, 255, 0, 0xFF);
@@ -284,7 +284,7 @@ fn a_colour_command_on_a_held_board_is_refused_with_the_reason() {
         ("set_layer_color", SET_GREEN.as_slice()),
         ("reset_layer_colors", NONE.as_slice()),
     ] {
-        let mark = newest_entry_id();
+        let caught = OwnLines::begin();
 
         let outcome = run_on(&mut app, &path, name, operands);
 
@@ -293,7 +293,7 @@ fn a_colour_command_on_a_held_board_is_refused_with_the_reason() {
         };
         let reason = refusal(&outcome);
         assert!(is_said(&reason), "{name}: {reason}");
-        let said = entries_since(mark).entries;
+        let said = caught.lines();
         assert!(
             said.iter().any(|line| is_said(&line.message)),
             "{name}: {said:?}"
