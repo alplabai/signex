@@ -82,6 +82,20 @@ fn rules_of_every_job_file(tree: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String>
         .collect()
 }
 
+/// A job file's JSON with its stated rules source taken out, the one field
+/// the two sides write differently on purpose.
+fn job_without_rules(bytes: &[u8]) -> serde_json::Value {
+    let mut job: serde_json::Value = serde_json::from_slice(bytes).expect("the job file is JSON");
+    let check = job["DesignRuleCheck"]
+        .as_object_mut()
+        .expect("the job file has a DesignRuleCheck");
+    assert!(
+        check.remove("Rules").is_some(),
+        "no rules source: {check:?}"
+    );
+    job
+}
+
 /// The Export Job over the `board` fixture: the six board kinds and the BOM,
 /// Validate on (ERC and DRC), group folders, a release folder and a zip.
 const BOARD_JOB: &[u8] = include_bytes!(concat!(
@@ -213,10 +227,18 @@ fn with_no_stored_rules_the_app_states_its_profile_and_the_batch_the_built_in_ru
     assert_eq!(rules_of_every_job_file(&from_batch), only("BuiltIn"));
 
     // #4536 review: every other file is the same bytes. Each board kind's
-    // job file states the rules, so every job file differs; the zip holds
-    // the job file, so it differs with it and is left out too.
+    // job file states the rules, so the job files are compared with that
+    // field taken out; the zip holds the job files, so it differs with them
+    // and is left out.
     let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
     assert_eq!(names(&from_app), names(&from_batch), "the same files");
+    for name in from_app.keys().filter(|name| name.ends_with(".gbrjob")) {
+        assert_eq!(
+            job_without_rules(&from_app[name]),
+            job_without_rules(&from_batch[name]),
+            "{name} differs past its rules source"
+        );
+    }
     let differs_on_purpose = |name: &str| name.ends_with(".gbrjob") || name.ends_with(".zip");
     let compared: Vec<&String> = (from_app.keys())
         .filter(|name| !differs_on_purpose(name))
