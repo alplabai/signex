@@ -10,21 +10,21 @@ fn pictures_saved_but_not_committed_are_said_in_messages() {
     let library = "Pictures-4381-NotCommitted";
     let needle = format!("{library}: the symbol's pictures are saved but not committed");
     let whole = format!("{needle} (index.lock is held); Commit now records them.");
-    let before = crate::diagnostics::logged_count(&needle);
-    let whole_before = crate::diagnostics::logged_count(&whole);
+    // The report is a direct call, so it logs on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     report_picture_commit(library, &CommitOutcome::Committed);
     report_picture_commit(library, &CommitOutcome::NothingToCommit);
-    assert_eq!(crate::diagnostics::logged_count(&needle), before, "silent");
+    assert_eq!(caught.count(&needle), 0, "silent");
 
     let outcome = CommitOutcome::NotCommitted {
         reason: "index.lock is held".into(),
     };
     report_picture_commit(library, &outcome);
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     assert_eq!(
-        crate::diagnostics::logged_count(&whole),
-        whole_before + 1,
+        caught.count(&whole),
+        1,
         "the line names the reason and what records them"
     );
 }

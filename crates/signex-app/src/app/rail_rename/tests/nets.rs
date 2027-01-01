@@ -13,6 +13,7 @@ use super::{rename_port, select, value, write_sheet};
 use crate::app::agent::RequestMessages;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 /// `project` written into `dir`, its `sheets` the declared pages (the first
 /// the root), with `shown` open and its port `port` selected.
@@ -39,13 +40,13 @@ fn open_page(dir: &tempfile::TempDir, sheet: SchematicSheet) -> (Signex, PathBuf
     open(dir, &project, &[TOP], (TOP, PWR1))
 }
 
-/// What Messages says about the nets of the rename to `new`, without
-/// Fluent's isolation marks.
-fn said(new: &str) -> Vec<String> {
+/// What the `caught` lines say about the nets of the rename to `new`,
+/// without Fluent's isolation marks.
+fn said(caught: &OwnLines, new: &str) -> Vec<String> {
     let head = format!("to {new}");
     let words = ["joined", "split"];
-    (crate::diagnostics::recent_entries().into_iter())
-        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+    (caught.messages().into_iter())
+        .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|text| text.contains(&head) && words.iter().any(|word| text.contains(word)))
         .collect()
 }
@@ -55,10 +56,12 @@ fn a_rename_onto_a_local_labels_name_says_which_nets_it_joined() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top) = open_page(&dir, two_names());
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR1, OTHER);
 
     assert_eq!(value(&app, &top, PWR1), OTHER, "the rename goes through");
-    let said = said(OTHER);
+    let said = said(&caught, OTHER);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].contains("joined nets that were separate: "),
@@ -85,9 +88,11 @@ fn a_rename_onto_another_rails_name_says_which_nets_it_joined() {
     let project = Project::of_pages(vec![(TOP, one_sheet()), (CHILD, other)]);
     let (mut app, _top) = open(&dir, &project, &[TOP, CHILD], (TOP, PWR1));
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR1, "VBUS_4071");
 
-    let said = said("VBUS_4071");
+    let said = said(&caught, "VBUS_4071");
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].contains("joined") && said[0].contains(GND),
@@ -100,10 +105,12 @@ fn a_plain_rename_says_nothing_about_nets() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top) = open_page(&dir, one_sheet());
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR1, "PLAIN_4071");
 
     assert_eq!(value(&app, &top, PWR1), "PLAIN_4071");
-    assert_eq!(said("PLAIN_4071"), Vec::<String>::new());
+    assert_eq!(said(&caught, "PLAIN_4071"), Vec::<String>::new());
 }
 
 /// The child's Port is renamed with the rail; the sheet pin above it and the
@@ -126,10 +133,12 @@ fn a_rename_that_leaves_a_sheet_pin_behind_says_which_net_it_split() {
         let project = pin_bound_to_port(with_entry);
         let (mut app, top) = open(&dir, &project, &[TOP, CHILD], (TOP, PWR2));
 
+        // The comparison is written by `update`, on this thread.
+        let caught = OwnLines::begin();
         rename_port(&mut app, PWR2, new);
 
         assert_eq!(value(&app, &top, PWR2), new, "the rename goes through");
-        let said = said(new);
+        let said = said(&caught, new);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].contains("split a net: GND is now "), "{said:?}");
         assert!(said[0].ends_with(left), "{said:?}");
@@ -145,9 +154,11 @@ fn a_rename_that_takes_a_wire_off_its_bus_member_says_which_net_it_split() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _child) = open(&dir, &bus_member(), &[TOP, CHILD], (CHILD, PWR1));
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR1, "BUS_4071");
 
-    let said = said("BUS_4071");
+    let said = said(&caught, "BUS_4071");
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("split a net: GND is now "), "{said:?}");
     assert!(
@@ -164,10 +175,12 @@ fn a_rename_with_a_missing_sheet_says_what_was_not_checked() {
     project.sheets.retain(|key, _| key.as_str() == TOP);
     let (mut app, top) = open(&dir, &project, &[TOP], (TOP, PWR2));
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR2, "MISSING_4071");
 
     assert_eq!(value(&app, &top, PWR2), "MISSING_4071");
-    let said = said("MISSING_4071");
+    let said = said(&caught, "MISSING_4071");
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].ends_with("they were not read: ch.snxsch."),
@@ -186,9 +199,11 @@ fn a_rename_on_a_loose_sheet_says_which_nets_it_joined() {
     let (mut app, _top) = open_page(&dir, sheet);
     app.document_state.projects.clear();
 
+    // The comparison is written by `update`, on this thread.
+    let caught = OwnLines::begin();
     rename_port(&mut app, PWR1, "LOOSE_4071");
 
-    let said = said("LOOSE_4071");
+    let said = said(&caught, "LOOSE_4071");
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].contains("joined") && said[0].contains(RAIL),

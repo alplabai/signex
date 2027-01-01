@@ -32,25 +32,21 @@ mod tests {
 
     #[test]
     fn a_panicked_header_read_is_logged_as_a_worker_failure() {
-        let before = crate::diagnostics::logged_count("header scan: the worker failed");
+        // A direct call, so the line is logged on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let reads: Vec<u8> = joined_or_default("header scan", Err("header-read-boom-3734".into()));
         assert!(reads.is_empty());
-        assert_eq!(
-            crate::diagnostics::logged_count("header scan: the worker failed"),
-            before + 1
-        );
+        assert_eq!(caught.count("header scan: the worker failed"), 1);
     }
 
     #[test]
     fn a_panicked_quit_wait_is_logged_and_not_called_still_running() {
-        let before = crate::diagnostics::logged_count("quit wait: the worker failed");
+        // A direct call, so the line is logged on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert!(wait_finished(
             "quit wait",
             Err("quit-wait-boom-3734".into())
         ));
-        assert_eq!(
-            crate::diagnostics::logged_count("quit wait: the worker failed"),
-            before + 1
-        );
+        assert_eq!(caught.count("quit wait: the worker failed"), 1);
     }
 }

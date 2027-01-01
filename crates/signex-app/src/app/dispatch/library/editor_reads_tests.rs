@@ -345,7 +345,8 @@ fn an_alternate_pick_does_not_land_on_a_preview_closed_while_it_was_read() {
 #[test]
 fn an_alternate_pick_for_a_preview_closed_while_it_was_read_says_so() {
     let needle = "Alternate symbol not added: the component preview was closed";
-    let before = crate::diagnostics::logged_count(needle);
+    // The read's answer is applied with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let mut f = fixture();
     let library_id = f.preview().draft.row.symbol_ref.library_id;
 
@@ -359,11 +360,7 @@ fn an_alternate_pick_for_a_preview_closed_while_it_was_read_says_so() {
     settle_task(&mut f.app, close);
     settle_task(&mut f.app, pick);
 
-    assert_eq!(
-        crate::diagnostics::logged_count(needle),
-        before + 1,
-        "the closed preview is reported"
-    );
+    assert_eq!(caught.count(needle), 1, "the closed preview is reported");
 }
 
 #[test]

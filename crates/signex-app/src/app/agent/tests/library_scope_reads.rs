@@ -18,6 +18,7 @@ use uuid::Uuid;
 use super::library_scope::{doc, entry, two_projects};
 use super::{call_settled, fixture, open_the_child};
 use crate::app::Signex;
+use crate::test_scope::OwnLines;
 
 const MPN: &str = "RC0603";
 const DISTRIBUTOR: &str = "Distributor B";
@@ -210,6 +211,9 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
     // B's library file, the root a read of it names; not B's folder, which
     // other lines name too (the agent registry's `Q.snxprj`).
     let named = b.path().join("B.snxlib").display().to_string();
+    // The read's library errors are logged when its result lands in
+    // `update`, on this thread.
+    let caught = OwnLines::begin();
     let ask = |app: &mut Signex| {
         let reply = call_settled(
             app,
@@ -217,7 +221,7 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
             json!({"document": doc(a.path()), "dry_run": true}),
         );
         assert_eq!(reply["status"], "answered", "{reply}");
-        crate::diagnostics::logged_count(&named)
+        caught.count(&named)
     };
     assert!(
         app.document_state
@@ -225,8 +229,7 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
             .is_none(),
         "the board is closed"
     );
-    let before = crate::diagnostics::logged_count(&named);
-    assert_eq!(ask(&mut app), before, "library B was read");
+    assert_eq!(ask(&mut app), 0, "library B was read");
     list_library_b(&mut app, id_b);
-    assert!(ask(&mut app) > before, "the control reads library B");
+    assert!(ask(&mut app) > 0, "the control reads library B");
 }

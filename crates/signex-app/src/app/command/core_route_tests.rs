@@ -17,8 +17,9 @@ use crate::app::state::commands::{
     AskedAs, CommandCall, CommandPlan, CoreHandler, PlanRefusal, ReadSheet, RunShown, SheetAnswer,
     SheetPlan,
 };
-use crate::diagnostics::{DiagnosticLevel, logged_count, recent_entries};
+use crate::diagnostics::DiagnosticLevel;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// U3 of the fixture sheet.
 const PART: Uuid = Uuid::from_u128(7);
@@ -73,11 +74,12 @@ fn run(app: &mut Signex, handler: CoreHandler) -> CommandOutcome {
 #[test]
 fn an_answer_is_read_from_the_sheet_the_run_left_and_a_notice_needs_a_change() {
     let mut app = app_with(&[("routed.snxsch", 1)]);
-    let before = logged_count(SAID);
+    // The runs are made with the app, on this thread.
+    let caught = OwnLines::begin();
 
     let unchanged = run(&mut app, only_runs);
     assert!(matches!(unchanged, CommandOutcome::Ran), "{unchanged:?}");
-    assert_eq!(logged_count(SAID), before, "nothing changed");
+    assert_eq!(caught.count(SAID), 0, "nothing changed");
 
     let CommandOutcome::Answered(answer) = run(&mut app, reads_the_flag) else {
         panic!("not answered");
@@ -86,8 +88,8 @@ fn an_answer_is_read_from_the_sheet_the_run_left_and_a_notice_needs_a_change() {
         answer,
         json!({"net_tie": true, "engine_notices": 0, "changed": true})
     );
-    assert_eq!(logged_count(SAID), before + 1);
-    let entries = recent_entries();
+    assert_eq!(caught.count(SAID), 1);
+    let entries = caught.lines();
     let said = entries.iter().rfind(|entry| entry.message.contains(SAID));
     assert_eq!(said.map(|entry| entry.level), Some(DiagnosticLevel::Info));
 }

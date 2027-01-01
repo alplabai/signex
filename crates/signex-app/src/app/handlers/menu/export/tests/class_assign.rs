@@ -264,13 +264,12 @@ fn only_the_operand_refusal_is_logged_by_a_key_or_palette_dispatch() {
     let reason = reason.render_en_us();
     let refusal = format!("Command: assign_net_class did nothing: {reason}");
 
-    let mark = crate::diagnostics::newest_entry_id();
+    // The command is dispatched on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.dispatch_command(&assign, CommandArgs::none(), None);
-    assert_eq!(
-        lines_since(mark, |line| line.contains("assign_net_class did nothing")),
-        [refusal],
-        "the refusal says why, once"
-    );
+    let mut said = caught.messages();
+    said.retain(|line| line.contains("assign_net_class did nothing"));
+    assert_eq!(said, [refusal], "the refusal says why, once");
 
     // A line another test logs names its own command; these three log none.
     let others = ["undo", "redo", "leave_sheet"];

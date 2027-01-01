@@ -13,6 +13,7 @@ use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, ProjectSection, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, TitleBlockField};
+use crate::test_scope::OwnLines;
 
 fn app() -> (Signex, ProjectId, PathBuf) {
     let dir = std::env::temp_dir().join(format!("signex-switch-{}", uuid::Uuid::now_v7()));
@@ -530,7 +531,8 @@ fn a_switch_refused_for_a_held_project_file_logs_the_lease_line() {
     let mut app = held(app);
     let path = app.document_state.projects[0].path.clone();
     let file = path.file_name().unwrap().to_string_lossy().into_owned();
-    let before = crate::diagnostics::logged_count(HELD_REASON);
+    // The refusal is a direct call, logged on this thread.
+    let caught = OwnLines::begin();
     app.document_state.branch_switch = Some(root);
 
     let _ = app.finish_branch_switch(
@@ -538,7 +540,7 @@ fn a_switch_refused_for_a_held_project_file_logs_the_lease_line() {
         Err(SwitchRefusal::HeldFileDiffers(file)),
     );
 
-    assert_eq!(crate::diagnostics::logged_count(HELD_REASON), before + 1);
+    assert_eq!(caught.count(HELD_REASON), 1);
     assert!(app.document_state.branch_switch.is_none());
     assert!(app.document_state.project_by_id(id).is_some());
 }
@@ -594,17 +596,14 @@ fn a_held_clean_sheet_or_board_refuses_the_switch() {
         let (_, held) = app.switch_job_paths(&root);
         assert!(held.contains(&PathBuf::from(file)), "{file} is held");
 
-        let before = crate::diagnostics::logged_count(HELD_REASON);
+        // The refusal is a direct call, logged on this thread.
+        let caught = OwnLines::begin();
         app.document_state.branch_switch = Some(root.clone());
         let _ = app.finish_branch_switch(
             SwitchSurface::ProjectTab(id),
             Err(SwitchRefusal::HeldFileDiffers(file.to_owned())),
         );
-        assert_eq!(
-            crate::diagnostics::logged_count(HELD_REASON),
-            before + 1,
-            "{file}: the lease line"
-        );
+        assert_eq!(caught.count(HELD_REASON), 1, "{file}: the lease line");
         assert!(app.document_state.branch_switch.is_none());
         assert!(app.document_state.project_by_id(id).is_some());
     }
@@ -632,17 +631,14 @@ fn a_held_open_block_diagram_refuses_the_switch_with_the_lease_line() {
     let (_, held) = app.switch_job_paths(&root);
     assert!(held.contains(&file), "an open diagram, held: {held:?}");
 
-    let before = crate::diagnostics::logged_count(HELD_REASON);
+    // The refusal is a direct call, logged on this thread.
+    let caught = OwnLines::begin();
     app.document_state.branch_switch = Some(root.clone());
     let _ = app.finish_branch_switch(
         SwitchSurface::ProjectTab(id),
         Err(SwitchRefusal::HeldFileDiffers("Held.snxblk".to_owned())),
     );
-    assert_eq!(
-        crate::diagnostics::logged_count(HELD_REASON),
-        before + 1,
-        "the lease line"
-    );
+    assert_eq!(caught.count(HELD_REASON), 1, "the lease line");
     assert!(app.document_state.branch_switch.is_none());
     assert!(
         app.document_state

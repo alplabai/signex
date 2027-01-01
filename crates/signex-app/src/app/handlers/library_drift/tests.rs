@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 use super::*;
-use crate::diagnostics::logged_count;
+use crate::test_scope::OwnLines;
 
 fn report(library: Uuid, name: &str, reason: &str) -> DriftReport {
     let mut report = DriftReport::default();
@@ -32,10 +32,11 @@ fn the_same_reason_is_logged_once_across_passes() {
     let mut app = app();
     let lib = Uuid::now_v7();
     let needle = "Library OnceLib1903";
-    let before = logged_count(needle);
+    // The report is handled on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_library_drift_checked(report(lib, "OnceLib1903", "disk gone"));
     let _ = app.handle_library_drift_checked(report(lib, "OnceLib1903", "disk gone"));
-    assert_eq!(logged_count(needle) - before, 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 #[test]
@@ -43,10 +44,11 @@ fn a_different_reason_on_the_same_library_is_logged_again() {
     let mut app = app();
     let lib = Uuid::now_v7();
     let needle = "Library ReasonLib1903";
-    let before = logged_count(needle);
+    // The report is handled on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_library_drift_checked(report(lib, "ReasonLib1903", "disk gone"));
     let _ = app.handle_library_drift_checked(report(lib, "ReasonLib1903", "permission denied"));
-    assert_eq!(logged_count(needle) - before, 2);
+    assert_eq!(caught.count(needle), 2);
 }
 
 #[test]
@@ -54,11 +56,12 @@ fn a_good_pass_in_between_logs_the_next_failure_again() {
     let mut app = app();
     let lib = Uuid::now_v7();
     let needle = "Library GoodLib1903";
-    let before = logged_count(needle);
+    // The report is handled on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_library_drift_checked(report(lib, "GoodLib1903", "disk gone"));
     let _ = app.handle_library_drift_checked(DriftReport::default());
     let _ = app.handle_library_drift_checked(report(lib, "GoodLib1903", "disk gone"));
-    assert_eq!(logged_count(needle) - before, 2);
+    assert_eq!(caught.count(needle), 2);
 }
 
 #[test]
@@ -79,7 +82,8 @@ fn a_remounted_unreadable_library_is_reported_again() {
     let mut app = app();
     let (lib, other) = (Uuid::now_v7(), Uuid::now_v7());
     let needle = "Library RemountLib1903";
-    let before = logged_count(needle);
+    // The report is handled on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_library_drift_checked(report(lib, "RemountLib1903", "disk gone"));
 
     // Unmounted: only `other` is open now.
@@ -87,7 +91,7 @@ fn a_remounted_unreadable_library_is_reported_again() {
     assert!(app.library.drift.unreadable_libs.is_empty());
 
     let _ = app.handle_library_drift_checked(report(lib, "RemountLib1903", "disk gone"));
-    assert_eq!(logged_count(needle) - before, 2);
+    assert_eq!(caught.count(needle), 2);
 }
 
 /// A fallback body stored under a key that is not its own id ("Device:R" for

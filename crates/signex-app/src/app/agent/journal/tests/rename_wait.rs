@@ -36,7 +36,7 @@ fn unconfirmed_anywhere(scene: &Scene) -> usize {
         .into_iter()
         .map(|dir| {
             let path = dir.join(".signex").join(Journal::Edits.file_name());
-            crate::diagnostics::logged_count(&format!("{UNCONFIRMED} for {}", path.display()))
+            (scene.lines).count(&format!("{UNCONFIRMED} for {}", path.display()))
         })
         .sum()
 }

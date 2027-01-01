@@ -9,10 +9,10 @@ use iced_runtime::Action;
 
 use crate::app::state::Signex;
 use crate::app::{Message, WindowMsg};
-use crate::diagnostics::logged_count;
 use crate::gpu_check::Verdict;
 use crate::schematic_gpu::tests::report;
 use crate::schematic_gpu::{SheetDrawing, with_pipelines};
+use crate::test_scope::OwnLines;
 
 const SHEET_LINE: &str =
     "Hardware acceleration: not in use, the graphics card could not set up drawing.";
@@ -118,13 +118,14 @@ fn a_refusal_keeps_sheets_on_the_cpu_and_is_said_once() {
             checked(&mut app, Verdict::Built);
             assert!(app.schematic_on_gpu());
         }
-        let before = logged_count(SHEET_LINE);
+        // Each verdict is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
         checked(&mut app, refused());
         checked(&mut app, refused());
         checked(&mut app, Verdict::Built);
         assert!(!app.schematic_on_gpu(), "built first {is_built_first}");
         assert!(!app.ui_state.schematic_gpu.needs_preflight());
-        assert_eq!(logged_count(SHEET_LINE), before + 1);
+        assert_eq!(caught.count(SHEET_LINE), 1);
         let status = app
             .ui_state
             .schematic_gpu
@@ -145,19 +146,21 @@ fn a_refusal_sends_a_board_to_the_cpu_and_is_said_once() {
     let mut app = launched(false, true);
     reported(&mut app, report(GraphicsDevice::Discrete));
     assert!(board_on_gpu(&app));
-    let before = logged_count(BOARD_LINE);
+    // Each verdict is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     checked(&mut app, refused());
     checked(&mut app, refused());
     assert!(!board_on_gpu(&app));
     assert!(app.ui_state.pcb_gpu_render, "the preference stays on");
-    assert_eq!(logged_count(BOARD_LINE), before + 1);
+    assert_eq!(caught.count(BOARD_LINE), 1);
 
     // GPU Render off: nothing to say.
     let mut app = launched(false, false);
     reported(&mut app, report(GraphicsDevice::Discrete));
-    let before = logged_count(BOARD_LINE);
+    // The verdict is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     checked(&mut app, refused());
-    assert_eq!(logged_count(BOARD_LINE), before);
+    assert_eq!(caught.count(BOARD_LINE), 0);
 }
 
 /// Sheets kept on the CPU by a software driver while boards draw on the GPU:
@@ -168,17 +171,18 @@ fn a_board_refusal_does_not_repeat_the_sheets_startup_line() {
     // Only this test's sheet line names this adapter.
     let adapter = "llvmpipe (pipeline_check_tests #3724)";
     let mut app = launched(true, true);
-    let before = logged_count(adapter);
+    // The report and verdict are handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let software = Graphics {
         adapter: adapter.to_owned(),
         ..report(GraphicsDevice::Software)
     };
     reported(&mut app, software);
-    assert_eq!(logged_count(adapter), before + 1, "said at startup");
+    assert_eq!(caught.count(adapter), 1, "said at startup");
     assert!(board_on_gpu(&app));
     checked(&mut app, refused());
     assert!(!board_on_gpu(&app));
-    assert_eq!(logged_count(adapter), before + 1, "said once per run");
+    assert_eq!(caught.count(adapter), 1, "said once per run");
 }
 
 /// The listener never ends, so a headless run, which waits for its tasks to

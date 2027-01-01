@@ -4,6 +4,7 @@
 
 use super::annotate_tests::{project, unit};
 use crate::app::Signex;
+use crate::test_scope::OwnLines;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -15,12 +16,11 @@ fn on(mut sym: signex_types::schematic::Symbol, body: &str) -> signex_types::sch
     sym
 }
 
-/// Warnings that name `dir` (a unique temp directory) and `reference`.
-fn warnings(dir: &std::path::Path, reference: &str) -> usize {
-    let _ = crate::diagnostics::init_logging();
+/// Warnings `caught` holds that name `dir` (a unique temp directory) and
+/// `reference`. `warn_mixed_version_parts` logs them on this thread.
+fn warnings(caught: &OwnLines, dir: &std::path::Path, reference: &str) -> usize {
     let dir = dir.to_string_lossy().to_string();
-    crate::diagnostics::recent_entries()
-        .iter()
+    (caught.lines().iter())
         .filter(|e| e.message.contains(&dir) && e.message.starts_with(&format!("{reference} on ")))
         .count()
 }
@@ -33,27 +33,32 @@ fn annotate(app: &mut Signex) {
 
 #[test]
 fn annotate_joining_two_versions_into_one_part_warns_once() {
+    let caught = OwnLines::begin();
     let (mut app, dir) = project(
         vec![on(unit("U?", 1, 0.0), V1), on(unit("U?", 2, 10.0), V2)],
         vec![],
     );
     annotate(&mut app);
-    assert_eq!(warnings(&dir, "U1"), 1);
+    assert_eq!(warnings(&caught, &dir, "U1"), 1);
 }
 
 #[test]
 fn unrelated_unannotated_units_on_different_versions_do_not_warn() {
+    let caught = OwnLines::begin();
     let (mut app, dir) = project(
         vec![on(unit("U?", 1, 0.0), V1), on(unit("U?", 1, 10.0), V2)],
         vec![],
     );
     annotate(&mut app);
-    assert_eq!(warnings(&dir, "U1") + warnings(&dir, "U2"), 0);
+    assert_eq!(
+        warnings(&caught, &dir, "U1") + warnings(&caught, &dir, "U2"),
+        0
+    );
 }
 
 #[test]
 fn placing_an_unrelated_part_does_not_report_an_old_mixed_part_again() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (app, dir) = project(
         vec![
             on(unit("U1", 1, 0.0), V1),
@@ -66,18 +71,18 @@ fn placing_an_unrelated_part_does_not_report_an_old_mixed_part_again() {
     let doc = app.document_state.engines[&path].document();
     let placed: HashSet<Uuid> = [doc.symbols[2].uuid].into();
     app.warn_mixed_version_parts(&HashMap::from([(path.clone(), placed)]));
-    assert_eq!(warnings(&dir, "U1"), 0, "U1 was not touched");
+    assert_eq!(warnings(&caught, &dir, "U1"), 0, "U1 was not touched");
 
     let joined: HashSet<Uuid> = [doc.symbols[1].uuid].into();
     app.warn_mixed_version_parts(&HashMap::from([(path, joined)]));
-    assert_eq!(warnings(&dir, "U1"), 1);
+    assert_eq!(warnings(&caught, &dir, "U1"), 1);
 }
 
 /// Mockup row 86: the warning names the part's sheet and its first unit, so
 /// the Messages row shows the sheet and offers Show.
 #[test]
 fn the_warning_names_the_sheet_and_the_parts_first_unit() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (app, dir) = project(
         vec![on(unit("U1", 1, 0.0), V1), on(unit("U1", 2, 10.0), V2)],
         vec![],
@@ -88,8 +93,7 @@ fn the_warning_names_the_sheet_and_the_parts_first_unit() {
     let joined: HashSet<Uuid> = [doc.symbols[1].uuid].into();
     app.warn_mixed_version_parts(&HashMap::from([(path.clone(), joined)]));
     let dir_text = dir.to_string_lossy().to_string();
-    let found: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let found: Vec<_> = (caught.lines().into_iter())
         .filter(|e| e.message.contains(&dir_text) && e.message.starts_with("U1 on "))
         .collect();
     assert_eq!(found.len(), 1);
@@ -106,7 +110,7 @@ fn the_warning_names_the_sheet_and_the_parts_first_unit() {
 /// mixed part's own first unit is.
 #[test]
 fn show_finds_the_mixed_part_not_another_symbol_with_its_designator() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut other = unit("U1", 1, -10.0);
     other.lib_id = "Device:R".into();
     let (app, dir) = project(
@@ -123,8 +127,7 @@ fn show_finds_the_mixed_part_not_another_symbol_with_its_designator() {
     let joined: HashSet<Uuid> = [doc.symbols[2].uuid].into();
     app.warn_mixed_version_parts(&HashMap::from([(path.clone(), joined)]));
     let dir_text = dir.to_string_lossy().to_string();
-    let found: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let found: Vec<_> = (caught.lines().into_iter())
         .filter(|e| e.message.contains(&dir_text) && e.message.starts_with("U1 on "))
         .collect();
     assert_eq!(found.len(), 1);

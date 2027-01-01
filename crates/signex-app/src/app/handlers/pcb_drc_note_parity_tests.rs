@@ -84,15 +84,13 @@ fn is_note(line: &str) -> bool {
 /// Run DRC pressed in the DRC panel, settled; the Messages lines it wrote,
 /// each with its level.
 fn press_run_drc(app: &mut Signex) -> Vec<(DiagnosticLevel, String)> {
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    // The landing is settled and handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let task = app.update(Message::Dock(DockMessage::Panel(PanelMsg::RunDrc)));
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the run lands");
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|e| e.id > since)
+    (caught.lines().into_iter())
         .map(|e| (e.level, e.message))
         .collect()
 }

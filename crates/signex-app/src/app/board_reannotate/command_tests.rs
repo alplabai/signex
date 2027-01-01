@@ -11,8 +11,8 @@ use super::BoardReannotateMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::{Message, Signex};
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -202,13 +202,14 @@ fn messages_say_what_was_renamed_and_a_dry_run_says_nothing() {
     app.open_pcb_tab(path.clone(), "reannotate-line".into(), board());
     let document = format!("document={}", path.display());
     let said = "Re-Annotate: 2 footprints renamed on reannotate-line; save the board to keep them.";
-    let before = logged_count(said);
+    // The command runs and logs on this thread.
+    let caught = OwnLines::begin();
     let dry = run(&mut app, &[&document, "dry_run=true"]);
     assert_eq!(renames(&dry).len(), 2);
-    assert_eq!(logged_count(said), before);
+    assert_eq!(caught.count(said), 0);
     let ran = run(&mut app, &[&document]);
     assert_eq!(renames(&ran).len(), 2);
-    assert_eq!(logged_count(said), before + 1);
+    assert_eq!(caught.count(said), 1);
 }
 
 #[test]

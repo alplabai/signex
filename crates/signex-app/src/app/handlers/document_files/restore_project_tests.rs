@@ -44,14 +44,14 @@ fn a_restore_of_a_differently_cased_path_starts_on_a_folding_volume() {
     let spelled = dir.path().join("proj").join("Sub").join("part.snxfpt");
     open_footprint_tab(&mut app, &spelled);
 
-    // The temp folder makes the needle this test's own; the ring is shared.
     let needle = format!("{} does not belong", spelled.display());
-    let before = crate::diagnostics::logged_count(&needle);
+    // The click is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let task = click_restore(&mut app, "abc");
 
     assert!(task.units() > 0, "the restore worker was not started");
-    assert_eq!(crate::diagnostics::logged_count(&needle), before);
+    assert_eq!(caught.count(&needle), 0);
 }
 
 /// With nested open projects the restore reads and commits in the deepest

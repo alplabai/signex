@@ -14,7 +14,7 @@ use signex_io::ActorId;
 
 use super::git_summary_close_tests::close;
 use super::git_summary_tests::{
-    edit_line, messages, queue_save, refusals_since, said_since, write_journal,
+    edit_line, messages, queue_save, refusals_in, said_since, write_journal,
 };
 use crate::app::agent::journal::tests_support::{bind, with_native_ports};
 use crate::app::handlers::menu::export::settle;
@@ -24,6 +24,7 @@ use crate::app::{Message, ProjectCloseChoice, ProjectId, ProjectMsg, Signex, Win
 use crate::autosave::{AutosaveMsg, sidecar};
 use crate::ignore::IgnoreResult as _;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// How long a wait lasts whose bind never answers.
 const SHORT: Duration = Duration::from_millis(300);
@@ -42,6 +43,9 @@ struct Scene {
     project: ProjectId,
     bind: Task<Message>,
     before: Option<u64>,
+    /// The scene's own lines: each refusal is said by a handler that holds
+    /// the app, on the test's thread.
+    caught: OwnLines,
 }
 
 fn scene() -> Scene {
@@ -60,6 +64,7 @@ fn scene() -> Scene {
         project,
         bind,
         before: crate::diagnostics::newest_entry_id(),
+        caught: OwnLines::begin(),
     }
 }
 
@@ -117,7 +122,7 @@ fn a_close_whose_bind_never_answers_refuses_the_commit_after_its_wait() {
     let close = close(&mut s.app, s.project);
     settle(&mut s.app, close);
 
-    assert_eq!(refusals_since(s.before, s.dir.path()), [UNREACHABLE]);
+    assert_eq!(refusals_in(&s.caught, s.dir.path()), [UNREACHABLE]);
     assert!(s.app.document_state.version_queue.files().next().is_none());
     assert!(s.dir.path().join("a.snxsch").exists(), "the save stands");
 }
@@ -185,10 +190,10 @@ fn a_quit_whose_time_ends_says_the_commits_it_leaves() {
     let quit = s.app.wait_for_journal_then(Task::none());
     settle(&mut s.app, quit);
 
-    let said = refusals_since(s.before, s.dir.path());
+    let said = refusals_in(&s.caught, s.dir.path());
     assert_eq!(said, ["the app quit before its turn came"]);
     let running = format!("a.snxsch in {} may not be", s.dir.path().display());
-    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+    assert_eq!(s.caught.count(&running), 1);
 }
 
 /// Two files of a bound project saved and the app quit in one update, as
@@ -238,8 +243,8 @@ fn a_quit_right_after_two_saves_names_the_commits_its_time_leaves() {
     let root = s.dir.path().display();
     let queued = format!("b.snxsch in {root} was not committed: the app quit before its turn came");
     let running = format!("a.snxsch in {root} may not be committed: the app quit while");
-    assert_eq!(crate::diagnostics::logged_count(&queued), 1);
-    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+    assert_eq!(s.caught.count(&queued), 1);
+    assert_eq!(s.caught.count(&running), 1);
 }
 
 /// Two files of a bound project saved in an app whose main window is open:
@@ -405,10 +410,10 @@ fn a_quit_with_a_window_names_the_commits_its_one_wait_leaves() {
     let took = started.elapsed();
     assert!(driver.has_exited(), "the quit exits");
     assert!(took >= limit && took < limit * 2, "{took:?}");
-    let said = refusals_since(s.before, s.dir.path());
+    let said = refusals_in(&s.caught, s.dir.path());
     assert_eq!(said, ["the app quit before its turn came"]);
     let running = format!("a.snxsch in {} may not be", s.dir.path().display());
-    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+    assert_eq!(s.caught.count(&running), 1);
 }
 
 #[test]
@@ -422,7 +427,7 @@ fn a_quit_whose_bind_never_answers_refuses_the_commit_after_its_wait() {
     settle(&mut s.app, quit);
 
     assert!(started.elapsed() >= SHORT, "it waited");
-    assert_eq!(refusals_since(s.before, s.dir.path()), [UNREACHABLE]);
+    assert_eq!(refusals_in(&s.caught, s.dir.path()), [UNREACHABLE]);
     assert!(s.dir.path().join("a.snxsch").exists(), "the save stands");
 }
 
@@ -444,7 +449,7 @@ fn a_commit_whose_asker_may_not_save_any_more_is_refused_and_the_next_one_made()
     let commits = s.app.drain_pending_git_commits();
     settle(&mut s.app, commits);
 
-    let said = refusals_since(s.before, s.dir.path());
+    let said = refusals_in(&s.caught, s.dir.path());
     assert_eq!(said.len(), 1, "{said:?}");
     assert_ne!(said[0], UNREACHABLE, "it says what was refused");
     assert_eq!(messages(s.dir.path()), ["Save B"]);

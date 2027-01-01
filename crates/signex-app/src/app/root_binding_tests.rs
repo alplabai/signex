@@ -679,7 +679,8 @@ fn a_rebind_while_the_targets_release_is_owed_waits() {
     }
     let to = folder_key(&new).expect("a key");
     let waits = format!("{to} was not bound: the release of its last bind");
-    let before = crate::diagnostics::logged_count(&waits);
+    // The wait is said by `rebind_project_root` itself, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let person = app.configured_person.clone();
     app.configured_person = ActorId::opaque("not-a-member").expect("an id");
@@ -687,6 +688,6 @@ fn a_rebind_while_the_targets_release_is_owed_waits() {
     settle(&mut app, rebind);
     app.configured_person = person;
 
-    assert_eq!(crate::diagnostics::logged_count(&waits), before + 1);
+    assert_eq!(caught.count(&waits), 1);
     assert_eq!(bound_root(&app, project), folder_key(&old));
 }

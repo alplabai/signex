@@ -133,11 +133,13 @@ fn a_panicked_compile_is_logged_once_with_its_panic_text() {
     let mut panicked = CompileOutcome::failed_to_run(String::new(), generation);
     let sources = signex_notebook::NotebookSources::new(super::open::MAIN_FILE, Vec::new());
     panicked.status = signex_notebook::NotebookStatus::of(&sources, &compilation);
+    // The landed compile is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _landed = app.update(Message::from(NotebookMsg::Compiled {
         project_id: id,
         outcome: Arc::new(panicked),
     }));
-    assert_eq!(crate::diagnostics::logged_count(needle), 1);
+    assert_eq!(caught.count(needle), 1);
     assert!(app.ui_state.notebook_tabs[&id].compile.running.is_none());
 }
 
