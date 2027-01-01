@@ -173,6 +173,16 @@ impl ExtensionHost {
         })
     }
 
+    /// The registry an app with these extensions runs by, for a caller that
+    /// has no app: the one [`Self::install`] built, or the same built with no
+    /// extension in it.
+    pub(crate) fn into_commands(self) -> Result<AppCommands, InstallError> {
+        match self.commands {
+            Some(commands) => Ok(commands),
+            None => commands_with(&self.installed),
+        }
+    }
+
     /// The app serves a request, a command or a query: its set of extensions
     /// is fixed from here on, one that was never installed too, so no answer
     /// is given by another set than the one before it.

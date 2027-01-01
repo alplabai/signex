@@ -2,13 +2,12 @@
 //! command takes and whether a headless run can use it.
 
 use serde_json::{Value, json};
+use signex_app::extension::ExtensionHost;
+use signex_app::headless::InstalledCommands;
 use signex_commands::capability::capability_of;
-use signex_commands::catalog::{
-    CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs, metadata_for_str,
-};
-use signex_i18n::{I18n, t};
+use signex_commands::catalog::{CommandMetadata, ids_take_designators, ids_take_item_refs};
 
-fn entry(command: &CommandMetadata) -> Value {
+fn entry(command: &CommandMetadata, label: String) -> Value {
     let operands: Vec<Value> = command
         .operands
         .iter()
@@ -31,7 +30,7 @@ fn entry(command: &CommandMetadata) -> Value {
     let mut entry = json!({
         "id": command.id,
         "category": command.category,
-        "label": t!(I18n::en_us(), command.label).to_string(),
+        "label": label,
         "capability": capability_of(command),
         "headless": if command.window_only_refusal().is_some() { "gui_only" } else { "runnable" },
         // #3686: writes the person's own config; a run needs `save` for it.
@@ -44,19 +43,36 @@ fn entry(command: &CommandMetadata) -> Value {
     entry
 }
 
-/// Every catalog command, in catalog order.
-pub fn catalog_json() -> Value {
-    let commands: Vec<Value> = all_command_ids()
-        .filter_map(metadata_for_str)
-        .map(entry)
+/// Every command this binary installs, in catalog order: the installed
+/// registry's rows, made with no app and no window. `signex-cli` installs no
+/// extension yet (#3867).
+///
+/// # Errors
+///
+/// The id registered twice.
+pub fn catalog_json() -> Result<Value, String> {
+    ExtensionHost::install(Vec::new())
+        .and_then(InstalledCommands::of)
+        .map(|installed| listing(&installed))
+        .map_err(|error| error.to_string())
+}
+
+/// The listing of what `installed` holds, in its order.
+fn listing(installed: &InstalledCommands) -> Value {
+    let commands: Vec<Value> = installed
+        .rows()
+        .map(|row| entry(row, installed.label_en_us(row)))
         .collect();
     json!({ "commands": commands })
 }
 
 #[cfg(test)]
+mod extension_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use signex_commands::catalog::HeadlessUse;
+    use signex_commands::catalog::{HeadlessUse, all_command_ids, metadata_for_str};
 
     fn find<'a>(catalog: &'a Value, id: &str) -> &'a Value {
         catalog["commands"]
@@ -69,7 +85,7 @@ mod tests {
 
     #[test]
     fn every_catalog_command_is_listed_once_with_its_capability() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         let listed = catalog["commands"].as_array().unwrap();
         assert_eq!(listed.len(), all_command_ids().count());
         for command in listed {
@@ -83,7 +99,7 @@ mod tests {
     /// its own capability; every other row says false.
     #[test]
     fn a_user_config_row_lists_the_flag_with_its_own_capability() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         let delete = find(&catalog, "delete_layer_set");
         assert_eq!(delete["writes_user_config"], true);
         assert_eq!(delete["capability"], "read");
@@ -102,7 +118,7 @@ mod tests {
     /// not carry the flag.
     #[test]
     fn a_footprint_ids_list_is_listed_as_taking_designators() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         let ids_of = |id: &str| {
             find(&catalog, id)["operands"]
                 .as_array()
@@ -121,7 +137,7 @@ mod tests {
 
     #[test]
     fn a_runnable_command_lists_its_operands_and_a_gui_only_one_its_reason() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         let label = find(&catalog, "place_net_label");
         assert_eq!(label["headless"], "runnable");
         assert_eq!(label["capability"], "edit");
@@ -148,7 +164,7 @@ mod tests {
     /// run holds only when it names it; the query that reads them needs `read`.
     #[test]
     fn the_library_row_writes_are_runnable_and_need_library_write() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         for id in [
             "library_add_row",
             "library_set_row",
@@ -219,7 +235,7 @@ mod tests {
     /// every command.
     #[test]
     fn the_listing_follows_what_needs_a_window() {
-        let catalog = catalog_json();
+        let catalog = catalog_json().expect("each id once");
         for command in catalog["commands"].as_array().unwrap() {
             let id = command["id"].as_str().unwrap();
             let meta = metadata_for_str(id).unwrap();
