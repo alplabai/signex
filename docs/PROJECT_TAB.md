@@ -462,9 +462,11 @@ is said once per run on standard error, in the app's Messages words after
 `signex-batch: `; a file gone from the folder is said by neither, as the
 fonts tab marks it. A file reached through a link that leaves the project
 folder is not read, as for board strings. Of a file over 32 MiB the port
-gives no size: the batch names the 64 MiB cap when even 32 MiB more would
-pass it, and otherwise says the file is too large, where the app, which
-knows the size, may name the cap.
+gives no size: it reads one byte past 32 MiB to find out, so the batch
+charges that read, one file and 32 MiB, toward the caps. It names the
+64 MiB cap when even 32 MiB more would pass it, and otherwise says the
+file is too large; so a second such file reaches the cap, where the app,
+which knows the size without reading, says each is too large.
 
 What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a

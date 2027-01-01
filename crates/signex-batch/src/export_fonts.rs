@@ -107,6 +107,15 @@ pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> 
                 say(&mut said, not_loaded(&path, why));
                 continue;
             }
+            // The port does not give the size first, so the bytes it read
+            // to learn the file is too large count toward both caps: a
+            // project cannot make a run read without bound.
+            Listed::TooLarge(why) => {
+                say(&mut said, not_loaded(&path, why));
+                count += 1;
+                total = total.saturating_add(MAX_PROJECT_FONT_BYTES + 1);
+                continue;
+            }
             // The first file past a cap is named once and reading stops.
             Listed::Capped(why) => {
                 say(&mut said, not_loaded(&path, why));
@@ -141,6 +150,9 @@ enum Listed {
     Missing,
     /// Not read, for this reason.
     Refused(Translatable),
+    /// Larger than a project font may be, for this reason. The port read
+    /// one byte past the file cap to learn so, and that read is charged.
+    TooLarge(Translatable),
     /// Past a project cap, for this reason: no later file is read.
     Capped(Translatable),
 }
@@ -175,7 +187,7 @@ fn read_listed(
         Err(FileError::TooLarge { .. }) if over_total(MAX_PROJECT_FONT_BYTES + 1) => {
             Listed::Capped(too_much())
         }
-        Err(FileError::TooLarge { .. }) => Listed::Refused(
+        Err(FileError::TooLarge { .. }) => Listed::TooLarge(
             Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
                 .arg("file", path.to_string())
                 .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024)),

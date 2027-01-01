@@ -174,3 +174,43 @@ fn an_undrawn_family_is_named_as_the_project_spells_it() {
         warnings[0]
     );
 }
+
+/// The port reads a byte past the file cap to find a file too large, so
+/// that read counts toward the project's byte cap: two such files reach it,
+/// and the file after them is not read.
+#[test]
+fn a_file_found_too_large_is_charged_so_reading_stops_at_the_cap() {
+    let big = vec![0u8; signex_types::project::MAX_PROJECT_FONT_BYTES as usize + 1];
+    let small = hashed(DEJAVU);
+    let list = json!([
+        {"family": "Big One", "files": [{"path": "assets/fonts/one.ttf", "embedding": "installable"}]},
+        {"family": "Big Two", "files": [{"path": "assets/fonts/two.ttf", "embedding": "installable"}]},
+        {"family": FAMILY, "files": [{"path": small, "embedding": "installable"}]}
+    ]);
+    let (files, project) = project(
+        list,
+        &[
+            ("assets/fonts/one.ttf", &big),
+            ("assets/fonts/two.ttf", &big),
+            (&small, DEJAVU),
+        ],
+    );
+
+    let read = read_export_fonts(&files, &project);
+
+    let fonts_read = (files.asked_to_read().iter())
+        .filter(|path| path.to_string_lossy().contains("fonts"))
+        .count();
+    assert_eq!(fonts_read, 2, "{:?}", files.asked_to_read());
+    assert_eq!(read.notes.len(), 2, "{:?}", read.notes);
+    assert!(
+        read.notes[0].contains("is larger than"),
+        "{}",
+        read.notes[0]
+    );
+    assert!(
+        read.notes[1].contains("a project loads at most"),
+        "{}",
+        read.notes[1]
+    );
+}
