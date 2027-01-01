@@ -375,7 +375,7 @@ fn a_save_taken_before_the_glyph_pass_lands_clean() {
 /// the fab notes stay as they are (no note for a drawn string).
 #[test]
 fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
-    let mark = mark();
+    let caught = OwnLines::begin();
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("nearest.snxpcb");
@@ -391,7 +391,7 @@ fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
 
     assert!(glyphs_drawn(&app, &path), "drawn in the regular face");
     let said = |style: &str| {
-        (crate::diagnostics::entries_since(mark).entries.iter())
+        (caught.lines().iter())
             .filter(|entry| {
                 let line = plain(&entry.message);
                 line.contains(&format!("{style} board strings in Roboto")) && line.contains("no ")
@@ -410,7 +410,7 @@ fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
 #[test]
 fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     use crate::app::core::board_faces::ListedFonts;
-    let mark = mark();
+    let caught = OwnLines::begin();
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("nearest-wait.snxpcb");
@@ -429,7 +429,7 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     let _task = app.update(Message::noop());
     let _task = app.update(Message::noop());
     let said = || {
-        (crate::diagnostics::entries_since(mark).entries.iter())
+        (caught.lines().iter())
             .filter(|entry| plain(&entry.message).contains("Bold board strings in ROBOTO"))
             .count()
     };
