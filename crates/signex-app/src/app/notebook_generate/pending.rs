@@ -35,18 +35,12 @@ pub(crate) fn generated_report_landed(
 impl Signex {
     /// Where `id`'s held report is written.
     fn generated_report_path(&self, id: ProjectId) -> Option<PathBuf> {
-        let report = self.document_state.generated_reports.get(&id)?;
-        let project = self.document_state.project_by_id(id)?;
-        Some(project.dir().join(&report.path))
+        self.document_state.generated_report_path(id)
     }
 
     /// The project whose held report is written at `path`.
     pub(crate) fn generated_report_at(&self, path: &Path) -> Option<ProjectId> {
-        self.document_state
-            .generated_reports
-            .keys()
-            .copied()
-            .find(|id| self.generated_report_path(*id).is_some_and(|at| at == path))
+        self.document_state.generated_report_at(path)
     }
 
     /// Hold `report` for the project at `project`, unsaved: its path joins

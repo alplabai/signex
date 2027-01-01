@@ -170,7 +170,7 @@ pub(crate) fn begin_command_writes(
 
 /// The page save of `path` that waited, asked again: by what is held there
 /// now, nothing when it was closed meanwhile.
-pub(super) fn begin_page_save_asked(
+pub(crate) fn begin_page_save_asked(
     app: &mut Signex,
     path: &Path,
     asked_by: Subject,

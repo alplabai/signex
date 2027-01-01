@@ -653,7 +653,7 @@ impl SymbolGraphicKind {
 
 /// `.snxsym` version policy. `current` is the newest token; a save writes
 /// the lowest one the content needs (see `to_toml_string`).
-const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
+pub const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
     current: SYMBOL_FILE_FORMAT_TOKEN_V7,
     readable: &[
         SYMBOL_FILE_FORMAT_TOKEN,
