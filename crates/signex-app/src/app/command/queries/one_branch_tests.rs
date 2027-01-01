@@ -12,6 +12,7 @@ use iced::Task;
 use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::pcb::Point;
 use signex_types::project::SetupProfile;
 use signex_types::schematic::{SchematicSheet, Symbol};
 use signex_vcs::change::SwitchRefusal;
@@ -28,6 +29,7 @@ use crate::task_driver::TaskDriver;
 
 mod checkout;
 mod cross_references;
+mod exports;
 
 const OPEN: &str = "open.snxsch";
 const CLOSED: &str = "closed.snxsch";
@@ -145,7 +147,9 @@ impl Scene {
         data.pcb_file = Some(BOARD.to_string());
         data.variant_definitions = vec!["Lite".to_string()];
         let path = scene.folder.join(BOARD);
-        let board = SetupProfile::Standard.pcb(2).new_board();
+        let mut board = SetupProfile::Standard.pcb(2).new_board();
+        let corners = [(0.0, 0.0), (50.0, 0.0), (50.0, 30.0), (0.0, 30.0)];
+        board.outline = corners.map(|(x, y)| Point::new(x, y)).to_vec();
         let text = SnxPcb::new(board.clone()).write_string().expect("encode");
         std::fs::write(&path, text).expect("write the board");
         let notebook = scene.folder.join("notebook");

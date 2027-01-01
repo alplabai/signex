@@ -909,9 +909,12 @@ fn a_sheet_pin_on_a_referenced_tip_is_refused_for_every_pin_reference_placement(
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     for (id, operands) in [
         ("place_wire", vec!["start=R1.2", "end=C1.1"]),
@@ -1380,9 +1383,12 @@ fn a_bus_run_ending_on_a_sheet_entry_is_not_open() {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     let mut app = app_with(sheet);
     let outcome = run(&mut app, "place_bus", &["start=25.4,50.8", "end=63.5,50.8"]);

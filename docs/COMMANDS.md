@@ -569,7 +569,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_net_tie` | Mark a placed part as a net tie | edit | — | — |
 | `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
-| `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
+| `set_object_text` | Set a part's designator or value, a label's name or a text note's text, or the font of a sheet symbol's name, file name or sheet entry | edit | — | — |
 | `set_part_text` | Show, hide or place a part's designator, value or parameter text | edit | — | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |
 | `set_sheet_symbol_size` | Set the size of a sheet symbol | edit | — | — |

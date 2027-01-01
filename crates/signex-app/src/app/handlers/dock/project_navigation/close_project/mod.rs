@@ -538,7 +538,8 @@ fn execute_close_project(
     });
     app.document_state.net_class_history.remove(&target_id);
     app.document_view.project_tabs.remove(&target_id);
-    app.document_view.bom_studio_tabs.remove(&target_id);
+    let studio = app.document_view.bom_studio_tabs.remove(&target_id);
+    crate::app::bom_tab::refuse_owed_of_closed(app, studio);
     app.forget_notebook(target_id);
     app.document_state.rules_history.remove(&target_id);
     app.document_state.general_history.remove(&target_id);
@@ -555,12 +556,8 @@ fn execute_close_project(
         .map(|p| p.id);
 
     app.refresh_panel_ctx();
-
-    if tasks.is_empty() {
-        Task::none()
-    } else {
-        Task::batch(tasks)
-    }
+    tasks.push(app.reads_after_close());
+    Task::batch(tasks)
 }
 
 /// Whether `path` closes with the project at `project_idx`, whose folder is

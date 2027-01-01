@@ -14,9 +14,9 @@ use signex_renderer::board3d::StepSchema;
 use signex_types::output_job::PlannedOutput;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{BASE_VARIANT, is_base_variant};
-use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::board_output::{BOTH_SIDES, PrintedMarks, printed_marks};
 use crate::app::fab_outputs::{
     DocumentsJob, GenerateJob, assembly_pdf_options, board_note_text, make_generate, note_text,
     problem_text, step_file_name,
@@ -41,10 +41,10 @@ impl Signex {
         board_job_work(self, source, output, variant)
     }
 
-    /// The footprints the job's assembly drawings cross out (#3376): the
-    /// board view's, which follow the active variant, so only while the job
+    /// The footprints the job's assembly drawings cross out (#3376): those of
+    /// a board print, which follow the active variant, so only while the job
     /// writes that variant; none for another.
-    fn job_not_fitted(&self, path: &Path, variant: &str) -> HashSet<Uuid> {
+    fn job_not_fitted(&self, path: &Path, variant: &str) -> PrintedMarks {
         job_not_fitted(self, path, variant)
     }
 }
@@ -93,7 +93,12 @@ fn board_job_work(
         )
     });
     let whole_panel = board.options.panel.is_some();
-    let not_fitted = app.job_not_fitted(&path, variant);
+    // The run checks its project again before its first file, so its worker
+    // may read the closed sheets.
+    let (not_fitted, closed) = match app.job_not_fitted(&path, variant) {
+        PrintedMarks::Known(marks) => (marks, None),
+        PrintedMarks::Closed(closed) => (HashSet::new(), Some(closed)),
+    };
     let edge_gaps = app.output_pour_edge_gaps(&path, &board);
     let job = GenerateJob {
         board,
@@ -105,6 +110,7 @@ fn board_job_work(
             svg: false,
             step,
             not_fitted,
+            closed,
         },
         designator_standard: app.document_state.designator_standard_for(&path),
         gerber: output.gerber.clone(),
@@ -121,15 +127,15 @@ fn board_job_work(
     })
 }
 
-fn job_not_fitted(app: &Signex, path: &Path, variant: &str) -> HashSet<Uuid> {
+fn job_not_fitted(app: &Signex, path: &Path, variant: &str) -> PrintedMarks {
     let project = app.document_state.document_project(path);
     let active = project.map_or(BASE_VARIANT, |p| p.data.active_variant_name());
     let same = active.eq_ignore_ascii_case(variant.trim())
         || (is_base_variant(active) && is_base_variant(variant));
     if same {
-        app.printed_not_fitted(path)
+        printed_marks(app, path, &BOTH_SIDES)
     } else {
-        HashSet::new()
+        PrintedMarks::Known(HashSet::new())
     }
 }
 

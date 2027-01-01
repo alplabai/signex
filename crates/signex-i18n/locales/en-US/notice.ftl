@@ -317,6 +317,9 @@ notice-menu-path = { $menu } ▸ { $row }
 # $path is the source document.
 notice-pdf-source-closed = PDF export refused: the source document { $path } is no longer open.
 notice-pdf-no-files = Cannot export PDF: no files selected in the Settings tab.
+# $path is the source document. The project was read again after the dialog
+# listed its pages (#4445), and it has other pages now.
+notice-pdf-pages-changed = Nothing was written: the project of { $path } was read again after a branch switch or a reload, and its pages changed. Export PDF lists the pages as they are now; check them and export again.
 # $error is the system's reason, in English.
 notice-netlist-export-failed = Netlist export failed: { $error }
 # $job is the .snxout file; $reason is why, in English. Nothing was written.

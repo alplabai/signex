@@ -131,6 +131,7 @@ define_ids! {
     NOTICE_MENU_PATH = "notice-menu-path";
     NOTICE_PDF_SOURCE_CLOSED = "notice-pdf-source-closed";
     NOTICE_PDF_NO_FILES = "notice-pdf-no-files";
+    NOTICE_PDF_PAGES_CHANGED = "notice-pdf-pages-changed";
     NOTICE_NETLIST_EXPORT_FAILED = "notice-netlist-export-failed";
     NOTICE_OUTPUT_JOB_FAILED = "notice-output-job-failed";
     NOTICE_OUTPUT_JOB_STOPPED_PART_WAY = "notice-output-job-stopped-part-way";

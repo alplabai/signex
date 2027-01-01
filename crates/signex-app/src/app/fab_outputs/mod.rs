@@ -11,6 +11,7 @@ mod command;
 mod documents;
 mod groups;
 mod notes;
+mod settled;
 mod stop;
 mod update;
 mod write;
@@ -180,6 +181,9 @@ pub enum FabProblem {
     Refused(FabError),
     /// The board's tab was closed before Generate.
     BoardGone,
+    /// The project was not of one state in the time to wait (#4445); the
+    /// reason.
+    NotOneState(String),
     /// The folder or a file could not be written; the reason as the OS gave
     /// it.
     WriteFailed(String),

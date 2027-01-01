@@ -219,3 +219,34 @@ fn not_fitted_collects_the_left_out_and_the_off_sheet_flag() {
     assert_eq!(left_out, [on_sheet.uuid].into_iter().collect());
     assert!(off_sheets, "R9 is on no open sheet");
 }
+
+/// The closed sheets are needed only for a footprint that no open sheet and
+/// no setting decides.
+#[test]
+fn only_an_undecided_footprint_needs_the_closed_sheets() {
+    let open = SchematicSheet {
+        symbols: vec![part(1, "R1", &[])],
+        ..Default::default()
+    };
+    let settings = VariantSettings {
+        parts: vec![setting("R2", false), setting("R3", true)],
+        ..VariantSettings::default()
+    };
+    let fits = PlacedFits::of(&[(&open, InstancePath::root())], Some(LITE), &settings);
+    let sources = FitSources {
+        open: &fits,
+        variant: LITE,
+        settings: &settings,
+        closed: None,
+    };
+    let on_open_sheet = footprint(31, "R1", Some(1));
+    let left_out_by_setting = footprint(32, "R2", Some(2));
+    let fitted_by_setting = footprint(33, "R3", None);
+    let decided = [on_open_sheet, left_out_by_setting, fitted_by_setting];
+    assert!(!sources.needs_closed(&decided));
+
+    let on_closed_sheet = footprint(34, "R4", Some(4));
+    assert!(sources.needs_closed(&[on_closed_sheet]));
+    let mounting_hole = footprint(35, "H1", None);
+    assert!(sources.needs_closed(&[mounting_hole]));
+}

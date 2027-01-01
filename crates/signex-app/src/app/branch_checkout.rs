@@ -229,7 +229,11 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | CompareBoardMsg::Exported(_)
             | CompareBoardMsg::DiskChecked { .. },
         )
-        | M::Output(BoardOutputMsg::StepBuilt { .. })
+        | M::Output(
+            BoardOutputMsg::StepBuilt { .. }
+            | BoardOutputMsg::GlbBuilt { .. }
+            | BoardOutputMsg::MarksRead { .. },
+        )
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })
@@ -444,8 +448,9 @@ fn block_diagram_during_checkout(message: &crate::app::BlockDiagramMsg) -> Durin
 }
 
 /// An export's results are held; starting one is refused. Every variant is
-/// named; the block diagram and notebook PDF exports, whose sub-messages
-/// start writes, are refused whole. An Export Job's off-thread results are
+/// named; the block diagram export, whose sub-messages start writes, is
+/// refused whole, and of the notebook PDF export only what was read, made or
+/// written is held. An Export Job's off-thread results are
 /// held: the job file read, the PNG pages written, a started run's steps, a
 /// job file read, written or listed for its tab, and the jobs scanned after
 /// a save. Starting a run (from a key, the palette or a save's wait), and
@@ -453,6 +458,7 @@ fn block_diagram_during_checkout(message: &crate::app::BlockDiagramMsg) -> Durin
 /// sorted by `bom_tab::checkout`.
 fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     use crate::app::ExportMsg as M;
+    use crate::app::NotebookPdfMsg as N;
     use crate::app::OutputJobMsg as J;
     use crate::app::output_job::AutoMsg as A;
     match message {
@@ -468,7 +474,10 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
             | J::Run(_)
             | J::Document(_)
             | J::Auto(A::JobsScanned { .. }),
-        ) => DuringCheckout::Hold,
+        )
+        | M::NotebookPdf(N::Inspected { .. } | N::Built { .. } | N::Written { .. }) => {
+            DuringCheckout::Hold
+        }
         M::OutputJob(
             J::RunRequested
             | J::JobPicked(_)
@@ -485,7 +494,7 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistExportAnyway
         | M::NetlistCancelIncomplete
         | M::BlockDiagram { .. }
-        | M::NotebookPdf { .. } => DuringCheckout::Refuse,
+        | M::NotebookPdf(_) => DuringCheckout::Refuse,
         M::BomStudio(studio) => crate::app::bom_tab::bom_studio_during_checkout(studio),
     }
 }

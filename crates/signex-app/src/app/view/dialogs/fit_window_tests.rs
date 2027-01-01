@@ -97,6 +97,7 @@ fn blank_preview() -> crate::app::state::PreviewState {
         variants: Vec::new(),
         quality: PdfQuality::Draft72,
         raster_generation: 0,
+        listed_from: None,
         source_path: None,
         export_status: None,
         unfinished_notes_said: None,

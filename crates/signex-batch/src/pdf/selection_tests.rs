@@ -74,6 +74,8 @@ fn child(id: u128, file: &str, page: Option<&str>) -> ChildSheet {
             .into_iter()
             .collect(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 
