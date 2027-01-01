@@ -4,6 +4,7 @@
 
 use super::snapshot::{ArcStroke, push_arc};
 use super::*;
+use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::schematic::{
     BodyFillShape, LibSymbol, PinLabelKind, PinMark, SCHEMATIC_TEXT_MM, SchematicDefaults,
     SymbolPrimitive, arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds,
@@ -54,14 +55,18 @@ pub(super) fn symbol_geometry_of(
     #[cfg(test)]
     LOWERINGS.with(|n| n.set(n.get() + 1));
     let mut primitives = lower_placed_symbol(lib, symbol, defaults);
-    // A text's own family is measured in the face it draws in (#4401).
+    // A text's own family is measured in the face it draws in (#4401): one
+    // not installed draws in the bundled default, so it is measured in that
+    // too (#4436).
     for primitive in &mut primitives {
         if let SymbolPrimitive::Text {
             family: Some(own), ..
         } = primitive
-            && let Some(drawn) = resolve_family(Some(own.as_str()), family)
         {
-            *own = drawn.to_string();
+            *own = resolve_family(Some(own.as_str()), family).map_or_else(
+                || BUNDLED_DEFAULT_FAMILY.to_string(),
+                |drawn| drawn.to_string(),
+            );
         }
     }
     match primitives_bounds_in(&primitives, family) {
