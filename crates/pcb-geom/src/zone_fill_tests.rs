@@ -426,10 +426,8 @@ fn a_pours_keepout_zone_cuts_the_pour() {
         ..Default::default()
     });
     b.zones.push(pours);
-    assert_eq!(
-        twice_area(&pieces(&b)),
-        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
-    );
+    // #4419: the pour keeps its clearance from a keepout that forbids pours.
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #4355: a part's own keepout that forbids pours keeps its placed square
@@ -455,10 +453,8 @@ fn a_parts_own_pours_keepout_cuts_the_pour_where_the_part_stands() {
         },
     }];
     b.footprints = vec![part];
-    assert_eq!(
-        twice_area(&pieces(&b)),
-        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
-    );
+    // #4419: the placed square plus the clearance.
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #2871: a pour cutout on the pour's layer is left empty as drawn, with no
