@@ -676,9 +676,11 @@ pub(crate) fn report_unusable_zone_holes(path: &std::path::Path, board: &PcbBoar
     }
 }
 
-/// One Messages line when `board`, just opened, has vias whose side has its
-/// own mask expansion and no tenting cell (#4486): such a side was open
-/// before #4469 and reads as covered since, so the user can mark it open.
+/// One Messages line when `board`, just opened or read again from disk, has
+/// vias whose side has its own mask expansion and no tenting cell (#4486):
+/// such a side was open before #4469 and reads as covered since, so the
+/// user can mark it open. The line is kept whole: what it means and how to
+/// fix it come past a plain warning's 160 bytes.
 pub(crate) fn report_vias_covered_without_tenting(
     i18n: &signex_i18n::I18n,
     path: &std::path::Path,
@@ -692,8 +694,10 @@ pub(crate) fn report_vias_covered_without_tenting(
         signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_BOARD_VIAS_COVERED_WITHOUT_TENTING)
             .arg("file", path.display().to_string())
             .arg("count", count);
-    let notice =
-        crate::app::core::event::Notice::new(crate::app::core::event::NoticeLevel::Warning, line);
+    let notice = crate::app::core::event::Notice::new(
+        crate::app::core::event::NoticeLevel::WordedWarning,
+        line,
+    );
     super::projector::log_notice(i18n, &notice);
 }
 
@@ -776,7 +780,7 @@ mod board_first_fit_tests;
 
 #[cfg(test)]
 #[path = "via_tenting_note_tests.rs"]
-mod via_tenting_note_tests;
+pub(crate) mod via_tenting_note_tests;
 
 #[cfg(test)]
 mod sheet_size_report_tests {

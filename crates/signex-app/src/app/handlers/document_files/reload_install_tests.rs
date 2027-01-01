@@ -479,6 +479,29 @@ fn a_board_read_back_with_an_item_past_the_coordinate_limit_names_it() {
     assert_eq!(shown.outline, read.outline, "kept as the file holds it");
 }
 
+/// #4486, #4536 review: a board read again from disk whose via has a side
+/// with its own mask expansion and no tenting cell says so in Messages,
+/// whole, once per read, as when it opens.
+#[test]
+fn a_board_read_back_with_a_via_covered_without_tenting_names_it() {
+    use crate::app::load_gateway::via_tenting_note_tests as note;
+    let _ = crate::diagnostics::logged_count("");
+    let mut open = Open::new(&BOARD, true);
+    let mut read = board(NEW);
+    let two_layers = note::board(vec![note::via(1, note::own_top_expansion())]);
+    read.layers = two_layers.layers;
+    read.vias = two_layers.vias;
+    for round in 1..=2 {
+        let document = RestoreJobDocument::Pcb(Box::new(read.clone()));
+        let (installed, _) = open.land(Ok(document), reload());
+        assert!(installed, "read {round}");
+        let notes = note::notes_about(&open.path);
+        assert_eq!(notes.len(), round, "read {round}: {notes:?}");
+        assert!(notes[0].contains("1 via has"), "{}", notes[0]);
+        assert!(notes[0].ends_with("Either way this note stops."), "{}", notes[0]);
+    }
+}
+
 /// The editor made for the file read back follows the app's snap switch.
 #[test]
 fn a_footprint_read_back_keeps_snapping_switched_off() {

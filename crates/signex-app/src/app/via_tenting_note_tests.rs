@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::diagnostics::logged_count;
 
-fn via(n: u128, top: ViaMaskSide) -> Via {
+/// A through via `n` whose top side is `top`.
+pub(crate) fn via(n: u128, top: ViaMaskSide) -> Via {
     Via {
         uuid: Uuid::from_u128(0x4486_1000 + n),
         position: Point::new(n as f64, 1.0),
@@ -33,7 +34,7 @@ fn via(n: u128, top: ViaMaskSide) -> Via {
 
 /// A two-layer board with `vias`, as read from a file with no tenting
 /// cells.
-fn board(vias: Vec<Via>) -> PcbBoard {
+pub(crate) fn board(vias: Vec<Via>) -> PcbBoard {
     let mut board: PcbBoard = serde_json::from_value(serde_json::json!({
         "uuid": Uuid::from_u128(0x4486),
         "thickness": 1.6,
@@ -49,7 +50,7 @@ fn board(vias: Vec<Via>) -> PcbBoard {
 
 /// The Messages lines that name `path` with the note, without any
 /// direction-isolation marks around the arguments.
-fn notes_about(path: &Path) -> Vec<String> {
+pub(crate) fn notes_about(path: &Path) -> Vec<String> {
     let file = path.display().to_string();
     let marks = [0x2068, 0x2069].map(|c| char::from_u32(c).expect("a mark"));
     (crate::diagnostics::recent_entries().into_iter())
@@ -75,6 +76,23 @@ fn a_board_with_covered_sides_of_its_own_expansion_is_noted_once_on_open() {
     let notes = notes_about(&noted);
     assert_eq!(notes.len(), 1, "one line on open: {notes:?}");
     assert!(notes[0].contains("2 vias have"), "{}", notes[0]);
+    // #4536 review point 7: kept whole, past a plain warning's 160 bytes,
+    // so what the change means and how to fix it are read.
+    assert!(notes[0].len() > 160, "{}", notes[0]);
+    assert!(
+        notes[0].ends_with("Either way this note stops."),
+        "{}",
+        notes[0]
+    );
+}
+
+/// The via with its own top expansion and no tenting cell, as the tests
+/// here and the reload test use it.
+pub(crate) fn own_top_expansion() -> ViaMaskSide {
+    ViaMaskSide {
+        expansion: MaskExpansion::Manual { mm: 0.05 },
+        tented: true,
+    }
 }
 
 /// One via gives the one-via wording. A blind via's own expansion on the

@@ -47,6 +47,8 @@ pub(crate) fn install_board(
 ) -> LandedRead {
     crate::app::load_gateway::report_unusable_zone_holes(at.path, &board);
     let i18n = &app.ui_state.i18n;
+    // A board read again says what its open says (#4486, #4227).
+    crate::app::load_gateway::report_vias_covered_without_tenting(i18n, at.path, &board);
     crate::app::board_limit_report::report(&app.document_state, at.path, &board, i18n);
     let is_repaired = crate::app::sheet_repairs::take_and_log_board(at.path, &mut board);
     // A board read from disk ends its sketch mode (#2234).
