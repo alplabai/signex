@@ -54,6 +54,7 @@ fn board_with_a_square_pour() -> PcbBoard {
             hatch_gap: 0.0,
             blanket: None,
             keepout_forbids: None,
+            source_fill: None,
             locked: false,
             unknown: Default::default(),
         }],

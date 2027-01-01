@@ -261,6 +261,7 @@ impl Signex {
 
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
+        super::source_fill_notes::report_source_fills(&path, &board);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
         warn_if_read_only(
             &self.ui_state.branding.product_name,

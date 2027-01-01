@@ -230,6 +230,9 @@ impl PlacedCopy {
             for hole in &mut zone.holes {
                 self.move_all(hole);
             }
+            for point in zone.source_fill_points_mut() {
+                *point = self.at(*point);
+            }
             out.zones.push(zone);
         }
         for graphic in &board.graphics {

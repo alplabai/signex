@@ -387,6 +387,7 @@ fn opening_a_board_with_an_unusable_zone_hole_warns_once() {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     });
@@ -410,4 +411,66 @@ fn opening_a_board_with_an_unusable_zone_hole_warns_once() {
     }));
 
     assert_eq!(warnings(), 1);
+}
+
+/// #4540: opening a board whose pours hold the fill their source file
+/// stored says once how many there are and that Repour replaces it; the
+/// open pours nothing, so the stored fill stays and no edit is made.
+#[test]
+fn opening_a_board_with_source_fills_says_how_many_and_pours_nothing() {
+    use signex_types::pcb::Point;
+    use signex_types::zone_source_fill::SourceFillPiece;
+    drop(signex_app::diagnostics::init_logging());
+    let dir = TempDir::with_prefix("source-fill-note-").unwrap();
+    let path = dir.path().join("board.snxpcb");
+    let marker = dir.path().display().to_string();
+    let square = |x: f64| {
+        vec![
+            Point { x, y: 0.0 },
+            Point { x: x + 4.0, y: 0.0 },
+            Point { x: x + 4.0, y: 4.0 },
+            Point { x, y: 4.0 },
+        ]
+    };
+    let marked = |n: u128, x: f64| -> signex_types::pcb::Zone {
+        let mut zone: signex_types::pcb::Zone = serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(n), "net": 0, "layer": "TopCopper",
+            "fill_type": "pour", "outline": square(x),
+        }))
+        .expect("a pour");
+        zone.source_fill = Some(vec![SourceFillPiece {
+            outline: square(x + 1.0)[..3].to_vec(),
+            holes: Vec::new(),
+        }]);
+        zone
+    };
+    let mut board = empty_pcb_board();
+    board.zones = vec![marked(1, 0.0), marked(2, 10.0)];
+    let said = || {
+        signex_app::diagnostics::recent_entries()
+            .iter()
+            .filter(|e| {
+                e.message.contains(&marker)
+                    && e.message
+                        .contains("2 pours hold the fill their source file stored")
+                    && e.message.contains("Repour")
+            })
+            .count()
+    };
+
+    let (mut app, _t) = Signex::new();
+    let _ = app.update(Message::File(FileMsg::PcbOpenFinished {
+        disk: None,
+        path: path.clone(),
+        title: "board".to_string(),
+        result: Ok(Box::new(board)),
+    }));
+
+    assert_eq!(said(), 1);
+    let engine = app
+        .document_state
+        .first_tab_board_engine(&path)
+        .expect("the board opened");
+    assert!(engine.board().zones.iter().all(|z| z.has_source_fill()));
+    assert!(!engine.can_undo(), "the open made no edit");
 }

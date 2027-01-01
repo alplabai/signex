@@ -286,6 +286,7 @@ fn a_non_finite_manifest_stackup_or_zone_number_fails_the_save() {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     };

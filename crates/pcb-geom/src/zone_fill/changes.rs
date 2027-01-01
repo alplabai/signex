@@ -85,6 +85,15 @@ impl Changes {
 /// something else differs, or when the boards cannot be compared item by
 /// item (a repeated id, or unchanged items in another order).
 pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
+    if before.zones != after.zones {
+        return None;
+    }
+    copper_changes(before, after)
+}
+
+/// [`changes`] whatever the zones do: the copper that differs, `None` when
+/// something else but the zones differs (#4540, `source`).
+pub(super) fn copper_changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     if !same_frame(before, after) {
         return None;
     }
@@ -122,9 +131,9 @@ pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     Some(out)
 }
 
-/// Whether everything of the two boards but their copper items is the
-/// same. Every field is named, so a new one is a compile error until it is
-/// sorted into the frame or the items.
+/// Whether everything of the two boards but their copper items and zones
+/// is the same. Every field is named, so a new one is a compile error until
+/// it is sorted into the frame or the items.
 fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
     let PcbBoard {
         uuid,
@@ -138,7 +147,7 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         footprints: _,
         segments: _,
         vias: _,
-        zones,
+        zones: _,
         graphics: _,
         texts: _,
         free,
@@ -161,7 +170,6 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         && *layers == b.layers
         && *setup == b.setup
         && *nets == b.nets
-        && *zones == b.zones
         && *dimensions == b.free.dimensions
         && *sketch == b.sketch
         && *options == b.options
@@ -183,7 +191,7 @@ fn changed<'a, T: PartialEq>(
 }
 
 /// [`changed`], with `same` telling a kept item from a changed one.
-fn changed_by<'a, T>(
+pub(super) fn changed_by<'a, T>(
     before: &'a [T],
     after: &'a [T],
     id: impl Fn(&T) -> Uuid,

@@ -161,6 +161,7 @@ fn sketch_pour_corners_win_over_the_shaped_zone_they_bake() {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     };

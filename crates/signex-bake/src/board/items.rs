@@ -129,6 +129,7 @@ fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError
             hatch_gap: 0.0,
             blanket: None,
             keepout_forbids: None,
+            source_fill: None,
             unknown: UnknownFields::default(),
             locked: false,
         };

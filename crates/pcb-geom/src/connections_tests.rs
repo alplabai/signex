@@ -103,6 +103,7 @@ fn pour() -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

@@ -116,6 +116,12 @@ pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {
         .arg("land", land)
 }
 
+/// The pour `pour` still holds the fill its source file stored, not
+/// poured here (#4540).
+pub fn source_fill(pour: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_SOURCE_FILL).arg("pour", pour)
+}
+
 /// A footprint's copper drawing (#2912) left out of the check: its place
 /// `index` among the footprint's drawings (text, no digit grouping), the
 /// footprint's `designator`, the drawing's `id` and why. A geometry error

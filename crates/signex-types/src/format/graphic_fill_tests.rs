@@ -94,5 +94,5 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     // 1.24 (#4365), 1.25 (#4371), 1.26 (#4380), 1.27 (#4383) and the
     // keepout token (#4355) came after it: this build reads 1.23 as its own.
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_23));
-    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_KEEPOUT_KINDS);
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_SOURCE_FILLS);
 }

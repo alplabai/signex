@@ -44,6 +44,7 @@ fn pour(edge_clearance: Option<f64>) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -121,7 +122,7 @@ fn an_older_build_opens_a_1_26_board_read_only() {
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_26).is_err());
     // 1.27 (#4383) and the keepout token (#4355) came after it: this build
     // reads 1.26 as its own.
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_KEEPOUT_KINDS);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_SOURCE_FILLS);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_26));
 }
 

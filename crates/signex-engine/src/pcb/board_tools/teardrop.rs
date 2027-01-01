@@ -169,6 +169,7 @@ fn teardrop_zone(board: &PcbBoard, id: Uuid, drop: pcb_geom::Teardrop) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

@@ -48,6 +48,9 @@ drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stoc
 # What the DRC caution, the DRC panel's notice and the fabrication note say
 # after the footprint's designator: one wording for the three (#4244).
 drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footprint version 0.0.1: the part's pins land on the wrong pads. For a part from the Stock library, tick its row in Update PCB and execute. A part without a library reference: replace its footprint by hand. A copy in your own library is still mirrored: redraw it there, then replace the footprint. A routed board needs rerouting after the replacement, then a new DRC run.
+# A pour that still holds the fill its source file stored (#4540): checked
+# as stored, a caution, the run stays clean. $pour is the pour's id.
+drc-note-source-fill = DRC: pour { $pour } holds the fill its source file stored, not poured here. Repour replaces it.
 # A pad whose shape cannot be built (#4288), so its copper was not checked;
 # $pad is one drc-note-pad-unbuildable-item or free-pad item.
 drc-note-pad-unbuildable = DRC: { $pad } was not checked, its shape cannot be built

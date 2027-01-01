@@ -349,6 +349,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         unmeasured_lengths: Vec::new(),
         pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);

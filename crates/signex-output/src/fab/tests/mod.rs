@@ -27,6 +27,7 @@ mod reference_sign;
 mod removed_rings;
 mod same_net;
 mod self_crossing;
+mod source_fills;
 mod unbuildable_openings;
 mod unbuildable_pads;
 mod uncomputed_copper_count;
@@ -276,6 +277,7 @@ fn zone(layer: &str) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

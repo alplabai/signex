@@ -39,9 +39,14 @@ impl ZoneFills {
             .filter_map(|(_, zone, why)| Some((*place.get(zone)?, *zone, *why)))
             .collect();
         unfilled.sort_by_key(|(index, _, _)| *index);
+        let source_fills = (self.source_fills.iter())
+            .filter(|zone| place.contains_key(zone))
+            .copied()
+            .collect();
         Cow::Owned(ZoneFills {
             fills,
             unfilled,
+            source_fills,
             unresolved_pockets: self.unresolved_pockets.clone(),
             grown: self.grown.clone(),
         })

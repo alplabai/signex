@@ -337,6 +337,7 @@ fn check_parts(
         unmeasured_lengths: super::length_groups::unmeasured_members(board),
         pending_strings: super::pending_strings::count(board),
         stale_stock_lands: super::stale_stock_lands(board),
+        source_fills: fills.source_fills().to_vec(),
         unknown_layers: super::unknown_layer_items(board),
     }
 }

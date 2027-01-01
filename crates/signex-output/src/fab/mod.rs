@@ -471,7 +471,15 @@ pub fn generate(
         (true, false) => unfilled_pours,
         (false, _) => 0,
     };
-    let mut notes = tally.notes(zones_not_filled);
+    // A pour holding its source file's fill (#4540) is written with it.
+    let source_fills = match (pours, extras.zone_fills.is_empty()) {
+        (true, false) => (board.zones.iter())
+            .filter(|z| z.fills_from_source())
+            .filter(on_copper)
+            .count(),
+        _ => 0,
+    };
+    let mut notes = tally.notes((zones_not_filled, source_fills));
     notes.extend(unknown_layers::notes(&unknown));
     Ok(FabSet { files, notes })
 }
