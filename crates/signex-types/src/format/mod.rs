@@ -59,6 +59,7 @@ mod pour_cutouts;
 mod refinement_extras;
 mod sch_rows;
 mod sch_token;
+mod sheet_font_extras;
 mod sheet_grid;
 mod sheet_template;
 mod sheet_template_rows;
@@ -102,6 +103,8 @@ mod board_sketch_tests;
 mod board_teardrops_tests;
 #[cfg(test)]
 mod body_style_tests;
+#[cfg(test)]
+mod body_text_family_tests;
 #[cfg(test)]
 mod bus_entry_tests;
 #[cfg(test)]
@@ -173,6 +176,8 @@ mod pcb_pad_mask_tests;
 #[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]
+mod pcb_pad_size_tests;
+#[cfg(test)]
 mod pcb_pad_thermal_tests;
 #[cfg(test)]
 mod pcb_rooms_tests;
@@ -195,6 +200,8 @@ mod refinement_tests;
 #[cfg(test)]
 mod removed_rings_tests;
 #[cfg(test)]
+mod sheet_font_tests;
+#[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
 mod sheet_grid_tests;
@@ -210,6 +217,8 @@ mod symbol_image_tests;
 mod tests;
 #[cfg(test)]
 mod text_extents_tests;
+#[cfg(test)]
+mod text_style_tests;
 #[cfg(test)]
 mod toml_coordinate_range_tests;
 #[cfg(test)]
@@ -259,11 +268,12 @@ pub use pcb_token::{
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
-    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_DIRECTIVE_LOOK,
-    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS,
-    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_NOTE_STYLE, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
-    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_SYMBOL_IMAGES,
+    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BODY_TEXT_FAMILY, SNXSCH_FORMAT_BUS_STYLE,
+    SNXSCH_FORMAT_CURVES, SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
+    SNXSCH_FORMAT_DIRECTIVE_LOOK, SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_FIELD_TEXTS,
+    SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_NOTE_STYLE,
+    SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
+    SNXSCH_FORMAT_SHEET_FONTS, SNXSCH_FORMAT_SYMBOL_IMAGES, SNXSCH_FORMAT_TEXT_STYLE,
     SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use sheet_template::{
@@ -607,7 +617,12 @@ impl SnxSchematic {
             wires,
             junctions,
             labels,
-            child_sheets: sheet_extras.child_sheets,
+            child_sheets: sheet_font_extras::apply(
+                sheet_extras.child_sheets,
+                &sheet_extras.sheet_name_fonts,
+                &sheet_extras.sheet_file_fonts,
+                &sheet_extras.sheet_entry_fonts,
+            ),
             no_connects: sheet_extras.no_connects,
             text_notes: sheet_extras
                 .text_notes
@@ -620,6 +635,9 @@ impl SnxSchematic {
                         .get(&note.uuid.to_string())
                         .cloned()
                         .or(note.font_family);
+                    if let Some(style) = sheet_extras.note_styles.get(&note.uuid.to_string()) {
+                        note.style = *style;
+                    }
                     note.locked = locked_objects.contains(note.uuid.to_string().as_str());
                     note.format = note_formats
                         .get(&note.uuid.to_string())
@@ -899,6 +917,7 @@ impl SnxPcb {
         let mut pad_rows: Vec<PcbPadRow> = Vec::new();
         for fp in &self.board.footprints {
             for pad in &fp.pads {
+                pad_shape_cells::refuse_negative_pad_size(pad, "pads", pad_rows.len())?;
                 let row = pad_to_row(pad, &fp.uuid.to_string())
                     .map_err(|e| non_finite_error("pads", pad_rows.len(), e))?;
                 pad_rows.push(row);

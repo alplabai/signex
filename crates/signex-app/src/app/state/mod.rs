@@ -106,8 +106,10 @@ mod project_modules;
 pub(crate) mod project_names;
 mod project_task;
 pub(crate) mod queries;
+mod quit_profile_writes;
 mod quit_wait_unsaved;
 mod rail_checks;
+pub(crate) mod reads;
 mod recovery_landing;
 mod reference_policy;
 mod revisions;
@@ -122,6 +124,8 @@ pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
 pub(crate) mod sheet_group;
+#[cfg(test)]
+mod sheet_in_view_tests;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
@@ -198,6 +202,9 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
+pub use quit_profile_writes::{
+    Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
+};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
@@ -249,8 +256,9 @@ pub struct Signex {
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
     /// The registered commands (`state/command_registry/`), filled once
-    /// while the app is made; `run_operands` takes its handlers from it.
-    pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
+    /// while the app is made; `run_operands` and an edit list take their
+    /// handlers from it, and `run_query` its queries.
+    pub(crate) commands: crate::app::command::AppCommands,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -495,6 +503,9 @@ pub struct NetlistIncompletePrompt {
     /// The prompt's list: one row per page left out of the netlist, from the
     /// same derivation as `messages` (`ExportIssues::omitted_pages`).
     pub omitted: Vec<OmittedPage>,
+    /// The sheet asked about and what `ctx` was taken from: after a branch
+    /// switch it is taken again.
+    pub(crate) taken: Option<(PathBuf, reads::ProjectTaken)>,
 }
 
 /// One printed page copy in the export file picker: the sheet file plus the
@@ -517,6 +528,28 @@ pub struct PdfExportRequest {
     /// The sheet placement `source` was descended into when the export was
     /// requested (#1133), read then because the dialog can outlive the tab.
     pub descended_placement: Option<signex_types::schematic::InstancePath>,
+    /// The list `files` was picked from; `None` when the export takes the
+    /// pages as they are now.
+    pub listed: Option<ListedPages>,
+}
+
+/// The pages a picker listed, and the project as it was then.
+#[derive(Debug, Clone)]
+pub struct ListedPages {
+    pub(crate) pages: std::collections::HashSet<PageKey>,
+    pub(crate) taken: reads::ProjectTaken,
+}
+
+impl ListedPages {
+    /// Whether the project was read again since and has other pages now:
+    /// `current`. What was picked may leave one of them out (#4445).
+    pub(crate) fn is_replaced_by(
+        &self,
+        current: &std::collections::HashSet<PageKey>,
+        docs: &DocumentState,
+    ) -> bool {
+        !self.taken.still_holds(docs) && self.pages != *current
+    }
 }
 
 pub struct DocumentState {

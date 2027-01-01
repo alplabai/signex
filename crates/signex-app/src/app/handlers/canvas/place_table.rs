@@ -3,11 +3,13 @@
 //! returns to Select, as a text note does.
 
 use iced::Task;
-use signex_types::schematic::{Point, SchDrawing, SchTable};
+use signex_types::schematic::{Point, SchDrawing};
 
 use super::super::super::*;
 use crate::app::command::RunShown;
+use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::sheet_table::table_command;
 
 impl Signex {
     pub(super) fn place_table_click(&mut self, p: Point) {
@@ -32,15 +34,8 @@ impl Signex {
 }
 
 fn place_table_click(app: &mut Signex, p: Point) {
-    let table = SchTable::new_typed(uuid::Uuid::now_v7(), p);
-    let placed = row_edit(
-        app,
-        RunShown::PLACED,
-        vec![signex_engine::Command::PlaceSchDrawing {
-            drawing: SchDrawing::Table(table),
-        }],
-    );
-    if placed {
+    let command = table_command(next_app_id(), p);
+    if row_edit(app, RunShown::PLACED, vec![command]) {
         app.interaction_state.current_tool = Tool::Select;
         app.interaction_state.active_canvas_mut().tool_preview = None;
     }
@@ -67,7 +62,7 @@ fn table_link_path(app: &Signex, link: &str) -> Option<std::path::PathBuf> {
     use crate::app::project_sheets::{
         lexically_normalize, resolve_child_reference, resolve_child_reference_quiet,
     };
-    let Some(carrier) = app.document_state.active_path.clone() else {
+    let Some(carrier) = app.sheet_in_view() else {
         return app.resolve_child_sheet_path(link);
     };
     let Some(dir) = carrier.parent() else {
@@ -82,7 +77,7 @@ fn table_link_path(app: &Signex, link: &str) -> Option<std::path::PathBuf> {
     }
     let target = lexically_normalize(&dir.join(trimmed));
     let docs = &app.document_state;
-    let known = docs.document_project(&carrier).is_some_and(|project| {
+    let known = docs.document_project(carrier).is_some_and(|project| {
         let fold = crate::app::state::project_case::fold_of(Some(project));
         super::relative_within(project.dir(), &target, fold).is_some()
             || docs

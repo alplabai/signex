@@ -11,6 +11,7 @@ use iced::{Event, Size, keyboard, mouse};
 use serde_json::json;
 
 use super::{CommandLogMsg, LogOutcome, LogRow, LogSource, PanelContext, PanelMsg, view};
+use crate::command::catalog::built_in_rows;
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_for_events};
 
 const WIDE: Size = Size::new(1400.0, 400.0);
@@ -129,6 +130,8 @@ fn two_picked_rows_show_their_script_and_copy_as_script() {
 
     let state = Arc::make_mut(&mut ctx.command_log);
     state.picked.extend(seqs.iter().copied());
+    let shown = state.clone().with_picked_script(built_in_rows());
+    ctx.command_log = Arc::new(shown);
     let laid = texts(&ctx, WIDE);
     assert!(has(&laid, "3 commands selected"), "{laid:#?}");
     assert!(has(&laid, "Copy as script"));

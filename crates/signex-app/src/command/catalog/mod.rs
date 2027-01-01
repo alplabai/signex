@@ -5,14 +5,15 @@
 #[cfg(test)]
 use signex_commands::AppCommandId;
 #[cfg(test)]
-use signex_commands::catalog::all_metadata;
+pub(crate) use signex_commands::catalog::all_metadata;
 use signex_i18n::{I18n, t};
 
 pub use signex_commands::catalog::{
     CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, IDS_TAKE_DESIGNATORS,
-    IDS_TAKE_ITEM_REFS, NETWORK_READ_GRANT, Operand, OperandKind, PathKey, PathShape,
-    all_command_ids, command_menu_message, fallback_label, ids_take_designators,
-    ids_take_item_refs, metadata_for, metadata_for_str, offered_in,
+    IDS_TAKE_ITEM_REFS, InstalledCatalog, NETWORK_READ_GRANT, Operand, OperandKind, PathKey,
+    PathShape, all_command_ids, command_menu_message, fallback_label, ids_take_designators,
+    ids_take_item_refs, ids_take_part_texts, metadata_for, metadata_for_str,
+    names_its_objects_or_none, offered_in,
 };
 
 #[cfg(test)]
@@ -22,6 +23,19 @@ pub(crate) use operand_convention::{
 
 #[cfg(test)]
 mod operand_convention;
+
+/// The built-in rows as the app installs them, for a test's own registry.
+#[cfg(test)]
+pub(crate) fn built_in_catalog() -> InstalledCatalog {
+    InstalledCatalog::built_in().expect("each built-in id has one row")
+}
+
+/// [`built_in_catalog`] made once, for a test with no app to ask.
+#[cfg(test)]
+pub(crate) fn built_in_rows() -> &'static InstalledCatalog {
+    static ROWS: std::sync::LazyLock<InstalledCatalog> = std::sync::LazyLock::new(built_in_catalog);
+    &ROWS
+}
 
 /// The text of a catalog row in a message language. The catalog itself is
 /// UI-free (`signex-commands`); every caller that renders a row imports this.

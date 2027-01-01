@@ -10,15 +10,17 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::{Command, StepOrigin};
 use signex_i18n::t;
 use signex_i18n_ids::{MessageId, Translatable};
+use signex_types::project::RailProblem;
 
+use super::copper_findings::run_board_then_check;
 use super::document_operands::named;
-use super::operand_handlers::refused;
+use super::operand_handlers::{AppRoute, refused};
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
 use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
 use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
-use super::wire_runs::with_corner;
-use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
+use super::window_values::with_window_values;
+use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::event::{Notice, NoticeLevel};
@@ -46,14 +48,16 @@ use crate::keymap::AppCommandId;
 pub(super) fn run_route(
     app: &mut Signex,
     command: &AppCommandId,
-    route: CommandRoute<OperandHandler>,
+    route: AppRoute,
     args: &CommandArgs,
 ) -> Ran {
     match route {
-        CommandRoute::GuiOnly => refused(NOT_RUN),
-        CommandRoute::Handler(handler) => handler(app, args),
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => {
+            refused(NOT_RUN)
+        }
+        CommandRoute::Handler(handler) | CommandRoute::Shell(Some(handler)) => handler(app, args),
         CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
-        CommandRoute::Query(query) => run_core_query(app, command, query, args),
+        CommandRoute::Report(report) => run_core_query(app, command, report, args),
     }
 }
 
@@ -71,7 +75,7 @@ pub(super) fn run_core(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let args = &*with_corner(app, command, args);
+    let args = &*with_window_values(app, command, args);
     let target = named(app, args);
     let sheet = command_sheet(app, args, &target).filter(|_| command.as_str() != "clear_preview");
     if let Some(sheet) = &sheet {
@@ -133,7 +137,8 @@ fn plan_and_run(
     {
         return waiting;
     }
-    // What a run starts in the background; only a footprint's starts any.
+    // What a run starts in the background: a footprint's, or the check a
+    // board edit is answered after.
     let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
@@ -151,7 +156,13 @@ fn plan_and_run(
             let cleared = app.document_state.clear_preview_at(&sheet);
             Ok(CommandOutcome::Answered(json!({ "cleared": cleared })))
         }
-        CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Board(plan) => run_board(app, plan)
+            .map(|answer| answer.map_or(CommandOutcome::Ran, CommandOutcome::Answered)),
+        CommandPlan::BoardThenCheck(plan) => {
+            let (outcome, check) = run_board_then_check(app, command, args, plan)?;
+            started = check;
+            Ok(outcome)
+        }
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
         CommandPlan::LayoutRules(plan) => run_layout_rules(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
@@ -288,7 +299,8 @@ fn run_sheet(
     })
 }
 
-fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
+/// Run `plan` as one undo step. What it answers, or `None` when it only ran.
+pub(super) fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Option<Value>, PlanRefusal> {
     let BoardPlan {
         board,
         commands,
@@ -319,15 +331,16 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
     }
     Ok(match answer {
         // With nothing run the answer stands: a dry run keeps its own `changed`.
-        BoardAnswer::Planned(answer) => match changed {
+        BoardAnswer::Planned(answer) => Some(match changed {
             Some(changed) => with_changed(answer, changed),
             None => answer,
-        },
+        }),
         BoardAnswer::Read(ReadBoard(read)) => {
             let engine = (app.document_state.board_engine(&board))
                 .ok_or_else(|| "the board is not open".to_string())?;
-            read(&board, engine, changed.unwrap_or(false))
+            Some(read(&board, engine, changed.unwrap_or(false)))
         }
+        BoardAnswer::Ran => None,
     })
 }
 
@@ -417,8 +430,13 @@ fn run_project_edit(
         }
         ProjectEdit::Requirement(command) => (app.apply_project_requirement(project, &command))
             .map_err(|problem| problem.to_string().into()),
-        ProjectEdit::Rail(command) => (app.apply_project_rail(project, &command))
-            .map_err(|problem| rail_refused(problem.to_string())),
+        ProjectEdit::Rail(command) => {
+            (app.apply_project_rail(project, &command)).map_err(|problem| match problem {
+                // Said as the other edits of a held project say it.
+                RailProblem::Held(line) => PlanRefusal::Text(line),
+                problem => rail_refused(problem.to_string()),
+            })
+        }
         ProjectEdit::Font(command) => (app.apply_project_font(project, &command))
             .map_err(|problem| PlanRefusal::Named(font_problem_words(&problem))),
     }

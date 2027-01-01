@@ -150,9 +150,10 @@ pub use setup_profile::{
 };
 pub use tasks::{MAX_TASK_CHARS, ProjectTask, TASKS_KEY, TaskProblem, TaskTarget};
 pub use token::{
-    SNXPRJ_FORMAT_BOM_PICKS, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
-    SNXPRJ_FORMAT_PIN_INSIDE_MARKS, SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_SYMBOL_IMAGES,
-    SNXPRJ_FORMAT_TASKS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    SNXPRJ_FORMAT_BODY_TEXT_FAMILY, SNXPRJ_FORMAT_BOM_PICKS, SNXPRJ_FORMAT_LIB_SYMBOLS,
+    SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
+    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_SYMBOL_IMAGES, SNXPRJ_FORMAT_TASKS,
+    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
     snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
@@ -212,9 +213,9 @@ pub enum LibraryEntryKind {
     /// `*.snxlib/` directory inside the project directory. `path` is
     /// relative to `ProjectData::dir`.
     ProjectLocal,
-    /// Shared library on the user's machine — `path` is absolute.
+    /// Shared library on the user's machine; Signex writes `path` absolute.
     Shared,
-    /// Global / system library — `path` is absolute.
+    /// Global / system library; Signex writes `path` absolute.
     Global,
 }
 
@@ -227,7 +228,9 @@ pub enum LibraryEntryKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LibraryEntry {
     /// On-disk location. Relative to the project dir for
-    /// [`LibraryEntryKind::ProjectLocal`]; absolute for the others.
+    /// [`LibraryEntryKind::ProjectLocal`]; Signex writes the others
+    /// absolute, and a relative one (a file edited by hand) is read
+    /// against the project dir too (#4217).
     pub path: PathBuf,
     pub kind: LibraryEntryKind,
     /// `library_id` from `library.toml`, populated after first open
@@ -467,15 +470,15 @@ impl ProjectData {
         self.rules.is_none() && self.unknown.get(RULES_KEY).is_some()
     }
 
-    /// Resolve a [`LibraryEntry`]'s `path` to an absolute path. Project-
-    /// local entries are joined against `dir`; shared/global entries
-    /// are returned as-is. Used by both the auto-mount loop and the
-    /// project-tree renderer.
+    /// Resolve a [`LibraryEntry`]'s `path` to the file it names, normalized
+    /// so one file has one spelling: a relative one, of any kind, is read
+    /// against the project's folder `dir`, never the process's working
+    /// folder (#4217). Every reader of a declared library reads it through
+    /// [`crate::lexical_path::resolve_declared`]: here for the auto-mount
+    /// loop, the project tree, placing and the library sweeps, directly for
+    /// `document_info`'s answer and the CLI's scrub.
     pub fn resolve_library_path(&self, entry: &LibraryEntry) -> PathBuf {
-        match entry.kind {
-            LibraryEntryKind::ProjectLocal => PathBuf::from(&self.dir).join(&entry.path),
-            LibraryEntryKind::Shared | LibraryEntryKind::Global => entry.path.clone(),
-        }
+        crate::lexical_path::resolve_declared(Path::new(&self.dir), &entry.path)
     }
 }
 

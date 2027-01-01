@@ -286,8 +286,10 @@ Code: `crates/signex-app/src/app/bom_tab/edit/`.
   edited as one step of the project's General history
   (`ProjectBomCommand::AddAlternates`). A line can keep a list only when its id
   is a line key (`<library id>/<row id>` or `mpn:<MPN>`); a line named by its
-  parts refuses with a Messages line. The per-variant override of mockup row 113
-  is not stored yet.
+  parts refuses with a Messages line. While an extension's lease hook holds
+  the project file, Messages shows the hold's own line once and the Add MPN
+  card or the move stays open as it was. The per-variant override of mockup
+  row 113 is not stored yet.
 - **Row menu** (right press): Add MPN…, Show approved MPNs, Find alternates,
   Cross-probe to schematic, Copy MPN. Each is greyed when it has nothing to act
   on (`menu_live`). It opens at the pointer.

@@ -38,6 +38,7 @@ pub mod timing;
 pub mod variant_fit;
 pub mod view_raster;
 
+pub use assembly::not_fitted::footprint_side;
 pub use assembly::{
     AssemblyDrawing, AssemblyInk, AssemblyMark, assembly_drawing, assembly_drawing_marked,
     assembly_ink,

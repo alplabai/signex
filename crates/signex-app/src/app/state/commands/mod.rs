@@ -25,16 +25,22 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::pad_align::AlignOp;
 use crate::app::project_sheets::ChildReferenceRefusal;
 
+mod added_objects;
+mod align;
 pub(crate) mod arrange;
 mod auto_place;
 pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
 pub(crate) mod board_areas;
+pub(crate) mod board_dimensions;
+pub(crate) mod board_free;
 pub(crate) mod board_graphics;
 pub(crate) mod board_items;
+pub(crate) mod board_layer_colors;
 pub(crate) mod board_layers;
 mod board_layout_plan;
+mod board_operands;
 pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
@@ -43,16 +49,20 @@ pub(crate) mod board_rooms;
 pub(crate) mod board_route;
 mod board_rules;
 mod board_strings;
+pub(crate) mod board_then_check;
 mod board_tools;
 pub(crate) mod board_waivers;
+pub(crate) mod bus_entries;
 pub(crate) mod curves;
 pub(crate) mod dimensions;
 pub(crate) mod directives;
 pub(crate) mod drawing;
 pub(crate) mod drc_rules;
 mod edit_sheet;
+mod footprint_moves;
 mod footprint_pads;
 pub(crate) mod footprints;
+pub(crate) mod harness;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
 pub(crate) mod job_edits;
@@ -60,6 +70,7 @@ pub(crate) mod job_gerber;
 pub(crate) mod job_profiles;
 pub(crate) mod layout_rules;
 pub(crate) mod length_groups;
+mod length_tuning;
 mod mechanical_pairs;
 pub(crate) mod modules;
 mod net_class;
@@ -71,6 +82,7 @@ pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
 pub(crate) mod place_room;
 pub(crate) mod placements;
+mod pour_slice;
 mod preview;
 pub(crate) mod project_data;
 pub(crate) mod project_lists;
@@ -78,21 +90,27 @@ pub(crate) mod project_requirements;
 pub(crate) mod project_version_control;
 pub(crate) mod properties;
 pub(crate) mod reannotate;
+pub(crate) mod replace_text;
 pub(crate) mod room_answer;
 pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
+pub(crate) mod sheet_drawings;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
+pub(crate) mod sheet_table;
+pub(crate) mod sheet_targets;
+pub(crate) mod split_wire;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
-pub(crate) mod transform;
+mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use board_then_check::BoardThenCheckPlan;
 pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
 pub(crate) use footprint_pads::{footprint_of, pad_centres, pads_answer};
 pub(crate) use net_class::ClassPickPlan;
@@ -118,6 +136,8 @@ pub(crate) enum CommandPlan {
     /// The edit preview of this sheet taken away: no edit of the sheet.
     ClearPreview(PathBuf),
     Board(BoardPlan),
+    /// A board edit whose answer waits for a DRC check of its copper.
+    BoardThenCheck(BoardThenCheckPlan),
     Project(ProjectPlan),
     LayoutRules(LayoutRulesPlan),
     Diagram(DiagramPlan),
@@ -289,6 +309,27 @@ pub(crate) type CoreHandler =
 /// The commands of the core, by id. `scripts/check_sheet_change_seam.sh`
 /// reads the handlers' names here.
 pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
+    ("align_bottom", DocumentState::plan_align_bottom),
+    (
+        "align_horizontal_centers",
+        DocumentState::plan_align_horizontal_centers,
+    ),
+    ("align_left", DocumentState::plan_align_left),
+    ("align_right", DocumentState::plan_align_right),
+    ("align_to_grid", DocumentState::plan_align_to_grid),
+    ("align_top", DocumentState::plan_align_top),
+    (
+        "align_vertical_centers",
+        DocumentState::plan_align_vertical_centers,
+    ),
+    (
+        "distribute_horizontally",
+        DocumentState::plan_distribute_horizontally,
+    ),
+    (
+        "distribute_vertically",
+        DocumentState::plan_distribute_vertically,
+    ),
     ("arrange_in_room", DocumentState::plan_arrange_in_room),
     ("auto_place", DocumentState::plan_auto_place),
     ("bind_timing_lane", DocumentState::plan_bind_timing_lane),
@@ -301,6 +342,25 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "bring_drawings_to_front",
         DocumentState::plan_bring_drawings_to_front,
     ),
+    ("bring_to_front", DocumentState::plan_bring_to_front),
+    ("move_to_front", DocumentState::plan_bring_to_front),
+    ("send_to_back", DocumentState::plan_send_to_back),
+    // One turn under two ids each; the catalog keeps both.
+    ("rotate_clockwise", DocumentState::plan_rotate_clockwise),
+    ("rotate_selection_cw", DocumentState::plan_rotate_clockwise),
+    (
+        "rotate_counterclockwise",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    (
+        "rotate_selection",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    ("mirror_x", DocumentState::plan_mirror_x),
+    ("flip_selected_x", DocumentState::plan_mirror_x),
+    ("mirror_y", DocumentState::plan_mirror_y),
+    ("flip_selected_y", DocumentState::plan_mirror_y),
+    ("flip_selection", DocumentState::plan_flip_selection),
     ("delete_module", DocumentState::plan_delete_module),
     ("delete_selection", DocumentState::plan_delete_selection),
     ("edit_no_erc_rules", DocumentState::plan_edit_no_erc_rules),
@@ -332,6 +392,10 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("set_board_outline", DocumentState::plan_set_board_outline),
     ("set_board_panel", DocumentState::plan_set_board_panel),
     ("set_board_room", DocumentState::plan_set_board_room),
+    (
+        "set_footprint_position",
+        DocumentState::plan_set_footprint_position,
+    ),
     (
         "set_footprint_rotation",
         DocumentState::plan_set_footprint_rotation,
@@ -380,7 +444,22 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_place_aligned_dimension,
     ),
     ("place_blanket", DocumentState::plan_place_blanket),
+    (
+        "place_board_diff_pair",
+        DocumentState::plan_place_board_diff_pair,
+    ),
+    (
+        "place_board_multi_route",
+        DocumentState::plan_place_board_multi_route,
+    ),
+    (
+        "place_board_quick_route",
+        DocumentState::plan_place_board_quick_route,
+    ),
     ("place_board_room", DocumentState::plan_place_board_room),
+    ("place_board_route", DocumentState::plan_place_board_route),
+    ("place_board_track", DocumentState::plan_place_board_track),
+    ("place_board_via", DocumentState::plan_place_board_via),
     ("place_bus", DocumentState::plan_place_bus),
     ("place_compile_mask", DocumentState::plan_place_compile_mask),
     ("place_diff_pair", DocumentState::plan_place_diff_pair),
@@ -411,7 +490,18 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "repair_pin_junctions",
         DocumentState::plan_repair_pin_junctions,
     ),
+    ("add_board_arc", DocumentState::plan_add_board_arc),
+    (
+        "add_board_dimension",
+        DocumentState::plan_add_board_dimension,
+    ),
+    ("add_board_pad", DocumentState::plan_add_board_pad),
+    ("add_board_string", DocumentState::plan_add_board_string),
+    ("move_board_origin", DocumentState::plan_move_board_origin),
     ("reset_board_origin", DocumentState::plan_reset_board_origin),
+    ("reset_layer_colors", DocumentState::plan_reset_layer_colors),
+    ("set_layer_color", DocumentState::plan_set_layer_color),
+    ("slice_board_pours", DocumentState::plan_slice_board_pours),
     ("sync_sheet_pins", DocumentState::plan_sync_sheet_pins),
     (
         "place_board_polygon_pour",
@@ -429,6 +519,7 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "remove_length_group",
         DocumentState::plan_remove_length_group,
     ),
+    ("add_board_graphic", DocumentState::plan_add_board_graphic),
     ("set_board_graphic", DocumentState::plan_set_board_graphic),
     ("set_length_group", DocumentState::plan_set_length_group),
     (
@@ -609,6 +700,18 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "swap_schematic_pins",
         DocumentState::plan_swap_schematic_pins,
     ),
+    ("add_bus_entry", DocumentState::plan_add_bus_entry),
+    (
+        "add_harness_connector",
+        DocumentState::plan_add_harness_connector,
+    ),
+    ("add_harness_entry", DocumentState::plan_add_harness_entry),
+    ("add_harness_wire", DocumentState::plan_add_harness_wire),
+    ("add_sheet_drawing", DocumentState::plan_add_sheet_drawing),
+    ("add_sheet_table", DocumentState::plan_add_sheet_table),
+    ("split_wire", DocumentState::plan_split_wire),
+    ("tune_diff_pair", DocumentState::plan_tune_diff_pair),
+    ("tune_net_length", DocumentState::plan_tune_net_length),
 ];
 
 /// The document the call names, or why it names none.

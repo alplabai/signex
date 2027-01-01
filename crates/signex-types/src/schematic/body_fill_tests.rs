@@ -97,6 +97,7 @@ fn closed_polylines_and_circles_take_it_but_open_shapes_and_text_do_not() {
             justify_v: VAlign::Bottom,
             bold: false,
             italic: false,
+            font_family: None,
         },
     ]);
     let shapes = default_body_fill_shapes(Some(&lib), &placed());

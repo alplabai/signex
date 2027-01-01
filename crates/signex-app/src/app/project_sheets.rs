@@ -644,6 +644,18 @@ pub(crate) fn assemble_project_sheets_confined_from(
     assemble_project_sheets_with(&held, pages, root_path, fold, false, &read)
 }
 
+/// The set of the sheets `load` gives, each already read or held: it reads
+/// no file and raises no Messages line.
+pub(crate) fn assemble_loaded_sheets(
+    load: &dyn Fn(&Path) -> Result<Option<SchematicSheet>, SheetUnreadable>,
+    pages: &[PathBuf],
+    root_path: &Path,
+    fold: CaseFold,
+) -> ProjectSheetSet {
+    let assembled = assemble::assemble_sheets(load, pages, root_path, fold, |_| {});
+    ProjectSheetSet::from_assembled(assembled, Some(root_path.to_path_buf()), fold)
+}
+
 fn assemble_project_sheets_with(
     open: &dyn Fn(&Path) -> Option<SchematicSheet>,
     pages: &[PathBuf],
@@ -864,6 +876,8 @@ mod tests {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 

@@ -41,7 +41,11 @@ fn rename_regroup(app: &Signex, target: TextTarget, value: &str) -> Option<Renam
     let names_a_net = match target {
         TextTarget::Label(_) => true,
         TextTarget::SymbolValue(id) => before.symbols.iter().any(|s| s.uuid == id && s.is_power),
-        TextTarget::SymbolReference(_) | TextTarget::TextNote(_) => false,
+        TextTarget::SymbolReference(_)
+        | TextTarget::TextNote(_)
+        | TextTarget::SheetName(_)
+        | TextTarget::SheetFileName(_)
+        | TextTarget::SheetEntry(_) => false,
     };
     if !names_a_net {
         return None;

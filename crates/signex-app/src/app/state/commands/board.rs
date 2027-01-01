@@ -43,6 +43,8 @@ pub(crate) enum BoardAnswer {
     Planned(Value),
     /// Read from the board as the run left it.
     Read(ReadBoard),
+    /// Nothing but that it ran, also when there was nothing to change.
+    Ran,
 }
 
 impl BoardAnswer {

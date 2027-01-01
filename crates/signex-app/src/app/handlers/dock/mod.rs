@@ -61,7 +61,11 @@ mod sch_library;
 mod search_prefs_persist;
 #[cfg(test)]
 mod sheet_draft_save_all_tests;
+#[cfg(test)]
+mod sheet_font_row_tests;
 mod sheet_variables;
+#[cfg(test)]
+mod text_style_row_tests;
 #[cfg(test)]
 mod title_block_persist_tests;
 mod title_menu;
@@ -275,6 +279,16 @@ fn handle_dock_message(app: &mut Signex, msg: DockMessage) -> Task<Message> {
                 crate::diagnostics::log_warning(why);
                 Task::none()
             });
+            return Task::batch([task, app.finish_update()]);
+        }
+        // The mirror boxes of a placed part: X is top to bottom, `mirror_y`.
+        let mirror = match panel_msg {
+            crate::panels::PanelMsg::ToggleSymbolMirrorX(part) => Some(("mirror_y", *part)),
+            crate::panels::PanelMsg::ToggleSymbolMirrorY(part) => Some(("mirror_x", *part)),
+            _ => None,
+        };
+        if let Some((command, part)) = mirror {
+            let task = app.mirror_part_in_view(command, part);
             return Task::batch([task, app.finish_update()]);
         }
         if app.handle_dock_library_browser_message(panel_msg)

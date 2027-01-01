@@ -4,6 +4,7 @@
 //! `crate::input_bench`; `docs/PERFORMANCE.md` has the how.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use signex_types::theme::ThemeId;
 
@@ -12,6 +13,7 @@ use iced::advanced::widget::{Id, operate};
 use iced::{Point, Rectangle, Subscription, Task};
 
 use super::pan_zoom_bench::{selected_adapter, write_file};
+use crate::app::core::ports::effect::InstalledPorts;
 use crate::app::{Message, Signex, UiMsg};
 use crate::input_bench::{
     self, Facts, InputBench, InputBenchConfig, InputBenchMsg, LOAD_TIMEOUT, Phase, Player, Row,
@@ -61,11 +63,12 @@ fn locked(player: &std::sync::Mutex<Player>) -> std::sync::MutexGuard<'_, Player
 impl Signex {
     /// [`Signex::boot`] with the bench armed, and for a script with its
     /// document open in place of the command line's.
-    pub fn boot_input_bench(
+    pub(crate) fn boot_input_bench(
         config: InputBenchConfig,
         paths: Vec<PathBuf>,
+        ports: Option<Arc<InstalledPorts>>,
     ) -> (Box<Self>, Task<Message>) {
-        boot_input_bench(config, paths)
+        boot_input_bench(config, paths, ports)
     }
 
     /// Looks for the script's document ten times a second, and is gone before
@@ -199,12 +202,16 @@ impl Signex {
     }
 }
 
-fn boot_input_bench(config: InputBenchConfig, paths: Vec<PathBuf>) -> (Box<Signex>, Task<Message>) {
+fn boot_input_bench(
+    config: InputBenchConfig,
+    paths: Vec<PathBuf>,
+    ports: Option<Arc<InstalledPorts>>,
+) -> (Box<Signex>, Task<Message>) {
     let recorded = match config.source {
         Source::Person(_) => recorded_after(SETTLE),
         Source::Sample | Source::Document(_) => Task::none(),
     };
-    let (mut app, task) = Signex::boot_boxed(paths);
+    let (mut app, task) = Signex::boot_boxed(paths, ports);
     app.benches.input = Some(InputBench::new(config));
     input_bench::listen();
     (app, Task::batch([task, recorded]))

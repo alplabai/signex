@@ -8,14 +8,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
-use signex_io_memory::MemoryPersonalStore;
+use signex_io::{BindEpoch, Failure, ProjectLease, RecoveryStore, StoreKey};
+use signex_io_memory::{MemoryPersonalStore, MemoryRecoveryStore};
 use signex_io_native::{
     Bin, DistributorClients, Keychain, LibraryOpener, NativeArtifactSink, NativeConverter,
     NativeDistributors, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots,
-    NativeVault, NativeVersionHistory, NativeVersionRecorder, OpenedLibrary, OsBin, OsKeychain,
-    ScopedFs, open_library, open_server,
+    NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease,
+    NativeRecoveryStore, NativeRoots, NativeVault, NativeVersionHistory, NativeVersionRecorder,
+    OpenedLibrary, OsBin, OsKeychain, ScopedFs, open_library, open_server,
 };
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::distributors::keyring::KeyringError;
@@ -34,9 +34,9 @@ use crate::library::database_mounts::{self, DatabaseOpenEnv};
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
 /// roots, the reader of picked files, which holds none, the store of the
-/// person's own records, which holds their data folder alone, the
-/// distributors, the person's credentials and the runner of library
-/// converters.
+/// person's own records, which holds their data folder alone, the store of
+/// the recovery copies, which holds its own folder, the distributors, the
+/// person's credentials and the runner of library converters.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -47,10 +47,45 @@ pub fn native_ports() -> PortSet {
 /// file, a link, config includes) is the project folder's say, not the
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
+/// Its recovery copies are not in memory: they are kept in the person's
+/// recovery folder, as a window run keeps them ([`persons_recovery_store`]).
 pub fn headless_ports() -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(held, RecycleBin::default(), Opener::Refuse)
         .with_personal_store(Box::new(MemoryPersonalStore::new()))
+        .with_recovery_store(persons_recovery_store())
+}
+
+/// What a volume whose case rule cannot be probed is taken for: the rule of
+/// the volumes this host normally has, so a probe that fails now and then
+/// gives one answer every time.
+pub(crate) const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// The store of the recovery copies in the person's recovery folder. The
+/// first request asks for that folder: a run that builds its ports first may
+/// still name another config root (`set_config_root_override`).
+pub(crate) fn persons_recovery_store() -> Box<dyn RecoveryStore> {
+    let dir = crate::autosave::default_recovery_dir;
+    recovery_store_in(dir, crate::app::probe_directory_case)
+}
+
+/// The recovery store in the folder `dir` names, where `probe` says whether
+/// a volume ignores case and the host's usual rule stands in for it.
+fn recovery_store_in(
+    dir: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> Box<dyn RecoveryStore> {
+    Box::new(NativeRecoveryStore::new(dir, HOST_IGNORES_CASE, probe))
+}
+
+/// [`headless_ports`] with the recovery copies in `dir`, a test's own folder,
+/// where `probe` says whether a volume ignores case.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) fn ports_keeping_copies_in(
+    dir: PathBuf,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> PortSet {
+    headless_ports().with_recovery_store(recovery_store_in(move || Some(dir), probe))
 }
 
 /// The store of the person's own records in their real data folder, for the
@@ -65,6 +100,7 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(Arc::clone(&held), bin, Opener::Native)
         .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
+        .with_recovery_store(persons_recovery_store())
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
         .with_foreign_converter(Box::new(NativeConverter))
 }
@@ -134,7 +170,8 @@ pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
     let ports = ports_over(held, RecycleBin::default(), Opener::Refuse)
-        .with_personal_store(Box::new(MemoryPersonalStore::new()));
+        .with_personal_store(Box::new(MemoryPersonalStore::new()))
+        .with_recovery_store(Box::new(MemoryRecoveryStore::new(|_| None)));
     Ok((ports, epoch))
 }
 
@@ -196,7 +233,7 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_document_store(Box::new(
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
-        .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(artifact_sink_over(Arc::clone(&held))))
         .with_picked_files(Box::new(NativePickedFiles))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
@@ -205,6 +242,13 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_distributors(distributors(browser))
         .with_credential_vault(credential_vault())
         .with_library_store(Box::new(NativeLibraryStore::new(Box::new(AppLibraries))))
+}
+
+/// The artifact sink over `held`, whose granted folder listings say the
+/// case rule of the listed folder judged on its own entries, nothing above
+/// it read (#4348).
+fn artifact_sink_over(held: Arc<ScopedFs>) -> NativeArtifactSink {
+    NativeArtifactSink::new(held).with_case_probe(crate::app::probe_folder_case)
 }
 
 /// How the app opens a library: a server's only at an origin the person
@@ -247,3 +291,7 @@ fn opened_stub(stub: crate::test_adapter::library::StubLibrary) -> OpenedLibrary
         StubLibrary::Server(server) => OpenedLibrary::Server(server),
     }
 }
+
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;

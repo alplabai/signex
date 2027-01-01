@@ -162,6 +162,8 @@ fn write_parent(dir: &Path, file: &str, places: &str) -> PathBuf {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let sheet = SchematicSheet {
         uuid: Uuid::now_v7(),

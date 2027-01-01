@@ -28,7 +28,7 @@ mod images;
 #[cfg(test)]
 mod images_tests;
 mod labels;
-pub(crate) use labels::port_flag_area;
+pub(crate) use labels::{port_flag_area, printed_port_flag};
 mod layout_text;
 mod markers;
 mod not_fitted;
@@ -38,6 +38,7 @@ mod repeat_stack;
 mod rich_note;
 mod sch_table;
 mod sheet_entries;
+mod sheet_text;
 mod symbol_pictures;
 #[cfg(test)]
 mod symbol_pictures_tests;
@@ -57,6 +58,8 @@ pub use symbol_pictures::drawn_images;
 mod annotation_drawing_tests;
 #[cfg(test)]
 mod curve_drawing_tests;
+#[cfg(test)]
+mod drawing_colour_tests;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SvgTextAlign {
@@ -429,6 +432,7 @@ mod tests {
                 rotation: 0.0,
                 font_size: 2.0,
                 font_family: family.map(str::to_string),
+                style: Default::default(),
                 justify_h: Default::default(),
                 justify_v: Default::default(),
                 locked: false,
@@ -511,6 +515,7 @@ mod tests {
                 justify_v: Default::default(),
                 hidden: false,
                 font_family: None,
+                style: Default::default(),
             }),
             instances: vec![entry(1, "R1"), entry(2, "R101")],
             ..Default::default()

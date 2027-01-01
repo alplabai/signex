@@ -71,7 +71,9 @@ mod place_drawing;
 pub(crate) use crate::app::state::commands::placements::{
     GLOBAL_PORT_SHAPE, default_shape, line_drawing, rect_drawing,
 };
-pub(crate) use place_drawing::{arc_drawing, circle_drawing, polyline_drawing};
+pub(crate) use crate::app::state::commands::sheet_drawings::{
+    arc_drawing, circle_drawing, polyline_drawing,
+};
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;
@@ -88,6 +90,8 @@ mod shape_tool;
 pub(crate) use shape_tool::previewed_polyline;
 #[cfg(test)]
 mod shape_tool_tests;
+#[cfg(test)]
+mod sheet_click_pin_tests;
 mod sheet_tool;
 pub use sheet_tool::SheetPlaceJobs;
 pub(crate) use sheet_tool::previewed_child_sheet;
@@ -190,8 +194,8 @@ impl Signex {
         open_selected_child_sheet(self)
     }
 
-    /// The document a reported cursor point belongs to: the active schematic,
-    /// else the active tab (a PCB has no `active_path`). `active_path` comes
+    /// The document a reported cursor point belongs to: the sheet in view,
+    /// else the active tab (a PCB tab is no sheet). The sheet in view comes
     /// first because an undocked schematic window's event swaps it but not
     /// `active_tab`. An undocked PCB window's event swaps both (#494), and
     /// both then name its tab.
@@ -629,7 +633,7 @@ fn open_selected_child_sheet(app: &mut Signex) -> Option<Task<Message>> {
 }
 
 fn cursor_document_now(app: &Signex) -> Option<&std::path::Path> {
-    app.document_state.active_path.as_deref().or_else(|| {
+    app.sheet_in_view().or_else(|| {
         app.document_state
             .tabs
             .get(app.document_state.active_tab)

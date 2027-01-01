@@ -9,24 +9,49 @@ use serde::Serialize;
 use serde_json::Value;
 use signex_types::check::CheckReport;
 
+mod added_objects;
+mod board_objects;
 mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
+mod length_tuning;
 mod mechanical_pairs;
 mod rule_sets;
 #[cfg(test)]
 mod tests;
 
+pub use added_objects::SheetObjectsReply;
+pub use board_objects::{
+    BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
+};
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
     const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for BoardDimensionReply {
+    const COMMANDS: &'static [&'static str] = &["add_board_dimension"];
+}
+
+impl CommandReply for BoardObjectReply {
+    const COMMANDS: &'static [&'static str] =
+        &["add_board_arc", "add_board_pad", "add_board_string"];
+}
+
+impl CommandReply for BoardOriginReply {
+    const COMMANDS: &'static [&'static str] = &["move_board_origin"];
+}
+
+impl CommandReply for BoardPourSliceReply {
+    const COMMANDS: &'static [&'static str] = &["slice_board_pours"];
 }
 
 impl CommandReply for BoardStringReply {
@@ -45,12 +70,28 @@ impl CommandReply for DocumentList {
     const COMMANDS: &'static [&'static str] = &["list_documents"];
 }
 
+impl CommandReply for LengthTuningReply {
+    const COMMANDS: &'static [&'static str] = &["tune_diff_pair", "tune_net_length"];
+}
+
 impl CommandReply for RuleSetReply {
     const COMMANDS: &'static [&'static str] = &["rules_set_unapply"];
 }
 
 impl CommandReply for MechanicalPairsReply {
     const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
+}
+
+impl CommandReply for SheetObjectsReply {
+    const COMMANDS: &'static [&'static str] = &[
+        "add_bus_entry",
+        "add_harness_connector",
+        "add_harness_entry",
+        "add_harness_wire",
+        "add_sheet_drawing",
+        "add_sheet_table",
+        "split_wire",
+    ];
 }
 
 /// A reply type: the commands it answers, and its schema.
@@ -61,12 +102,18 @@ const fn typed<T: CommandReply>() -> TypedReply {
 }
 
 const TYPED: &[TypedReply] = &[
+    typed::<BoardDimensionReply>(),
+    typed::<BoardObjectReply>(),
+    typed::<BoardOriginReply>(),
+    typed::<BoardPourSliceReply>(),
     typed::<BoardStringReply>(),
     typed::<CheckReport>(),
     typed::<DescribeReply>(),
     typed::<DocumentList>(),
+    typed::<LengthTuningReply>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
+    typed::<SheetObjectsReply>(),
 ];
 
 /// The schema of what `T` serialises to.

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{JobPlan, OutputJob, PlanProblem};
+use super::{JobPlan, OutputJob, PlanProblem, RunTrigger};
 use crate::format::UnknownFields;
 
 /// The wait after the last save before a run on save starts, in seconds.
@@ -128,6 +128,19 @@ impl JobTriggers {
                 None => name == source,
             }
         })
+    }
+
+    /// Whether these triggers still start the run `trigger` began, for the
+    /// save of the file named `saved` when a save began it. A run a person or
+    /// a command asked for needs no trigger.
+    pub fn still_start(&self, trigger: RunTrigger, saved: Option<&str>) -> bool {
+        let watched = || saved.is_none_or(|name| self.watches(name));
+        match trigger {
+            RunTrigger::OnSave => self.on_save && watched(),
+            RunTrigger::KeepUpToDate => self.keep_up_to_date && watched(),
+            RunTrigger::BeforeClose => self.before_close == BeforeClose::Always,
+            RunTrigger::Manual | RunTrigger::Selected | RunTrigger::Command => true,
+        }
     }
 }
 

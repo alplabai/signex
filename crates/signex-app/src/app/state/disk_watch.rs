@@ -39,6 +39,17 @@ pub struct DiskPoll {
     /// Paths whose Reload read is running; the file differs from the baseline
     /// until it lands, which is not a new change.
     reloading: HashSet<PathBuf>,
+    /// Branch switches started so far, landed or refused: a refused one may
+    /// have moved files and put them back, which `documents_epoch` does not
+    /// count.
+    branch_switches: u64,
+    /// Reload reads started so far.
+    reloads: u64,
+    /// The number of the last one of each path.
+    reloaded: HashMap<PathBuf, u64>,
+    /// `DocumentState::sheet_content_epoch` when a branch switch last changed
+    /// files: what was read from a sheet's file before it no longer holds.
+    sheet_files_changed_at: u64,
 }
 
 impl DiskPoll {
@@ -54,6 +65,8 @@ impl DiskPoll {
 
     /// A Reload read of `path` began.
     pub(super) fn begin_reload(&mut self, path: PathBuf) {
+        self.reloads += 1;
+        self.reloaded.insert(path.clone(), self.reloads);
         self.reloading.insert(path);
     }
 
@@ -61,9 +74,54 @@ impl DiskPoll {
     pub(super) fn end_reload(&mut self, path: &Path) {
         self.reloading.remove(path);
     }
+
+    /// The documents whose Reload read is running.
+    pub(super) fn reloading(&self) -> impl Iterator<Item = &Path> {
+        self.reloading.iter().map(PathBuf::as_path)
+    }
+
+    /// A branch switch starts and may change any file of its repository.
+    pub(super) fn note_branch_switch(&mut self) {
+        self.branch_switches += 1;
+    }
+
+    pub(super) fn branch_switches(&self) -> u64 {
+        self.branch_switches
+    }
+
+    /// `DocumentState::sheet_content_epoch` when a branch switch last changed
+    /// files.
+    pub(super) fn sheet_files_changed_at(&self) -> u64 {
+        self.sheet_files_changed_at
+    }
+
+    pub(super) fn reloads(&self) -> u64 {
+        self.reloads
+    }
+
+    /// The documents whose Reload read began after `reloads` counted
+    /// `earlier`.
+    pub(super) fn reloaded_since(&self, earlier: u64) -> impl Iterator<Item = &Path> {
+        (self.reloaded.iter())
+            .filter(move |(_, number)| **number > earlier)
+            .map(|(path, _)| path.as_path())
+    }
 }
 
 impl DocumentState {
+    /// A branch switch changed files: a sheet that is not open changed with
+    /// them, which no edit counts.
+    pub(crate) fn note_sheet_files_changed(&mut self) {
+        self.note_sheet_edit();
+        self.disk_poll.sheet_files_changed_at = self.sheet_content_epoch;
+    }
+
+    /// Whether the sheets' files are still those a read started at the sheet
+    /// content count `epoch` found.
+    pub(crate) fn has_sheet_files_of(&self, epoch: u64) -> bool {
+        epoch >= self.disk_poll.sheet_files_changed_at
+    }
+
     /// Start a poll: the files to read, each with what its last full read
     /// found. Empty, and nothing started, while the last poll still runs or
     /// when there is no file to read.

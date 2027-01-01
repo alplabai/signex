@@ -15,12 +15,13 @@ use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
-    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, JournalAppend, JournalOutcome,
-    JournalRead, JournalReadOutcome, JournalReader, JournalSink, ListOutcome, Made,
-    OperationOutcome, OutputsCleared, PackageWrite, PackageWritten, PersonalItem,
-    PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileReader, PickedFileWrite,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
-    RetargetEntry, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, FolderListAsk,
+    FolderListOutcome, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite,
+    PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite,
+    PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
+    ReadOutcome, RecoveryStore, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -40,9 +41,11 @@ use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_ref
 use crate::app::core::project_id::ProjectId;
 
 mod performer;
+mod recovery;
 mod tool_ports;
 
 pub(crate) use performer::{NotPerformed, Performer};
+pub(crate) use recovery::{RecoveryOutcome, RecoveryRequest, RenamedFolder};
 use tool_ports::ToolPorts;
 
 /// How long a document save may go unanswered before the runner posts
@@ -61,6 +64,11 @@ pub(crate) enum Effect {
     ReadPickedFile(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),
+    /// List the names of what the one folder a picked or command folder
+    /// grant names holds, a folder no root is bound for (#4306). Only that
+    /// folder itself, one level, names and kinds alone, and above it one
+    /// name in each folder (#4348).
+    ListGrantedFolder(FolderListAsk),
     /// List the folder of one export no root is bound for, by its path.
     ListFolderByPath(StoreKey),
     /// Read a document as a past revision held it.
@@ -118,6 +126,8 @@ pub(crate) enum Effect {
     ReadPersonal(PersonalItem),
     /// Write one of a person's own records (ADR-0006 N11).
     WritePersonal(PersonalWrite),
+    /// Ask one thing of the store of recovery copies.
+    KeepRecovery(RecoveryRequest),
     /// Open, close, read, write or lock one library.
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
@@ -154,6 +164,9 @@ pub(crate) enum EffectResult {
     ReadDocument(ReadOutcome),
     /// What a folder holds, or why the store could not list it.
     FolderListed(ListOutcome),
+    /// What a granted folder holds and where it really lies, or why it
+    /// could not be listed (#4306, #4344).
+    GrantedFolderListed(FolderListOutcome),
     /// A document's bytes at a past revision, or why they could not be read.
     VersionRead(VersionReadOutcome),
     /// When a document was last recorded, or why that could not be read.
@@ -193,6 +206,8 @@ pub(crate) enum EffectResult {
     PersonalRead(PersonalReadOutcome),
     /// A personal record's write outcome.
     PersonalWritten(WriteOutcome),
+    /// What the store of recovery copies answered.
+    RecoveryAnswered(RecoveryOutcome),
     /// What a library request answered.
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
@@ -217,6 +232,7 @@ pub enum RequiredPort {
     JournalSink,
     JournalReader,
     PersonalStore,
+    RecoveryStore,
 }
 
 /// A configurator left out a required port: the shell refuses to start.
@@ -231,6 +247,7 @@ impl fmt::Display for MissingPort {
             RequiredPort::JournalSink => "JournalSink",
             RequiredPort::JournalReader => "JournalReader",
             RequiredPort::PersonalStore => "PersonalStore",
+            RequiredPort::RecoveryStore => "RecoveryStore",
         };
         write!(f, "the required port {port} is not installed")
     }
@@ -249,6 +266,7 @@ pub struct PortSet {
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
     personal_store: Option<Box<dyn PersonalStore>>,
+    recovery_store: Option<Box<dyn RecoveryStore>>,
     version_history: Option<Box<dyn VersionHistory>>,
     version_recorder: Option<Box<dyn VersionRecorder>>,
     tools: ToolPorts,
@@ -388,6 +406,7 @@ pub(crate) struct InstalledPorts {
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
     personal_store: Box<dyn PersonalStore>,
+    recovery_store: Box<dyn RecoveryStore>,
     version_history: Option<Box<dyn VersionHistory>>,
     /// Behind a lock so a host made headless loses it for good, a worker's
     /// clone of these ports included.
@@ -408,6 +427,7 @@ impl InstalledPorts {
             journal_sink,
             journal_reader,
             personal_store,
+            recovery_store,
             version_history,
             version_recorder,
             tools,
@@ -418,6 +438,7 @@ impl InstalledPorts {
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             personal_store: personal_store.ok_or(MissingPort(RequiredPort::PersonalStore))?,
+            recovery_store: recovery_store.ok_or(MissingPort(RequiredPort::RecoveryStore))?,
             artifact_sink,
             picked_files,
             version_history,
@@ -487,10 +508,21 @@ const _: () = {
 };
 
 impl Effect {
+    /// The listing of the granted folder `folder`, asking for the files
+    /// named after the folders above as an export asks.
+    #[cfg(test)]
+    pub(crate) fn list_granted(folder: StoreKey) -> Self {
+        Self::ListGrantedFolder(FolderListAsk {
+            folder,
+            named_after: "snxlib".into(),
+        })
+    }
+
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::UseLibrary(ref request) if !request.writes() => Capability::Read,
+            Self::KeepRecovery(ref request) => request.needs(),
             Self::UseLibrary(_)
             | Self::AskDistributor(_)
             | Self::ChangeCredential(_)
@@ -516,6 +548,7 @@ impl Effect {
             Self::ReadDocument(_)
             | Self::ReadPickedFile(_)
             | Self::ListFolder(_)
+            | Self::ListGrantedFolder(_)
             | Self::ListFolderByPath(_)
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
@@ -550,10 +583,13 @@ impl Effect {
             Self::AppendJournal(_) => &[Purpose::JournalAppend],
             Self::ReadJournal(_) => &[Purpose::JournalRead],
             Self::ReadPersonal(_) | Self::WritePersonal(_) => &[Purpose::PersonalRecord],
+            Self::KeepRecovery(_) => &[Purpose::RecoveryCopy],
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::ReadPickedFile(_) => &[Purpose::PickedRead],
-            Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            Self::WriteFolderByPath(_) | Self::ListGrantedFolder(_) => {
+                &[Purpose::PickedFolder, Purpose::CommandFolder]
+            }
             // A command's export never replaces a link.
             Self::WriteFileByPath(FileByPathWrite {
                 replaces_link: true,
@@ -633,6 +669,7 @@ impl Effect {
             Self::ReadJournal(read) => vec![&read.project],
             Self::ReadPersonal(at) => vec![&at.item],
             Self::WritePersonal(write) => vec![&write.at.item],
+            Self::KeepRecovery(request) => request.keys(),
             Self::TakeBack(made) => vec![made.key()],
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
@@ -640,6 +677,7 @@ impl Effect {
             Self::AskDistributor(request) => request.library().into_iter().collect(),
             Self::RunConverter(run) => vec![&run.output],
             Self::ChangeCredential(_) => Vec::new(),
+            Self::ListGrantedFolder(ask) => vec![&ask.folder],
             Self::ReadDocument(key)
             | Self::ReadPickedFile(key)
             | Self::ReadLastRecorded(key)
@@ -677,6 +715,13 @@ impl Effect {
                 .is_some_and(|kind| kind != read.kind)
         {
             return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
+        }
+        // A granted folder's listing is of that folder itself, never of a
+        // folder below it (#4306).
+        if let Self::ListGrantedFolder(ask) = &self
+            && admitted.granted_folder() != Some(&ask.folder)
+        {
+            return Err(IssueRefused::OutsideTarget(ask.folder.clone()));
         }
         // A personal record's stamp is for one kind of its project.
         let personal = match &self {
@@ -819,6 +864,13 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
+        Effect::ListGrantedFolder(ask) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(EffectResult::GrantedFolderListed);
+                sink.list_folder(scope, ask, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::WriteFileByPath(write) => match &ports.artifact_sink {
             Some(sink) => {
                 let reply = reply.map(EffectResult::FileByPathWritten);
@@ -852,6 +904,7 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::PersonalWritten);
             ports.personal_store.write(scope, write, reply);
         }
+        Effect::KeepRecovery(request) => request.perform(&*ports.recovery_store, scope, reply),
         Effect::UseLibrary(request) => ports.tools.use_library(scope, request, reply),
         Effect::AskDistributor(request) => ports.tools.ask_distributor(scope, request, reply),
         Effect::ChangeCredential(change) => ports.tools.change_credential(scope, change, reply),
@@ -887,6 +940,8 @@ fn bind_reply(
     reply.map(move |outcome| EffectResult::RootBound(BindCompletion::of(holder, root, outcome)))
 }
 
+#[cfg(test)]
+pub(crate) mod recovery_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
 pub(crate) mod tests;

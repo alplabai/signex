@@ -56,7 +56,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BUS_ENTRY),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -66,7 +66,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -76,7 +76,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -150,7 +150,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_SIGNAL_HARNESS),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -160,7 +160,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_HARNESS_CONNECTOR),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -170,7 +170,58 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_HARNESS_ENTRY),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4418: what the Break Wire, Bus Entry and harness tools do.
+    CommandMetadata {
+        id: "split_wire",
+        category: "modify",
+        label: command_ids::CMD_SPLIT_WIRE,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SPLIT_WIRE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_bus_entry",
+        category: "place",
+        label: command_ids::CMD_ADD_BUS_ENTRY,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::BUS_ENTRY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_wire",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_WIRE,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_WIRE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_connector",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_CONNECTOR,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_CONNECTOR,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_entry",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_ENTRY,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_ENTRY,
         ..CommandMetadata::DEFAULT
     },
     // #2389: Interactive Routing. Each route is one undo step when it ends.
@@ -288,7 +339,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
     },
     // #2389: the Tune group. Without operands they tune the selected
     // tracks' nets on the board in view; an agent names the board and the
-    // net. One undo step each.
+    // net or its tracks. One undo step each.
     CommandMetadata {
         id: "tune_net_length",
         category: "pcb",

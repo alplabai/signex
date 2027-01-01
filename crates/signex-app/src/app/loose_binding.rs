@@ -15,7 +15,8 @@ use signex_io::{OriginClass, StoreKey};
 use super::root_binding::{folder_key, release_owed_before_binding, run_effect, run_release};
 use crate::app::core::ports::admission::{BindCompletion, BindHolder};
 use crate::app::core::ports::effect::EffectResult;
-use crate::app::{Message, ProjectMsg, Signex, TabKind};
+use crate::app::state::document_kinds::document_kind_shown;
+use crate::app::{Message, ProjectMsg, Signex};
 
 impl Signex {
     /// Bind the folders the person's loose sheets lie in, and release those
@@ -83,7 +84,9 @@ fn note_shown_loose_sheets(app: &mut Signex) {
     let undocked = app.undocked_sheet_paths();
     let shown: Vec<PathBuf> = (docs.tabs.iter().enumerate())
         .filter(|(at, tab)| *at == docs.active_tab || undocked.contains(&tab.path))
-        .filter(|(_, tab)| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
+        .filter(|(_, tab)| {
+            document_kind_shown(&tab.kind).is_some_and(|kind| kind.grants_loose_folder(&tab.kind))
+        })
         .map(|(_, tab)| &tab.path)
         .filter(|path| !docs.person_loose_documents.contains(*path))
         .filter(|path| docs.project_owning(path).is_none())

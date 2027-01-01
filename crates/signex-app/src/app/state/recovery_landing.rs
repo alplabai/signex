@@ -22,10 +22,10 @@ use crate::library::state::{EditorAddress, RowDraft};
 pub(crate) enum RecoveryAnswer {
     /// Nothing more: no copy was on offer, or it is kept for later.
     Nothing,
-    /// Remove the copy of `path` in `dir`.
-    Remove { dir: PathBuf, path: PathBuf },
-    /// Read the offered copy in `dir`.
-    Read { dir: PathBuf, offer: RecoveryOffer },
+    /// Remove the copy of `path`.
+    Remove { path: PathBuf },
+    /// Read the offered copy.
+    Read { offer: RecoveryOffer },
     /// The copy cannot be restored now, for this reason.
     Refused(Translatable),
     /// The copy still sits under the document's old name: say so, and start
@@ -96,9 +96,9 @@ impl DocumentState {
         let Some(offer) = self.autosave.pop_offer() else {
             return RecoveryAnswer::Nothing;
         };
-        let Some(dir) = self.autosave.dir().map(Path::to_path_buf) else {
+        if self.autosave.dir().is_none() {
             return RecoveryAnswer::Nothing;
-        };
+        }
         match choice {
             // Esc: nothing is deleted or loaded; the copy is offered again
             // the next time the document opens. Until then no autosave may
@@ -107,20 +107,12 @@ impl DocumentState {
                 self.autosave.defer(&offer.path);
                 RecoveryAnswer::Nothing
             }
-            RecoveryChoice::Discard => RecoveryAnswer::Remove {
-                dir,
-                path: offer.path,
-            },
-            RecoveryChoice::Restore => self.begin_copy_restore(dir, offer, is_held),
+            RecoveryChoice::Discard => RecoveryAnswer::Remove { path: offer.path },
+            RecoveryChoice::Restore => self.begin_copy_restore(offer, is_held),
         }
     }
 
-    fn begin_copy_restore(
-        &mut self,
-        dir: PathBuf,
-        offer: RecoveryOffer,
-        is_held: bool,
-    ) -> RecoveryAnswer {
+    fn begin_copy_restore(&mut self, offer: RecoveryOffer, is_held: bool) -> RecoveryAnswer {
         // A project has no tab of its own; every other kind does.
         let is_shown = self.is_project_loaded(&offer.path)
             || self.tabs.iter().any(|tab| tab.path == offer.path);
@@ -149,7 +141,7 @@ impl DocumentState {
         // The copy is read off-thread; no write may replace it meanwhile, and
         // none may if the restore is then refused.
         self.autosave.defer(&offer.path);
-        RecoveryAnswer::Read { dir, offer }
+        RecoveryAnswer::Read { offer }
     }
 
     /// The read of a copy chosen for Restore ended. A copy that does not go

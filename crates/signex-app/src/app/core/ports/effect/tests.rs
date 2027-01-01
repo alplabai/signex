@@ -12,6 +12,7 @@ use signex_io::{
     StoreRoots, VersionToken, WriteOutcome,
 };
 
+use super::recovery_tests::no_recovery;
 use super::{
     Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
     PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
@@ -118,7 +119,8 @@ fn ports_with(
             .with_store_roots(Box::new(AnyRoots))
             .with_journal_sink(Box::new(NoJournal))
             .with_journal_reader(Box::new(NoJournal))
-            .with_personal_store(Box::new(NoPersonal)),
+            .with_personal_store(Box::new(NoPersonal))
+            .with_recovery_store(no_recovery()),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -237,6 +239,7 @@ enum Seen {
     Write(WriteOutcome),
     Read(ReadOutcome),
     Listed(signex_io::ListOutcome),
+    GrantedListed(signex_io::FolderListOutcome),
     Changed(signex_io::ChangeOutcome),
     Bound(BindCompletion),
     Released(bool),
@@ -318,6 +321,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             }
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
+            Ok(EffectResult::GrantedFolderListed(outcome)) => Seen::GrantedListed(outcome),
             Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
@@ -336,6 +340,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::BranchSwitched(outcome)) => Seen::BranchSwitched(outcome),
             Ok(EffectResult::BranchRead(outcome)) => Seen::BranchRead(outcome),
             Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
+            Ok(EffectResult::RecoveryAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::LibraryAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::DistributorAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::CredentialChanged(outcome)) => Seen::Tool(format!("{outcome:?}")),
@@ -413,6 +418,17 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_personal).err(),
         Some(MissingPort(RequiredPort::PersonalStore))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_recovery = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal))
+        .with_journal_reader(Box::new(NoJournal))
+        .with_personal_store(Box::new(NoPersonal));
+    assert_eq!(
+        InstalledPorts::install(no_recovery).err(),
+        Some(MissingPort(RequiredPort::RecoveryStore))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -862,7 +878,8 @@ fn sink_ports() -> InstalledPorts {
             .with_artifact_sink(Box::new(TestSink))
             .with_journal_sink(Box::new(NoJournal))
             .with_journal_reader(Box::new(NoJournal))
-            .with_personal_store(Box::new(NoPersonal)),
+            .with_personal_store(Box::new(NoPersonal))
+            .with_recovery_store(no_recovery()),
     )
     .expect("every required port is given")
 }

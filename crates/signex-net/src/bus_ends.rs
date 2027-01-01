@@ -116,9 +116,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
         let got = dangling_bus_ends(&sheet, pt(20.0, 5.0), pt(40.0, 5.0));
         assert_eq!(got, [RunEnd::Start]);

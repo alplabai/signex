@@ -21,8 +21,9 @@ use signex_io::{
     JOURNAL_FOLDER, JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome,
     JournalReader, JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem,
     PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
-    RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RecoveryNames, RemoveEntry,
+    Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
+    WriteOutcome,
 };
 use signex_library::DistributorSource;
 use signex_library::ports::{
@@ -37,8 +38,9 @@ use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
 use super::{Admission, Admitted, BindHolder, EffectTarget};
+use crate::app::core::ports::effect::recovery_tests::LostRecovery;
 use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, IssueRefused, PortSet, perform,
+    Effect, EffectResult, InstalledPorts, IssueRefused, PortSet, RecoveryRequest, perform,
 };
 use crate::app::core::project_id::ProjectId;
 
@@ -108,6 +110,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
         }),
         Effect::ReadDocument(root()),
         Effect::ListFolder(root()),
+        Effect::list_granted(root()),
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
@@ -236,6 +239,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             cancel: Arc::default(),
             lines: channel().0,
         }),
+        Effect::KeepRecovery(RecoveryRequest::Remove(recovery_names(root()))),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -267,8 +271,14 @@ fn results_item() -> PersonalItem {
     }
 }
 
+/// Names for the recovery copy of `document`.
+pub(super) fn recovery_names(document: StoreKey) -> RecoveryNames {
+    let name = "p.recovery".to_string();
+    RecoveryNames::new(document, name.clone(), name, []).expect("plain names")
+}
+
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 37;
+const VARIANTS_LAST: usize = 39;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -313,6 +323,8 @@ fn variant(effect: &Effect) -> usize {
         Effect::WritePackage(_) => 35,
         Effect::ClearOutputs(_) => 36,
         Effect::WriteFileByPath(_) => 37,
+        Effect::KeepRecovery(_) => 38,
+        Effect::ListGrantedFolder(_) => 39,
     }
 }
 
@@ -533,6 +545,10 @@ fn recording_ports(seen: &Seen) -> PortSet {
         .with_journal_sink(Box::new(seen.clone()))
         .with_journal_reader(Box::new(seen.clone()))
         .with_personal_store(Box::new(seen.clone()))
+        .with_recovery_store(Box::new(LostRecovery({
+            let seen = seen.clone();
+            move || seen.saw("recovery store")
+        })))
 }
 
 impl PersonalStore for Seen {

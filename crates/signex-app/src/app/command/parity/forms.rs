@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use super::super::args::InvocationContext;
 use super::super::routing::{self, InWindowRoute, WindowFacts};
 use super::super::{
-    CommandArgs, active_bar, bridge, enablement, needs, opened, operand_handlers, operands,
-    queries, translator, window_document,
+    AppCommands, CommandArgs, active_bar, bridge, enablement, needs, opened, operand_handlers,
+    operands, translator, window_document,
 };
 use super::inputs::Input;
 use crate::app::document::{DocumentKey, UndoTarget};
@@ -36,7 +36,7 @@ pub(super) enum Form {
     /// An operand handler (`HANDLERS`).
     Operand,
     Query,
-    /// A query that runs a check (`CHECK_IDS`).
+    /// A query that runs a check (`ShellQuery::is_check`).
     Check,
     /// Undo / Redo in an undocked sheet window (#1546).
     UndoSheetWindow,
@@ -186,8 +186,9 @@ impl Owner {
     }
 }
 
-/// Every `(form, route)` the routing code gives `command`.
-pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
+/// Every `(form, route)` the routing code gives `command`, its operand
+/// handler looked up in `commands`.
+pub(super) fn routes_of(commands: &AppCommands, command: &AppCommandId) -> Vec<(Form, String)> {
     let id = command.as_str();
     let mut routes = Vec::new();
     if let Some(message) = bridge::resolve(command, &CommandArgs::none()) {
@@ -204,19 +205,19 @@ pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
         }
         routes.push((Form::InWindow, in_window_kinds(&message).join("|")));
     }
-    if operand_handlers::operand_handler(command).is_some() {
-        let route = if operand_handlers::names_its_document(command) {
+    if operand_handlers::operand_route(commands, command).is_some() {
+        let route = if operand_handlers::names_its_document(commands.catalog(), command) {
             "run_operands: named document"
-        } else if operand_handlers::picks_its_own_project(command) {
+        } else if operand_handlers::picks_its_own_project(commands.catalog(), command) {
             "run_operands: the active project unless a document is named"
         } else {
             "run_operands: active-tab gate unless a document is named"
         };
         routes.push((Form::Operand, route.into()));
     }
-    if queries::is_check(command) {
+    if commands.is_check(id) {
         routes.push((Form::Check, "run_query: check_run".into()));
-    } else if queries::is_query(command) {
+    } else if commands.is_query(id) {
         routes.push((Form::Query, "run_query".into()));
     }
     routes.extend(window_routes(command));
@@ -228,10 +229,14 @@ pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
     routes
 }
 
-/// The bridge arm, or the Active Bar row the bridge falls through to.
+/// The bridge arm, or the Active Bar row the bridge falls through to; a
+/// translator either way when its handler is one.
 fn bridge_route(id: &str, message: &Message) -> (Form, String) {
     use crate::active_bar::ActiveBarMsg;
     let debug = format!("{message:?}");
+    if translator::is_translated(id) {
+        return (Form::Translator, debug);
+    }
     match active_bar::action_for_id(id) {
         Some(action)
             if format!(
@@ -241,7 +246,6 @@ fn bridge_route(id: &str, message: &Message) -> (Form, String) {
         {
             (Form::ActiveBar, format!("{action:?}"))
         }
-        _ if translator::is_translated(id) => (Form::Translator, debug),
         _ => (Form::Bridge, debug),
     }
 }

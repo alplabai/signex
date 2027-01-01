@@ -133,10 +133,17 @@ fn configure_ports(app: &mut Signex, ports: PortSet) -> Result<(), MissingPort> 
     if app.confines_every_subject_to_project() {
         ports.drop_version_recorder();
     }
-    let ports = Arc::new(ports);
-    app.library.mounts.hold_ports(&ports);
-    app.effect_ports = Some(ports);
+    hold_ports(app, Some(Arc::new(ports)));
     Ok(())
+}
+
+/// Give the app the ports its effects and its library mounts work through;
+/// `None` for an app without any.
+pub(super) fn hold_ports(app: &mut Signex, ports: Option<Arc<InstalledPorts>>) {
+    if let Some(ports) = &ports {
+        app.library.mounts.hold_ports(ports);
+    }
+    app.effect_ports = ports;
 }
 
 fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Task<Message> {
@@ -269,8 +276,14 @@ fn handle_root_bound(
     }
     let is_bound = is_bound_where_it_is(app, project);
     let journal = app.journal_bind_finished(project, is_bound);
-    // The saves that waited for a bind run now; refused when it was not.
-    Task::batch([recorded, journal, app.saves_after_bind()])
+    // The saves and the reads of queries that waited for a bind run now;
+    // refused when it was not.
+    Task::batch([
+        recorded,
+        journal,
+        app.saves_after_bind(),
+        app.reads_after_wait(),
+    ])
 }
 
 /// Is the root recorded for `project` the key of the folder it is in now?
@@ -292,7 +305,7 @@ fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
     }
     let is_bound = is_bound_where_it_is(app, project);
     let journal = app.journal_bind_finished(project, is_bound);
-    Task::batch([journal, app.saves_after_bind()])
+    Task::batch([journal, app.saves_after_bind(), app.reads_after_wait()])
 }
 
 fn record_root_bound(

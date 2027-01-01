@@ -244,6 +244,7 @@ fn a_stale_answer_starts_the_newest_build_and_the_parked_command_still_runs() {
     let stale = IndexOutcome {
         project: project_id,
         key: old_key,
+        epoch: p.app.document_state.documents_epoch,
         result: Ok(std::sync::Arc::new(ProjectNetData {
             index: signex_net::NetIndex::default(),
             paths: Default::default(),
@@ -389,6 +390,7 @@ fn empty_outcome(
     crate::app::state::net_nav::IndexOutcome {
         project,
         key,
+        epoch: 0,
         result: Ok(std::sync::Arc::new(
             crate::app::state::net_nav::ProjectNetData {
                 index: signex_net::NetIndex::default(),

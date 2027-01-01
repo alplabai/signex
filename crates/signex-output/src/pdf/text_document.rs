@@ -4,7 +4,7 @@
 
 use pdf_writer::{Finish, Name, Pdf, Rect, Ref};
 
-use super::embed::{FontUsage, write_fonts};
+use super::embed::{FontUsage, write_fonts_last};
 use super::font::{PdfFont, best_alias_for_text, normalize_pdf_text, text_advance_pt};
 use super::surface::PdfSurface;
 use super::{MM_TO_PT, PdfError};
@@ -79,7 +79,7 @@ pub(crate) fn render(lines: &[TextLine]) -> Result<Vec<u8>, PdfError> {
     let mut pdf = Pdf::new();
     pdf.catalog(catalog_id).pages(tree_id);
     pdf.pages(tree_id).kids(page_refs.iter().copied()).count(n);
-    let embedded = write_fonts(&mut pdf, &fonts, font_base)?;
+    let embedded = write_fonts_last(&mut pdf, &fonts, font_base)?;
     for (i, content) in pages.iter().enumerate() {
         pdf.stream(content_refs[i], content);
         let mut page = pdf.page(page_refs[i]);

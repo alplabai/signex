@@ -186,7 +186,7 @@ fn search_field_fonts(app: &Signex) -> SearchFieldFonts {
 
 /// Whether a theme-bar colour is dark (picks the sun or moon glyph).
 fn is_dark(c: signex_types::theme::Color) -> bool {
-    0.2126 * c.r as f32 + 0.7152 * c.g as f32 + 0.0722 * c.b as f32 <= 127.5
+    !styles::tokens::is_light_colour(ti(c))
 }
 
 impl Signex {
@@ -699,5 +699,17 @@ mod tests {
         };
         assert!(is_dark(c(0x17)));
         assert!(!is_dark(c(0xFB)));
+    }
+
+    /// #4177: the shipped themes keep their glyph, and a mid-tone bar
+    /// (#9A9A9A) is dark by the shared light test, as everywhere else.
+    #[test]
+    fn the_toggle_glyph_uses_the_shared_light_test() {
+        use signex_types::theme::{Color as C, ThemeId, theme_tokens};
+        assert!(!is_dark(theme_tokens(ThemeId::GraphiteLight).toolbar_bg));
+        assert!(is_dark(theme_tokens(ThemeId::GraphiteDark).toolbar_bg));
+        let mid = C::new(0x9A, 0x9A, 0x9A, 0xFF);
+        assert!(is_dark(mid));
+        assert_eq!(is_dark(mid), !styles::tokens::is_light_colour(ti(mid)));
     }
 }

@@ -30,9 +30,10 @@ impl Signex {
     /// sheet from (#3377): one read for the variant names and project inputs
     /// the project has now. A sheet edit since does not drop it, as the
     /// board decides a part on an open sheet from that sheet. `None` before a
-    /// read lands, for a failed one, or once the project's inputs moved.
-    /// With it, what changes when a read starts or lands: the generation and
-    /// whether one is under way.
+    /// read lands, for a failed one, or once the project's inputs moved or a
+    /// branch switch changed files. An output reads the closed sheets itself
+    /// (`board_output::marks`). With it, what changes when a read starts or
+    /// lands: the generation and whether one is under way.
     pub(crate) fn closed_sheet_parts(
         &self,
         project_id: ProjectId,
@@ -70,7 +71,10 @@ fn closed_sheet_parts(
     let Some(Ok(matrix)) = tab.variant_parts.as_deref() else {
         return None;
     };
-    let holds = super::read_for(matrix, &project.data.variant_definitions)
+    let holds = app
+        .document_state
+        .has_sheet_files_of(tab.variant_parts_epoch)
+        && super::read_for(matrix, &project.data.variant_definitions)
         && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project));
     let read = (tab.variant_parts_generation, tab.variant_parts_reading);
     holds.then_some((read, matrix))

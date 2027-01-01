@@ -11,6 +11,7 @@ use signex_types::project::{parse_project, write_project};
 
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::keymap::AppCommandId;
@@ -165,6 +166,79 @@ fn a_refused_edit_changes_nothing_and_says_why() {
     let reason = refusal(&mut app, "bom_set_alternate_order", &operands(&order));
     assert!(reason.contains("`position` is 1 to 1"), "{reason}");
     assert_eq!(app.document_state.projects[0].data.bom_alternates, before);
+}
+
+/// What every edit of the held `ProjectA.snxprj` says.
+fn held_line() -> String {
+    format!("Not changed: ProjectA.snxprj cannot be edited now. {HELD_REASON}")
+}
+
+/// The operands that put `row` at `position` of the line's order.
+fn order(row: &str, position: &str) -> Vec<String> {
+    let mut order = alternate(row).to_vec();
+    order.push(format!("position={position}"));
+    order
+}
+
+/// A held project refuses each edit in the words of the other project edits,
+/// also one its list would refuse; what names no line is said first.
+#[test]
+fn every_edit_on_a_held_project_is_refused_with_the_reason() {
+    let (host, book) = holder_host();
+    let (app, id, _dir) = app();
+    let mut app = app.with_extensions(host);
+    answer(&mut app, "bom_add_alternate", &operands(&alternate(ALT_A)));
+    let file = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_clean(&file);
+    let before = app.document_state.projects[0].data.bom_alternates.clone();
+    hold(&book, &file);
+
+    for (name, edit) in [
+        ("bom_add_alternate", alternate(ALT_B).to_vec()),
+        ("bom_add_alternate", alternate(ALT_A).to_vec()),
+        ("bom_remove_alternate", alternate(ALT_A).to_vec()),
+        ("bom_remove_alternate", alternate(ALT_B).to_vec()),
+        ("bom_set_alternate_order", order(ALT_A, "1")),
+        ("bom_set_alternate_order", order(ALT_A, "3")),
+    ] {
+        let why = refusal(&mut app, name, &operands(&edit));
+        assert_eq!(why, held_line(), "{name} {edit:?}");
+    }
+    let library = format!("library={LIBRARY}");
+    let part = format!("part={ALT_B}");
+    let no_line = ["line=R1", library.as_str(), part.as_str()];
+    let why = refusal(&mut app, "bom_add_alternate", &no_line);
+    assert!(why.contains("no BOM line key"), "{why}");
+
+    assert_eq!(app.document_state.projects[0].data.bom_alternates, before);
+    assert!(!dirty(&app), "the project stays clean");
+    release(&book);
+    assert!(app.step_project_tab_history(id, true), "the first add");
+    assert!(!app.step_project_tab_history(id, true), "no other step");
+}
+
+/// `changed: false` says there was nothing to change; a hold is a refusal.
+#[test]
+fn an_order_already_in_place_is_told_apart_from_a_held_project() {
+    let (host, book) = holder_host();
+    let (app, _id, _dir) = app();
+    let mut app = app.with_extensions(host);
+    answer(&mut app, "bom_add_alternate", &operands(&alternate(ALT_A)));
+    answer(&mut app, "bom_add_alternate", &operands(&alternate(ALT_B)));
+    let command = "bom_set_alternate_order";
+    let (same, other) = (order(ALT_A, "1"), order(ALT_B, "1"));
+
+    let value = answer(&mut app, command, &operands(&same));
+    assert_eq!(value["changed"], false, "free: {value}");
+    hold(&book, &app.document_state.projects[0].path);
+    assert_eq!(refusal(&mut app, command, &operands(&same)), held_line());
+    assert_eq!(refusal(&mut app, command, &operands(&other)), held_line());
+    release(&book);
+    let value = answer(&mut app, command, &operands(&same));
+    assert_eq!(value["changed"], false, "released: {value}");
+    let value = answer(&mut app, command, &operands(&other));
+    assert_eq!(value["changed"], true, "{value}");
+    assert_eq!(value["alternates"], json!([key(ALT_B), key(ALT_A)]));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use signex_engine::StepOrigin;
 use crate::app::Signex;
 use crate::app::command::core_route::{run_core, run_route};
 use crate::app::command::document_operands::named_sheet;
-use crate::app::command::operand_handlers::{OperandHandler, refused};
+use crate::app::command::operand_handlers::{AppCommands, AppRoute, refused};
 use crate::app::projector::RefreshScope;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::sheet_change::{LandedStep, StepEnd, StepStart};
@@ -26,8 +26,8 @@ use super::super::Ran;
 /// not carry yet (`step_refusal`): so not `apply_edits` itself, which runs a
 /// transaction of its own, nor the project-wide `assign_net_class`, which
 /// leaves only a pick marker (no group).
-pub(crate) fn runs_as_one_step(command: &AppCommandId) -> bool {
-    step_refusal(command).is_none()
+pub(crate) fn runs_as_one_step(commands: &AppCommands, command: &AppCommandId) -> bool {
+    step_refusal(commands, command).is_none()
 }
 
 /// Run `command` by `route`, for a request that came over `transport`, inside
@@ -41,7 +41,7 @@ pub(crate) fn run_as_one_step(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
-    route: CommandRoute<OperandHandler>,
+    route: AppRoute,
     transport: StepOrigin,
 ) -> Ran {
     // No sheet named or loaded: the handler says so itself.

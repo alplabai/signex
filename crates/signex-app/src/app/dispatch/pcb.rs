@@ -140,19 +140,13 @@ fn dispatch_pcb_message(app: &mut Signex, message: PcbMsg) -> Task<Message> {
             app.lock_pcb_selection(locked);
             Task::none()
         }
-        PcbMsg::Origin(event) => {
-            app.handle_board_origin(event);
-            Task::none()
-        }
+        PcbMsg::Origin(event) => app.handle_board_origin(event),
         PcbMsg::Net(event) => {
             app.handle_board_net(event);
             Task::none()
         }
         PcbMsg::Tools(event) => app.handle_board_tools(event),
-        PcbMsg::Tune(event) => {
-            app.handle_tune(event);
-            Task::none()
-        }
+        PcbMsg::Tune(event) => app.handle_tune(event),
     }
 }
 

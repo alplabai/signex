@@ -70,6 +70,11 @@ pub(crate) mod folder_export;
 #[cfg(test)]
 mod folder_export_tests;
 pub(crate) mod folder_listing;
+mod library_folder_check;
+#[cfg(test)]
+mod library_folder_check_tests;
+#[cfg(test)]
+mod library_kind_folder_tests;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -140,6 +145,9 @@ pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod distributor_port;
 mod history_port;
+pub(crate) mod recovery_copies;
+#[cfg(test)]
+mod recovery_copies_tests;
 mod repository_port;
 #[cfg(test)]
 mod repository_port_tests;
@@ -165,6 +173,7 @@ pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;
 pub(crate) mod sheet_frame_notes;
+mod sheet_in_view;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
@@ -233,7 +242,7 @@ pub(crate) use handlers::canvas::{
 };
 // A one-point tool's ghost is the object its click places.
 pub(crate) use handlers::canvas::point_preview::point_preview;
-pub(crate) use state::volume_case::probe_directory_case;
+pub(crate) use state::volume_case::{probe_directory_case, probe_folder_case};
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
 pub(crate) use state::ModalId;

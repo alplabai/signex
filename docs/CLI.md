@@ -517,7 +517,8 @@ a command an extension adds.
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
   `check_erc`, `check_drc`, `check_requirements`, `describe`,
-  `list_documents` and `set_board_string`. A command without a type is on `scripts/untyped-replies.txt`,
+  `list_documents`, `set_board_string` and the six commands of "Pads,
+  strings, arcs and dimensions of a board". A command without a type is on `scripts/untyped-replies.txt`,
   which may only shrink.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
@@ -1225,7 +1226,7 @@ one undo step; it takes an optional `document` like the placements and can be
 an edit of `apply_edits`.
 
 ```text
-set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [show_name=true|false] [at=x,y] [rotation=0|90|180|270] [font_size=<mm>] [font=<family>] [justify_h=left|center|right] [justify_v=top|center|bottom] [document=..]
+set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [show_name=true|false] [at=x,y] [rotation=0|90|180|270] [font_size=<mm>] [font=<family>] [justify_h=left|center|right] [justify_v=top|center|bottom] [bold=true|false] [italic=true|false] [document=..]
 ```
 
 - `text` names the designator, the value or one of the part's own parameters
@@ -1235,7 +1236,8 @@ set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [sh
   `at` is the text's anchor in stored mm on the sheet, `rotation` its turn
   relative to the part, `font_size` its height in mm, `font` a family name (empty:
   the sheet's font). `show_name` draws `Name: value` and is for a
-  parameter only.
+  parameter only. `bold` and `italic` set the text's style, each on its
+  own (#4394); the canvas and the exports draw it.
 - A parameter shown for the first time is placed one line under the part's
   lowest text, as the eye places it, with the operands given applied; hiding
   it keeps its place, so showing it again brings it back there.
@@ -1243,7 +1245,7 @@ set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [sh
   part.
 - The answer is the placed-object answer plus `part_text`: `{"text",
   "shown", "show_name", "at", "rotation", "font_size", "font", "justify_h",
-  "justify_v"}` as stored after the edit (`show_name` is `null` for the
+  "justify_v", "bold", "italic"}` as stored after the edit (`show_name` is `null` for the
   designator and the value).
 
 ### Rich text notes
@@ -1298,7 +1300,7 @@ compile_rich_note id=<uuid>
   "height_mm", "shapes", "links", "problems", "compile_ms"}`; each problem
   is `{"severity", "line", "column", "message"}`, lines counted in the note.
 
-`set_object_text id=<uuid> field=designator|value|text [value=..] [document=..] [allow_merge=true]`
+`set_object_text id=<uuid> field=designator|value|text|name|file_name [value=..] [document=..] [allow_merge=true]`
 sets a part's designator or value, a power port's name (its `value`), a
 label's name or a text note's text (`text`), with the engine edit the
 Properties row of that field sends, in one undo step (#2953). A double click
@@ -1310,6 +1312,25 @@ refused with `the designator cannot be written on this sheet: <why>` (#4063).
 A field the object does not have is refused with the reason. The answer is the
 object's `{"id", "kind", "position", …}` plus `"text": {"field", "value"}`,
 the text as stored after the edit.
+
+`[bold=true|false] [italic=true|false]` set the style of that same text
+(#4394): each one named is set, the other kept, in the same undo step as the
+text. With either and no `value`, only the style is set and the text is
+kept; the answer's `"text"` is then `{"field", "style"}`, and with a `value`
+it gains `"style"`: `{"bold", "italic"}` as stored. A part whose designator
+or value has no stored text of its own is refused. As the font family, the
+style stays open on a locked label or text note. A rich (Typst) note is
+drawn from its own markup, so its stored style shows only when it is drawn
+as plain text: its answer's `"text"` also has `"style_drawn": false` and a
+`"style_why"` line.
+
+A sheet symbol's `field=name` or `field=file_name`, and a sheet entry's
+`field=text`, take their font only (#4400): `[font=..]` (empty: the sheet's
+font), `[font_size=..]` in mm, `bold` and `italic`, at least one of them, in
+one undo step. A `value` is refused, as those words are written in
+Properties, and `font` and `font_size` are refused on any other text. The
+answer's `"text"` is `{"field", "font", "font_size", "bold", "italic"}` as
+stored; `font` and `font_size` are `null` while unset.
 
 Renaming a label (`text`) or a power port (`value`) renames that one object
 only. When the new name joins two nets of the sheet (another net already has
@@ -1343,7 +1364,9 @@ Junctions does, in one undo step; the answer is `{"added"}`.
 the Reset rows of the board menus on the board named: the origin to the
 bottom-left of the outline (answer `{"document", "origin"}`), and every
 layer back to the palette colour. A read-only board is refused, by
-`reset_layer_colors` and by `set_layer_color` alike (#2684).
+`reset_layer_colors` and by `set_layer_color` alike (#2684); so is a board
+that takes no edit now, because another program holds it, with that reason
+(#2326).
 
 A locked object is refused with the lock's reason before anything is sent.
 Without operands (the palette, a key) each says which Properties row to use.
@@ -1377,6 +1400,57 @@ delete_selection document=<sheet or board> ids=<uuids>
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
+
+### Align, turn and order by uuid
+
+Align, Distribute, Rotate, Mirror, Flip and the drawing order of any object
+act on the selection in a window; with operands they act on the objects `ids`
+names, by uuid, on the document named (#2326). Each is one undo step; the
+answer is `{"document", "ids", "changed", "skipped"}`. A headless run without
+operands acts on the session's own selection, so the catalog lists `document`
+and `ids` as optional; a call that gives any operand gives both, or it is
+refused, and the agent channel takes no call without them.
+
+```text
+align_left document=<sheet or board> ids=<uuids> [keep_wires=<true|false>]
+align_to_grid document=<sheet> ids=<uuids> [grid_spacing=<mm>] [keep_wires=..]
+rotate_clockwise document=<sheet or board> ids=<uuids>
+    [keep_wires=<true|false>] [grid_spacing=<mm>] [snap=<true|false>]
+flip_selection document=<board> ids=<footprint uuids> [snap=<true|false>]
+bring_to_front document=<sheet> ids=<uuids>
+```
+
+- As `align_left`: `align_right`, `align_top`, `align_bottom`,
+  `align_horizontal_centers`, `align_vertical_centers`,
+  `distribute_horizontally` and `distribute_vertically`.
+- As `rotate_clockwise`: `rotate_counterclockwise`, `mirror_x` (left to right)
+  and `mirror_y` (top to bottom). `rotate_selection_cw`, `rotate_selection`,
+  `flip_selected_x` and `flip_selected_y` are second names of the four. On a
+  board a mirror puts the footprint on the other side.
+- As `bring_to_front`: `move_to_front`, its second name, and `send_to_back`.
+  They order each object within its own kind; a board is refused.
+- On a sheet `ids` also takes a text of a part, as `<part uuid>/designator`,
+  `<part uuid>/value` or `<part uuid>/<parameter>`. Texts named alone turn in
+  place; named with its part a text goes with it. No alignment, mirror or
+  drawing order moves a text by itself. A text the part does not draw, and the
+  name or value of a power port, names nothing. The name of a parameter may
+  hold a comma: one starts a new entry only when a uuid follows.
+- What is left out is never read from the window: wires follow
+  (`keep_wires=true`), `grid_spacing` is the grid of the sheet named, and
+  footprints turn about a centre on the board's grid (`snap=true`).
+  `keep_wires` and `grid_spacing` are refused on a board, `snap` on a sheet.
+- A locked object on a sheet stays, and still sets the line an alignment goes
+  by. With nothing but locked objects an alignment answers `changed: false`
+  and a turn is refused. The drawing order moves a locked object too. A locked
+  footprint refuses the whole command on a board.
+- `skipped` names what stayed: a locked object as Messages names it (a part by
+  its designator), an object the command cannot act on by its uuid, such as a
+  drawing in an alignment or a junction in the drawing order.
+- A uuid that names nothing on the sheet refuses the whole command
+  (`sheet-target-unknown`), and so does one that is no footprint of the board,
+  or a document that is no open sheet or board (`arrange-document-not-open`).
+- A headless run without operands acts on the session's own selection, as the
+  window's key does.
 
 ### Thermal relief
 
@@ -1578,6 +1652,63 @@ same, is `refused`. The run answers with the drawing's `id` and its `kind`
 
 ```json
 {"id": "0192f3a4-...", "kind": "ellipse"}
+```
+
+## Edits of the click tools
+
+What the wiring and drawing tools of a sheet do with clicks (#4418). Each
+command is one undo step on the sheet `document` names, an id or a path. The
+operand is required: a call without it is refused, and the sheet in view is
+never used in its place. An edit of an `apply_edits` list that names none takes
+the list's.
+
+```text
+split_wire document=.. id=<wire> at=x,y
+add_bus_entry document=.. at=x,y [size=w,h]
+add_sheet_drawing document=.. kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=circle center=x,y radius=mm [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
+add_harness_wire document=.. start=x,y end=x,y [corner=..]
+add_harness_connector document=.. start=x,y end=x,y [harness_type=..]
+add_harness_entry document=.. connector=<id> [name=..] [at=x,y]
+add_sheet_table document=.. at=x,y
+```
+
+Points are refused off the grid of that sheet, as for a placement (see "Naming
+the sheet of a placement").
+
+- `split_wire` cuts the wire in two at a point between its ends. The first half
+  keeps the id, the answer names the second.
+- `add_bus_entry` puts the entry's bus end on the nearest bus within one grid
+  step of `at`; with no bus there it stays at `at`. The answer does not say
+  which of the two happened. A turned or mirrored entry has a negative width or
+  height in `size`.
+- `add_sheet_drawing` takes only the operands of its `kind`. `polygon` is the
+  Polyline tool's: at least two points, closed only if the last is the first.
+  Width and fill are the project's shape defaults when left out.
+- `add_harness_wire` bends like a bus, one harness wire per segment. A
+  left-out `corner` is `90`, the horizontal leg first, whatever draw mode the
+  window is in.
+- `add_harness_connector` takes the corner of the body and then its width: an
+  `end` left of `start` points the tip left, and the y of `end` is not used.
+  Without `harness_type` it is the project's first definition, else `HARNESS`.
+  A type the project does not define gives a connector without entries.
+- `add_harness_entry` goes to the slot nearest `at`, else after the last entry.
+  Without `name` it is the next entry of the definition the connector lacks,
+  else `ENTRY_n`.
+- `add_sheet_table` places an empty table of three columns by three rows. No
+  command fills its cells yet, so it is refused on the agent channel and in an
+  `apply_edits` list. The other commands run on both.
+
+A pin reference is taken by the points of `split_wire`, `add_sheet_table` and
+`add_sheet_drawing`, `points` excepted, and `refused` by the others. The run
+answers with the sheet, the kind and the ids of what was added; a harness
+connector's ids are its own and then its entries', and `name` is its type (for
+an entry, the entry's name):
+
+```json
+{"document": "/p/main.snxsch", "kind": "wire", "ids": ["0192f3a4-..."]}
 ```
 
 ## Symbol shapes
@@ -1911,6 +2042,81 @@ new_project_with_profile name=.. location=.. [..] [template=..]
 Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
+
+## Answers of one state {#one-state}
+
+A query over a whole project reads the open documents as they are in memory
+and the closed ones from disk. A branch switch changes the files at once and
+the open documents when they are read again, so in between the two are of
+different branches. These queries never answer from both (#4445):
+`board_status`, `bom_lines`, `check_board_against_schematic`, `check_erc`,
+`check_requirements`, `compare_variants`, `list_annotations`,
+`list_image_assets`, `notebook_attachments`, `notebook_measurements`,
+`notebook_timeline`, `query_bom`, `query_cross_references`,
+`query_footprint_assignments`, `query_power_tree`, `query_rail_budget` and
+`variant_bom`.
+
+- While a branch switch over the project folder has not finished, or an open
+  document of the project is being reloaded, the query waits.
+- When a document was opened, reloaded, saved, moved or closed, or a branch
+  switch landed, while it was reading, it reads again. A check run that is
+  dropped this way gets no run number. An edit does not start it again.
+- All waits and new starts of one query take at most 30 seconds together.
+  After that it is refused with "The project is still being read again".
+- When files changed in a branch switch and the project stayed open as it was,
+  the query is refused: close the project and open it again.
+- When an open sheet was not read again after the switch (its file is gone, or
+  it was edited meanwhile), the refusal names it, until it is reloaded, saved
+  or closed. The queries that read the board too (`board_status`, `bom_lines`,
+  `check_board_against_schematic`, `check_requirements`, `query_bom`,
+  `query_rail_budget`, `variant_bom`) say the same of an open board.
+  `list_annotations` reads files only and is not refused for either reason.
+
+With no switch and no reload under way a query answers without a wait. Unsaved
+edits, and a file another program changed, do not refuse it: the open document
+counts as it is.
+
+Known limits:
+
+- `find_items` and `project_checklist_link_choices` are not among these
+  queries. Between the reloads of two open sheets they can list items of both
+  branches.
+- Every opened, reloaded, saved or closed document counts, also one of another
+  project. So a query that already had to read again once, and whose next read
+  takes longer than 30 seconds, is refused when any document is opened or
+  saved during that read.
+
+The commands that write files made from the project follow the same rule:
+`export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
+`export_board_pdf`, `export_assembly_svg`, `export_board_glb`,
+`export_notebook_pdf`, `export_notebook_timeline`, `notebook_timing_svg` with
+`path`, `generate_design_notebook` and `run_output_job`. So does
+`board_assembly_drawing`, which writes no file.
+
+- They wait for a branch switch or a reload, at most 30 seconds in all. One
+  that is refused begins with "Nothing was written" and names the document.
+- When a switch started, or a document of the project was read again, after the
+  command read the project and before its first file, it starts again within
+  the same 30 seconds or is refused. `run_output_job` checks the whole package
+  this way, so its files are never of two branches.
+- `overwrite=true`, or `update=true` of `generate_design_notebook`, does not
+  hold for the file of another branch. When a branch switch changed files after
+  the command was sent, it writes to a free name and leaves a file that is
+  there; look at that file and send the command again. After a reload with no
+  switch it replaces the file as asked.
+- A document that is only opened, edited, saved or closed meanwhile does not
+  start them again.
+- `run_output_job` that waited or starts again reads its job file again. It is
+  refused when the file is gone or no longer has the profile named.
+- The board drawings (`export_board_pdf`, `export_assembly_svg`,
+  `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
+  mark parts not fitted as the sheets say. When neither an open sheet nor the
+  variant settings of the project decide it for a footprint, the closed sheets
+  are read at that moment, and the command is refused when one cannot be read.
+  A footprint without a part of the schematic, such as a mounting hole, is one
+  of those. An assembly drawing asks this for the side it draws only.
+- `export_board_report` and `export_board_step` read the open board and nothing
+  else, so they do not wait: they write the board as it is in memory.
 
 ## Checks on demand
 
@@ -2768,7 +2974,9 @@ or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
 `{"rails": <the rails as stored>, "unreadable": null or why, "changed":
-true|false}`; a refused value changes nothing and says why.
+true|false}`; a refused value changes nothing and says why. On a project an
+extension holds it is refused with the reason; `changed` false only says the
+rail already was as asked.
 
 `query_rail_budget` changes nothing and needs only `read`. The parts are read
 off the UI thread (closed sheets from disk, within the folders a headless run
@@ -3086,27 +3294,55 @@ query_net_ties document=<sheet or board>
 
 `list_diff_pairs document=<project or one of its documents>` lists every
 differential pair of the project's sheets (#2952), so they can be checked
-before Update PCB. A sheet that is not open is read from disk for the answer
-(#4112), off the UI thread, inside the project folder in a headless run or for
-a command client; an open sheet counts with its unsaved edits, so the list is
-the same whichever sheets are open. There, an open sheet outside the project
-folder is not taken: it is refused as the file on disk is. It is a query: it
-answers with data, changes nothing, and is on the agent channel. A pair is
+before Update PCB. A sheet that is not open is read for the answer (#4112),
+through the bound project folder (#2326); an open sheet counts with its unsaved
+edits, so the list is the same whichever sheets are open. In a headless run or
+for a command client an open sheet outside the project folder is not taken: it
+is refused as the file on disk is. It is a query: it answers with data, changes
+nothing, and is on the agent channel. A pair is
 found by a Differential Pair directive (or a Net Parameters directive naming a
 diff-pair class) or by name alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+`
 / `X-` on one sheet); a pair found by name is listed once, and not at all when
 a directive lists the same two nets. The answer is `{"project", "count",
-"unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
+"incomplete", "unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
 "class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
 the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
 lists the sheets that could not be read, so their pairs are not listed
 (#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
 (not on disk: a page the project declares, or a file a sheet symbol places),
 `outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
-(a headless run or a command client may not read it: outside the project
-folder, not a regular file, or too large), `too_large`, `not_a_file`,
-`read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
-It is `[]` when every sheet was read.
+(outside the project folder, not a regular file, or too large), `read_failed`,
+`newer_format` (written by a newer Signex), `not_a_sheet` or
+`symbol_bodies_missing` (the symbols of the sheet are neither in the open
+project nor in the project file the sheet names). It is `[]` when every sheet
+was read. `incomplete` is `true` when it is not empty; the exit code is 0
+either way. A page the project declares counts as inside the project when its
+path, as written, lies in the project folder.
+
+A sheet that is not open can only be read when the project folder is bound
+(#2326). While the folder is being bound or moved the command waits, at most
+30 seconds, and then says so. It is refused when the folder could not be bound,
+for example on a USB or network volume without a stable identity; the refusal
+names the sheet, the folder and the reason. Open the sheets first with
+`open_document`, or copy the project to a local drive and open the copy. It is
+also refused when the project folder was removed, or replaced since the project
+was opened. When every sheet is open nothing is read, and the command answers
+in a project that is not bound too.
+
+A change under way does not get into an answer (#2326). While a branch switch over
+the project folder has not finished, or an open document of the project is
+being reloaded, the command waits, and it starts again when the documents or
+files Signex opened, reloaded, saved or moved changed while it was reading. An
+edit does not start it again: the answer has the open sheets as they are when
+it is made. All of its waits and new starts together take at most 30 seconds;
+after that it is refused with "The project is still being read again", also
+when every sheet is open. When files changed in a branch switch and the project
+stayed open as it was, it is refused, and the refusal says to close the project
+and open it again. When only an open sheet was not read again after the
+switch (its file is gone, or it was edited meanwhile), the refusal names that
+sheet, until it is reloaded, saved or closed. Unsaved edits, and a file another
+program changed, do not refuse the command: the open sheet counts as it is
+(#4445).
 
 ## Length matching groups
 
@@ -3634,6 +3870,60 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   `pieces`, `area_mm2`, `islands_removed`, ...).
 
 Without operands, in a window, each command arms its tool, as before.
+
+## Pads, strings, arcs and dimensions of a board
+
+What the board's click tools make, from operands (#4418): the origin moved,
+a free pad, a string, a track arc or a dimension added, and the pours of a
+layer sliced. Each is one undo step on the open board `document` names, the
+same object a click with the same values makes, and is on the agent channel.
+The tools' own ids (`place_board_pad`, `set_board_origin`, ...) only arm a
+tool in a window.
+
+```text
+move_board_origin document=<board> at=x,y
+add_board_pad document=<board> at=x,y layer=<layer> [designator=..] [size=<w>,<h>] [hole=<mm>] [shape=<shape>] [degrees=<d>] [net=<name>]
+add_board_string document=<board> at=x,y layer=<layer> text=.. [font_size=<mm>] [degrees=<d>]
+add_board_arc document=<board> layer=<layer> start=x,y through=x,y end=x,y [width=<mm>] [net=<name>] [end_cap=round|square|flat]
+slice_board_pours document=<board> layer=<copper> start=x,y end=x,y
+add_board_dimension document=<board> kind=<kind> layer=<layer> <what it measures> [width=<mm>] [font_size=<mm>] [precision=0..6]
+```
+
+- Points are mm in the edit frame (see "Board coordinates"), and are not
+  moved onto the grid. `at` of `move_board_origin` counts from the origin the
+  board has now; points given afterwards count from the new one.
+- `layer` is always named: the person's active layer is not read. A pad on
+  `TopCopper` or `BottomCopper` is a surface pad of that side and takes no
+  `hole`; on any other layer it is a through-hole pad.
+- `shape` is `circle`, `rect`, `oval` or `roundrect`. A `circle` pad has two
+  equal sizes, and a hole fits inside its pad.
+- `net` names a board net, or is empty for no net. Left out, a pad takes the
+  net of the copper under it and an arc the net under its start, as a click
+  does. An arc off copper takes no net.
+- What a dimension measures depends on its `kind`:
+  - `aligned`, `horizontal`, `vertical`: `start`, `end` and `at`, where its
+    line passes.
+  - `radial`, `diameter`, `center_mark`: `target`, the id of an arc, a circle
+    or a round pad (with `pad_hole=true`, that pad's round hole), and `at`,
+    the side it runs to. A centre mark may leave `at` out.
+  - `angular`: `target=<edge id>,<edge id>`, two tracks or straight lines,
+    and `at`, where its arc passes.
+  - `baseline`, `datum`: `points=x,y;x,y;..`, the base or origin first.
+  - `leader`: `points`, its tip first and where its text goes last, and
+    `target`, the id of what it points at. Without `target` it follows
+    nothing, even with its tip on an object, and `follows` in the answer is
+    empty. Its text is set in Properties.
+- A dimension's look starts from the project's dimension defaults, else the
+  built-in ones, never from the person's Preferences.
+- The answers: `move_board_origin` gives `{"document", "origin", "changed"}`,
+  `origin` in the board file's own mm with Y down; a pad, string or arc gives
+  `{"document", "id", "kind", "layers", "net", "revision"}`; a dimension
+  `{"document", "id", "kind", "layer", "follows", "values", "revision"}`; a
+  slice `{"document", "layer", "cut", "added", "locked", "revision"}`, where
+  `locked` lists the locked pours the line crosses, which stay whole.
+- Where a click does nothing, the command is refused with the reason: a slice
+  that cuts no pour, three points that make no arc, a dimension that measures
+  nothing, a layer that takes no string.
 
 ## Board outline
 
@@ -4258,8 +4548,11 @@ unsaved, and answers `{line, alternates, changed}`. `line` is the `key`
 does, or, for a library that is not open, by the library id and the row id.
 `position` is 1 for the most preferred. An alternate already listed, the
 line's own part, an alternate not listed and a position past the list are
-refused with the reason. The BOM export's Alternates column (off by default)
-lists a line's alternates.
+refused with the reason. On a project file an extension's lease hook holds
+([EXTENSION_API.md](EXTENSION_API.md), "Document lease hook") every edit is
+refused with the reason, also one that would change nothing; `changed: false`
+only says there was nothing to change. The BOM export's Alternates column (off
+by default) lists a line's alternates.
 
 ### `search_parts`
 
@@ -4996,13 +5289,12 @@ in the middle of continues.
   is inside. The `libraries` of `document_info` and `project_settings`
   (#4054) are judged by each library's `path`. `project_settings` answers
   the path as stored and leaves it so; the CLI judges where the app
-  resolves it: an absolute one as it is, a relative `project_local` one
-  read from the project file's folder as `document_info` reads it. A
-  relative project-local library inside the folder is shown; one whose
-  `../` leaves the folder, an absolute one outside, a relative `shared` or
-  `global` one (the app reads it from its working folder) and one that does
-  not resolve (no or an empty `path`, or no project folder to read a
-  relative one from) are not.
+  resolves it: an absolute one as it is, a relative one of any kind
+  (`project_local`, `shared` or `global`) read from the project file's
+  folder as `document_info` reads it (#4217). A relative library inside the
+  folder is shown; one whose `../` leaves the folder, an absolute one
+  outside, and one that does not resolve (no or an empty `path`, or no
+  project folder to read a relative one from) are not.
   The `sheets` of `document_info` and `project_settings` on a project list
   the project's sheets: each is kept when its `path` is inside the run's
   folders, headless and attached, though the call named only the project
@@ -5316,9 +5608,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Five of them take operands and still change only what a
+  that reason. Seven of them take operands and still change only what a
   window shows, as `highlight_layer` does: a client attached to a window
-  runs those. The commands that show or hide a layer or a kind of object run
+  runs those, except `highlight_board_net` and `show_gerber_open_menu`,
+  which name no document and are run only by the person at the window. The commands that show or hide a layer or a kind of object run
   without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.

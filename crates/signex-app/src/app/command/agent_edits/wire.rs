@@ -1,8 +1,10 @@
 //! Which commands may be in the edit list of `apply_edits` (#2178). The list
 //! as text is `signex_commands::agent`.
 
-use crate::app::command::operand_handlers::operand_handler;
-use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
+use crate::app::Signex;
+use crate::app::command::operand_handlers::{AppCommands, operand_route};
+use crate::app::state::commands::sheet_table::EMPTY_TABLE;
+use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind};
 use crate::keymap::AppCommandId;
 
 /// Commands that edit a sheet and still may not be in the list, and why.
@@ -16,6 +18,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "update_pcb_from_schematic",
         "it edits the project's board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #4418 (Hakan, 2026-12-30).
+    ("add_sheet_table", EMPTY_TABLE),
     // #2470: numbering runs over the whole project or its board.
     (
         "annotate_schematic_quietly",
@@ -30,6 +34,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it edits the project's sheets from its board, which no sheet's undo step covers; run it as its own command",
     ),
     ("reannotate_board", BOARD_EDIT),
+    ("flip_selection", BOARD_EDIT),
     // #2462: one board step and one schematic undo group of its own.
     (
         "apply_board_schematic_differences",
@@ -115,6 +120,13 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_layer_color", BOARD_EDIT),
     ("reset_layer_colors", BOARD_EDIT),
     ("reset_board_origin", BOARD_EDIT),
+    // #4418: the edits of the board's click tools, each a board step.
+    ("add_board_arc", BOARD_EDIT),
+    ("add_board_dimension", BOARD_EDIT),
+    ("add_board_pad", BOARD_EDIT),
+    ("add_board_string", BOARD_EDIT),
+    ("move_board_origin", BOARD_EDIT),
+    ("slice_board_pours", BOARD_EDIT),
     ("board_shape_from_selection", BOARD_EDIT),
     ("set_board_outline", BOARD_EDIT),
     ("keepout_from_selection", BOARD_EDIT),
@@ -439,7 +451,26 @@ const NOT_YET_IN_LISTS: &[&str] = &[
 
 /// Commands a list carries on a sheet that also edit a board their
 /// `document` names (#2877): a list step naming a board is refused.
-const SHEET_OR_BOARD: &[&str] = &["delete_selection"];
+const SHEET_OR_BOARD: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
+    "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
+    "flip_selected_x",
+    "flip_selected_y",
+    "mirror_x",
+    "mirror_y",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
+];
 
 /// Why a list step of `command` whose `document` names a board is refused,
 /// or `None` when the command acts on sheets only (the sheet check then
@@ -451,12 +482,21 @@ pub(super) fn board_step_refusal(command: &AppCommandId) -> Option<String> {
         .then(|| format!("`{id}` on a board is refused in edits: {BOARD_EDIT}"))
 }
 
-/// Why `command` may not be one of the edits, or `None` when it may: it must
-/// be an undoable edit of a document that runs headless through an operand
-/// handler, and touch nothing outside that one sheet's engine.
-pub fn edit_refusal(command: &AppCommandId) -> Option<String> {
+/// Why `command` may not be one of the edits of a list `app` runs, or `None`
+/// when it may: it must be an undoable edit of a document that runs headless
+/// through an operand handler the app registered, and touch nothing outside
+/// that one sheet's engine.
+pub fn edit_refusal(app: &Signex, command: &AppCommandId) -> Option<String> {
+    list_refusal(&app.commands, command)
+}
+
+/// [`edit_refusal`] for the commands registered in `commands`.
+pub(in crate::app::command) fn list_refusal(
+    commands: &AppCommands,
+    command: &AppCommandId,
+) -> Option<String> {
     let id = command.as_str();
-    step_refusal(command).or_else(|| {
+    step_refusal(commands, command).or_else(|| {
         NOT_YET_IN_LISTS
             .contains(&id)
             .then(|| format!("`{id}` runs as its own command; an edit list does not carry it yet"))
@@ -466,9 +506,9 @@ pub fn edit_refusal(command: &AppCommandId) -> Option<String> {
 /// Why an agent's run of `command` is not one labelled undo step, or `None`
 /// when it is: [`edit_refusal`] without the commands a list does not carry
 /// yet.
-pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
+pub(super) fn step_refusal(commands: &AppCommands, command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
-    let Some(meta) = metadata_for(command) else {
+    let Some(meta) = commands.row(id) else {
         return Some(format!("`{id}` is not a command"));
     };
     if id == "apply_edits" {
@@ -477,7 +517,7 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
     if let Some(why) = flag_refusal(meta) {
         return Some(why);
     }
-    if operand_handler(command).is_none() {
+    if operand_route(commands, command).is_none() {
         return Some(format!("`{id}` has no operand form yet"));
     }
     // An edit list comes from an agent, which has no file read for it
@@ -522,18 +562,23 @@ fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
 
 /// The ids an edit list may carry, in catalog order.
 #[cfg(test)]
-pub(crate) fn editable_ids() -> Vec<&'static str> {
+pub(crate) fn editable_ids(commands: &AppCommands) -> Vec<&'static str> {
     crate::command::catalog::all_command_ids()
-        .filter(|id| AppCommandId::new(*id).is_ok_and(|id| edit_refusal(&id).is_none()))
+        .filter(|id| AppCommandId::new(*id).is_ok_and(|id| list_refusal(commands, &id).is_none()))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::command::built_in_commands;
 
     fn id(name: &str) -> AppCommandId {
         AppCommandId::new(name).unwrap()
+    }
+
+    fn built_in() -> AppCommands {
+        built_in_commands().expect("no built-in id is registered twice")
     }
 
     /// #3065: an undoable edit that reads from the network is never a step of
@@ -566,6 +611,20 @@ mod tests {
     #[test]
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
+            // #4418: the edits of the sheet's click tools.
+            "add_bus_entry",
+            "add_harness_connector",
+            "add_harness_entry",
+            "add_harness_wire",
+            "add_sheet_drawing",
+            // #2326; a step naming a board is refused (`board_step_refusal`).
+            "align_bottom",
+            "align_horizontal_centers",
+            "align_left",
+            "align_right",
+            "align_to_grid",
+            "align_top",
+            "align_vertical_centers",
             "autoplace_fields",
             // #3522: a timing lane bound to a net, by diagram `uuid`.
             "bind_timing_lane",
@@ -585,6 +644,8 @@ mod tests {
             // #2877: the drawing order and Delete, by explicit `ids`.
             "bring_drawings_forward",
             "bring_drawings_to_front",
+            // #2326: the drawing order of any objects, by explicit `ids`.
+            "bring_to_front",
             // #1297: its library row is read with the list, as for
             // `place_component`.
             "change_component",
@@ -592,6 +653,8 @@ mod tests {
             "color_net",
             // #2877; a step naming a board is refused (`board_step_refusal`).
             "delete_selection",
+            "distribute_horizontally",
+            "distribute_vertically",
             "draw_bus",
             // #1267: the curve drawings, placements like the rectangle.
             "draw_ellipse",
@@ -603,6 +666,11 @@ mod tests {
             "draw_wire",
             "edit_blanket",
             "edit_no_erc_rules",
+            "flip_selected_x",
+            "flip_selected_y",
+            "mirror_x",
+            "mirror_y",
+            "move_to_front",
             // #2836: the dimension tools from their operands.
             "place_aligned_dimension",
             "place_blanket",
@@ -633,8 +701,13 @@ mod tests {
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
+            "rotate_clockwise",
+            "rotate_counterclockwise",
+            "rotate_selection",
+            "rotate_selection_cw",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "send_to_back",
             // #1116: one field of a placed image.
             "set_image",
             // #1277: a part made a net tie or an ordinary part.
@@ -654,11 +727,12 @@ mod tests {
             "set_text_note_frame",
             "set_text_note_size",
             "set_timing_diagram",
+            "split_wire",
             // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",
         ];
-        let mut found = editable_ids();
+        let mut found = editable_ids(&built_in());
         found.sort_unstable();
         assert_eq!(found, expected);
     }
@@ -667,36 +741,54 @@ mod tests {
     /// step, though a list does not carry it yet.
     #[test]
     fn the_swaps_run_as_one_step_outside_a_list() {
+        let commands = built_in();
         for command in NOT_YET_IN_LISTS {
-            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
-            assert!(edit_refusal(&id(command)).is_some(), "{command}");
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
+            assert!(list_refusal(&commands, &id(command)).is_some(), "{command}");
         }
     }
 
     /// #2877: an agent's own run of the drawing order or Delete is one
-    /// labelled undo step, and a list carries them too; only Delete also
-    /// acts on a board, which a list step may not name.
+    /// labelled undo step, and a list carries them too; Delete also acts on
+    /// a board, as the commands beside it do, which a list step may not name.
     #[test]
     fn the_drawing_order_and_delete_run_as_one_step_in_a_list_too() {
+        let commands = built_in();
         for command in [
             "bring_drawings_forward",
             "bring_drawings_to_front",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "bring_to_front",
+            "move_to_front",
+            "send_to_back",
             "delete_selection",
         ] {
-            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
-            assert_eq!(edit_refusal(&id(command)), None, "{command}");
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
+            assert_eq!(list_refusal(&commands, &id(command)), None, "{command}");
             let board = board_step_refusal(&id(command));
             assert_eq!(board.is_some(), command == "delete_selection", "{command}");
         }
-        let reason = board_step_refusal(&id("delete_selection")).unwrap();
-        assert!(reason.contains(BOARD_EDIT), "{reason}");
+        for command in SHEET_OR_BOARD {
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
+            let reason = board_step_refusal(&id(command)).unwrap();
+            assert!(reason.contains(BOARD_EDIT), "{reason}");
+        }
         assert_eq!(board_step_refusal(&id("place_junction")), None);
     }
 
     #[test]
     fn queries_history_files_and_project_data_are_refused_with_a_reason() {
+        let commands = built_in();
         for (command, needle) in [
             ("read_document", "does not edit a document"),
             ("undo", "steps the history"),
@@ -728,8 +820,10 @@ mod tests {
             ("swap_schematic_gates", "does not carry it yet"),
             // #2665: the copy is the person's.
             ("smart_paste", "the person's copy"),
+            ("add_sheet_table", "no command fills its cells"),
         ] {
-            let reason = edit_refusal(&id(command)).unwrap_or_else(|| panic!("{command}"));
+            let reason =
+                list_refusal(&commands, &id(command)).unwrap_or_else(|| panic!("{command}"));
             assert!(reason.contains(needle), "{command}: {reason}");
         }
     }

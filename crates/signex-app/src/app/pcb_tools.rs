@@ -7,6 +7,10 @@ use signex_i18n::{MessageId, ids};
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_graphic::BoardGraphicKind;
 
+use crate::app::state::commands::board_dimensions::dimension_name;
+use crate::app::state::commands::board_graphics::graphic_name;
+use crate::app::state::commands::board_route::route_tool::RouteTool;
+
 /// A board placement tool, in the Place menu's order, then the Graphics
 /// tools in Place ▸ Graphics order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,23 +164,14 @@ impl BoardPlaceTool {
             Self::PourCutout => ids::PCB_TOOL_POUR_CUTOUT,
             Self::SlicePour => ids::PCB_TOOL_SLICE_POUR,
             Self::TextString => ids::PCB_TOOL_STRING,
-            Self::Dimension(DimensionKind::Aligned) => ids::PCB_TOOL_DIMENSION,
-            Self::Dimension(DimensionKind::Horizontal) => ids::PCB_TOOL_DIMENSION_HORIZONTAL,
-            Self::Dimension(DimensionKind::Vertical) => ids::PCB_TOOL_DIMENSION_VERTICAL,
-            Self::Dimension(DimensionKind::Radial) => ids::PCB_TOOL_DIMENSION_RADIAL,
-            Self::Dimension(DimensionKind::Diameter) => ids::PCB_TOOL_DIMENSION_DIAMETER,
-            Self::Dimension(DimensionKind::Angular) => ids::PCB_TOOL_DIMENSION_ANGULAR,
-            Self::Dimension(DimensionKind::Baseline) => ids::PCB_TOOL_DIMENSION_BASELINE,
-            Self::Dimension(DimensionKind::Datum) => ids::PCB_TOOL_DIMENSION_DATUM,
-            Self::Dimension(DimensionKind::Leader) => ids::PCB_TOOL_DIMENSION_LEADER,
-            Self::Dimension(DimensionKind::CenterMark) => ids::PCB_TOOL_DIMENSION_CENTER_MARK,
+            Self::Dimension(kind) => dimension_name(kind),
             Self::Keepout => ids::PCB_TOOL_KEEPOUT,
             Self::Room => ids::ROOMS_TOOL,
-            Self::Line => ids::PCB_TOOL_LINE,
-            Self::GraphicArc => ids::PCB_TOOL_GRAPHIC_ARC,
-            Self::FullCircle => ids::PCB_TOOL_FULL_CIRCLE,
-            Self::Rectangle => ids::PCB_TOOL_RECTANGLE,
-            Self::TextFrame => ids::PCB_TOOL_TEXT_FRAME,
+            Self::Line => graphic_name(BoardGraphicKind::Line),
+            Self::GraphicArc => graphic_name(BoardGraphicKind::Arc),
+            Self::FullCircle => graphic_name(BoardGraphicKind::Circle),
+            Self::Rectangle => graphic_name(BoardGraphicKind::Rectangle),
+            Self::TextFrame => graphic_name(BoardGraphicKind::TextFrame),
         }
     }
 
@@ -274,6 +269,18 @@ impl BoardPlaceTool {
             _ => None,
         }
     }
+
+    /// The route a routing tool plans; `None` for another tool.
+    pub(crate) fn route_tool(self) -> Option<RouteTool> {
+        Some(match self {
+            Self::Track => RouteTool::Track,
+            Self::QuickRoute => RouteTool::QuickRoute,
+            Self::InteractiveRouting => RouteTool::Interactive,
+            Self::DiffPairRouting => RouteTool::DiffPair,
+            Self::MultiRoute => RouteTool::MultiRoute,
+            _ => return None,
+        })
+    }
 }
 
 /// The Active Bar tooltip and armed hint of the Dimension tool of `kind`
@@ -318,5 +325,21 @@ fn dimension_texts(kind: DimensionKind) -> (MessageId, MessageId) {
             ids::PCB_BAR_DIMENSION_CENTER_MARK_TOOLTIP,
             ids::PCB_TOOL_HINT_DIMENSION_CENTER_MARK,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_route_tool_is_one_routing_tool_of_the_same_name() {
+        let tools: Vec<(RouteTool, MessageId)> = (BoardPlaceTool::PLACE_MENU.into_iter())
+            .filter_map(|tool| Some((tool.route_tool()?, tool.name())))
+            .collect();
+        assert_eq!(tools.len(), RouteTool::ALL.len());
+        for route in RouteTool::ALL {
+            assert!(tools.contains(&(route, route.name())), "{route:?}");
+        }
     }
 }

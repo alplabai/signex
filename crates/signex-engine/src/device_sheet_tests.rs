@@ -137,6 +137,7 @@ fn an_update_drops_a_hand_placed_entry_with_no_port() {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     });
     let changes = device_port_changes(&symbol, &library);
     assert_eq!(changes.removed, vec!["EXTRA".to_string()]);

@@ -326,7 +326,7 @@ fn arrive_at_sheet(app: &mut Signex, path: &Path, open: SheetOpen) -> Task<Messa
     }
     // The user may have moved on while the sheet was read.
     let held = app.resolve_held_spelling(path.to_path_buf());
-    if app.document_state.active_path.as_deref() != Some(held.as_path()) {
+    if app.sheet_in_view() != Some(held.as_path()) {
         crate::diagnostics::log_warning(format!(
             "{} opened but is not the focused sheet; the jump was not made",
             path.display()

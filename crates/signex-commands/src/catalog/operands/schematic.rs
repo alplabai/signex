@@ -103,6 +103,66 @@ pub const BUS: &[Operand] = &[
     optional("dry_run", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
+/// A wire cut in two (#4418): the wire `id` at a point of it.
+pub const SPLIT_WIRE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("id", OperandKind::Text),
+    required("at", OperandKind::Point),
+];
+/// A bus entry (#4418): its bus end, and the run from there to its wire end
+/// as `size` (width, height); left out, the tool's own size.
+pub const BUS_ENTRY: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("at", OperandKind::Point),
+    optional("size", OperandKind::Point),
+];
+/// A drawing of `kind` arc, circle, polygon or bezier (#4418). Each kind
+/// reads its own operands and refuses another's; `width` in mm and `fill`
+/// left out take the project's defaults.
+pub const SHEET_DRAWING: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("kind", OperandKind::Text),
+    optional("start", OperandKind::Point),
+    optional("middle", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("center", OperandKind::Point),
+    optional("radius", OperandKind::Length),
+    optional("points", OperandKind::Text),
+    optional("control_1", OperandKind::Point),
+    optional("control_2", OperandKind::Point),
+    optional("width", OperandKind::Text),
+    optional("fill", OperandKind::Text),
+];
+/// A harness wire run (#4418). `corner` bends it; left out, 90 degrees with
+/// the horizontal leg first, never the window's draw mode.
+pub const HARNESS_WIRE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("start", OperandKind::Point),
+    required("end", OperandKind::Point),
+    optional("corner", OperandKind::Text),
+];
+/// A typed table (#4418): its top-left corner.
+pub const SHEET_TABLE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("at", OperandKind::Point),
+];
+/// A harness connector by the tool's two clicks (#4418), of `harness_type`;
+/// left out, of the project's first harness definition.
+pub const HARNESS_CONNECTOR: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("start", OperandKind::Point),
+    required("end", OperandKind::Point),
+    optional("harness_type", OperandKind::Text),
+];
+/// An entry of the harness connector `connector` (#4418): its `name`, left
+/// out the next free one, and the point whose slot it takes, left out after
+/// the last entry.
+pub const HARNESS_ENTRY: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("connector", OperandKind::Text),
+    optional("name", OperandKind::Text),
+    optional("at", OperandKind::Point),
+];
 /// A label: its text at a point. `allow_merge` lets it name a net that already
 /// has another name (#2199).
 pub const LABEL: &[Operand] = &[
@@ -215,12 +275,20 @@ pub const SYMBOL_PARAMETER: &[Operand] = &[
 /// `set_object_text` (#2953): `field` is `designator` or `value` of a placed
 /// part, or `text` of a label or a text note; a left-out `value` is empty.
 /// `allow_merge` lets a rename join or split the sheet's nets (#4068).
+/// `bold` and `italic` set that text's style (#4394); with either and no
+/// `value`, only the style is set. `font` and `font_size` are for a sheet
+/// symbol's `name` and `file_name` and a sheet entry's `text`, which take no
+/// `value` (#4400).
 pub const OBJECT_TEXT: &[Operand] = &[
     required("id", OperandKind::Text),
     required("field", OperandKind::Text),
     optional("value", OperandKind::Text),
     optional("document", OperandKind::Document),
     optional("allow_merge", OperandKind::Bool),
+    optional("bold", OperandKind::Bool),
+    optional("italic", OperandKind::Bool),
+    optional("font", OperandKind::Text),
+    optional("font_size", OperandKind::Length),
 ];
 /// One sheet variable: its `name` and `value` (left out or empty: the
 /// variable stays, with no value), or `remove=true` to delete it.

@@ -5,14 +5,20 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
-use signex_i18n::RenderTranslatable;
+use serde_json::{Value, json};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_types::block_diagram::read_block_diagram;
 
 use super::BlockDiagramMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::operand_value::OperandValues;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::state::DocumentState;
+use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::app::state::queries::{CoreQuery, QueryAnswer, QueryRefusal};
 use crate::app::{Message, Signex};
+use crate::command::catalog::built_in_catalog;
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
@@ -179,6 +185,37 @@ fn a_query_on_a_diagram_not_open_reads_it_first() {
         queried["diagram"]["blocks"].as_array().map(Vec::len),
         Some(6)
     );
+}
+
+/// Answers how many diagrams are open; with none, it asks for the read.
+fn counts_open_diagrams(
+    docs: &DocumentState,
+    _: &CallContext<()>,
+    _: &OperandValues,
+) -> QueryAnswer {
+    match docs.block_diagrams.editors.len() {
+        0 => Err(QueryRefusal::DiagramNotOpen(Translatable::new(
+            ids::NOTICE_EDIT_COMMAND_FAILED,
+        ))),
+        open => Ok(json!({ "open": open }).into()),
+    }
+}
+
+/// The query asked again after the read is the one the app's registry holds,
+/// also when it was registered only while the app was made.
+#[test]
+fn a_query_registered_only_at_construction_answers_after_the_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = on_disk(&dir);
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
+        .queries([("document_info", CoreQuery::new(counts_open_diagrams))])
+        .build()
+        .expect("one id");
+
+    let counted = answer(&mut app, "document_info", &[&document(&path)]);
+
+    assert_eq!(counted, json!({ "open": 1 }));
 }
 
 #[test]

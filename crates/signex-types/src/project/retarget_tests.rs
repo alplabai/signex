@@ -29,10 +29,13 @@ fn only_the_projects_own_entry_is_re_pointed() {
             LibraryRetarget::NotListed,
             "L.snxlib",
         ),
+        // #4217: a relative shared entry is read from the project folder, so
+        // it names `/p/L.snxlib`, as a shared library: listed as another
+        // kind, and not re-pointed.
         (
             "shared",
             "/p/L.snxlib",
-            LibraryRetarget::NotListed,
+            LibraryRetarget::ListedAsDifferentKind,
             "L.snxlib",
         ),
     ] {

@@ -578,17 +578,20 @@ fn via_tenting_and_masks_are_one_step_each_and_survive_the_file() {
     let mut f = open_board();
     click(&mut f.app, 40.0, 10.0);
     let t = target(&f, vec![ItemRef::Via(V1)]);
-    let flag = |flag: PrimitiveFlag| {
+    let flag = |flag: PrimitiveFlag, on: bool| {
         panel(PcbPrimitiveMsg::FlagToggled {
             target: t.clone(),
             flag,
-            on: true,
+            on,
         })
     };
+    // A via with no mask settings is covered (#4469): the edit opens the
+    // bottom.
+    assert!(live(&f.app).vias[0].attributes.bottom.tented);
     let edited = assert_one_step(&mut f, |f| {
-        send(&mut f.app, flag(PrimitiveFlag::TentedBottom));
+        send(&mut f.app, flag(PrimitiveFlag::TentedBottom, false));
     });
-    assert!(edited.vias[0].attributes.bottom.tented);
+    assert!(!edited.vias[0].attributes.bottom.tented);
     let edited = assert_one_step(&mut f, |f| {
         type_and_enter(f, &t, PrimitiveField::SolderMaskTop, "0.1");
     });
@@ -596,13 +599,13 @@ fn via_tenting_and_masks_are_one_step_each_and_survive_the_file() {
         edited.vias[0].attributes.top.expansion,
         MaskExpansion::Manual { mm: 0.1 }
     );
-    send(&mut f.app, flag(PrimitiveFlag::TentedBottom));
+    send(&mut f.app, flag(PrimitiveFlag::TentedBottom, false));
     type_and_enter(&mut f, &t, PrimitiveField::SolderMaskTop, "0.1");
-    send(&mut f.app, flag(PrimitiveFlag::FromHoleEdge));
+    send(&mut f.app, flag(PrimitiveFlag::FromHoleEdge, true));
     let PcbPrimitiveFacts::Via(via) = facts(&f.app) else {
         panic!("the via panel shows");
     };
-    assert_eq!(via.bottom.tented, Some(true));
+    assert_eq!(via.bottom.tented, Some(false));
     assert_eq!(via.from_hole_edge, Some(true));
     let saved = SnxPcb::new(live(&f.app)).write_string().unwrap();
     let back = SnxPcb::parse(&saved).unwrap().board;

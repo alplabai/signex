@@ -113,6 +113,17 @@ impl DocumentState {
             .unwrap_or_default()
     }
 
+    /// What a dimension a command adds to `board` starts from: its project's
+    /// dimension defaults, else the built-in ones; never Preferences.
+    pub(crate) fn board_dimension_defaults_for(
+        &self,
+        board: &std::path::Path,
+    ) -> signex_types::pcb_dimension_style::DimensionDefaults {
+        self.document_project(board)
+            .and_then(|p| p.data.project_defaults.dimension.clone())
+            .unwrap_or_default()
+    }
+
     /// [`Self::schematic_defaults_for`] the active document, or the sheet an
     /// agent's edit list runs on.
     pub fn active_schematic_defaults(&self) -> signex_types::schematic::SchematicDefaults {
@@ -318,13 +329,15 @@ impl DocumentState {
 
     /// Would renaming the file at `from` to `to` meet a diagram held there,
     /// its tab open or not? Such a rename is refused before the file moves,
-    /// so the held diagram keeps its edits and its name (#4307).
+    /// so the held diagram keeps its edits and its name (#4307). Paths
+    /// compare under the project's case rule (#4372).
     pub(crate) fn block_diagram_path_clash(
         &self,
         from: &std::path::Path,
         to: &std::path::Path,
     ) -> bool {
-        from != to && self.block_diagrams.editors.contains_key(to)
+        let held = (self.block_diagrams.editors.keys()).map(PathBuf::as_path);
+        self.rename_meets_held(held, from, to)
     }
 
     /// Move the diagram held at `from` to `to`, its history with it (#4307).

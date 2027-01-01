@@ -4,8 +4,8 @@
 use signex_i18n::RenderTranslatable;
 use signex_types::corner::CornerMode;
 
-use super::corner_rule;
 use super::drc_answer_tests::{answered, board, open};
+use crate::app::state::commands::board_route::operands::corner_rule;
 
 #[test]
 fn every_corner_mode_route_options_lists_is_a_corner_a_route_takes() {

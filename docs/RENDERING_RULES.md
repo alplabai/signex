@@ -735,11 +735,15 @@ mesh, `signex_gfx::scene3d::Scene3d`):
 - **Solder mask** covers the board on both faces, whatever the mask layers'
   eyes say. Openings come from the data: a pad's listed mask layers, or its
   type's default as the fabrication images read it (a pad stores no
-  expansion of its own), a via per side unless tented (with its manual
-  expansion, from the hole edge when set), a track with a manual mask
+  expansion of its own), a via on each side marked open (a via with no
+  mask settings is covered on both, #4469; sized as the mask image cuts
+  it, `pcb_geom::via_mask_opening`: its own expansion, else the board's
+  mask rule, from the hole edge when set), a track with a manual mask
   expansion, and shapes and zones drawn on the mask layer. Mask over copper
   or a tented via is a lighter tint of the mask colour; a tent spans the
-  drill.
+  drill. A blind or buried via has no ring, no opening and no hole through
+  the mask on an outer face it does not reach, whatever that side's
+  tenting says (#4469): the mask there is plain, as the mask image is.
 - **Single-layer mode does not reach 3D.** It is an editing aid of the flat
   view; in 3D the copper of every shown layer and the parts of both faces
   stay. Only a layer's eye hides it (`PcbLayerView::is_hidden`). The active

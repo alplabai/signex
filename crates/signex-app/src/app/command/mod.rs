@@ -42,11 +42,13 @@ mod board_area_operand_tests;
 #[cfg(test)]
 mod board_call_id_tests;
 #[cfg(test)]
+mod board_click_operand_tests;
+#[cfg(test)]
 mod board_graphic_operand_tests;
-mod board_graphic_operands;
+#[cfg(test)]
+mod board_layer_color_tests;
 pub(crate) mod board_layers;
 mod board_operands;
-mod board_route_operands;
 #[cfg(test)]
 mod board_rule_operand_tests;
 #[cfg(test)]
@@ -112,6 +114,8 @@ mod headless_gui_only_tests;
 mod hierarchy_operand_tests;
 mod hierarchy_operands;
 mod image_operands;
+#[cfg(test)]
+mod installed_rows_tests;
 #[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;
 #[cfg(test)]
@@ -205,7 +209,6 @@ pub(crate) mod queries;
 mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
-mod repair_reset_operands;
 mod replay;
 pub mod request;
 mod reuse_operands;
@@ -220,6 +223,8 @@ mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
 #[cfg(test)]
+mod sheet_click_command_tests;
+#[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
 mod sheet_grid_snap_tests;
@@ -231,6 +236,7 @@ mod sheet_sync_operand_tests;
 mod sheet_sync_operands;
 #[cfg(test)]
 mod sheet_variable_operand_tests;
+mod shell_commands;
 #[cfg(test)]
 mod smart_paste_operand_tests;
 mod smart_paste_operands;
@@ -255,20 +261,21 @@ pub(crate) mod translator;
 #[cfg(test)]
 mod undo_agreement_tests;
 mod window_document;
+mod window_values;
+#[cfg(test)]
+mod window_values_tests;
 #[cfg(test)]
 mod wire_run_tests;
-mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
-pub(crate) use crate::app::core::typed_mm::mm_points;
 pub use agent_edits::edit_refusal;
 pub(crate) use agent_edits::{
     TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
 };
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
-use bridge::core_to_message;
+use bridge::core_to_message_in;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
 #[cfg(test)]
@@ -281,13 +288,16 @@ pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
-    OperandHandler, built_in_commands, refused, runs_headless_without_operands,
+    AppCommands, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
-pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
+pub(crate) use placed_operands::field_text::{
+    set_parameter_font, set_parameter_shown, set_parameter_style,
+};
+pub(crate) use placed_operands::{set_sheet_text_size, set_text_style};
 pub(crate) use placement_operands::{
     OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
 };
@@ -487,7 +497,7 @@ fn dispatch_command_unlogged(
     // A query answers an agent or the CLI with data; no GUI surface shows
     // that answer, so a palette, key or menu call is refused rather than
     // reported as run (#2172).
-    if queries::is_query(command) {
+    if app.commands.is_query(command.as_str()) {
         return (
             CommandOutcome::disabled(format!(
                 "`{}` is for agents and the CLI: it answers with data",
@@ -564,7 +574,7 @@ fn dispatch_command_unlogged(
         return result;
     }
     let context = app.command_context(window);
-    let unmet = enablement::disabled_reason(command, &context);
+    let unmet = enablement::disabled_reason(app.commands.catalog(), command, &context);
     if let Some(reason) = unmet
         && !enablement::explains_when_unavailable(command)
         && !enablement::explains_refusal_in(command, &context)
@@ -579,19 +589,18 @@ fn dispatch_command_unlogged(
     // Undo / Redo follow the window the stroke came from: in the ERC
     // dialog they step the project's rule history and never reach the
     // sheet, whatever that history holds.
+    let to_message = || core_to_message_in(app.commands.catalog(), command, &args);
     let resolved = if app.erc_dialog_takes_input(window) {
-        routing::erc_dialog_step(command).or_else(|| core_to_message(command, &args))
+        routing::erc_dialog_step(command).or_else(to_message)
     } else {
-        core_to_message(command, &args)
+        to_message()
     };
     let outcome = match (unmet, &resolved) {
         (Some(reason), _) => CommandOutcome::Disabled {
             reason: reason.into(),
         },
         (None, Some(_)) => CommandOutcome::Ran,
-        (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
-            CommandOutcome::NoBridgeArm
-        }
+        (None, None) if app.commands.row(command.as_str()).is_some() => CommandOutcome::NoBridgeArm,
         (None, None) => CommandOutcome::UnknownId,
     };
     let task = match resolved {

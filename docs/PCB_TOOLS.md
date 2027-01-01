@@ -721,9 +721,13 @@ The PCB Active Bar's **Tune** group runs the same accordion on nets:
   length (`tune_pair`).
 
 Each is one undo step, and Messages says what was tuned or why nothing
-was. An agent or the CLI names the board (`document`), the net (`net`;
-else the selection, on the board in view only) and for Length Tuning the
-target in mm (`value`); the answer lists each tuned net and its length.
+was. An agent or the CLI names the board (`document`), the net (`net`) or
+its tracks by uuid (`ids`; every one must be on a net, and for a pair all
+of them of that pair), and for Length Tuning the target in mm (`value`).
+With neither `net` nor `ids` the selection is used, on the board in view
+only. The answer lists each tuned net and its length, and in `skipped`
+each net left as it was with the reason; `long_enough` marks one that has
+the target length already.
 Coupled (both nets at once) pair meanders are not done yet.
 
 What a set of nets must reach is a length-matching group
@@ -1104,6 +1108,8 @@ Both work on the active copper layer and are one undo step each.
   `pcb_geom::slice_area`). The largest piece keeps the pour (its uuid and
   settings); every other piece becomes a new pour with the same settings.
   When nothing is cut, Messages says so and the board is unchanged.
+  `slice_board_pours` makes the same cut on a named board and layer
+  ([The click tools as commands](#click-tool-commands)).
 
 #### Pour cutouts in the board file
 
@@ -1237,7 +1243,11 @@ or held by another open project, where the fonts tab refuses the file
 for schematic text. A file is used when it is named by its content hash,
 as Add font file names it; each face of a collection is read at its
 own index, and a face is picked only for a family the project lists for
-that file and the face itself registers. The app and `signex-batch`
+that file and the face itself registers. A face registers the names the
+project fonts tab lists for it (#4473): its typographic family names, or
+its family names when it has none, a Mac Roman one only without a US
+English one; a face the tab lists no name for, or refuses for names past
+the bounds, gives board strings none. The app and `signex-batch`
 apply this one rule. Each project's own copy of a file is checked once
 in a run, even when another open project already loaded a file under
 that name; a project whose copy fails the check, or whose copy it never
@@ -1304,9 +1314,11 @@ out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
-the silkscreen checks and their fix measure the same printed ink of a
-TrueType or inverted string; a plain stroke string is still measured by
-the box its glyphs fill, and a string that draws nothing is not measured.
+the silkscreen checks and their fix measure the same printed ink: the
+filled outlines of a TrueType or inverted string, and the pen strokes of
+a plain stroke string, the pen's width included (#4409), as the Gerber
+writes them. A TrueType string drawn in the stroke font is measured by its
+strokes. A string that draws nothing is not measured.
 
 ## Arc
 
@@ -1790,6 +1802,26 @@ tool armed. A value is checked as an edit of a placed object is (a size not
 above zero, a hole wider than the pad, a precision that is not a whole number
 from 0 to 6 are refused and say why). A Layer pick moves the active layer.
 The values stay the tool's for the session (`BoardToolDefaults`).
+
+## The click tools as commands {#click-tool-commands}
+
+The edit of each click tool has a command that takes a named board and a
+named layer (#4418; [CLI.md](CLI.md), "Pads, strings, arcs and dimensions of
+a board"). The tool's own id only arms the tool in a window.
+
+| Tool | Command | What both build with |
+| --- | --- | --- |
+| Pad | `add_board_pad` | `state/commands/board_free.rs`, `new_pad` |
+| String | `add_board_string` | `state/commands/board_free.rs`, `new_string` |
+| Arc | `add_board_arc` | `state/commands/board_free.rs`, `new_arc` |
+| Slice Pour | `slice_board_pours` | `signex_engine::pcb::pour_edit::slice_pours` |
+| Dimension, every kind | `add_board_dimension` | `signex_engine::pcb::draw` and `state/commands/board_dimensions.rs`, `styled` |
+| Edit ▸ Origin ▸ Set and Snap | `move_board_origin` | they run the command |
+
+A click keeps what the window gives it: the active layer, the grid, the
+placement form and the person's dimension defaults. Its messages and its undo
+step, which has no name, are as before; a command's step has the tool's name.
+`handlers/pcb_tool/click_command_tests.rs` holds each click to its command.
 
 ## Saving free primitives
 
@@ -2390,7 +2422,8 @@ as on a sheet (#2403). The numbers and matches come from the domain crates
   selection or of what is under the cursor. Select puts its tracks, vias,
   pads and areas in the selection; Highlight draws its copper bright until
   it is run again for that net or Esc is pressed. Neither changes the
-  board. A name the board does not have is refused.
+  board. A name the board does not have is refused. Highlight Net only works
+  in a window: a headless run refuses it (#2326).
 - **Ratsnest width** (#3983, DECISIONS 2026-12-16): the ratsnest is drawn a
   fixed width on screen, the same at every zoom: Preferences ▸ PCB ▸
   Display ▸ Ratsnest width, 0.5 to 3 px in tenths, default 1 px
@@ -2550,7 +2583,14 @@ its per-axis movement nearest zero over the pad's size on each outer face
 it has copper on, #4335: a pad with no copper token on its footprint's
 side, a drilled pad on both). A pad that follows the rule has no value of
 its own to check. A grown pad keeps
-its shape.
+its shape. A rounded rectangle's corner radius grows by the same edge
+movement (#4429): the copper radius plus the expansion (`edge_mm`, so a
+percentage its movement nearest zero), as the outline offset by it would
+be, clamped to 0 (a shrink past the radius opens sharp corners) and to
+half the opening's short edge. The radius is set from the pad's size on
+the face the opening is drawn on. Before #4429 the corner ratio was kept,
+so the radius scaled with the grown box (0.4008 mm in place of 0.4516 mm
+for a 1.4 x 2.6 mm pad at ratio 0.25 grown by 0.1016 mm).
 
 A custom pad's opening is its outline offset by the expansion, on each
 face (#4311): a positive value grows it outward, a negative one shrinks

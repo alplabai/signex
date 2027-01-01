@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 use iced::Size;
+use signex_i18n::RenderTranslatable;
 use signex_renderer::pcb::{BuiltinLayerSet, LayerSetId};
 use signex_types::pcb::{LayerDef, PcbBoard, Point, Segment};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
@@ -391,4 +392,82 @@ fn the_layer_commands_run_from_their_operands_on_the_named_board() {
         run(&mut app, "show_layer_set", &["name=missing"]),
         CommandOutcome::Disabled { .. }
     ));
+}
+
+/// The name is judged before the board: a wrong name is refused in the same
+/// words whether or not the board is there, and a good one names the board.
+#[test]
+fn a_layer_set_name_is_refused_before_the_board_is_looked_at() {
+    let (mut app, path, _main) = open();
+    let here = format!("document={}", path.display());
+    let nowhere = format!("document={}", path.with_file_name("gone.snxpcb").display());
+    for document in [&here, &nowhere] {
+        assert_eq!(
+            run_with(&mut app, "show_layer_set", &["name=missing"], document),
+            CommandOutcome::disabled("no layer set is called `missing`")
+        );
+        assert_eq!(
+            run_with(&mut app, "save_layer_set", &["name=signal"], document),
+            CommandOutcome::disabled("`signal` is the name of a built-in layer set")
+        );
+    }
+    for (command, name) in [
+        ("show_layer_set", "name=signal"),
+        ("save_layer_set", "name=Mine"),
+    ] {
+        let outcome = run_with(&mut app, command, &[name], &nowhere);
+        let CommandOutcome::Disabled { reason } = &outcome else {
+            panic!("{command}: {outcome:?}");
+        };
+        let why = reason.render_en_us();
+        assert!(!why.contains("layer set"), "{command}: {why}");
+    }
+    assert!(app.ui_state.layer_strip.saved_set("Mine").is_none());
+}
+
+/// A set saved by operands is shown and deleted by them, and the tab names
+/// take the style; a name or a style that is not there is refused.
+#[test]
+fn a_layer_set_and_the_tab_names_are_changed_from_operands() {
+    let (mut app, path, _main) = open();
+    app.ui_state.layer_strip = Default::default();
+    let document = format!("document={}", path.display());
+    let own = |app: &mut Signex, name: &str, operand: &str| {
+        let command = AppCommandId::new(name).expect("a command id");
+        let args = CommandArgs::parse_operands(&command, &[operand]).expect("operands parse");
+        app.run_operands(&command, &args).0
+    };
+    assert_eq!(
+        run_with(&mut app, "save_layer_set", &["name=Mine"], &document),
+        CommandOutcome::Ran
+    );
+    assert_eq!(
+        run_with(&mut app, "show_layer_set", &["name=Mine"], &document),
+        CommandOutcome::Ran
+    );
+    assert_eq!(
+        app.pcb_layer_view(&path).layer_set().map(|set| &set.id),
+        Some(&LayerSetId::Saved("Mine".into()))
+    );
+    assert_eq!(
+        own(&mut app, "delete_layer_set", "name=Mine"),
+        CommandOutcome::Ran
+    );
+    assert!(app.ui_state.layer_strip.saved_set("Mine").is_none());
+    assert!(app.pcb_layer_view(&path).layer_set().is_none());
+    assert_eq!(
+        own(&mut app, "delete_layer_set", "name=Mine"),
+        CommandOutcome::disabled("no saved layer set is called `Mine`")
+    );
+
+    assert_eq!(
+        own(&mut app, "set_layer_tab_names", "style=short"),
+        CommandOutcome::Ran
+    );
+    assert_eq!(app.ui_state.layer_strip.name_style, LayerNameStyle::Short);
+    assert_eq!(
+        own(&mut app, "set_layer_tab_names", "style=tiny"),
+        CommandOutcome::disabled("`tiny` is not a tab name style: use short, medium or long")
+    );
+    assert_eq!(app.ui_state.layer_strip.name_style, LayerNameStyle::Short);
 }

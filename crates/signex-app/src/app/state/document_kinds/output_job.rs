@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::output_job::OUTPUT_JOB_EXTENSION;
 
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -20,6 +22,38 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::OutputJob)
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[OUTPUT_JOB_EXTENSION]
+    }
+
+    /// Not here: a job reads its file back itself (`reload_output_job_at`).
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// Not when it is shown: only a person's save of it asks for the folder.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None today: see [`Self::restored_as`].
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
+    }
+
+    /// None today: an Export Job is not restored from History yet.
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -53,6 +87,10 @@ impl OpenDocumentKind for OutputJobKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         app.begin_output_job_save(path, asked_by, None)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.overwrite_output_job_at(path)
     }
 
     /// None: an Export Job keeps no undo steps.

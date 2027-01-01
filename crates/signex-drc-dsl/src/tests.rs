@@ -227,7 +227,7 @@ rule ok on via require drill >= 0.2mm then error
         messages(&got),
         [
             "unknown target 'glue' (clearance, track, via, hole, edge, silk, mask, paste, \
-             courtyard or component)",
+             courtyard, component or matched_length)",
             "unknown field 'gap' for this target (width)",
             "unknown condition 'colour' (net, class, other_class or layer)",
             "'drill' takes only '>=' (a minimum)",
@@ -448,6 +448,41 @@ fn a_component_rule_takes_no_net_condition() {
         "{:?}",
         messages(&got)
     );
+}
+
+/// #4388: a matched length rule sets the skew of the length groups its
+/// net scope covers.
+#[test]
+fn a_matched_length_rule_sets_a_skew_for_a_net_scope() {
+    let got = one(r#"rule ddr_skew on matched_length when class == "DDR"
+         require skew <= 0.25mm then error"#);
+    assert!(got.diagnostics.is_empty(), "{:?}", got.diagnostics);
+    let rule = &got.rules[0];
+    assert_eq!(rule.nets, NetScope::Class("DDR".into()));
+    assert_eq!(rule.layers, None);
+    assert_eq!(rule.limits, [Limit::MaxMatchedLengthSkew(250_000)]);
+    let wide = one("rule skew on matched_length require skew <= 10mil then warning");
+    assert!(wide.diagnostics.is_empty(), "{:?}", wide.diagnostics);
+    assert_eq!(wide.rules[0].nets, NetScope::Board);
+}
+
+/// #4388: a group's skew is over every layer its members run on, so a
+/// matched length rule with a layer condition is refused.
+#[test]
+fn a_matched_length_rule_takes_no_layer_condition() {
+    for when in ["layer == TopCopper", r#"class == "DDR" and layer == outer"#] {
+        let text =
+            format!("rule s on matched_length when {when} require skew <= 0.25mm then error");
+        let got = compile(&text);
+        let found = messages(&got);
+        assert_eq!(found.len(), 1, "{when}: {found:?}");
+        assert_eq!(
+            found[0],
+            "a matched_length rule takes no 'layer' condition: a group's skew covers every layer",
+            "{when}"
+        );
+        assert!(got.rules.is_empty(), "{when}: {got:?}");
+    }
 }
 
 /// #2986: a component rule's side is TopCopper or BottomCopper; `inner`,

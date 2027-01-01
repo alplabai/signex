@@ -226,7 +226,7 @@ const CATALOG: &[CatalogGroup] = {
             D::HighSpeed,
             &[
                 unchecked("matched_length_tolerance", Mm),
-                unchecked("matched_length_max_skew", Mm),
+                col("matched_length_max_skew", F::MaxSkew, Mm),
             ],
         ),
         group!(

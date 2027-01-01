@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_notebook::NOTEBOOK_EXTENSION;
 
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -27,6 +30,40 @@ impl OpenDocumentKind for NotebookKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Notebook(_))
+    }
+
+    /// Claimed by the design report too.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[NOTEBOOK_EXTENSION]
+    }
+
+    /// Not here: a notebook reads its file back itself
+    /// (`reload_notebook_at`).
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None until the tab can reload a restored file: see
+    /// [`Self::restored_as`].
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
+    }
+
+    /// None today: a restore would replace text the tab holds.
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -62,6 +99,10 @@ impl OpenDocumentKind for NotebookKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.overwrite_notebook_at(path)
     }
 
     /// None: a notebook has no [`DocumentKey`](crate::app::document::DocumentKey),
@@ -146,6 +187,38 @@ impl OpenDocumentKind for DesignReportKind {
         matches!(tab, TabKind::DesignReport(_))
     }
 
+    /// Claimed by the notebook too.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[NOTEBOOK_EXTENSION]
+    }
+
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None: Regenerate makes the report, so there is nothing to restore
+    /// (#2978).
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
+    }
+
+    /// None: a report is generated again (#2978).
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
+    }
+
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
@@ -183,6 +256,11 @@ impl OpenDocumentKind for DesignReportKind {
         };
         let save = ReportTabMsg::SavePressed { project_id };
         Ok(Task::done(save.into()))
+    }
+
+    /// None: a report's own save raises no such card.
+    fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// None: a report is generated, not edited.

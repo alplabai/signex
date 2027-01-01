@@ -8,12 +8,13 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
-    not_saved_by_path, not_stepped_by_command,
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 use crate::library::state::EditorAddress;
@@ -28,6 +29,38 @@ impl OpenDocumentKind for RowKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::ComponentEditor(_))
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Never: the tab's path is made up, no file is at it.
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None: the tab writes no file of its own.
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
+    }
+
+    /// As its library, which the row is a part of.
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Library)
+    }
+
+    /// None: its library's adapter reads it again, on the UI side.
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -64,6 +97,11 @@ impl OpenDocumentKind for RowKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    /// None: no file is a row.
+    fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -174,10 +212,6 @@ impl StepHistory for RowKind {
 
 /// A row's copy is keyed by the made-up path of its tab.
 impl RecoveryCopies for RowKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.row_drafts.keys())
             .map(EditorAddress::synthetic_tab_path)
@@ -196,8 +230,8 @@ impl RecoveryCopies for RowKind {
         app.document_state.is_row_unsaved(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.row_autosave_bytes(path)?;
-        app.autosave_bytes_task(dir, path, bytes)
+        app.autosave_bytes_task(path, bytes)
     }
 }

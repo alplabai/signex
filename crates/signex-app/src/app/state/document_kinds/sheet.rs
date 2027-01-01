@@ -6,13 +6,18 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
+use crate::app::handlers::document_files::{
+    begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
+    save_sheet_and_project,
+};
+use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -26,6 +31,36 @@ impl OpenDocumentKind for SheetKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Schematic)
+    }
+
+    /// Not `standard_sch`, which Open takes as a sheet too: the recovery copy
+    /// of a closed one does not move with a renamed project today.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsch"]
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        self.shows(tab).then_some(path)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Schematic)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&SheetKind)
     }
 
     /// The person's own close takes this sheet's typed drafts, so it parks
@@ -69,6 +104,10 @@ impl OpenDocumentKind for SheetKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        super::claims(self, path).then(|| overwrite_sheet_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -162,6 +201,45 @@ impl OpenDocumentKind for SheetKind {
     }
 }
 
+impl FileReader for SheetKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::Schematic
+    }
+
+    fn is_stored_whole(&self) -> bool {
+        true
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
+            .map_err(ReadRefusal::malformed)?;
+        Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::Schematic(sheet) => Ok(install_sheet(app, *sheet, at)),
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_sheet(app, tab, path, card);
+        Task::none()
+    }
+}
+
 impl StepHistory for SheetKind {
     /// One timeline, whose steps are edits, net colours and net-class picks.
     fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
@@ -243,10 +321,6 @@ impl AgentSteps for SheetKind {
 }
 
 impl RecoveryCopies for SheetKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsch"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.engines.keys().cloned().collect()
     }
@@ -262,7 +336,7 @@ impl RecoveryCopies for SheetKind {
         app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_snapshot_task(path)
     }
 }

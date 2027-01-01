@@ -202,6 +202,9 @@ pub enum RequirementProblem {
     NotAPercent(String),
     /// A `layer_count` requirement sets neither a minimum nor a maximum.
     LayerCountAsksNothing,
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    Held(String),
 }
 
 impl std::fmt::Display for RequirementProblem {
@@ -257,6 +260,7 @@ impl std::fmt::Display for RequirementProblem {
             Self::LayerCountAsksNothing => {
                 f.write_str("a layer_count requirement needs a minimum or a maximum layer count")
             }
+            Self::Held(reason) => f.write_str(reason),
         }
     }
 }

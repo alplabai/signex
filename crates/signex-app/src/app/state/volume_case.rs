@@ -132,6 +132,31 @@ pub(crate) fn probe_directory_case(dir: &Path) -> Result<Option<bool>, String> {
     probe_tri_with(&RealFs, dir)
 }
 
+/// [`probe_directory_case`] judged on `dir`'s own entries alone: no folder
+/// above it is listed, so `Ok(None)` when they decide nothing. The case rule
+/// a granted folder's listing reports (#4348), which may read nothing
+/// outside that folder.
+pub(crate) fn probe_folder_case(dir: &Path) -> Result<Option<bool>, String> {
+    probe_tri_with(&OneFolder(&RealFs), dir)
+}
+
+/// The file system questions of one folder: its parent is never asked.
+struct OneFolder<'a, F>(&'a F);
+
+impl<F: CaseFs> CaseFs for OneFolder<'_, F> {
+    fn entry_names(&self, dir: &Path) -> Vec<OsString> {
+        self.0.entry_names(dir)
+    }
+
+    fn is_same_entry(&self, a: &Path, b: &Path) -> Result<bool, String> {
+        self.0.is_same_entry(a, b)
+    }
+
+    fn parent_on_same_volume(&self, _: &Path) -> Option<PathBuf> {
+        None
+    }
+}
+
 fn probe_with(fs: &impl CaseFs, dir: &Path) -> bool {
     probe_tri_with(fs, dir).ok().flatten().unwrap_or(true)
 }
@@ -324,6 +349,30 @@ mod tests {
 
         // Nothing lettered in `empty` or `a`, so the answer is `/vol`'s.
         assert!(!probe_with(&fs, Path::new("/vol/a/empty")));
+    }
+
+    /// #4348: a granted folder's case rule is read from that folder alone;
+    /// the folders above it, on its volume or not, are never asked.
+    #[test]
+    fn a_one_folder_probe_never_asks_the_folders_above() {
+        let fs = FakeFs::default()
+            .dir("/vol", true, &["Notes"], false)
+            .dir("/vol/a", true, &[], true)
+            .dir("/vol/a/empty", true, &[], true)
+            .dir("/vol/a/full", false, &["Board.pdf"], true);
+
+        assert_eq!(
+            probe_tri_with(&fs, Path::new("/vol/a/empty")),
+            Ok(Some(false))
+        );
+        assert_eq!(
+            probe_tri_with(&OneFolder(&fs), Path::new("/vol/a/empty")),
+            Ok(None)
+        );
+        assert_eq!(
+            probe_tri_with(&OneFolder(&fs), Path::new("/vol/a/full")),
+            Ok(Some(true))
+        );
     }
 
     #[test]

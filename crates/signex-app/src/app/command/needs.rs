@@ -639,6 +639,10 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         "add_board_graphic" | "set_board_graphic" => Needs::Pcb,
         // #4383: a string's face on the board `document` names.
         "set_board_string" => Needs::Pcb,
+        // #4418: the edits of the board's click tools, on the board `document`
+        // names.
+        "add_board_arc" | "add_board_dimension" | "add_board_pad" | "add_board_string"
+        | "move_board_origin" | "slice_board_pours" => Needs::Pcb,
         // #2368: a footprint text on the board `document` names.
         "set_footprint_text" => Needs::Pcb,
         // #2936: a footprint placed by id on the board `document` names.
