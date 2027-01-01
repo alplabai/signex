@@ -44,10 +44,13 @@ fn sheet_symbol(name: &str, entries: &[(&str, (f64, f64))]) -> ChildSheet {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             })
             .collect(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

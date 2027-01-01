@@ -121,6 +121,7 @@ mod tests {
             justify_v: VAlign::Top,
             hidden: false,
             font_family: None,
+            style: Default::default(),
         }
     }
 

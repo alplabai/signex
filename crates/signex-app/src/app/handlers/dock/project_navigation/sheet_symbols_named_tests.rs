@@ -108,6 +108,46 @@ fn deleting_a_sheet_nothing_places_adds_no_dangling_warning() {
     assert!(app.remove_blockers(&dialog).symbols.is_empty());
 }
 
+/// The row's own menu entry: the dangling symbols and the unsaved edits are
+/// two warnings of one card, and the dialog's window grows for the second.
+#[test]
+fn the_delete_card_of_a_row_warns_of_the_symbols_and_of_the_unsaved_edits() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let _ = write_top_with_two_symbols(tmp.path());
+    write_sheet(tmp.path(), "child.snxsch", &[]);
+    let dir = tmp.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&dir, &["top.snxsch", "child.snxsch"]);
+    settle(&mut app, false);
+    let _ = app.handle_project_tree_action(ProjectTreeAction::OpenRemoveDialog(child_key(&app)));
+    let warnings = |app: &super::Signex| {
+        let dialog = app.ui_state.remove_dialog.as_ref().expect("dialog opens");
+        app.remove_content(dialog, signex_i18n::I18n::en_us_ref())
+            .delete_warnings()
+    };
+    let height = |app: &super::Signex| {
+        app.modal_window_size(crate::app::state::ModalId::RemoveDialog)
+            .height
+    };
+    assert_eq!(warnings(&app).len(), 1, "the dangling symbols");
+    let before = height(&app);
+
+    let child = tmp.path().join("child.snxsch");
+    crate::app::handlers::menu::export::tests::open_with(
+        &mut app.document_state,
+        &child,
+        sheet_with_net("R1", "N", &[]),
+    );
+    app.document_state.mark_document_dirty(&child);
+
+    let said = warnings(&app);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said[1].starts_with("child.snxsch has unsaved edits."),
+        "{said:?}"
+    );
+    assert!(height(&app) > before, "the window has room for it");
+}
+
 #[test]
 fn a_symbol_seen_by_the_walk_and_the_open_document_is_listed_once() {
     let tmp = tempfile::tempdir().expect("tempdir");

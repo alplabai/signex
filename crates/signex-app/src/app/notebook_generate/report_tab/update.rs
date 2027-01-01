@@ -13,7 +13,7 @@ use signex_notebook::{
 };
 
 use super::{CloseAnswer, ReportPreview, ReportTab, ReportTabMsg};
-use crate::app::notebook_generate::GenerateRequest;
+use crate::app::notebook_generate::{GenerateRequest, settled};
 use crate::app::notebook_tab::{
     OutlinePages, PREVIEW_PIXELS_PER_PT, ShownPage, page_colours, page_handle,
 };
@@ -232,7 +232,7 @@ impl Signex {
 
     /// Regenerate: the run that made the report, again, still unsaved.
     fn regenerate_report(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_generate.reports.get(&id) else {
+        let Some(tab) = self.ui_state.notebook_generate.reports.get_mut(&id) else {
             return Task::none();
         };
         if tab.regenerating {
@@ -243,21 +243,9 @@ impl Signex {
             update: false,
             ..tab.request.clone()
         };
-        let started = self.start_notebook_generate(request, None);
-        let Some(tab) = self.ui_state.notebook_generate.reports.get_mut(&id) else {
-            return Task::none();
-        };
-        match started {
-            Ok(task) => {
-                tab.regenerating = true;
-                tab.problem = None;
-                task
-            }
-            Err(why) => {
-                tab.problem = Some(why);
-                Task::none()
-            }
-        }
+        tab.regenerating = true;
+        tab.problem = None;
+        settled::start(self, request)
     }
 
     /// A run from the dialog or Regenerate made nothing: the report tab of

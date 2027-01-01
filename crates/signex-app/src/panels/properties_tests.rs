@@ -394,6 +394,8 @@ fn the_sheet_symbol_colour_rows_open_their_own_pickers() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let shown = texts(&ctx);
     let boxes =
@@ -628,9 +630,12 @@ fn a_single_sheet_symbol_lists_entry_directions() {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     ctx.compiled_design.sheet_symbol = Some(SheetSymbolRepeatView {
         sheet_symbol: id,

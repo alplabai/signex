@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use signex_types::pcb::{Footprint, PcbBoard};
+use signex_types::pcb_sketch::PcbKeepout;
 use uuid::Uuid;
 
 use super::*;
@@ -140,4 +141,49 @@ fn fewer_pads_of_a_number_holding_a_net_are_refused() {
         refused,
         ComponentRefusal::Command(crate::pcb::BoardCommandError::PadCountMismatch { .. })
     ));
+}
+
+/// A keepout of `layers` with uuid `n` over the part's local unit square.
+fn own_keepout(n: u128, layers: Vec<signex_types::pcb_layer::PcbLayer>) -> PcbKeepout {
+    use signex_types::pcb::Point;
+    PcbKeepout {
+        uuid: Uuid::from_u128(n),
+        boundary: vec![
+            Point::new(0.0, 0.0),
+            Point::new(1.0, 0.0),
+            Point::new(1.0, 1.0),
+        ],
+        layers,
+        forbids: Default::default(),
+    }
+}
+
+/// #4355: the new footprint holds no keepouts, so a swapped part keeps its
+/// own, with fresh uuids, on its own side: a top part on the top, a bottom
+/// part on the bottom, and a mechanical layer stays the one it was, not
+/// its pair partner.
+#[test]
+fn a_swap_keeps_each_parts_own_keepouts_on_its_side() {
+    use signex_types::pcb_layer::{CopperLayer, MechanicalLayer, PcbLayer};
+    let mech = |n| PcbLayer::Mechanical(MechanicalLayer::new(n).unwrap());
+    let mut b = board();
+    b.options.mechanical_pairs =
+        signex_types::pcb_mechanical_pairs::MechanicalPairs::try_from(vec![(1, 2)]).unwrap();
+    let top = vec![PcbLayer::Copper(CopperLayer::Top)];
+    let bottom = vec![PcbLayer::Copper(CopperLayer::Bottom), mech(1)];
+    b.footprints[0].keepouts = vec![own_keepout(0x41, top.clone())];
+    b.footprints[1].keepouts = vec![own_keepout(0x42, bottom.clone())];
+
+    let swap = swap_commands(&b, &ids(&[U1, U2]), &template()).unwrap();
+    for command in swap.commands {
+        command.apply(&mut b).unwrap();
+    }
+    let r1 = &fp(&b, U1).keepouts;
+    assert_eq!(r1.len(), 1);
+    assert_eq!(r1[0].layers, top);
+    assert_ne!(r1[0].uuid, Uuid::from_u128(0x41), "a fresh uuid");
+    let r2 = &fp(&b, U2).keepouts;
+    assert_eq!(r2.len(), 1);
+    assert_eq!(r2[0].layers, bottom);
+    assert_ne!(r2[0].uuid, Uuid::from_u128(0x42), "a fresh uuid");
 }

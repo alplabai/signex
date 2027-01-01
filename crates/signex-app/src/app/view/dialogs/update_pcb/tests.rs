@@ -354,6 +354,7 @@ fn the_problems_cross_probe_is_a_drawn_glyph_that_still_probes() {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

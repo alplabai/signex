@@ -61,6 +61,7 @@ fn sheet(rotation: f64, mirror: bool, value_rotation: f64) -> SchematicSheet {
         rotation: value_rotation,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,

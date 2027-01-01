@@ -14,7 +14,7 @@
 //! Left open on purpose (full list: `docs/architecture/snxsch-object-lock.md`):
 //! `SetSymbolLocked` and `SetItemLocked` (the way out), `SetSymbolDnp`,
 //! `SetSymbolFlag`,
-//! font family, library-symbol replacement and annotation (which has its
+//! font family and bold/italic, library-symbol replacement and annotation (which has its
 //! own designator lock, `scope.locked`).
 
 use std::collections::{HashMap, HashSet};
@@ -186,7 +186,10 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
             TextTarget::SymbolReference(id)
             | TextTarget::SymbolValue(id)
             | TextTarget::Label(id)
-            | TextTarget::TextNote(id) => (vec![*id], "edited"),
+            | TextTarget::TextNote(id)
+            | TextTarget::SheetName(id)
+            | TextTarget::SheetFileName(id)
+            | TextTarget::SheetEntry(id) => (vec![*id], "edited"),
         },
         Command::UpdateLabelProps { label_id, .. } => (vec![*label_id], "edited"),
         Command::BreakWire { wire, .. } => (vec![*wire], "broken"),
@@ -229,6 +232,8 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::SetSymbolDnp { .. }
         | Command::SetSymbolFlag { .. }
         | Command::SetTextFontFamily { .. }
+        | Command::SetTextStyle { .. }
+        | Command::SetSheetTextSize { .. }
         | Command::ReplaceLibSymbol { .. }
         | Command::AnnotateAll { .. }
         | Command::ReplaceDocument { .. }

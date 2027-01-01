@@ -13,10 +13,15 @@
 mod core_edit_tests;
 pub(crate) mod field_text;
 mod part_text;
+mod sheet_text;
+#[cfg(test)]
+mod sheet_text_tests;
 mod text;
 mod text_nets;
 pub(super) use part_text::set_part_text;
+pub(crate) use sheet_text::set_sheet_text_size;
 pub(super) use text::set_object_text;
+pub(crate) use text::set_text_style;
 
 use serde_json::{Value, json};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};

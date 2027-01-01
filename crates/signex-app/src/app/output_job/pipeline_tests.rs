@@ -15,7 +15,7 @@ use signex_types::output_job::{
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::project::SetupProfile;
 
-use super::pipeline::{NodeState, RunMsg, RunStage, StartRun, ValidateOutcome};
+use super::pipeline::{JobFrom, NodeState, RunMsg, RunStage, StartRun, ValidateOutcome};
 use super::run::RunAsk;
 use super::tests::{headless, project_app, refusal};
 use crate::app::command::CommandOutcome;
@@ -80,6 +80,7 @@ pub(super) fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: R
     let _first_step = app.start_job_run(StartRun {
         job_path: job.to_path_buf(),
         job: content,
+        from: JobFrom::file_now(app, job),
         ask: RunAsk {
             trigger: Some(trigger),
             ..RunAsk::default()

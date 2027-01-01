@@ -79,6 +79,7 @@ define_ids! {
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";
     FAB_OUTPUTS_ASSEMBLY_REFUSED = "fab-outputs-assembly-refused";
     FAB_OUTPUTS_STEP_REFUSED = "fab-outputs-step-refused";
+    FAB_OUTPUTS_NOT_ONE_STATE = "fab-outputs-not-one-state";
     FAB_OUTPUTS_NOTE_ZONES = "fab-outputs-note-zones";
     FAB_OUTPUTS_NOTE_SKIPPED = "fab-outputs-note-skipped";
     FAB_OUTPUTS_NOTE_DRAWN_COPPER = "fab-outputs-note-drawn-copper";

@@ -420,6 +420,9 @@ pub struct TextProp {
     /// is not installed: resolution happens at render time only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// Bold and italic (#4394); plain is not written.
+    #[serde(default, skip_serializing_if = "TextStyle::is_plain")]
+    pub style: TextStyle,
     #[serde(default)]
     pub justify_h: HAlign,
     #[serde(default)]
@@ -590,6 +593,10 @@ pub enum Graphic {
         bold: bool,
         #[serde(default)]
         italic: bool,
+        /// The text's own font family (#4401); `None` is the default face.
+        /// Makes the sheet `snxsch/1.20` (`format::sch_token`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        font_family: Option<String>,
         #[serde(default)]
         justify_h: HAlign,
         #[serde(default)]
@@ -829,6 +836,7 @@ pub use authored_fill::AuthoredFill;
 mod body_fill;
 pub use body_fill::{BodyFillShape, default_body_fill_shapes};
 mod body_style;
+mod body_text_family;
 pub use body_style::{BODY_ALTERNATE, BODY_COMMON, BODY_NORMAL, BodyStyle, item_shown, shown_on};
 mod bus_entry;
 pub use bus_entry::*;
@@ -906,6 +914,10 @@ pub use not_fitted_style::{
 };
 mod note_format;
 pub use note_format::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
+mod text_style;
+pub use text_style::TextStyle;
+mod sheet_text_font;
+pub use sheet_text_font::SheetTextFont;
 mod rich_note_layout;
 pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,

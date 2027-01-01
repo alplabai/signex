@@ -50,6 +50,7 @@ fn footprint(layer: &str, cutouts: Vec<PcbCutout>) -> Footprint {
         pads: Vec::new(),
         graphics: Vec::new(),
         cutouts,
+        keepouts: Vec::new(),
         properties: Vec::new(),
         schematic_link: None,
         library_ref: None,

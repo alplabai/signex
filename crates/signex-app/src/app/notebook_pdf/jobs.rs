@@ -20,9 +20,10 @@ use signex_notebook::{LoadProblem, NOTEBOOK_DIR, NotebookSources};
 use signex_types::project::{BASE_VARIANT, is_base_variant};
 
 use super::{BuildRequest, BuiltPdf, CellsNote, NotebookPdfMsg};
+use crate::app::command::CommandArgs;
 use crate::app::notebook_cells::{NewResults, RecordRead, RecordUse, ResultRecord};
 use crate::app::notebook_measurements::DesignInputs;
-use crate::app::notebook_project::read_notebook_file;
+use crate::app::notebook_project::{read_notebook_file, target_exists};
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
 use crate::io_ports::is_nothing_at;
@@ -361,6 +362,11 @@ fn place(
     // it; a path it named was checked in `update`. Only after the check
     // above, since this one opens the file.
     if request.path.is_none() && request.overwrite == Some(false) && !is_nothing_at(&path) {
+        let args = request.waiting.as_ref().map(|waiting| &waiting.args);
+        if args.is_some_and(CommandArgs::agreed_before_switch) {
+            use signex_i18n::RenderTranslatable as _;
+            return Err(target_exists(true, &path).render_en_us());
+        }
         return Err(format!(
             "{} exists; pass overwrite=true to replace it",
             path.display()
