@@ -11,6 +11,7 @@ fn text_graphic(text: &str, unit_hint: f64) -> Graphic {
         justify_v: VAlign::Top,
         bold: false,
         italic: false,
+        font_family: None,
     }
 }
 

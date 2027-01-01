@@ -91,6 +91,32 @@ pub(super) fn replace(
     })
 }
 
+/// Give `with`, a footprint in its top-side form about to replace `old`
+/// (a library update or a swap), `old`'s own keepouts when it holds none
+/// (#4355): a library footprint holds no keepouts yet, so the part keeps
+/// its own rather than lose them. On a bottom part they are put back in
+/// the top-side form through the board's mechanical `pairs`, as
+/// [`replace`] flips the template through them; the caller gives them
+/// fresh uuids.
+pub(crate) fn carry_owned_keepouts(
+    with: &mut Footprint,
+    old: &Footprint,
+    pairs: &signex_types::pcb_mechanical_pairs::MechanicalPairs,
+) {
+    if !with.keepouts.is_empty() {
+        return;
+    }
+    with.keepouts = old.keepouts.clone();
+    if pcb_geom::Side::of_layer(&old.layer) == pcb_geom::Side::Bottom {
+        for keepout in &mut with.keepouts {
+            keepout
+                .layers
+                .iter_mut()
+                .for_each(|layer| *layer = pairs.flip(*layer));
+        }
+    }
+}
+
 /// The component settings of a replaced footprint (#2365): the type, height
 /// and description come with the new library footprint; the opacity, locks,
 /// swapping and channel offset are board choices and stay.

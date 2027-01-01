@@ -52,9 +52,12 @@ pub(super) fn parent() -> SchematicSheet {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     sheet.wires.push(wire((0.0, 0.0), (5.08, 0.0)));
     sheet.wires.push(wire((10.16, 0.0), (15.24, 0.0)));
@@ -826,10 +829,13 @@ fn sheet_symbol(name: &str, file: &str, entries: &[(&str, (f64, f64))]) -> Child
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             })
             .collect(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

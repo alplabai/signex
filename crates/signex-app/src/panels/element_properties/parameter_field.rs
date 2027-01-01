@@ -1,9 +1,9 @@
 //! Properties of a part's parameter text selected on its own (#4070): the
 //! rows the designator and value texts show (`symbol_field.rs`), read from
-//! the engine's selection details, with the Font row as the one edit.
+//! the engine's selection details, with the Font and Style rows as its edits.
 
 use super::super::*;
-use super::font_row::font_family_row;
+use super::font_row::{font_family_row, info_text_style, text_style_row};
 use super::rows::{PanelStyle, info_row, justify_h_row, justify_v_row, yes_no_shown};
 use super::symbol_field::push_text_rows;
 use iced::Widget;
@@ -31,6 +31,7 @@ pub(super) fn push_parameter_field_sections<'a>(
     let justify_h = justify_h_row(&ctx.selection_info);
     let justify_v = justify_v_row(&ctx.selection_info);
     let font_family = Some(get("Font Family")).filter(|family| !family.is_empty());
+    let style = info_text_style(&ctx.selection_info);
 
     col = col.push(
         ctx.collapsible(
@@ -66,7 +67,7 @@ pub(super) fn push_parameter_field_sections<'a>(
                     muted,
                     input_bg,
                 );
-                c.push(font_family_row(
+                c = c.push(font_family_row(
                     t!(i18n, ids::PROPERTIES_FONT),
                     font_family.as_deref(),
                     muted,
@@ -74,7 +75,10 @@ pub(super) fn push_parameter_field_sections<'a>(
                         PanelMsg::PlacedEdit(PlacedEditMsg::ParameterFontPicked { text_id, family })
                     },
                     i18n,
-                ))
+                ));
+                c.push(text_style_row(i18n, style, move |style| {
+                    PanelMsg::PlacedEdit(PlacedEditMsg::ParameterStylePicked { text_id, style })
+                }))
             },
         )
         .boxed(),

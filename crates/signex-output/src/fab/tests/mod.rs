@@ -31,7 +31,9 @@ mod unbuildable_openings;
 mod unbuildable_pads;
 mod uncomputed_copper_count;
 mod unknown_layers;
+mod via_mask_openings;
 mod via_protection;
+mod via_protection_covered;
 mod via_protection_spec;
 
 use std::path::PathBuf;
@@ -273,6 +275,7 @@ fn zone(layer: &str) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }

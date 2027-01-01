@@ -84,6 +84,7 @@ fn prompt_app() -> Signex {
             file: "two.snxsch".to_owned(),
             reason: crate::app::state::OmittedReason::FileMissing { placed_by: None },
         }],
+        taken: None,
     });
     app
 }

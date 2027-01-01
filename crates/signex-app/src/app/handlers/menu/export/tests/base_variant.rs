@@ -32,6 +32,7 @@ fn project(active: Option<&str>, note: &str) -> Signex {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -69,6 +70,7 @@ pub(super) fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         options: preview.pdf_options.clone(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     });
     let dir = tempfile::tempdir().expect("temp dir");
     let out = dir.path().join("variant.pdf");

@@ -154,7 +154,7 @@ impl Grippable for ChildSheet {
 
     fn held(drag: &GripDrag) -> Option<&Held<Self>> {
         match drag {
-            GripDrag::ChildSheet(held) => Some(held),
+            GripDrag::ChildSheet(held) => Some(&**held),
             _ => None,
         }
     }
@@ -229,7 +229,9 @@ impl<K: Grippable> Held<K> {
 pub(in crate::canvas) enum GripDrag {
     HarnessConnector(Held<HarnessConnector>),
     Drawing(Held<SchDrawing>),
-    ChildSheet(Held<ChildSheet>),
+    // Boxed: a sheet symbol, with its texts' fonts, is far larger than the
+    // other held objects.
+    ChildSheet(Box<Held<ChildSheet>>),
     Directive(Held<SchDirective>),
     Keepout(Held<PlacedKeepout>),
 }
@@ -250,7 +252,7 @@ impl GripDrag {
         match self {
             Self::HarnessConnector(held) => held.dropped(),
             Self::Drawing(held) => held.dropped(),
-            Self::ChildSheet(held) => held.dropped(),
+            Self::ChildSheet(held) => (*held).dropped(),
             Self::Directive(held) => held.dropped(),
             Self::Keepout(held) => held.dropped(),
         }
@@ -352,7 +354,9 @@ impl SchematicCanvas<'_> {
         let keepout = self.picked_keepout();
         let candidates = (self.grip_candidates(connectors, bounds, GripDrag::HarnessConnector))
             .chain(self.grip_candidates(drawings, bounds, GripDrag::Drawing))
-            .chain(self.grip_candidates(child_sheets, bounds, GripDrag::ChildSheet))
+            .chain(self.grip_candidates(child_sheets, bounds, |held| {
+                GripDrag::ChildSheet(Box::new(held))
+            }))
             .chain(self.grip_candidates(regions, bounds, GripDrag::Directive))
             .chain(self.grip_candidates(keepout.iter(), bounds, GripDrag::Keepout));
         nearest_grip(at, GRIP_HIT_PX, candidates)

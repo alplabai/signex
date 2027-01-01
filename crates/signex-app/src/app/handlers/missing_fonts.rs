@@ -95,6 +95,16 @@ impl Signex {
         substituted_family_of(self, item)
     }
 
+    /// What the bold texts of every sheet of a project ask, read off the UI
+    /// thread, landed: say the families with no bold face (#4435).
+    pub(crate) fn report_project_unheld_bold(
+        &mut self,
+        sheet: &Path,
+        asks: &std::collections::BTreeSet<crate::fonts::unheld_bold::BoldAsk>,
+    ) {
+        report_project_unheld_bold(self, sheet, asks)
+    }
+
     pub(crate) fn report_missing_fonts_for_active_document(&mut self) {
         report_missing_fonts_for_active_document(self)
     }
@@ -118,10 +128,34 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
         return;
     };
     let scope = app.font_scope(path);
-    let in_project = app.document_state.document_project(path).is_some();
+    let project = app.document_state.document_project(path);
+    let in_project = project.is_some();
+    // A project font still loading may hold the bold: its landing checks
+    // again (#4435).
+    let faces_known = !project.is_some_and(|p| app.document_state.project_fonts_pending(p));
     let Some(engine) = app.document_state.engines.get(path) else {
         return;
     };
+    let unheld = if faces_known {
+        (app.document_view.missing_fonts).claim_unheld_bold(
+            &scope,
+            engine.document(),
+            crate::fonts::measure::held_bold_weight,
+        )
+    } else {
+        Vec::new()
+    };
+    for family in &unheld {
+        log_unheld_bold(
+            app,
+            family,
+            bold_advice(&family.family, in_project, catalog),
+        );
+    }
+    // The project's other sheets are asked off the UI thread (#4435).
+    if in_project && faces_known {
+        (app.document_view.missing_fonts).queue_bold_scan(&scope, path);
+    }
     let families = (app.document_view.missing_fonts).claim(&scope, engine.document(), catalog);
     if families.is_empty() {
         return;
@@ -136,6 +170,79 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
     }
     for missing in &families {
         app.log_missing_font(path, missing);
+    }
+}
+
+/// Say once that `unheld`'s bold text draws in a lighter weight of its own
+/// family (#4403 review), with `advice` ([`bold_advice`]).
+fn log_unheld_bold(
+    app: &Signex,
+    unheld: &crate::fonts::unheld_bold::UnheldBold,
+    advice: &'static str,
+) {
+    let message = unheld_bold_line(&app.ui_state.i18n, unheld, advice);
+    crate::diagnostics::log_worded_warning(message);
+}
+
+/// Where the missing face of `family` can come from, as the line's
+/// `$project` word: "yes" for the project's fonts; "bundled" for a built-in
+/// family, which a project font may not take (#4435); else "no", install it
+/// on the machine. A sheet in no project has no project fonts, and a family
+/// the machine has is refused as a project font too.
+fn bold_advice(
+    family: &str,
+    in_project: bool,
+    catalog: &crate::fonts::catalog::FontCatalog,
+) -> &'static str {
+    if crate::fonts::catalog::is_bundled(family) {
+        "bundled"
+    } else if in_project && !catalog.has(family) {
+        "yes"
+    } else {
+        "no"
+    }
+}
+
+/// The Messages line for `unheld`.
+fn unheld_bold_line(
+    i18n: &signex_i18n::I18n,
+    unheld: &crate::fonts::unheld_bold::UnheldBold,
+    advice: &'static str,
+) -> String {
+    t!(
+        i18n,
+        ids::PROJECT_FONTS_NO_BOLD_FACE,
+        "family" => unheld.family.as_str(),
+        "weight" => u32::from(unheld.weight),
+        "italic" => if unheld.italic { "yes" } else { "no" },
+        "project" => advice
+    )
+    .into_string()
+}
+
+/// Say each family with no bold face that the bold texts in `asks` draw in,
+/// gathered from every sheet of the project of the sheet at `sheet`, unless
+/// already said in the project (#4435). Nothing when the project has closed
+/// since.
+fn report_project_unheld_bold(
+    app: &mut Signex,
+    sheet: &Path,
+    asks: &std::collections::BTreeSet<crate::fonts::unheld_bold::BoldAsk>,
+) {
+    let Some(catalog) = crate::fonts::catalog::installed() else {
+        return;
+    };
+    if app.document_state.document_project(sheet).is_none() {
+        return;
+    }
+    let scope = app.font_scope(sheet);
+    let unheld = (app.document_view.missing_fonts).claim_unheld_bold_of(
+        &scope,
+        asks,
+        crate::fonts::measure::held_bold_weight,
+    );
+    for family in &unheld {
+        log_unheld_bold(app, family, bold_advice(&family.family, true, catalog));
     }
 }
 
@@ -209,10 +316,14 @@ fn show_font_texts(app: &mut Signex, document: &Path, family: &str) {
         .document_state
         .active_engine()
         .map(|engine| {
-            texts_asking_for(engine.document(), family)
-                .into_iter()
-                .map(|text| text.item)
-                .collect()
+            // A part with several body texts is selected once.
+            let mut items = Vec::new();
+            for text in texts_asking_for(engine.document(), family) {
+                if !items.contains(&text.item) {
+                    items.push(text.item);
+                }
+            }
+            items
         })
         .unwrap_or_default();
     if items.is_empty() {
@@ -237,6 +348,7 @@ fn substituted_family_of(app: &Signex, item: SelectedItem) -> Option<String> {
         item.kind,
         SelectedKind::Label
             | SelectedKind::TextNote
+            | SelectedKind::Symbol
             | SelectedKind::SymbolRefField
             | SelectedKind::SymbolValField
             | SelectedKind::SymbolParamField
@@ -254,7 +366,8 @@ fn substituted_family_of(app: &Signex, item: SelectedItem) -> Option<String> {
 }
 
 fn report_missing_fonts_for_active_document(app: &mut Signex) {
-    if let Some(path) = app.document_state.active_path.clone() {
+    // The sheet the edit acted on: an agent's target sheet (#4435).
+    if let Some(path) = app.document_state.edit_path().map(Path::to_path_buf) {
         app.report_missing_fonts(&path);
     }
 }
@@ -273,6 +386,9 @@ fn handle_installed_fonts_scanned(app: &mut Signex) {
     for slot in app.interaction_state.all_schematic_canvases_mut() {
         slot.clear_content_cache();
     }
+    // A face file added to a family it already had (a bold) changes what
+    // the stored widths were measured from (#4435).
+    app.document_state.forget_text_widths();
     let paths: Vec<_> = app.document_state.engines.keys().cloned().collect();
     for path in paths {
         app.report_missing_fonts(&path);
@@ -286,6 +402,49 @@ mod action_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4403 review: the line names the face that is missing (bold, or bold
+    /// italic over an upright bold), and tells a sheet in no project to
+    /// install it rather than add it to project fonts.
+    #[test]
+    fn the_no_bold_face_line_names_the_face_and_where_it_goes() {
+        let i18n = signex_i18n::I18n::en_us();
+        let unheld = |italic| crate::fonts::unheld_bold::UnheldBold {
+            family: "Roboto".into(),
+            weight: 400,
+            italic,
+        };
+        let line = unheld_bold_line(&i18n, &unheld(false), "yes");
+        assert!(line.contains("has no bold face"), "{line}");
+        assert!(line.contains("project's fonts"), "{line}");
+        let line = unheld_bold_line(&i18n, &unheld(true), "no");
+        assert!(line.contains("has no bold italic face"), "{line}");
+        assert!(line.contains("Install that face"), "{line}");
+        assert!(!line.contains("project"), "{line}");
+    }
+
+    /// #4435: a project font may not take a bundled family's name, nor one
+    /// the machine has, so the line tells neither to add the face to the
+    /// project's fonts.
+    #[test]
+    fn a_bundled_family_is_not_told_to_add_a_project_font() {
+        let catalog = crate::fonts::catalog::FontCatalog::from_families(["Fira Mono"]);
+        assert_eq!(bold_advice("JetBrains Mono", true, &catalog), "bundled");
+        assert_eq!(bold_advice("Fira Mono", true, &catalog), "no");
+        assert_eq!(bold_advice("Project Slab", true, &catalog), "yes");
+        assert_eq!(bold_advice("Project Slab", false, &catalog), "no");
+
+        let i18n = signex_i18n::I18n::en_us();
+        let unheld = crate::fonts::unheld_bold::UnheldBold {
+            family: "JetBrains Mono".into(),
+            weight: 500,
+            italic: false,
+        };
+        let line = unheld_bold_line(&i18n, &unheld, "bundled");
+        assert!(line.contains("has no bold face"), "{line}");
+        assert!(line.contains("built in"), "{line}");
+        assert!(!line.contains("project"), "{line}");
+    }
 
     #[test]
     fn font_scan_clears_every_window_canvas_cache() {
@@ -301,5 +460,33 @@ mod tests {
 
         assert!(app.interaction_state.canvas.content_cache_clears > main);
         assert!(app.interaction_state.canvases[&window].content_cache_clears > undocked);
+    }
+
+    /// #4435: a bold file added to a project font draws its bold texts in
+    /// it, so the widths measured in the lighter weight are measured again.
+    #[test]
+    fn font_scan_measures_every_open_sheets_texts_again() {
+        use signex_types::schematic::{SchematicSheet, TextField};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, _task) = Signex::new();
+        let path = dir.path().join("main.snxsch");
+        crate::app::handlers::editing_commands::net_color_driver::add_sheet_with(
+            &mut app,
+            &path,
+            SchematicSheet::default(),
+        );
+        let widths = app.document_state.engines[&path]
+            .document()
+            .text_widths
+            .clone();
+        let face = (Some("Roboto"), signex_types::font::FaceStyle::default());
+        let key = (uuid::Uuid::from_u128(7), TextField::Label);
+        widths.width_mm(key, "SDA", face, 1.27, || (3.0, true));
+        assert_eq!(widths.len(), 1, "measured");
+
+        app.handle_installed_fonts_scanned();
+
+        assert!(widths.is_empty(), "forgotten");
+        assert_eq!(widths.width_mm(key, "SDA", face, 1.27, || (4.0, true)), 4.0);
     }
 }

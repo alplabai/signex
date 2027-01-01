@@ -25,7 +25,7 @@ pub(crate) use capped_read::{
     FileHead, LocalRegularFiles, RegularFileRead, is_nothing_at, read_capped,
 };
 pub use clock::Clock;
-pub(crate) use clock::{TimeLimit, sleep};
+pub(crate) use clock::{Stopwatch, TimeLimit, sleep};
 #[cfg(test)]
 pub(crate) use new_file::move_no_replace;
 pub(crate) use new_file::{create_folders, create_noclobber, move_to_free_slot, write_new};

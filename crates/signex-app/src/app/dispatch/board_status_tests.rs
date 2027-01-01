@@ -62,6 +62,7 @@ fn part(id: Uuid, reference: &str, x: f64, pad_id: u128) -> Footprint {
         layer: "TopCopper".into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -544,7 +545,9 @@ fn the_drc_popover_notes_carry_no_trailing_semicolon() {
         report.edge_unchecked = Some(pcb_geom::GeomError::Unrepresentable("board outline"));
         report.skipped_keepouts = vec![signex_drc::SkippedKeepout {
             keepout: C1,
-            error: pcb_geom::GeomError::Unrepresentable("keepout"),
+            reason: signex_drc::KeepoutGap::Geometry(pcb_geom::GeomError::Unrepresentable(
+                "keepout",
+            )),
         }];
     });
     assert!(

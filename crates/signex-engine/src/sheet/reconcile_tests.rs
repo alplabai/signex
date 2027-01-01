@@ -41,6 +41,8 @@ fn symbol_with(pins: Vec<SheetPin>) -> ChildSheet {
         pins,
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 
@@ -53,6 +55,7 @@ fn hand_pin(name: &str, at: (f64, f64)) -> SheetPin {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     }
 }
 

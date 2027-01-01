@@ -30,6 +30,13 @@ pub(super) fn via(n: u128, at: (f64, f64), net: u32) -> Value {
     })
 }
 
+/// [`via`] marked open on both sides: a via is covered unless it is (#4469).
+fn open_via(n: u128, at: (f64, f64), net: u32) -> Value {
+    let mut open = via(n, at, net);
+    open["attributes"] = json!({"top": {"tented": false}, "bottom": {"tented": false}});
+    open
+}
+
 /// A footprint at (`x`, `y`) holding `pad`.
 pub(super) fn part(n: u128, at: (f64, f64), pad: Value) -> Value {
     json!({
@@ -221,7 +228,7 @@ fn a_locked_via_keeps_its_ring() {
 /// sliver rule: the first via's opening shrinks past it.
 #[test]
 fn a_mask_sliver_is_widened_by_shrinking_a_via_opening() {
-    let before = board(json!({"vias": [via(21, (0.0, 0.0), 1), via(22, (0.9, 0.0), 2)]}));
+    let before = board(json!({"vias": [open_via(21, (0.0, 0.0), 1), open_via(22, (0.9, 0.0), 2)]}));
     let rules = rules(&before, vec![Limit::MinMaskSliver(400_000)]);
     let run = fix_every(&before, &rules, FixRule::MaskSliver);
     assert_clean_fix(&before, &rules, &run);
@@ -231,15 +238,50 @@ fn a_mask_sliver_is_widened_by_shrinking_a_via_opening() {
         shrunk.bottom.expansion,
         MaskExpansion::Manual { mm: -0.101 }
     );
-    assert!(
-        run.board.vias[1].attributes.is_default(),
+    assert_eq!(
+        run.board.vias[1].attributes, before.vias[1].attributes,
         "one opening is enough"
+    );
+}
+
+/// The same two open vias under a 0.05 mm board mask rule (#4469): each
+/// opening is 0.7 mm, as the mask image cuts it, so 0.2 mm of mask is
+/// left and the shrink starts from the rule's 0.05, not from 0.
+#[test]
+fn a_mask_sliver_fix_shrinks_from_the_rules_opening() {
+    let mut before =
+        board(json!({"vias": [open_via(21, (0.0, 0.0), 1), open_via(22, (0.9, 0.0), 2)]}));
+    before.options.mask_expansion.solder =
+        signex_types::pcb_pad_mask::MaskValue::Length { mm: 0.05 };
+    let rules = rules(&before, vec![Limit::MinMaskSliver(400_000)]);
+    let found = signex_drc::run(&before, &rules).violations;
+    let sliver = found.iter().find(|v| v.kind == ViolationKind::MaskSliver);
+    assert_eq!(sliver.map(|v| v.measured_nm), Some(200_000), "{found:?}");
+    let run = fix_every(&before, &rules, FixRule::MaskSliver);
+    assert_clean_fix(&before, &rules, &run);
+    let shrunk = run.board.vias[0].attributes;
+    for side in [shrunk.top, shrunk.bottom] {
+        let mm = side.expansion.manual_mm().expect("a manual expansion");
+        assert!((mm - (0.05 - 0.201)).abs() < 1e-9, "{mm}");
+    }
+}
+
+/// The same two vias with no mask settings are covered (#4469): no
+/// opening, no sliver to fix.
+#[test]
+fn covered_vias_make_no_mask_sliver() {
+    let before = board(json!({"vias": [via(21, (0.0, 0.0), 1), via(22, (0.9, 0.0), 2)]}));
+    let rules = rules(&before, vec![Limit::MinMaskSliver(400_000)]);
+    let found = signex_drc::run(&before, &rules).violations;
+    assert!(
+        !found.iter().any(|v| v.kind == ViolationKind::MaskSliver),
+        "{found:?}"
     );
 }
 
 #[test]
 fn a_mask_sliver_between_locked_vias_is_left() {
-    let (mut a, mut b) = (via(21, (0.0, 0.0), 1), via(22, (0.9, 0.0), 2));
+    let (mut a, mut b) = (open_via(21, (0.0, 0.0), 1), open_via(22, (0.9, 0.0), 2));
     a["locked"] = json!(true);
     b["locked"] = json!(true);
     let before = board(json!({"vias": [a, b]}));

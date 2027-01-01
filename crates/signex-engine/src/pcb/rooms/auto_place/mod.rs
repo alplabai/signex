@@ -157,20 +157,48 @@ fn traits_of(fp: &Footprint, marks: &[(Uuid, PartRoles)]) -> Traits {
     Traits { nets, roles }
 }
 
-/// The boxes of the keepouts that forbid components, on either side.
-fn component_keepouts(board: &PcbBoard) -> Vec<RectNm> {
-    let drawn: Vec<_> = board.zones.iter().filter_map(|z| z.as_keepout()).collect();
-    let sketch = board.sketch.iter().flat_map(|s| s.keepouts.iter());
-    sketch
-        .chain(&drawn)
-        .filter(|k| k.forbids.no_components)
-        .filter_map(|k| {
-            let corners: Option<Vec<PointNm>> = k
-                .boundary
-                .iter()
-                .map(|p| PointNm::from_mm(*p, "keepout").ok())
-                .collect();
-            RectNm::bounding(corners?)
+/// A keepout that forbids components: its box, the index of the part that
+/// owns it, if one does (#4355), and the sides whose outer copper it covers.
+struct ComponentKeepout {
+    owner: Option<usize>,
+    area: RectNm,
+    top: bool,
+    bottom: bool,
+}
+
+impl ComponentKeepout {
+    /// Whether the keepout keeps out a part on `side`. A part's own keeps
+    /// out only a part on a side whose outer copper it covers, as the
+    /// design rule check reads a body against it; the board sketch's and
+    /// the keepout zones keep parts out on either side.
+    fn keeps_out_side(&self, side: Side) -> bool {
+        self.owner.is_none()
+            || match side {
+                Side::Top => self.top,
+                Side::Bottom => self.bottom,
+            }
+    }
+}
+
+/// The keepouts that forbid components (`pcb_geom::board_keepouts`): the
+/// board sketch's, the keepout zones and the parts' own.
+fn component_keepouts(board: &PcbBoard) -> Vec<ComponentKeepout> {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let owner_of = |id| {
+        let owner = board.keepout_owner(id)?;
+        (board.footprints.iter()).position(|fp| fp.uuid == owner.uuid)
+    };
+    (pcb_geom::board_keepouts(board).into_iter())
+        .filter(|(k, _)| k.forbids.no_components)
+        .filter_map(|(k, areas)| {
+            let areas = areas.ok()?;
+            let corners = areas.iter().flat_map(|area| area.outer.iter().copied());
+            Some(ComponentKeepout {
+                owner: owner_of(k.uuid),
+                area: RectNm::bounding(corners)?,
+                top: k.layers.contains(&PcbLayer::Copper(CopperLayer::Top)),
+                bottom: k.layers.contains(&PcbLayer::Copper(CopperLayer::Bottom)),
+            })
         })
         .collect()
 }
@@ -199,7 +227,10 @@ struct Search<'a> {
     field: &'a Field<'a>,
     weights: &'a Weights,
     sides: &'a [Side],
-    keepouts: &'a [RectNm],
+    keepouts: &'a [ComponentKeepout],
+    /// Each part's box where it stood before the run, so a part's own
+    /// keepout moves with it.
+    start: &'a [Option<RectNm>],
     grid: PackGrid,
 }
 
@@ -243,8 +274,9 @@ impl Search<'_> {
         best.map(|(_, origin)| origin)
     }
 
-    /// Whether `at` keeps the gap from every settled part on the same side
-    /// and stays out of every component keepout.
+    /// Whether `at` keeps the gap from every settled part on the same side,
+    /// stays out of every component keepout, and keeps its own component
+    /// keepouts, moved with it, off every settled part.
     fn is_free(&self, i: usize, at: &RectNm) -> bool {
         let kept = at.inflate(self.grid.gap);
         let field = self.field;
@@ -254,8 +286,55 @@ impl Search<'_> {
                 || self.sides[j] != self.sides[i]
                 || other.as_ref().is_none_or(|o| !overlaps(&kept, o))
         });
-        clear_of_parts && self.keepouts.iter().all(|k| !overlaps(at, k))
+        clear_of_parts
+            && (self.keepouts.iter())
+                .filter_map(|k| self.keepout_box(i, k))
+                .all(|k| !overlaps(at, &k))
+            && self.own_keepouts_clear(i, at)
     }
+
+    /// Whether part `i`'s own component keepouts, moved with it to `at`,
+    /// stay off every settled part on a side they cover, as another part's
+    /// keepout keeps `i` out on the sides it covers.
+    fn own_keepouts_clear(&self, i: usize, at: &RectNm) -> bool {
+        let field = self.field;
+        let mut own = (self.keepouts.iter()).filter(|k| k.owner == Some(i));
+        own.all(|k| {
+            let area = moved(k.area, Some(*at), self.start[i]);
+            field.boxes.iter().enumerate().all(|(j, other)| {
+                let other = other.as_ref();
+                j == i
+                    || !field.settled[j]
+                    || !k.keeps_out_side(self.sides[j])
+                    || other.is_none_or(|o| !overlaps(&area, o))
+            })
+        })
+    }
+
+    /// Where keepout `k` stands while part `i` is placed; `None` when it
+    /// does not keep `i` out. A part's own keepout does not keep its own
+    /// part out, as the check does not flag its own body, nor a part on a
+    /// side it does not cover; another part's stands where that part is
+    /// once it is settled, and is not in the way before.
+    fn keepout_box(&self, i: usize, k: &ComponentKeepout) -> Option<RectNm> {
+        let Some(j) = k.owner else {
+            return Some(k.area);
+        };
+        if j == i || !self.field.settled[j] || !k.keeps_out_side(self.sides[i]) {
+            return None;
+        }
+        Some(moved(k.area, self.field.boxes[j], self.start[j]))
+    }
+}
+
+/// `area` moved as its part moved, from the box `was` to the box `now`;
+/// where it was when either is unknown.
+fn moved(area: RectNm, now: Option<RectNm>, was: Option<RectNm>) -> RectNm {
+    let shift = match (now, was) {
+        (Some(now), Some(was)) => PointNm::new(now.min.x - was.min.x, now.min.y - was.min.y),
+        _ => PointNm::ORIGIN,
+    };
+    RectNm::new(area.min.plus(shift), area.max.plus(shift))
 }
 
 /// Auto Place on `board` with `options`.
@@ -266,7 +345,8 @@ pub fn auto_place(board: &PcbBoard, options: &AutoPlaceOptions) -> AutoPlacePlan
     let rooms: Vec<&Room> = every.iter().copied().filter(|r| picked(r)).collect();
     let traits: Vec<Traits> = fps.iter().map(|fp| traits_of(fp, &options.marks)).collect();
     let sides: Vec<Side> = fps.iter().map(|fp| Side::of_layer(&fp.layer)).collect();
-    let mut boxes: Vec<Option<RectNm>> = fps.iter().map(placed_box).collect();
+    let start: Vec<Option<RectNm>> = fps.iter().map(placed_box).collect();
+    let mut boxes = start.clone();
     // A part's room is the deepest room of the board that holds it; a part
     // whose room is not being placed stays where it is (#2985,
     // docs/PCB_ROOMS.md).
@@ -325,6 +405,7 @@ pub fn auto_place(board: &PcbBoard, options: &AutoPlaceOptions) -> AutoPlacePlan
                         weights: &options.weights,
                         sides: &sides,
                         keepouts: &keepouts,
+                        start: &start,
                         grid,
                     };
                     search

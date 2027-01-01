@@ -11,6 +11,7 @@ pub mod glyph;
 pub mod glyph_mesh;
 pub mod grid;
 pub(crate) mod growth;
+pub mod held_weight;
 pub mod line;
 pub mod mesh;
 pub mod msaa_layer;

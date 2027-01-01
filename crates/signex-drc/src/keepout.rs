@@ -6,11 +6,16 @@
 //! self-crossing outline as all it encloses, its holes open.
 //!
 //! - `no_routing` forbids tracks; `no_vias` vias; `no_copper` tracks, vias
-//!   and pads; `no_drilling` vias and drilled pads, on every layer the
+//!   and pads; `no_smd_pads` surface pads and `no_th_pads` drilled pads
+//!   (#4355); `no_drilling` vias and drilled pads, on every layer the
 //!   keepout covers; `no_components` a footprint whose body meets the
 //!   keepout on its own side's outer copper layer. A copper arc counts as a
-//!   track and a free pad as a pad (#2373).
-//! - `no_pours` is not checked yet (zones are not tested against keepouts).
+//!   track and a free pad as a pad (#2373). A footprint's own keepout
+//!   (#4355) forbids its own pads too, not its own body.
+//! - `no_pours` and `no_copper` forbid solid copper zones (a Fill, a Solid
+//!   Region, a teardrop) of any net whose area overlaps the keepout's on a
+//!   shared layer (#4356). A pour is not tested: its fill is cut by the
+//!   keepout. A keepout that forbids no kind is listed as not checked.
 //!
 //! One violation per keepout and item, however many kinds forbid it. A
 //! keepout whose boundary does not convert, and a footprint body a
@@ -30,7 +35,8 @@ use pcb_geom::{
     via_pieces, via_removed_layers, via_shape,
 };
 
-use super::{SkippedKeepout, Violation, ViolationKind};
+use super::{KeepoutGap, SkippedKeepout, Violation, ViolationKind};
+use crate::solid_zones::Solid;
 
 /// What the keepout check found and what it could not check.
 #[derive(Default)]
@@ -49,13 +55,26 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
     // reading with the router and the obstacle checks (#4349).
     let keepouts = pcb_geom::board_keepouts(board);
     let copper = LazyCell::new(|| copper_of(board));
+    // The solid copper zones, read once for all keepouts as the solid zone
+    // check reads them (#4356); one that does not convert is reported there.
+    let solids = LazyCell::new(|| crate::solid_zones::solids(board).0);
     for (keepout, areas) in &keepouts {
+        // One with no copper layer forbids nothing this check sees, as
+        // before; one on copper that forbids no kind is said (#4355).
+        let on_copper = keepout.layers.iter().any(|layer| layer.copper().is_some());
+        if on_copper && keepout.forbids.is_empty() {
+            out.keepouts.push(SkippedKeepout {
+                keepout: keepout.uuid,
+                reason: KeepoutGap::KeepsNothing,
+            });
+            continue;
+        }
         match Area::of(keepout, areas) {
-            Ok(Some(area)) => area.check(board, &copper, &mut out),
+            Ok(Some(area)) => area.check(board, &copper, &solids, &mut out),
             Ok(None) => {}
             Err(error) => out.keepouts.push(SkippedKeepout {
                 keepout: keepout.uuid,
-                error,
+                reason: KeepoutGap::Geometry(error),
             }),
         }
     }
@@ -219,7 +238,7 @@ impl<'a> Area<'a> {
         }))
     }
 
-    fn check(&self, board: &PcbBoard, copper: &[Copper], out: &mut Checked) {
+    fn check(&self, board: &PcbBoard, copper: &[Copper], solids: &[Solid], out: &mut Checked) {
         let near = copper.iter().filter(|c| c.bounds.intersects(&self.bounds));
         for item in near {
             if let Some((shared, aabb)) = self.forbidden(item) {
@@ -229,12 +248,47 @@ impl<'a> Area<'a> {
         if self.keepout.forbids.no_components {
             self.check_bodies(board, out);
         }
+        if self.keepout.forbids.forbids_pour() {
+            self.check_solids(solids, out);
+        }
+    }
+
+    /// The solid copper zones (a Fill, a Solid Region or a teardrop: a zone
+    /// that is neither a pour nor a rule area) whose area overlaps the
+    /// keepout's on a layer they share (#4356), any net. Holes in either
+    /// are open. A pour is not tested: its fill is cut by the keepout.
+    fn check_solids(&self, solids: &[Solid], out: &mut Checked) {
+        // Below a thousandth of a square micrometre an overlap is the
+        // boolean op's rounding along a shared edge, not copper: an edge or
+        // a corner that only touches is no finding. In area, never on the
+        // coordinates.
+        const LEAST_TWICE_AREA_NM2: i128 = 2_000;
+        for solid in solids {
+            let shared = solid.layers & self.layers;
+            let box_meets = || {
+                let corners = (solid.pieces.iter()).flat_map(|p| p.outer.iter().copied());
+                RectNm::bounding(corners).is_some_and(|b| b.intersects(&self.bounds))
+            };
+            if shared == 0 || !box_meets() {
+                continue;
+            }
+            let overlap: Vec<Polygon> = pcb_geom::intersection(&solid.pieces, self.areas)
+                .into_iter()
+                .filter(|piece| piece.twice_area() > LEAST_TWICE_AREA_NM2)
+                .collect();
+            let corners = overlap.iter().flat_map(|p| p.outer.iter().copied());
+            if let Some(aabb) = RectNm::bounding(corners) {
+                self.record(solid.item, solid.net, shared, aabb, &mut out.violations);
+            }
+        }
     }
 
     /// The footprints whose body meets the keepout on their side's outer
-    /// copper layer.
+    /// copper layer. A footprint's own keepout (#4355) does not flag its
+    /// own body, which it was drawn under; its own pads it does.
     fn check_bodies(&self, board: &PcbBoard, out: &mut Checked) {
-        for footprint in &board.footprints {
+        let owner = board.keepout_owner(self.keepout.uuid).map(|fp| fp.uuid);
+        for footprint in (board.footprints.iter()).filter(|fp| Some(fp.uuid) != owner) {
             let side = match Side::of_layer(&footprint.layer) {
                 Side::Top => CopperLayer::Top,
                 Side::Bottom => CopperLayer::Bottom,
@@ -264,13 +318,13 @@ impl<'a> Area<'a> {
         let mut hits = (copper.pieces.iter().chain(drilled))
             .filter_map(|(layers, shape)| self.hit(*layers, shape));
         let all = |a: (u32, RectNm), b: (u32, RectNm)| (a.0 | b.0, a.1.union(&b.1));
+        // One rule per kind, shared with the router and the obstacle list
+        // (#4355). A pad is a surface pad or a drilled one by its hole.
         match copper.of {
-            Of::Track | Of::Arc if !(forbids.no_routing || forbids.no_copper) => None,
+            Of::Track | Of::Arc if !forbids.forbids_track() => None,
             Of::Track | Of::Arc => hits.next(),
-            Of::Via if forbids.no_vias || forbids.no_drilling || forbids.no_copper => {
-                hits.reduce(all)
-            }
-            Of::Pad if forbids.no_copper => hits.reduce(all),
+            Of::Via if forbids.forbids_via() => hits.reduce(all),
+            Of::Pad if forbids.forbids_pad(copper.drilled.is_some()) => hits.reduce(all),
             Of::Pad if forbids.no_drilling => {
                 // Drilled only: the barrel where the ring was removed, its
                 // base shape elsewhere.

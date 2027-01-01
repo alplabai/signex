@@ -176,6 +176,8 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::SetSheetVariable { .. }
         | Command::SetSymbolDesignatorIn { .. }
         | Command::SetTextFontFamily { .. }
+        | Command::SetTextStyle { .. }
+        | Command::SetSheetTextSize { .. }
         | Command::SetDocumentFontFamily { .. }
         | Command::SetNetColors { .. }
         | Command::AddNetParameter { .. }

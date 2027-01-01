@@ -3,6 +3,7 @@
 
 use pcb_geom::PointNm;
 use signex_types::pcb::LayerStack;
+use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
 
 use super::*;
@@ -96,6 +97,21 @@ fn an_untented_via_shows_its_annulus_on_both_sides() {
     assert_eq!(seen(&scene, VIA_RING, Face::Bottom), colors().finish);
 }
 
+/// #4469: a via with no mask settings is covered on both sides, as the
+/// fabrication output makes it: no finish on its ring, the mask over its
+/// drill.
+#[test]
+fn a_via_with_no_mask_settings_is_covered_on_both_sides() {
+    let mut board = board();
+    board.vias[0].attributes = Default::default();
+    let scene = layers_of(&board);
+    let raised = mask_over_copper(colors().mask);
+    for side in [Face::Top, Face::Bottom] {
+        assert_eq!(seen(&scene, VIA_RING, side), raised, "{side:?}");
+        assert_eq!(seen(&scene, VIA_CENTRE, side), raised, "{side:?}");
+    }
+}
+
 #[test]
 fn a_tented_via_has_no_exposed_copper_on_its_tented_side() {
     let mut board = board();
@@ -136,6 +152,47 @@ fn a_removed_via_ring_opens_the_mask_only_round_the_hole() {
     let scene = layers_of(&board);
     assert_eq!(seen(&scene, VIA_RING, Face::Top), colors().mask);
     assert_ne!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
+}
+
+/// #4469: a blind via open on both sides shows its ring on the top it
+/// reaches; the bottom it does not reach has no ring and no opening, only
+/// the mask, as the mask image has none there.
+#[test]
+fn a_blind_via_shows_nothing_on_the_face_it_does_not_reach() {
+    let mut board = board();
+    let via = &mut board.vias[0];
+    via.via_type = ViaType::Blind;
+    via.layers = vec!["TopCopper".into(), "Inner1Copper".into()];
+    let scene = layers_of(&board);
+    assert_eq!(seen(&scene, VIA_RING, Face::Top), colors().finish);
+    assert_eq!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
+}
+
+/// #4469: an open via side opens as the mask image cuts it, grown by the
+/// board's mask rule as well as by its own expansion; a rule that shrinks
+/// it to nothing leaves the side covered.
+#[test]
+fn a_via_opening_reads_the_boards_mask_rule() {
+    // 0.35 mm from the centre: past the 0.3 mm ring, inside a 0.1 mm rule.
+    const PAST_RING: [f32; 2] = [40.35, -20.0];
+    let mut board = board();
+    assert_eq!(
+        seen(&layers_of(&board), PAST_RING, Face::Top),
+        colors().mask
+    );
+    board.options.mask_expansion.solder = MaskValue::Length { mm: 0.1 };
+    let scene = layers_of(&board);
+    assert_ne!(seen(&scene, PAST_RING, Face::Top), colors().mask);
+    assert_ne!(seen(&scene, PAST_RING, Face::Bottom), colors().mask);
+    board.options.mask_expansion.solder = MaskValue::Percent { pct: -100.0 };
+    let scene = layers_of(&board);
+    let raised = mask_over_copper(colors().mask);
+    assert_eq!(seen(&scene, VIA_RING, Face::Top), raised, "covered");
+    assert_eq!(
+        seen(&scene, VIA_CENTRE, Face::Top),
+        raised,
+        "over the drill"
+    );
 }
 
 /// #2581: a track with a manual mask expansion bares its copper in the
