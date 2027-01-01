@@ -81,12 +81,14 @@ fn an_edit_of_a_sheet_or_project_file_outdates_the_erc_results() {
     }
 
     // An edit from a sheet's own history.
-    let path = PathBuf::from("/erc/open.snxsch");
-    let engine = signex_engine::Engine::new(Default::default()).unwrap();
-    docs.insert_engine(path.clone(), engine);
-    let before = docs.sheet_edit_epoch;
-    docs.mark_history_edit_dirty(&path);
-    assert_ne!(docs.sheet_edit_epoch, before);
+    for (name, is_counted) in [("open.snxsch", true), ("open.standard_sch", false)] {
+        let path = PathBuf::from("/erc").join(name);
+        let engine = signex_engine::Engine::new(Default::default()).unwrap();
+        docs.insert_engine(path.clone(), engine);
+        let before = docs.sheet_edit_epoch;
+        docs.mark_history_edit_dirty(&path);
+        assert_eq!(docs.sheet_edit_epoch != before, is_counted, "{name}");
+    }
 }
 
 /// ADR-0006: "a test permutes the order of the kinds".
