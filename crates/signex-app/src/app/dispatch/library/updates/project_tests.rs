@@ -13,6 +13,7 @@ use signex_types::schematic::{
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::library::drift::ClosedRead;
+use crate::test_scope::OwnLines;
 
 const LIB_ID: &str = "Lib3320:U3320";
 
@@ -85,11 +86,12 @@ fn unreadable_b_in(dir: &Path) -> ClosedRead {
 fn an_unreadable_follower_says_why_after_a_long_path() {
     let dir = crate::diagnostics::long_test_dir();
     let (app, sheet) = project_in(&dir);
+    let caught = OwnLines::begin();
 
     let followers = app.project_followers(&sheet, &body("new"), &unreadable_b_in(&dir));
 
     assert!(followers.is_some(), "the Update is the project's");
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &dir.join("b.snxsch"),
         "as it was: it could not be read (permission denied)."
     ));
@@ -105,14 +107,12 @@ fn a_read_only_follower_says_why_after_a_long_path() {
     let mut newer = placing_the_old_body();
     newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
     open_with(&mut app.document_state, &other, newer);
+    let caught = OwnLines::begin();
 
     let followers = app.project_followers(&sheet, &body("new"), &ClosedRead::default());
 
     assert!(followers.is_some(), "the Update is the project's");
-    assert!(crate::diagnostics::said_whole(
-        &other,
-        "as it was: it is read-only."
-    ));
+    assert!(caught.said_whole(&other, "as it was: it is read-only."));
 }
 
 #[test]
@@ -132,18 +132,17 @@ fn an_unreadable_only_follower_makes_the_update_the_projects() {
 
 #[test]
 fn the_done_line_reports_the_projects_update() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, sheet) = project();
     let fresh = body("new");
     let followers = app
         .project_followers(&sheet, &fresh, &unreadable_b())
         .expect("followers");
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     assert!(app.adopt_across_project(&sheet, fresh, Vec::new(), Vec::new(), followers));
-    let lines: Vec<String> = crate::diagnostics::entries_since(before)
-        .entries
+    let lines: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|m| m.contains("U3320"))
         .collect();
     assert!(

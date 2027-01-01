@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 /// An app with a dirty symbol editor (and its tab) keyed at `dir/Lib.snxsym`
 /// whose project has git on.
@@ -738,27 +739,25 @@ fn owing(dir: &Path, stem: &str) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn warned(stem: &str) -> Option<String> {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|e| e.message)
-        .find(|m| {
-            m.contains(&format!(
-                "{stem} was restored from history, so its pending row updates are void"
-            ))
-        })
+fn warned(caught: &OwnLines, stem: &str) -> Option<String> {
+    caught.messages().into_iter().find(|m| {
+        m.contains(&format!(
+            "{stem} was restored from history, so its pending row updates are void"
+        ))
+    })
 }
 
 #[test]
 fn dont_save_on_an_editor_that_owes_rows_says_the_rows_are_kept_for_the_next_save() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = owing(dir.path(), "OwedDontSave");
+    let caught = OwnLines::begin();
     let _ = app.close_tab_now(0);
     assert!(!app.document_state.symbol_editors.contains_key(&path));
     assert_eq!(app.library.owed_cascades.of(&path).len(), 1);
-    let line = crate::diagnostics::recent_entries()
+    let line = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .find(|m| m.contains("Rows that use OwedDontSave still await"))
         .expect("the kept debt is reported");
     assert!(line.len() <= 157, "{line}");
@@ -768,6 +767,7 @@ fn dont_save_on_an_editor_that_owes_rows_says_the_rows_are_kept_for_the_next_sav
 fn a_history_restore_over_an_editor_that_owes_rows_says_so() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _path) = owing(dir.path(), "OwedRestore");
+    let caught = OwnLines::begin();
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("Back"));
     let task = app.apply_reloaded(
         0,
@@ -777,13 +777,14 @@ fn a_history_restore_over_an_editor_that_owes_rows_says_so() {
         None,
     );
     crate::app::path_ops::settle_task(&mut app, task);
-    assert!(warned("OwedRestore").is_some());
+    assert!(warned(&caught, "OwedRestore").is_some());
 }
 
 #[test]
 fn a_failed_reload_after_a_restore_says_so_too() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _path) = owing(dir.path(), "OwedReloadFail");
+    let caught = OwnLines::begin();
     let task = app.apply_reloaded(
         0,
         Err(crate::app::restore_job::RestoreFailure::NotReloaded {
@@ -793,13 +794,14 @@ fn a_failed_reload_after_a_restore_says_so_too() {
         None,
     );
     crate::app::path_ops::settle_task(&mut app, task);
-    assert!(warned("OwedReloadFail").is_some());
+    assert!(warned(&caught, "OwedReloadFail").is_some());
 }
 
 #[test]
 fn an_editor_that_owes_nothing_is_dropped_without_a_warning() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _path) = app_with_symbol_named(dir.path(), "OwedNothing");
+    let caught = OwnLines::begin();
     let _ = app.close_tab_now(0);
-    assert!(warned("OwedNothing").is_none());
+    assert!(warned(&caught, "OwedNothing").is_none());
 }

@@ -22,6 +22,7 @@ use crate::library::state::{
 };
 use crate::library::writes::test_support::{run_task, run_write};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 mod commit_now_tests;
 mod read_only_tests;
@@ -371,7 +372,7 @@ fn update_returns_at_once_while_another_process_holds_the_write_lock() {
 
 #[test]
 fn a_write_that_times_out_on_the_lock_reports_in_messages_and_the_ui_shows_the_disk() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let _held = hold_write_lock(&f.file);
     let id = f.rows[1].to_string();
@@ -382,10 +383,10 @@ fn a_write_that_times_out_on_the_lock_reports_in_messages_and_the_ui_shows_the_d
     finish(&mut f.app, task);
 
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
-            entry.message.contains(&id)
-                && entry.message.contains("was not deleted")
-                && entry.message.contains("another Signex process")
+        caught.messages().iter().any(|message| {
+            message.contains(&id)
+                && message.contains("was not deleted")
+                && message.contains("another Signex process")
         }),
         "the refused delete must reach the Messages panel"
     );
@@ -883,7 +884,7 @@ fn a_bind_and_a_save_all_of_one_preview_end_up_consistent() {
 
 #[test]
 fn a_failed_new_component_insert_reaches_messages() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let _held = hold_write_lock(&f.file);
     let task = f
@@ -891,9 +892,7 @@ fn a_failed_new_component_insert_reaches_messages() {
         .handle_browser_add_component(f.file.clone(), Some(TABLE.into()));
     finish(&mut f.app, task);
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message.contains("New component was not added")),
+        caught.said("New component was not added"),
         "the failed insert must be in Messages"
     );
 }

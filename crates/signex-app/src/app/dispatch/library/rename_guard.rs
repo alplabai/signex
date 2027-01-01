@@ -461,6 +461,7 @@ fn writes_through_adapter(msg: &LibraryMessage) -> bool {
 mod tests {
     use super::*;
     use crate::app::state::scope::CaseFold;
+    use crate::test_scope::OwnLines;
 
     fn app_with_library_rename() -> Signex {
         let (mut app, _task) = Signex::new();
@@ -500,9 +501,8 @@ mod tests {
     /// refusal while a path operation runs.
     #[test]
     fn a_refused_library_write_shows_a_card_and_reaches_messages() {
-        let _ = crate::diagnostics::init_logging();
         let mut app = app_with_library_rename();
-        let since = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
         let _task = app.update(crate::app::Message::Library(LibraryMessage::NewComponent));
         let notice = app.document_view.error_notice.clone().expect("a card");
         assert_eq!(notice.title.render_en_us(), "Library Change Not Applied");
@@ -512,11 +512,7 @@ mod tests {
                 .render_en_us()
                 .starts_with("A library rename or delete is still running")
         );
-        assert!(
-            crate::diagnostics::recent_entries()
-                .iter()
-                .any(|e| Some(e.id) > since && e.message.contains("library change was not applied"))
-        );
+        assert!(caught.said("library change was not applied"));
     }
 
     fn symbol_edit(path: &str, msg: SymbolEditorMsg) -> crate::app::Message {
@@ -555,7 +551,6 @@ mod tests {
     /// library; a view-only event still goes through.
     #[test]
     fn a_symbol_edit_during_a_library_delete_is_refused_and_logged() {
-        let _ = crate::diagnostics::init_logging();
         // Its own library: the refusal is logged once per run of identical
         // lines, so a parallel test refusing the same text would swallow it.
         let library = "/w/refused_edit_1939.snxlib";
@@ -564,7 +559,7 @@ mod tests {
         let pins =
             |app: &Signex| format!("{:?}", app.document_state.symbol_editors[&path].snapshot());
         let before = pins(&app);
-        let since = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
 
         let p = path.to_string_lossy().into_owned();
         let _task = app.update(symbol_edit(&p, SymbolEditorMsg::AddPin { x: 1.0, y: 2.0 }));
@@ -572,11 +567,10 @@ mod tests {
         assert_eq!(pins(&app), before, "the editor is unchanged");
         assert!(!app.document_state.symbol_editors[&path].is_dirty());
         assert!(
-            crate::diagnostics::recent_entries().iter().any(|e| {
-                Some(e.id) > since
-                    && e.message.contains("refused_edit_1939.snxlib")
-                    && e.message.contains("is being deleted")
-                    && e.message.contains("edit was not applied")
+            caught.messages().iter().any(|m| {
+                m.contains("refused_edit_1939.snxlib")
+                    && m.contains("is being deleted")
+                    && m.contains("edit was not applied")
             }),
             "Messages names the library"
         );

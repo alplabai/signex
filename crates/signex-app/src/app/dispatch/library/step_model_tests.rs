@@ -215,7 +215,6 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
 /// the Component Preview's unreachable STEP attach refusal).
 #[test]
 fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
     // Its own library: a refusal is logged once per run of identical lines.
     let library = std::env::temp_dir().join("step_delete_3268.snxlib");
     let path = library.join("footprints").join("r.snxfpt");
@@ -226,7 +225,7 @@ fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
         CaseFold::PRESERVE,
     );
     let footprint = app.document_state.footprint_editors[&path].primitive().uuid;
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     drop(app.update(Message::Library(step_model_msg(
         &path,
@@ -242,11 +241,10 @@ fn a_read_answered_during_a_library_delete_attaches_nothing_and_says_so() {
     assert!(editor.draft.file.models.is_empty());
     assert!(!editor.is_dirty());
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|e| {
-            Some(e.id) > since
-                && e.message.contains("step_delete_3268.snxlib")
-                && e.message.contains("is being deleted")
-        }),
+        caught
+            .messages()
+            .iter()
+            .any(|m| { m.contains("step_delete_3268.snxlib") && m.contains("is being deleted") }),
         "Messages names the library being deleted"
     );
 }

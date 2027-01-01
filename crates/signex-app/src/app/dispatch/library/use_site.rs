@@ -66,6 +66,7 @@ mod tests {
     use crate::app::Signex;
     use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
     use crate::app::path_ops::settle_task;
+    use crate::test_scope::OwnLines;
 
     fn site(sheet: &Path, instance: &str) -> UseSite {
         UseSite {
@@ -153,7 +154,7 @@ mod tests {
         let gone = dir.path().join("gone.snxsch");
         let (mut app, in_view, _) = app_with_r1_at(0.0, 0.0);
         app.interaction_state.canvas.pending_fit.set(None);
-        let _ = crate::diagnostics::init_logging();
+        let caught = OwnLines::begin();
 
         let jump = app.handle_jump_to_use_site(site(&gone, "R2"));
         settle_task(&mut app, jump);
@@ -161,10 +162,7 @@ mod tests {
         assert_eq!(app.document_state.active_path.as_ref(), Some(&in_view));
         assert_eq!(app.document_state.tabs.len(), 1);
         assert!(app.interaction_state.canvas.pending_fit.get().is_none());
-        assert!(crate::diagnostics::said_whole(
-            &gone,
-            "Where-Used: could not open sheet ",
-        ));
+        assert!(caught.said_whole(&gone, "Where-Used: could not open sheet "));
     }
 
     #[test]

@@ -50,6 +50,16 @@ impl OwnLines {
             .filter(|line| line.message.contains(text))
             .count()
     }
+
+    /// Whether a line names `path` whole and holds `point`, with Fluent's
+    /// isolation marks taken out: this thread's
+    /// [`crate::diagnostics::said_whole`].
+    pub(crate) fn said_whole(&self, path: &Path, point: &str) -> bool {
+        let path = path.display().to_string();
+        (self.messages().iter())
+            .map(|line| line.replace(['\u{2068}', '\u{2069}'], ""))
+            .any(|text| text.contains(&path) && text.contains(point))
+    }
 }
 
 /// This thread's config root and Messages lines while it lives.

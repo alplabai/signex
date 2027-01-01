@@ -151,7 +151,7 @@ fn open_symbol_tab(f: &mut Fixture, path: &std::path::Path) {
 
 #[test]
 fn opening_an_already_open_symbol_tab_from_a_window_swap_is_refused_there() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut f, path) = edit_symbol_fixture(std::path::Path::new("/lib-1966"));
     open_symbol_tab(&mut f, &path);
     let _ = f
@@ -160,9 +160,7 @@ fn opening_an_already_open_symbol_tab_from_a_window_swap_is_refused_there() {
     assert_eq!(f.app.document_state.active_path, Some(f.main_path.clone()));
     assert_eq!(f.app.document_state.active_tab, 0);
     assert_eq!(wires_shown_in(&f.app, f.window), Some(1));
-    assert!(said(
-        "Opening a symbol or footprint was not done from inside"
-    ));
+    assert!(caught.said("Opening a symbol or footprint was not done from inside"));
 }
 
 #[test]

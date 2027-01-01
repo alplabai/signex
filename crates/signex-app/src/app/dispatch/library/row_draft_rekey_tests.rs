@@ -24,6 +24,7 @@ use crate::autosave::{AutosaveMsg, RecoveryChoice};
 use crate::library::editor::datasheet_picker::DatasheetMode;
 use crate::library::messages::{DatasheetMsg, EditorMsg, PickedPdf};
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 const PDF: &[u8] = b"%PDF-1.7 the datasheet";
 const EDITED_MPN: &str = "EDITED-MPN";
@@ -418,13 +419,12 @@ fn an_open_draft_with_no_edit_also_follows_a_table_rename() {
 
 #[test]
 fn a_table_rename_is_refused_while_a_row_of_its_library_is_being_saved() {
-    let _ = crate::diagnostics::init_logging();
     let mut f = fixture();
     let address = open_from_browser(&mut f, 0);
     edit_mpn(&mut f, &address);
     // Save pressed; the row write has not run yet.
     let saving = f.app.update(editor_event(&address, EditorMsg::SaveDraft));
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     rename_table(&mut f, RENAMED_TABLE);
 
@@ -435,12 +435,7 @@ fn a_table_rename_is_refused_while_a_row_of_its_library_is_being_saved() {
         .clone()
         .expect("the rename field shows why");
     assert!(refusal.contains("still being saved"), "{refusal}");
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains(&refusal)),
-        "Messages names the reason"
-    );
+    assert!(caught.said(&refusal), "Messages names the reason");
     assert!(f.browser().renaming_table.is_some(), "the field stays open");
     assert!(!f.browser().rename_saving);
     assert!(f.app.document_state.row_drafts.contains_key(&address));
@@ -503,7 +498,6 @@ fn a_row_save_while_its_table_is_being_renamed_is_refused_and_keeps_the_edit() {
 /// holding `binding_primitive` for a result that finds no draft.
 #[test]
 fn a_primitive_bind_while_its_table_is_being_renamed_is_refused_and_the_draft_still_saves() {
-    let _ = crate::diagnostics::init_logging();
     let mut f = fixture();
     let address = open_from_browser(&mut f, 0);
     edit_mpn(&mut f, &address);
@@ -513,7 +507,7 @@ fn a_primitive_bind_while_its_table_is_being_renamed_is_refused_and_the_draft_st
             library_path: f.file.clone(),
         },
     ));
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let footprint_before = f.app.document_state.row_drafts[&address].row.footprint_ref;
 
     let bind = f.app.apply_primitive_pick_to_preview(
@@ -530,10 +524,10 @@ fn a_primitive_bind_while_its_table_is_being_renamed_is_refused_and_the_draft_st
         "nothing was bound"
     );
     assert!(draft.dirty, "the edit is kept");
-    let said: Vec<String> = crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| Some(e.id) > since && e.message.contains("is being renamed"))
-        .map(|e| e.message.clone())
+    let said: Vec<String> = caught
+        .messages()
+        .into_iter()
+        .filter(|m| m.contains("is being renamed"))
         .collect();
     assert!(
         said.iter().any(|m| m.contains("nothing was bound")),
@@ -674,7 +668,7 @@ fn a_restored_row_pinning_a_staged_pdf_is_refused_and_stays_dirty() {
             .is_empty()
     );
     let advice = "ds.pdf again or clear its pin";
-    let logged = crate::diagnostics::logged_count(advice);
+    let caught = OwnLines::begin();
     let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
     run_task(&mut next, task);
 
@@ -685,10 +679,7 @@ fn a_restored_row_pinning_a_staged_pdf_is_refused_and_stays_dirty() {
         .expect("the refused save raises the Save Failed card");
     let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
     assert!(detail.contains(advice), "{detail}");
-    assert!(
-        crate::diagnostics::logged_count(advice) > logged,
-        "Messages names the PDF"
-    );
+    assert!(caught.count(advice) > 0, "Messages names the PDF");
     let stored = stored_at(&f.file, TABLE, f.rows[0]);
     assert!(
         !matches!(

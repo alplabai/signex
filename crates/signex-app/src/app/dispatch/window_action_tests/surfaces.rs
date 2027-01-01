@@ -239,7 +239,7 @@ fn queued_descent(d: &mut Descent) -> Message {
 
 #[test]
 fn a_queued_descent_is_refused_when_its_window_closed_meanwhile() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(true);
     let queued = queued_descent(&mut d);
     let before = d.app.document_state.active_path.clone();
@@ -250,12 +250,12 @@ fn a_queued_descent_is_refused_when_its_window_closed_meanwhile() {
     settle_task(&mut d.app, task);
 
     assert_eq!(d.app.document_state.active_path, before);
-    assert!(said("the window it started in has closed"));
+    assert!(caught.said("the window it started in has closed"));
 }
 
 #[test]
 fn a_queued_descent_is_refused_when_its_window_shows_another_sheet_now() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(true);
     let queued = queued_descent(&mut d);
     let before = d.app.document_state.active_path.clone();
@@ -272,12 +272,12 @@ fn a_queued_descent_is_refused_when_its_window_shows_another_sheet_now() {
     settle_task(&mut d.app, task);
 
     assert_eq!(d.app.document_state.active_path, before);
-    assert!(said("the window shows another sheet now"));
+    assert!(caught.said("the window shows another sheet now"));
 }
 
 #[test]
 fn a_queued_descent_is_refused_when_its_sheet_symbol_is_gone() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(true);
     let queued = queued_descent(&mut d);
     let before = d.app.document_state.active_path.clone();
@@ -298,12 +298,12 @@ fn a_queued_descent_is_refused_when_its_sheet_symbol_is_gone() {
     settle_task(&mut d.app, task);
 
     assert_eq!(d.app.document_state.active_path, before);
-    assert!(said("the sheet symbol is gone from the sheet"));
+    assert!(caught.said("the sheet symbol is gone from the sheet"));
 }
 
 #[test]
 fn a_queued_descent_is_refused_when_its_sheet_symbol_points_elsewhere_now() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(true);
     let queued = queued_descent(&mut d);
     let before = d.app.document_state.active_path.clone();
@@ -326,7 +326,7 @@ fn a_queued_descent_is_refused_when_its_sheet_symbol_points_elsewhere_now() {
     settle_task(&mut d.app, task);
 
     assert_eq!(d.app.document_state.active_path, before);
-    assert!(said("the sheet symbol references another file now"));
+    assert!(caught.said("the sheet symbol references another file now"));
 }
 
 #[test]
@@ -683,7 +683,7 @@ fn a_restore_click_on_a_list_the_window_has_not_loaded_is_refused() {
 
 #[test]
 fn a_window_without_any_history_state_refuses_a_restore_click() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (app, _boot) = Signex::new();
     let mut f = fixture_in(app, dir.path());
@@ -694,7 +694,7 @@ fn a_window_without_any_history_state_refuses_a_restore_click() {
     );
     let task = f.app.update(sent);
     settle_task(&mut f.app, task);
-    assert!(said(&format!(
+    assert!(caught.said(&format!(
         "The history of {} is not loaded",
         f.window_path.display()
     )));
@@ -809,7 +809,7 @@ fn a_history_answer_for_a_window_lands_in_that_windows_history() {
 
 #[test]
 fn a_history_answer_for_a_closed_window_is_dropped_and_said() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let task = f.app.finish_update();
     settle_task(&mut f.app, task);
@@ -826,7 +826,7 @@ fn a_history_answer_for_a_closed_window_is_dropped_and_said() {
     }));
     settle_task(&mut f.app, task);
 
-    assert!(said("the window that asked for it has closed"));
+    assert!(caught.said("the window that asked for it has closed"));
     assert!(!f.app.document_view.window_history.contains_key(&f.window));
     assert_ne!(
         f.app.document_view.history.mode,

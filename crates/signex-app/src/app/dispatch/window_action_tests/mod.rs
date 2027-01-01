@@ -8,6 +8,7 @@ use super::*;
 use crate::app::state::WindowKind;
 use crate::app::{TabInfo, TabKind, WindowMsg};
 use crate::layout_probe::lay_out_texts;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{Point, SelectedItem, SelectedKind, Wire};
 
 const SIZE: iced::Size = iced::Size::new(1400.0, 900.0);
@@ -316,12 +317,6 @@ fn stepping_sheets_from_an_undocked_window_never_loads_another_sheet_into_it() {
     }
 }
 
-fn said(fragment: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(fragment))
-}
-
 #[test]
 fn only_commands_that_edit_the_shown_sheet_run_in_a_windows_swap() {
     use crate::find_replace::FindReplaceMsg;
@@ -459,9 +454,9 @@ fn a_panel_action_for_a_closed_window_is_dropped_and_said() {
     );
     f.app.ui_state.windows.remove(&f.window);
     f.app.interaction_state.canvases.remove(&f.window);
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let _ = f.app.update(edit);
-    assert!(said("for a window that has closed was dropped"));
+    assert!(caught.said("for a window that has closed was dropped"));
     let main_sheet = f.app.document_state.engines[&f.main_path].document();
     assert_ne!(main_sheet.paper_size, "A2");
 }
@@ -618,14 +613,14 @@ fn pressed_row(f: &mut Fixture) {
 
 #[test]
 fn a_components_drag_released_in_another_window_is_cancelled() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     pressed_row(&mut f);
     let _ = f
         .app
         .update(Message::Ui(crate::app::UiMsg::DragEnd(f.main)));
     assert!(f.app.library.components_panel.drag.is_none());
-    assert!(said("released in another window than it started in"));
+    assert!(caught.said("released in another window than it started in"));
 }
 
 #[test]

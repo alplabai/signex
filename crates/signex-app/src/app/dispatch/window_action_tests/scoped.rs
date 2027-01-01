@@ -246,7 +246,7 @@ fn open_sheet_pressed_in_a_window_descends_through_the_windows_symbol() {
 /// selected in the main window.
 #[test]
 fn create_sheet_pressed_in_a_window_acts_on_the_windows_symbol() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(false);
     std::fs::remove_file(&d.child).unwrap();
     select_a_main_window_symbol(&mut d, "missing-from-main.snxsch");
@@ -259,9 +259,9 @@ fn create_sheet_pressed_in_a_window_acts_on_the_windows_symbol() {
     );
     // #3083: the advice comes first and the path last, so the line keeps
     // its advice past the Messages cut (a long path may be cut).
-    assert!(said(
-        "The sheet is missing; open its parent sheet in the main window to create it."
-    ));
+    assert!(
+        caught.said("The sheet is missing; open its parent sheet in the main window to create it.")
+    );
     window_still_shows_top(&d);
 }
 

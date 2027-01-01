@@ -7,6 +7,7 @@ use signex_library::{CommitOutcome, LibraryError};
 
 use super::*;
 use crate::app::agent::journal::tests_support::{bound_project, loaded, with_native_ports};
+use crate::test_scope::OwnLines;
 
 /// The fixture with a deleted row that is saved and that no commit holds: a
 /// branch lock a crashed git left behind failed the commit.
@@ -55,7 +56,7 @@ fn commit_now_in_a_bound_project_counts_as_a_save_of_it_and_commits() {
 
 #[test]
 fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = uncommitted();
     with_native_ports(&mut f.app);
     let project = f._dir.path().join("P.snxprj");
@@ -67,10 +68,10 @@ fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
     assert!(!f.app.library.is_committing(&f.file));
     assert!(f.app.library.uncommitted_in(&f.file).is_some());
     let folder = f._dir.path().display().to_string();
-    let entries = crate::diagnostics::recent_entries();
+    let entries = caught.messages();
     let line = entries
         .iter()
-        .map(|entry| entry.message.as_str())
+        .map(String::as_str)
         .find(|line| line.starts_with("Commit now failed for Lib.snxlib") && line.contains(&folder))
         .expect("Messages says why");
     assert!(line.contains("is not bound for writing"), "{line}");
@@ -84,7 +85,7 @@ fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
 #[test]
 fn commit_now_while_the_folder_is_being_bound_says_the_changes_stay_saved() {
     let binding = super::super::save_admission::NotLetIn::Binding.reason();
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = uncommitted();
     let file = f.file.clone();
 
@@ -93,8 +94,8 @@ fn commit_now_while_the_folder_is_being_bound_says_the_changes_stay_saved() {
 
     let expected = "Commit now failed for Lib.snxlib: its project folder is still being bound, \
                     try again in a moment. The changes stay saved on disk.";
-    let entries = crate::diagnostics::recent_entries();
-    assert!(entries.iter().any(|entry| entry.message == expected));
+    let entries = caught.messages();
+    assert!(entries.iter().any(|message| message == expected));
 }
 
 /// The library is closed between the click and the start of the job.

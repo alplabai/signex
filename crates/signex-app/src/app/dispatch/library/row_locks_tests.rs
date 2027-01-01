@@ -27,6 +27,7 @@ use crate::library::writes::lock_server_tests::{
 use crate::library::writes::test_support::run_task;
 use crate::library::writes::{WriteDone, WriteKind, WritePermit, write_task};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 struct Fixture {
     app: Signex,
@@ -406,7 +407,7 @@ fn closing_the_editor_releases_the_lock() {
 
 #[test]
 fn a_row_another_user_holds_opens_read_only_naming_them() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture(Policy {
         held_by_other: true,
         ..Policy::default()
@@ -423,12 +424,7 @@ fn a_row_another_user_holds_opens_read_only_naming_them() {
         })
     );
     let line = format!("is being edited by {HOLDER}");
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message.contains(&line)),
-        "a Messages line names the holder"
-    );
+    assert!(caught.said(&line), "a Messages line names the holder");
     // Nothing the user types sticks, and nothing is written.
     let task = f.app.update(Message::Library(LibraryMessage::EditorEvent {
         library_path: address.library_path.clone(),
@@ -452,7 +448,7 @@ fn a_row_another_user_holds_opens_read_only_naming_them() {
 
 #[test]
 fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture(short_lived());
     let address = f.address();
     f.open(&address);
@@ -492,12 +488,7 @@ fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
     let editor = f.app.row_editor(&address).expect("the draft is kept");
     assert!(editor.draft.dirty);
     let line = format!("{HOLDER} is editing it now");
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message.contains(&line)),
-        "a Messages line names the holder"
-    );
+    assert!(caught.said(&line), "a Messages line names the holder");
 
     // Save is refused, nothing is written, the draft is still there.
     let task = f.app.update(Message::Library(LibraryMessage::EditorEvent {

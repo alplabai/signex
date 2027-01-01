@@ -9,6 +9,7 @@ use crate::app::state::scope::CaseFold;
 use crate::library::LibraryMessage;
 use crate::library::messages::{EditorMsg, FootprintEditorMsg};
 use crate::library::state::{EditorAddress, PreviewTab};
+use crate::test_scope::OwnLines;
 
 fn preview_event(address: &EditorAddress, msg: EditorMsg) -> Message {
     Message::Library(LibraryMessage::EditorEvent {
@@ -43,12 +44,11 @@ fn begin_op(app: &mut Signex, address: &EditorAddress, kind: PathOpKind) {
 
 #[test]
 fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, address) = app_with_clean_preview();
     name_library(&mut app, "DeleteGuardMpnLib");
     begin_op(&mut app, &address, PathOpKind::Delete);
     let before = editor(&app, &address).draft.row.primary_mpn.mpn.clone();
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let _task = app.update(preview_event(
         &address,
@@ -58,11 +58,10 @@ fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
     assert_eq!(editor(&app, &address).draft.row.primary_mpn.mpn, before);
     assert!(!editor(&app, &address).draft.dirty);
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|e| {
-            Some(e.id) > since
-                && e.message.contains("DeleteGuardMpnLib")
-                && e.message.contains("is being deleted")
-                && e.message.contains("edit was not applied")
+        caught.messages().iter().any(|m| {
+            m.contains("DeleteGuardMpnLib")
+                && m.contains("is being deleted")
+                && m.contains("edit was not applied")
         }),
         "Messages names the library"
     );

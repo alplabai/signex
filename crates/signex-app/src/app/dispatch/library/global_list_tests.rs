@@ -11,6 +11,7 @@ use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::library::messages::LibraryMessage;
 use crate::library::stock_copy::{StockCopyMsg, StockCopyState, StockPrimitiveKind};
 use crate::panels::components_panel::global_prefs;
+use crate::test_scope::OwnLines;
 
 fn prefs_file() -> PathBuf {
     global_prefs::prefs_path().expect("the isolated prefs path")
@@ -25,11 +26,12 @@ fn a_broken_global_list_at_startup_is_said_in_messages() {
     let broken = "libraries = [ { path = \"/a.snxlib\" }, oops";
     std::fs::write(&file, broken).expect("write the broken list");
 
+    let caught = OwnLines::begin();
     let (app, _startup) = Signex::new();
 
     assert!(app.library.global_libraries.is_empty());
     assert!(
-        crate::diagnostics::said_whole(&file, "could not be read, so no global library is loaded"),
+        caught.said_whole(&file, "could not be read, so no global library is loaded"),
         "Messages does not name the broken list"
     );
     assert_eq!(std::fs::read_to_string(&file).expect("read"), broken);

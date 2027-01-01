@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::app::{SymbolDocument, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 fn closed(f: &Fixture) -> bool {
     f.app.library.library_at(&f.file).is_none()
@@ -18,8 +19,7 @@ fn request_close(f: &mut Fixture) {
     send(f, LibraryMessage::CloseLibrary(f.file.clone()));
 }
 
-/// The fixture with a library name no other test logs, so the shared
-/// Messages ring can be searched for it.
+/// The fixture with a library name no other test uses.
 fn named_fixture() -> Fixture {
     let mut f = fixture();
     f.app.library.open_libraries[0].display_name = format!("Lib-{}", Uuid::now_v7());
@@ -27,15 +27,16 @@ fn named_fixture() -> Fixture {
 }
 
 /// A Messages-panel line that names the library `name` and says `what`.
-fn logged(name: &str, what: &str) -> bool {
-    crate::diagnostics::recent_entries()
+fn logged(caught: &OwnLines, name: &str, what: &str) -> bool {
+    caught
+        .messages()
         .iter()
-        .any(|entry| entry.message.contains(what) && entry.message.contains(name))
+        .any(|message| message.contains(what) && message.contains(name))
 }
 
 #[test]
 fn a_dirty_editor_opened_while_the_close_waits_is_kept_and_the_user_is_asked() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = named_fixture();
     let name = f.app.library.library_label(&f.file);
     let write = start_cell_edit(&mut f);
@@ -65,27 +66,30 @@ fn a_dirty_editor_opened_while_the_close_waits_is_kept_and_the_user_is_asked() {
         f.app.library.closing.is_empty(),
         "the deferred close is over"
     );
-    assert!(logged(&name, "unsaved"), "and Messages says why");
+    assert!(logged(&caught, &name, "unsaved"), "and Messages says why");
 }
 
 #[test]
 fn a_deferred_close_and_its_completion_reach_messages() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = named_fixture();
     let name = f.app.library.library_label(&f.file);
     let write = start_cell_edit(&mut f);
     request_close(&mut f);
-    assert!(logged(&name, "closes once"), "the deferral is visible");
+    assert!(
+        logged(&caught, &name, "closes once"),
+        "the deferral is visible"
+    );
 
     finish(&mut f.app, write);
 
     assert!(closed(&f));
-    assert!(logged(&name, "closed"), "and so is the completion");
+    assert!(logged(&caught, &name, "closed"), "and so is the completion");
 }
 
 #[test]
 fn reopening_a_library_cancels_its_pending_close() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = named_fixture();
     let name = f.app.library.library_label(&f.file);
     let write = start_cell_edit(&mut f);
@@ -97,7 +101,7 @@ fn reopening_a_library_cancels_its_pending_close() {
 
     finish(&mut f.app, write);
     assert!(!closed(&f), "the library the user reopened stays open");
-    assert!(logged(&name, "cancelled"));
+    assert!(logged(&caught, &name, "cancelled"));
 }
 
 #[test]

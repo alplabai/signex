@@ -22,14 +22,7 @@ use crate::app::{ContextMenuMsg, LibraryRowRef, Message, ProjectTreeAction, Sign
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 use crate::persist::run_task::outputs;
-
-fn lines_containing(needle: &str) -> Vec<String> {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|e| e.message)
-        .filter(|m| m.contains(needle))
-        .collect()
-}
+use crate::test_scope::OwnLines;
 
 /// A project listing one open library, plus the row that names it.
 fn app_with_open_library(name: &str) -> (Signex, LibraryRowRef) {
@@ -79,6 +72,7 @@ fn pick(app: &mut Signex, row: &LibraryRowRef) {
 
 #[test]
 fn the_menu_action_starts_a_background_walk_without_blocking_update() {
+    let caught = OwnLines::begin();
     let (mut app, row) = app_with_open_library("PxStart");
     pick(&mut app, &row);
     let run = app
@@ -88,7 +82,7 @@ fn the_menu_action_starts_a_background_walk_without_blocking_update() {
         .expect("a walk is recorded as running");
     assert_eq!(run.library_path, row.root);
     assert!(!run.cancel.load(Ordering::Relaxed));
-    assert!(!lines_containing("Refresh All Pricing started for PxStart").is_empty());
+    assert!(caught.said("Refresh All Pricing started for PxStart"));
 }
 
 /// Run the walk of a library on disk that holds a part the distributor
@@ -148,7 +142,7 @@ fn the_walk_stores_prices_of_a_library_inside_an_open_project() {
 #[test]
 fn a_second_refresh_while_one_runs_is_refused_with_a_message() {
     // The refusal is said in `update`, on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
+    let caught = OwnLines::begin();
     let (mut app, row) = app_with_open_library("PxBusy");
     pick(&mut app, &row);
     let first = Arc::clone(&app.library.pricing_refresh.as_ref().unwrap().cancel);
@@ -173,6 +167,7 @@ fn a_second_refresh_while_one_runs_is_refused_with_a_message() {
 
 #[test]
 fn finishing_frees_the_slot_and_reports_failures_and_a_summary() {
+    let caught = OwnLines::begin();
     let (mut app, row) = app_with_open_library("PxDone");
     pick(&mut app, &row);
     let report = PricingRefreshReport {
@@ -198,12 +193,11 @@ fn finishing_frees_the_slot_and_reports_failures_and_a_summary() {
 
     assert!(app.library.pricing_refresh.is_none(), "slot freed");
     assert!(
-        !lines_containing("Pricing PxDone: R / R-7: no Mouser API key in keyring (Mouser)")
-            .is_empty(),
+        caught.said("Pricing PxDone: R / R-7: no Mouser API key in keyring (Mouser)"),
         "the failed row is named"
     );
     assert!(
-        !lines_containing("PxDone: Pricing refresh: 2 updated, 1 failed (3 rows)").is_empty(),
+        caught.said("PxDone: Pricing refresh: 2 updated, 1 failed (3 rows)"),
         "the summary line"
     );
     // The slot is usable again.
@@ -213,6 +207,7 @@ fn finishing_frees_the_slot_and_reports_failures_and_a_summary() {
 
 #[test]
 fn a_walk_that_fails_as_a_whole_is_reported_and_frees_the_slot() {
+    let caught = OwnLines::begin();
     let (mut app, row) = app_with_open_library("PxFail");
     pick(&mut app, &row);
     let _ = app.update(Message::Library(LibraryMessage::PricingRefreshFinished {
@@ -220,10 +215,7 @@ fn a_walk_that_fails_as_a_whole_is_reported_and_frees_the_slot() {
         outcome: Arc::new(Err("library file is unreadable".into())),
     }));
     assert!(app.library.pricing_refresh.is_none());
-    assert!(
-        !lines_containing("Refresh All Pricing failed for PxFail: library file is unreadable")
-            .is_empty()
-    );
+    assert!(caught.said("Refresh All Pricing failed for PxFail: library file is unreadable"));
 }
 
 fn cancel_flag(app: &Signex) -> Arc<std::sync::atomic::AtomicBool> {

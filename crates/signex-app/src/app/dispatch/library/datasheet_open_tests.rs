@@ -18,6 +18,7 @@ use crate::library::state::{
     ComponentPreviewState, EditorAddress, LibraryDisplaySettings, OpenLibrary,
 };
 use crate::library::test_adapters::ScriptedSymbolsAdapter;
+use crate::test_scope::OwnLines;
 
 /// Every launch the recorder saw: the location and the part name it got.
 /// The opener is a plain `fn`, so the record is a static; each test uses
@@ -151,12 +152,6 @@ fn link(url: &str) -> DatasheetDoc {
     }
 }
 
-fn install_logger() {
-    use crate::ignore::IgnoreResult;
-    crate::diagnostics::init_logging()
-        .ignore("another test in this binary already installed the same logger");
-}
-
 #[test]
 fn open_launches_a_link_on_a_read_only_library_and_edits_nothing() {
     let part = "OPEN-RO-1";
@@ -184,17 +179,17 @@ fn open_launches_a_link_on_an_editable_library_and_edits_nothing() {
 
 #[test]
 fn a_link_with_a_bad_scheme_is_logged_and_never_launched() {
-    install_logger();
     let part = "OPEN-BAD-1";
     let mut f = fixture(part, false, vec![link("file:///etc/passwd")]);
-    let newest = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
 
     f.open(0);
 
     assert!(launches_for(part).is_empty());
-    let warned = crate::diagnostics::recent_entries()
+    let warned = caught
+        .messages()
         .iter()
-        .any(|e| e.id > newest && e.message.contains(part) && e.message.contains("https://"));
+        .any(|m| m.contains(part) && m.contains("https://"));
     assert!(warned, "the refusal reaches the Messages panel");
     f.assert_untouched();
 }
@@ -222,7 +217,6 @@ fn pinned(hash: &str) -> DatasheetDoc {
 
 #[test]
 fn a_pinned_pdf_that_is_only_staged_asks_to_save_first() {
-    install_logger();
     let part = "OPEN-STAGED-1";
     let hash = "a".repeat(64);
     let mut f = fixture(part, false, vec![pinned(&hash)]);
@@ -235,14 +229,15 @@ fn a_pinned_pdf_that_is_only_staged_asks_to_save_first() {
             hash,
             signex_library::PdfAsset::from_bytes(b"%PDF-1.7 staged".to_vec()).expect("pdf"),
         );
-    let newest = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
 
     f.open(0);
 
     assert!(launches_for(part).is_empty());
-    let advised = crate::diagnostics::recent_entries()
+    let advised = caught
+        .messages()
         .iter()
-        .any(|e| e.id > newest && e.message.contains(part) && e.message.contains("Save"));
+        .any(|m| m.contains(part) && m.contains("Save"));
     assert!(advised, "the advice says to save first");
 }
 

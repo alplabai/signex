@@ -11,6 +11,7 @@ use crate::library::database_mounts::{
 };
 use crate::library::database_mounts_tests::{database_file, server};
 use crate::library::mount::{MountIntent, PreparedMountCell, prepare_mount};
+use crate::test_scope::OwnLines;
 
 /// A mount of `path` that stopped at the unconfirmed server `url`, delivered
 /// the way the worker delivers it.
@@ -32,12 +33,6 @@ fn card_origin(app: &Signex) -> Option<String> {
 
 fn dismiss(app: &mut Signex) {
     let _ = app.update(Message::Overlay(OverlayMsg::DismissErrorNotice));
-}
-
-fn said_since(since: Option<u64>, needle: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| Some(e.id) > since && e.message.contains(needle))
 }
 
 #[test]
@@ -66,18 +61,17 @@ fn an_unconfirmed_origin_raises_the_card_once() {
 
 #[test]
 fn cancel_saves_nothing_sends_nothing_and_says_the_library_was_not_opened() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (url, seen) = server();
     let (file, _) = database_file(dir.path(), &url, "@signex-keychain:team");
     let (mut app, _boot) = Signex::new();
     finish_unconfirmed(&mut app, &file, &url, MountIntent::OpenBrowserTab);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     dismiss(&mut app);
 
     assert!(app.document_view.error_notice.is_none());
-    assert!(said_since(since, "was not opened"), "Messages line");
+    assert!(caught.said("was not opened"), "Messages line");
     assert!(
         !crate::fonts::read_confirmed_library_origins().contains(&origin_of(&url).unwrap()),
         "nothing persisted"
@@ -116,14 +110,13 @@ fn a_second_unconfirmed_origin_asks_again() {
 /// reported in Messages as when another card is up (#3776).
 #[test]
 fn a_disk_card_waiting_for_its_recheck_keeps_the_trust_card_back() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (url, seen) = server();
     let (file, _) = database_file(dir.path(), &url, "@signex-keychain:team");
     let (mut app, _boot) = Signex::new();
     let job = dir.path().join("fab.snxout");
     app.document_view.hold_slot_for_a_disk_card_recheck(&job);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     finish_unconfirmed(&mut app, &file, &url, MountIntent::OpenBrowserTab);
 
@@ -132,7 +125,7 @@ fn a_disk_card_waiting_for_its_recheck_keeps_the_trust_card_back() {
         "no card goes up ahead of the re-check"
     );
     assert!(app.document_view.disk_card_recheck.is_some());
-    assert!(said_since(since, "is not confirmed yet"), "Messages line");
+    assert!(caught.said("is not confirmed yet"), "Messages line");
     assert_eq!(seen.load(Ordering::SeqCst), 0, "nothing was sent");
 }
 
@@ -182,12 +175,11 @@ async fn confirm_saves_the_origin_and_mounts_again() {
 
 #[test]
 fn a_failed_save_does_not_mount_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (url, _seen) = server();
     let (file, _) = database_file(dir.path(), &url, "@signex-keychain:team");
     let (mut app, _boot) = Signex::new();
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let _ = app.update(Message::Library(LibraryMessage::OriginTrustSaved {
         origin: origin_of(&url).unwrap(),
@@ -198,5 +190,5 @@ fn a_failed_save_does_not_mount_and_says_so() {
 
     // Boot may queue other libraries; this one is not mounted.
     assert!(!app.library.pending_mounts.contains_key(&file));
-    assert!(said_since(since, "could not be saved"));
+    assert!(caught.said("could not be saved"));
 }

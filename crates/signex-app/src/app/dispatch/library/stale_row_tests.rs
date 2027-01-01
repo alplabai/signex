@@ -20,6 +20,7 @@ use crate::library::state::{
 };
 use crate::library::test_adapters::RevisionedRowAdapter;
 use crate::library::writes::test_support::run_write;
+use crate::test_scope::OwnLines;
 
 const TABLE: &str = "R";
 
@@ -160,7 +161,7 @@ fn a_stale_preview_save_is_refused_visibly_and_keeps_the_edit() {
 
 #[test]
 fn a_stale_browser_delete_reaches_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, address) = app_with_row(2, 1);
     let library_path: PathBuf = address.library_path.clone();
 
@@ -170,8 +171,8 @@ fn a_stale_browser_delete_reaches_the_messages_panel() {
 
     let marker = address.row_id.to_string();
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
-            entry.message.contains(&marker) && entry.message.contains("reload to see their version")
+        caught.messages().iter().any(|message| {
+            message.contains(&marker) && message.contains("reload to see their version")
         }),
         "the refused delete must reach the Messages panel"
     );

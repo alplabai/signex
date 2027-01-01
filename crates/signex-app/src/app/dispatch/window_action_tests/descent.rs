@@ -65,7 +65,7 @@ fn a_double_click_on_a_sheet_symbol_in_a_window_descends_on_the_main_window() {
 /// Sheet reason and opens nothing.
 #[test]
 fn a_double_click_on_a_symbol_with_a_missing_file_opens_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(false);
     std::fs::remove_file(&d.child).unwrap();
     let before = d.app.document_state.active_path.clone();
@@ -84,18 +84,18 @@ fn a_double_click_on_a_symbol_with_a_missing_file_opens_nothing() {
     assert!(d.app.ui_state.create_child_sheet_confirm.is_none());
     let reason = signex_i18n::I18n::en_us_ref()
         .message_plain(signex_i18n::ids::PROPERTIES_SHEET_OPEN_MISSING, &[]);
-    assert!(said(&format!("{reason} ({})", d.child.display())));
+    assert!(caught.said(&format!("{reason} ({})", d.child.display())));
 }
 
 #[test]
 fn focus_open_sheet_refuses_inside_a_window_swap_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut d = descent_fixture(true);
     d.app.interaction_state.acting_window = Some(d.window);
     let before = d.app.document_state.active_path.clone();
     assert!(!d.app.focus_open_sheet(&d.child));
     assert_eq!(d.app.document_state.active_path, before);
-    assert!(said("was not done from inside an undocked window"));
+    assert!(caught.said("was not done from inside an undocked window"));
     d.app.interaction_state.acting_window = None;
     assert!(d.app.focus_open_sheet(&d.child));
 }

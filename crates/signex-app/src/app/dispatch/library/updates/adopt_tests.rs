@@ -16,7 +16,6 @@ use crate::app::Signex;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::edit_tail_seam_tests::messages::short_unique;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::diagnostics::recent_entries;
 use crate::library::part_sync::{PartChange, PartIdentity, PartSync};
 use crate::test_scope::OwnLines;
 
@@ -122,10 +121,11 @@ fn can_undo(app: &Signex, path: &Path) -> bool {
 }
 
 /// Whether Messages holds a line with both texts.
-fn said(one: &str, other: &str) -> bool {
-    recent_entries()
+fn said(caught: &OwnLines, one: &str, other: &str) -> bool {
+    caught
+        .messages()
         .iter()
-        .any(|entry| entry.message.contains(one) && entry.message.contains(other))
+        .any(|message| message.contains(one) && message.contains(other))
 }
 
 /// The body's description, the pinned version and the footprint of the part.
@@ -211,7 +211,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
 
         assert_untouched(&mut app, &path);
         assert_eq!(caught.count(&reference), 1, "the reason, once");
-        assert!(said(&reference, line), "{line}");
+        assert!(said(&caught, &reference, line), "{line}");
     }
 }
 
@@ -247,7 +247,7 @@ fn an_update_of_a_held_sheet_is_refused_with_the_holders_reason() {
     assert_eq!(held(&app, &path), values("old", "1.0.0", ""));
     assert!(app.library.drift.is_drifted(&path, LIB_ID), "still offered");
     assert_eq!(caught.count(&name), 1);
-    assert!(said(&name, HELD_REASON), "the holder's reason");
+    assert!(said(&caught, &name, HELD_REASON), "the holder's reason");
 }
 
 /// What nobody did is not offered to Undo: the sheet is dirty, in view or
@@ -315,7 +315,7 @@ fn an_update_at_open_the_engine_refuses_changes_nothing_and_says_why() {
 
         assert_untouched(&mut app, &path);
         assert_eq!(caught.count(&reference), 1, "{line}: the reason, once");
-        assert!(said(&reference, line), "{line}");
+        assert!(said(&caught, &reference, line), "{line}");
     }
 }
 
@@ -355,7 +355,10 @@ fn an_update_at_open_of_a_held_sheet_is_refused_with_the_holders_reason() {
         assert!(!app.document_state.is_document_dirty(&path), "{behind}");
         assert!(app.library.drift.is_drifted(&path, LIB_ID), "{behind}");
         assert_eq!(caught.count(&name), 1, "{behind}: once");
-        assert!(said(&name, HELD_REASON), "{behind}: the holder's reason");
+        assert!(
+            said(&caught, &name, HELD_REASON),
+            "{behind}: the holder's reason"
+        );
     }
 }
 

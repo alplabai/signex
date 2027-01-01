@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::library::component_preview::test_row;
+use crate::test_scope::OwnLines;
 
 const TABLE: &str = "generics";
 
@@ -486,15 +487,15 @@ fn a_replaced_editors_write_clears_the_debt_it_paid() {
 
 #[test]
 fn quitting_names_the_files_that_still_owe_rows() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = tempfile::tempdir().unwrap();
     let mut t = two_libraries(tmp.path(), false);
     owing_editor(&mut t);
     let _ = t.app.flush_quit_writes_then(iced::Task::none());
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .messages()
             .iter()
-            .any(|e| e.message.contains("Quit with rows still awaiting")
-                && e.message.contains("GATEDRV8"))
+            .any(|m| m.contains("Quit with rows still awaiting") && m.contains("GATEDRV8"))
     );
 }
