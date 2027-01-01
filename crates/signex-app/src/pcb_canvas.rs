@@ -12,6 +12,8 @@ mod content_pixel_tests;
 #[cfg(test)]
 mod content_tests;
 mod cull;
+#[cfg(test)]
+mod drag_bench_tests;
 mod drag_preview;
 #[cfg(test)]
 mod edge_parity_tests;
