@@ -1411,11 +1411,12 @@ read from disk is given its glyphs in up to 64 passes, which share one
 parse of each face. For a CFF face that parse also scans its charset, at
 most one range per glyph and so at most 65 534 ranges (a face has at
 most 65 535 glyphs); it is not charged to a string, as it is paid once
-per face and pass.
+per face and pass, or once per face for a board read from disk.
 
 The reader also reads a CFF table's dictionaries (DICTs), outside any
 glyph: the Top DICT and a name-keyed face's Private DICT each time the
-face is read (once per face and pass), and, for a CID-keyed face, the glyph's
+face is read (once per face and pass, or once per face for a board read
+from disk), and, for a CID-keyed face, the glyph's
 FDSelect entry and its Font and Private DICT each time a glyph calls its
 first local subroutine. So these are bounded, and what is read per glyph
 is charged:
