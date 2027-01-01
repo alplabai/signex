@@ -11,6 +11,7 @@ use super::{
 };
 use crate::app::agent::ApprovalAnswer;
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 fn color_b() -> Value {
     json!({"document": path("b.snxsch").display().to_string(), "at": [5, 0], "color": "#336699"})
@@ -231,7 +232,7 @@ fn an_answer_given_with_no_ceiling_is_denied_and_the_request_still_waits() {
     let before = revision(&app, "b.snxsch");
 
     app.document_state.admission.forget_membership();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let _task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
         ticket,
         answer: ApprovalAnswer::Allow,
@@ -242,7 +243,7 @@ fn an_answer_given_with_no_ceiling_is_denied_and_the_request_still_waits() {
         app.agent.permission.pending.contains_key(&ticket),
         "it waits"
     );
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     // The Messages line is in the person's locale, with isolated arguments.
     let refused = |text: &str| {
         [

@@ -148,10 +148,9 @@ fn the_files_are_private_and_a_query_and_an_edit_run_while_the_person_is_mid_int
         );
 
         let mut client = BufReader::new(UnixStream::connect(&socket).await.unwrap());
-        let logged = crate::diagnostics::logged_count(&format!(
-            "Agent request (pid {}): `apply_edits` -> answered",
-            std::process::id()
-        ));
+        // The request's line is logged in `update`, which this block runs on
+        // this thread.
+        let caught = OwnLines::begin();
         let started = revision(&app, "b.snxsch");
         let request = line(&app, "read_document", json!({"document": doc}));
         let read = ask(&mut app, &mut messages, &mut client, &request).await;
@@ -175,7 +174,7 @@ fn the_files_are_private_and_a_query_and_an_edit_run_while_the_person_is_mid_int
             std::process::id()
         );
         assert!(
-            crate::diagnostics::logged_count(&mine) > logged,
+            caught.count(&mine) > 0,
             "the client's own pid is in the log"
         );
 

@@ -9,6 +9,7 @@ use super::{app_at_work, app_in, call, call_as, call_settled, path};
 use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
+use crate::test_scope::OwnLines;
 
 const PID: u32 = 7771;
 
@@ -33,14 +34,6 @@ fn undo_position(app: &Signex, file: &str) -> usize {
 
 fn top_group(app: &Signex, file: &str) -> Option<signex_engine::UndoGroupId> {
     app.document_state.engines[&path(file)].next_undo_group()
-}
-
-fn said_since(mark: Option<u64>) -> Vec<String> {
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect()
 }
 
 #[test]
@@ -69,16 +62,16 @@ fn an_agents_color_net_is_one_labelled_step_the_persons_undo_takes() {
     );
 
     // The person's Ctrl+Z takes exactly that step, and Messages says whose.
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     assert!(app.apply_engine_undo(false));
     assert_eq!(net_colors(&app, "b.snxsch"), 0);
     assert_eq!(undo_position(&app, "b.snxsch"), depth);
     assert!(
-        said_since(mark).iter().any(
+        caught.messages().iter().any(
             |m| m == "Undone: Command client: color_net on b.snxsch (command client, pid 7771)"
         ),
         "{:?}",
-        said_since(mark)
+        caught.messages()
     );
 }
 

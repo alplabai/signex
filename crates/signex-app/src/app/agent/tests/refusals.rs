@@ -411,7 +411,7 @@ fn a_long_path_does_not_push_the_reason_out_of_the_messages_line() {
     let mut app = app_at_work();
     let long = elsewhere(&format!("{}.snxsch", "n".repeat(200)));
     let request = line(&app, "read_document", json!({"document": long}));
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let (reply, pid) = refuse_line(
         &mut app,
         request,
@@ -420,14 +420,11 @@ fn a_long_path_does_not_push_the_reason_out_of_the_messages_line() {
     );
     // The line is compacted to 160 bytes and says why before it says where.
     assert!(
-        crate::diagnostics::entries_since(mark)
-            .entries
-            .iter()
-            .any(|e| e
-                .message
-                .starts_with(&format!("Agent request (pid {pid}): `read_document`"))
-                && e.message.contains("not an open or referenced document")
-                && e.message.ends_with("...")),
+        caught.lines().iter().any(|e| e
+            .message
+            .starts_with(&format!("Agent request (pid {pid}): `read_document`"))
+            && e.message.contains("not an open or referenced document")
+            && e.message.ends_with("...")),
         "{reply}"
     );
 }

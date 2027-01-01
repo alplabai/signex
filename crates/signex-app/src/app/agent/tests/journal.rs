@@ -10,6 +10,7 @@ use crate::app::agent::journal::tests_support::sink_read;
 use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -541,7 +542,7 @@ fn a_failing_journal_never_blocks_the_command_and_is_said_in_messages() {
     // `.signex` is a file: no journal can be written.
     std::fs::write(f.dir.path().join(".signex"), "in the way").unwrap();
     let doc = f.doc("b.snxsch");
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let reply = f.ask("color_net", color(&doc, "#336699"));
 
@@ -550,11 +551,7 @@ fn a_failing_journal_never_blocks_the_command_and_is_said_in_messages() {
         "the command answered as it would: {reply}"
     );
     assert!(f.revision("b.snxsch") > 0);
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said = caught.messages();
     assert!(
         said.iter()
             .any(|m| m.starts_with("Agent journal:") && m.contains(".signex")),
@@ -876,7 +873,7 @@ fn an_unplaceable_edit_line_names_the_command_and_both_projects() {
     let mut f = fixture();
     let b = open_second_project(&mut f);
     let id = crate::keymap::AppCommandId::new("color_net").unwrap();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let (_outcome, task) = f
         .app
@@ -887,11 +884,7 @@ fn an_unplaceable_edit_line_names_the_command_and_both_projects() {
         });
     f.driver.settle(&mut f.app, task).unwrap();
 
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said = caught.messages();
     let line = said
         .iter()
         .find(|m| m.starts_with("Agent journal:") && m.contains("color_net"))
