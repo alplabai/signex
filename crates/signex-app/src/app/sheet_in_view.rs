@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use super::Signex;
+use super::state::LoadedProject;
 
 impl Signex {
     /// The sheet of the window that acts: the main window's, or that of an
@@ -21,6 +22,14 @@ impl Signex {
 /// Kept in the core until the last read of it has moved here.
 fn in_view(app: &Signex) -> Option<&Path> {
     app.document_state.active_path.as_deref()
+}
+
+/// The open project that owns [`Signex::sheet_in_view`]; `None` for a sheet of
+/// no project. With no schematic in view (a board or an editor tab, or nothing
+/// open) the project last active. An action asks once and hands the answer on.
+/// `Signex::project_in_view` is another question: it counts a board in view.
+pub(crate) fn project_of_sheet_in_view(app: &Signex) -> Option<&LoadedProject> {
+    app.document_state.active_document_project()
 }
 
 #[cfg(test)]

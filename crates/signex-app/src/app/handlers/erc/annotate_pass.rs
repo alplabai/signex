@@ -96,7 +96,7 @@ fn number_project(
     // order over the same set, and numbers a sheet file placed more than
     // once per placement as this pass does, so the number it promises for
     // a sheet is the number this pass assigns it (#435, #1919).
-    let active_path = app.document_state.active_path.clone();
+    let active_path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let ordered_paths = crate::app::project_sheets::ordered_project_sheet_paths(
         &project_set,
         anchor.or(active_path.as_deref()),
@@ -441,7 +441,7 @@ fn roll_back_run(
     // The active sheet is in no `newly_dirty` (the pass marks it only
     // after it succeeds), so without this it would read clean.
     for path in &not_rolled_back {
-        if app.document_state.active_path.as_ref() == Some(path) {
+        if app.sheet_in_view() == Some(path.as_path()) {
             app.mark_active_document_dirty();
         } else {
             app.document_state.mark_document_dirty(path);

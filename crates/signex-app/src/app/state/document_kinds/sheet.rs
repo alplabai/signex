@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::schematic::SchematicSheet;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
+    SettleFor, StepHistory,
+};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
@@ -17,9 +21,12 @@ use crate::app::handlers::document_files::{
     begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
     save_sheet_and_project,
 };
+use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct SheetKind;
 
@@ -45,6 +52,23 @@ impl OpenDocumentKind for SheetKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn follows_disk(&self) -> bool {
+        true
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
+    /// A clean sheet without a tab is dropped: the next open reads its file.
+    fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        drop_parked_sheet(app, path).then(Task::none)
     }
 
     fn grants_loose_folder(&self, tab: &TabKind) -> bool {
@@ -216,9 +240,7 @@ impl FileReader for SheetKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
-            .map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
+        parse_sheet(bytes).map(RestoreJobDocument::Schematic)
     }
 
     fn install(
@@ -344,4 +366,50 @@ impl RecoveryCopies for SheetKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "schematic"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_sheet(bytes).map(RestoredDocument::Schematic)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        _app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Schematic(mut sheet) => {
+                take_and_log(path, &mut sheet);
+                Ok(InstalledCopy::SheetInView(sheet))
+            }
+            other => Err(other),
+        }
+    }
+}
+
+/// The sheet in `bytes`, a file's or a recovery copy's.
+fn parse_sheet(bytes: &[u8]) -> Result<Box<SchematicSheet>, ReadRefusal> {
+    let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
+        .map_err(ReadRefusal::malformed)?;
+    Ok(Box::new(parsed.sheet))
 }

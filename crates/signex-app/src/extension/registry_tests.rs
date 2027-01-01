@@ -20,6 +20,7 @@ use super::{
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::command::catalog::all_metadata;
+use crate::headless::InstalledCommands;
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{LogRow, LogSource};
 
@@ -157,8 +158,24 @@ fn what_an_extension_adds_joins_the_built_in_rows() {
         let found = app.command_metadata(&id(row.id)).expect("a row");
         assert!(std::ptr::eq(found, row), "{}", row.id);
         let is_query = [&ASK, &COUNT].iter().any(|query| query.id == row.id);
-        assert_eq!(app.commands.is_query(row.id), is_query, "{}", row.id);
+        assert_eq!(app.is_query_command(&id(row.id)), is_query, "{}", row.id);
     }
+}
+
+/// `signex-cli` asks its app, which has no extension: each built-in id has
+/// there the row and the kind the built-in commands give it.
+#[test]
+fn an_app_without_extensions_answers_by_the_built_in_commands() {
+    let app = Signex::new().0;
+    let built_in = InstalledCommands::built_in().expect("each id once");
+    for row in all_metadata() {
+        let command = id(row.id);
+        assert_eq!(app.command_metadata(&command), Some(row));
+        let is_query = built_in.is_query(&command);
+        assert_eq!(app.is_query_command(&command), is_query, "{}", row.id);
+    }
+    assert_eq!(app.command_metadata(&id(ASK.id)), None);
+    assert!(!app.is_query_command(&id(ASK.id)));
 }
 
 #[test]

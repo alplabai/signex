@@ -119,7 +119,7 @@ fn row() -> ComponentEditorTab {
 
 /// Run `check` on every kind of tab, each the only tab of the app, with the
 /// path of its file in a folder of its own.
-fn on_each_tab(mut check: impl FnMut(&mut Signex, &TabKind, &Path)) {
+pub(super) fn on_each_tab(mut check: impl FnMut(&mut Signex, &TabKind, &Path)) {
     let (mut app, _task) = Signex::new();
     for (index, kind) in every_tab().into_iter().enumerate() {
         let path = file(&format!("tab-{index}")).join("shown");

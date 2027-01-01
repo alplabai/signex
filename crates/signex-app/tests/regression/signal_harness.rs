@@ -240,6 +240,54 @@ fn the_rename_fix_renames_the_entry_as_one_step() {
     assert_eq!(doc(&app).harness.connectors[0].entries[0].name, "ENTRY_1");
 }
 
+/// Two open sheets hold a connector of the same id: every edit of the
+/// harness Properties lands on the one in view.
+#[test]
+fn a_harness_edit_leaves_the_same_connector_of_another_sheet_alone() {
+    let mut app = app_with_connector();
+    let first = PathBuf::from("harness.snxsch");
+    let second = PathBuf::from("copy.snxsch");
+    let sheet = doc(&app).clone();
+    let connector = sheet.harness.connectors[0].uuid;
+    app.document_state.engines.insert(
+        second.clone(),
+        signex_engine::Engine::new(sheet.clone()).expect("engine"),
+    );
+    app.document_state.tabs.push(TabInfo {
+        title: "copy".to_string(),
+        path: second.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(second.clone());
+
+    harness(
+        &mut app,
+        HarnessPanelMsg::TypePicked {
+            connector,
+            harness_type: "SPI_BUS".into(),
+        },
+    );
+    harness(
+        &mut app,
+        HarnessPanelMsg::FieldTyped {
+            connector,
+            field: HarnessField::Width,
+            text: "12.7".to_string(),
+        },
+    );
+    harness(&mut app, HarnessPanelMsg::AddEntryClicked { connector });
+
+    let engines = &app.document_state.engines;
+    let edited = &engines[&second].document().harness.connectors[0];
+    assert_eq!(edited.harness_type, "SPI_BUS");
+    assert!((edited.width - 12.7).abs() < 1e-9);
+    assert_eq!(edited.entries.len(), 1);
+    let other = &engines[&first].document().harness;
+    assert_eq!(other.connectors, sheet.harness.connectors);
+}
+
 #[test]
 fn a_sheet_entry_takes_a_harness_type_from_properties() {
     let pin = uuid::Uuid::from_u128(7);

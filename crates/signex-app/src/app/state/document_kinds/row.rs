@@ -8,8 +8,9 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, PathTest, ReadRefusal,
+    RecoveryCopies, SettleFor, StepHistory, not_saved_automatically, not_saved_by_path,
+    not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -17,6 +18,7 @@ use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 use crate::library::state::EditorAddress;
 
 pub(super) struct RowKind;
@@ -42,6 +44,22 @@ impl OpenDocumentKind for RowKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
@@ -236,5 +254,47 @@ impl RecoveryCopies for RowKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.row_autosave_bytes(path)?;
         app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        EditorAddress::is_synthetic_tab_path(path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "component row"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        serde_json::from_slice(bytes)
+            .map(RestoredDocument::Row)
+            .map_err(ReadRefusal::malformed)
+    }
+
+    /// A row lives in its library, so a lease on the library holds it.
+    fn leased_path(&self, app: &Signex, path: &Path) -> Option<PathBuf> {
+        app.row_library_at(path)
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Row(row) => {
+                app.restore_row_copy(path, *row);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }

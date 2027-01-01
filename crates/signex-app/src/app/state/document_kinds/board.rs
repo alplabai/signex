@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::pcb::PcbBoard;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_by_path,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
+    SettleFor, StepHistory, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -20,8 +21,10 @@ use crate::app::handlers::document_files::{
     drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::sheet_repairs::take_and_log_board;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct BoardKind;
 
@@ -51,6 +54,22 @@ impl OpenDocumentKind for BoardKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
+    }
+
+    fn follows_disk(&self) -> bool {
+        true
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.held_pcb_paths()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// The board's own tab; a page grants nothing by itself.
@@ -210,9 +229,7 @@ impl FileReader for BoardKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let parsed =
-            signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
+        parse_board(bytes).map(RestoreJobDocument::Pcb)
     }
 
     fn install(
@@ -325,4 +342,51 @@ impl RecoveryCopies for BoardKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_pcb_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "PCB"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_board(bytes).map(RestoredDocument::Pcb)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Pcb(mut board) => {
+                take_and_log_board(path, &mut board);
+                app.restore_pcb_copy(path, *board);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
+}
+
+/// The board in `bytes`, a file's or a recovery copy's.
+fn parse_board(bytes: &[u8]) -> Result<Box<PcbBoard>, ReadRefusal> {
+    let parsed =
+        signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
+    Ok(Box::new(parsed.board))
 }

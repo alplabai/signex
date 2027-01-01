@@ -15,6 +15,7 @@ use signex_i18n::{ids, t};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet};
 use signex_types::theme::Color;
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The colours of a palette row's chooser.
@@ -212,13 +213,18 @@ pub(crate) fn theme_color_of(c: iced::Color) -> Color {
     Color::new(channel(c.r), channel(c.g), channel(c.b), 255)
 }
 
+/// Every palette row of the open sheet at `sheet`, unfiltered.
+fn rows_of_sheet(app: &Signex, sheet: &Path) -> Option<Arc<[PaletteRow]>> {
+    let engine = app.document_state.engines.get(sheet)?;
+    Some((app.ui_state.document_memos).palette_rows(engine.revision(), engine.document()))
+}
+
 impl Signex {
     /// Every palette row of the active sheet, unfiltered: derived once per
     /// revision of the sheet and shared by the palette's list, its title
     /// bar count, its window size and the custom picker (#3740).
     fn palette_sheet_rows(&self) -> Option<Arc<[PaletteRow]>> {
-        let engine = self.document_state.active_engine()?;
-        Some((self.ui_state.document_memos).palette_rows(engine.revision(), engine.document()))
+        rows_of_sheet(self, self.sheet_in_view()?)
     }
 
     /// The colour `net` shows on the active sheet: the colour of a wire
@@ -271,11 +277,14 @@ impl Signex {
                 self.close_detached_modal(crate::app::state::ModalId::NetColorPalette)
             }
             NetColorMsg::Set { net, color } => {
-                let outcome = self.set_palette_net_color(&net, color);
-                if color.is_none() && outcome == MutationOutcome::Changed {
-                    return self.show_clear_toast(NetColorsCleared::Net(net));
+                let sheet = self.sheet_in_view().map(Path::to_path_buf);
+                let outcome = self.set_palette_net_color(sheet.as_deref(), &net, color);
+                match sheet {
+                    Some(sheet) if color.is_none() && outcome == MutationOutcome::Changed => {
+                        self.show_clear_toast(sheet, NetColorsCleared::Net(net))
+                    }
+                    _ => Task::none(),
                 }
-                Task::none()
             }
             NetColorMsg::CustomShow(show) => {
                 let custom = &mut self.ui_state.net_color_custom;
@@ -336,7 +345,7 @@ impl Signex {
                 let seed = self
                     .palette_net_color(&net)
                     .map(|c| crate::kit::surface::rgba8(c.r, c.g, c.b, 1.0));
-                let sheet = self.document_state.active_path.clone();
+                let sheet = self.sheet_in_view().map(Path::to_path_buf);
                 let custom = &mut self.ui_state.net_color_custom;
                 if !custom.show {
                     custom.draft_at_open = custom.draft;
@@ -373,17 +382,18 @@ impl Signex {
     /// was cleared in the toast.
     fn clear_all_from_palette(&mut self) -> Task<Message> {
         self.ui_state.net_color_palette.chooser = None;
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(sheet) = self.sheet_in_view().map(Path::to_path_buf) else {
             return Task::none();
         };
-        let nets = self.coloured_palette_nets();
-        if self.run_clear_all_net_colors(Some(&path)).sheets == 0 {
+        let nets = self.coloured_palette_nets(&sheet);
+        if self.run_clear_all_net_colors(Some(&sheet)).sheets == 0 {
             return Task::none();
         }
-        self.show_clear_toast(match nets {
+        let cleared = match nets {
             0 => NetColorsCleared::Unlabelled,
             n => NetColorsCleared::Nets(n),
-        })
+        };
+        self.show_clear_toast(sheet, cleared)
     }
 
     /// The toast's Undo: the same Undo as Edit > Undo, run only while the
@@ -400,22 +410,20 @@ impl Signex {
     }
 
     /// How many listed nets (labelled or named by a power port) show a
-    /// colour on the active sheet.
-    fn coloured_palette_nets(&self) -> usize {
-        self.palette_sheet_rows().map_or(0, |rows| {
+    /// colour on `sheet`.
+    fn coloured_palette_nets(&self, sheet: &Path) -> usize {
+        rows_of_sheet(self, sheet).map_or(0, |rows| {
             rows.iter().filter(|row| row.color.is_some()).count()
         })
     }
 
-    /// Show the toast for a clear just made on the active sheet, and time it
-    /// out after [`CLEAR_TOAST`] unless a newer toast replaced it.
-    fn show_clear_toast(&mut self, cleared: NetColorsCleared) -> Task<Message> {
-        let Some(sheet) = self.document_state.active_path.clone() else {
+    /// Show the toast for a clear just made on `sheet`, and time it out after
+    /// [`CLEAR_TOAST`] unless a newer toast replaced it.
+    fn show_clear_toast(&mut self, sheet: PathBuf, cleared: NetColorsCleared) -> Task<Message> {
+        let Some(engine) = self.document_state.engines.get(&sheet) else {
             return Task::none();
         };
-        let Some(revision) = self.document_state.active_engine().map(|e| e.revision()) else {
-            return Task::none();
-        };
+        let revision = engine.revision();
         self.ui_state.net_color_palette.toast = Some(NetColorToast {
             cleared,
             sheet,
@@ -433,21 +441,24 @@ impl Signex {
         let Some(toast) = self.ui_state.net_color_palette.toast.as_ref() else {
             return false;
         };
-        self.document_state.active_path.as_deref() == Some(toast.sheet.as_path())
-            && self
-                .document_state
-                .active_engine()
+        self.sheet_in_view() == Some(toast.sheet.as_path())
+            && (self.document_state.engines)
+                .get(&toast.sheet)
                 .is_some_and(|engine| engine.revision() == toast.revision)
     }
 
-    /// Colour `net` on the active sheet (`None` clears it) in one undo step,
-    /// and close the row's chooser. What the commit did; `Unchanged` when no
-    /// label of `net` sits on a wire.
-    fn set_palette_net_color(&mut self, net: &str, color: Option<Color>) -> MutationOutcome {
+    /// Colour `net` on `sheet`, the one in view (`color` of `None` clears
+    /// it), in one undo step, and close the row's chooser. What the commit
+    /// did; `Unchanged` when no label of `net` sits on a wire.
+    fn set_palette_net_color(
+        &mut self,
+        sheet: Option<&Path>,
+        net: &str,
+        color: Option<Color>,
+    ) -> MutationOutcome {
         self.ui_state.net_color_palette.chooser = None;
-        let elements = self
-            .document_state
-            .active_engine()
+        let elements = sheet
+            .and_then(|sheet| self.document_state.engines.get(sheet))
             .map(|engine| net_label_elements(engine.document(), net))
             .unwrap_or_default();
         // An alpha of 0 clears. A refusal (a read-only sheet) is already
@@ -488,7 +499,7 @@ impl Signex {
         let color = theme_color_of(c);
         let sheet = custom.sheet.take();
         if let Some(net) = custom.net.take() {
-            if sheet != self.document_state.active_path {
+            if sheet.as_deref() != self.sheet_in_view() {
                 let i18n = &self.ui_state.i18n;
                 crate::diagnostics::log_warning(
                     t!(i18n, ids::DIALOG_NET_COLOR_SHEET_CHANGED, "net" => net.as_str())
@@ -496,7 +507,7 @@ impl Signex {
                 );
                 return;
             }
-            self.set_palette_net_color(&net, Some(color));
+            self.set_palette_net_color(sheet.as_deref(), &net, Some(color));
             return;
         }
         self.cancel_placement_session();

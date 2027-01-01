@@ -10,6 +10,7 @@ use crate::ignore::IgnoreResult;
 
 use super::super::super::state::rules_history::{RuleState, RulesHistory};
 use super::super::super::*;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 type HistoryStep = fn(&mut RulesHistory, RuleState) -> Option<RuleState>;
 
@@ -159,21 +160,15 @@ impl Signex {
 }
 
 fn active_project_stores_rules(app: &Signex) -> bool {
-    app.document_state
-        .active_document_project()
-        .is_some_and(|p| p.data.rules.is_some())
+    project_of_sheet_in_view(app).is_some_and(|p| p.data.rules.is_some())
 }
 
 fn active_project_has_unreadable_rules(app: &Signex) -> bool {
-    app.document_state
-        .active_document_project()
-        .is_some_and(|p| p.data.has_unreadable_rules())
+    project_of_sheet_in_view(app).is_some_and(|p| p.data.has_unreadable_rules())
 }
 
 fn erc_dialog_severity_counts(app: &Signex) -> [(signex_erc::Severity, usize); 4] {
-    let stored = app
-        .document_state
-        .active_document_project()
+    let stored = project_of_sheet_in_view(app)
         .and_then(|p| p.data.rules.as_ref())
         .map(|rules| signex_erc::project_rules::resolve(&rules.erc).severity);
     signex_erc::project_rules::severity_counts(
@@ -200,12 +195,15 @@ fn handle_store_erc_rules_in_project(app: &mut Signex) -> Task<Message> {
     Task::none()
 }
 
+/// The project in view with a copy of the rules it stores: an edit of them
+/// goes back to this project. `None` when it stores none.
+pub(super) fn stored_rules_in_view(app: &Signex) -> Option<(ProjectId, ProjectRules)> {
+    let project = project_of_sheet_in_view(app)?;
+    Some((project.id, project.data.rules.clone()?))
+}
+
 fn edit_project_erc_rules(app: &mut Signex, edit: impl FnOnce(&mut ErcRules)) -> bool {
-    let Some(mut rules) = app
-        .document_state
-        .active_document_project()
-        .and_then(|p| p.data.rules.clone())
-    else {
+    let Some((project, mut rules)) = stored_rules_in_view(app) else {
         return false;
     };
     let before = rules.clone();
@@ -213,7 +211,7 @@ fn edit_project_erc_rules(app: &mut Signex, edit: impl FnOnce(&mut ErcRules)) ->
     // An edit that changes nothing (the selected severity clicked again)
     // records no undo step and leaves the project clean.
     if rules != before {
-        app.replace_project_rules(Some(rules), true)
+        app.replace_rules_of(project, Some(rules), true)
             .ignore("a held project file refused it; the lease line is already in Messages");
     }
     true
@@ -236,7 +234,7 @@ fn redo_project_rules(app: &mut Signex) -> bool {
 }
 
 fn step_project_rules(app: &mut Signex, undo: bool) -> bool {
-    match app.document_state.active_document_project().map(|p| p.id) {
+    match project_of_sheet_in_view(app).map(|p| p.id) {
         Some(id) => app.step_rules_of(id, undo),
         None => false,
     }
@@ -282,7 +280,7 @@ fn replace_project_rules(
     rules: Option<ProjectRules>,
     record: bool,
 ) -> Result<(), String> {
-    match app.document_state.active_document_project().map(|p| p.id) {
+    match project_of_sheet_in_view(app).map(|p| p.id) {
         Some(id) => app.replace_rules_of(id, rules, record),
         None => {
             app.invalidate_pending_profile_update();

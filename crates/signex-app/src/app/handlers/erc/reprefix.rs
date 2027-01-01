@@ -24,6 +24,7 @@ use super::annotate_job::PassKind;
 use super::reprefix_plan::{
     PartChange, PlanInput, PlanSheet, ReprefixPlan, SkipReason, plan_reprefix,
 };
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::library::reprefix_lookup::{ReprefixLookup, ReprefixLookupJob};
 
 pub(super) const LABEL: &str = "Re-prefix to standard";
@@ -110,13 +111,11 @@ impl Signex {
 }
 
 fn active_project_path(app: &Signex) -> Option<PathBuf> {
-    app.document_state
-        .active_document_project()
-        .map(|p| p.path.clone())
+    project_of_sheet_in_view(app).map(|p| p.path.clone())
 }
 
 fn reprefix_standard(app: &Signex) -> Option<DesignatorStandard> {
-    let project = app.document_state.active_document_project();
+    let project = project_of_sheet_in_view(app);
     if project.is_some_and(|p| p.data.has_unreadable_annotation()) {
         crate::diagnostics::log_warning(format!(
             "{LABEL}: the designator standard of this project cannot be read by this \
@@ -274,7 +273,7 @@ fn report_undo_sheets(app: &Signex) {
         crate::keymap::shown("Mod+Z"),
         crate::app::state::sheet_refs::bounded_names(&names)
     ));
-    let active = app.document_state.active_path.as_deref();
+    let active = app.sheet_in_view();
     if active.is_some_and(|a| !record.live.iter().any(|p| p == a)) {
         crate::diagnostics::log_warning(format!(
             "{LABEL}: the active sheet had nothing to re-prefix, so {} here undoes \
@@ -318,10 +317,8 @@ fn plan_for(
 ) -> ReprefixPlan {
     let mut read_only = read_only_sheets(&app.document_state, set);
     read_only.extend(app.leased_sheets(set.sheets.keys()));
-    let ordered: Vec<PathBuf> = crate::app::project_sheets::ordered_project_sheet_paths(
-        set,
-        app.document_state.active_path.as_deref(),
-    );
+    let ordered: Vec<PathBuf> =
+        crate::app::project_sheets::ordered_project_sheet_paths(set, app.sheet_in_view());
     let no_lib_symbols = std::collections::HashMap::new();
     let sheets: Vec<PlanSheet<'_>> = ordered
         .iter()
@@ -340,8 +337,9 @@ fn plan_for(
         })
         .collect();
     // Under the sheet prefix scheme only (#3458): its stored prefixes.
-    let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&app.document_state)
-        .map(|stored| stored.known());
+    let prefixes =
+        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project_of_sheet_in_view(app))
+            .map(|stored| stored.known());
     plan_reprefix(&PlanInput {
         standard,
         sheets: &sheets,

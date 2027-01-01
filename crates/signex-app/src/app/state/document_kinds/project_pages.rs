@@ -47,6 +47,25 @@ impl OpenDocumentKind for NotebookKind {
         false
     }
 
+    /// Not here: a notebook watches its file itself (`notebook_tab/disk.rs`).
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    /// None: only its open tab holds the file.
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Read again when it is held and clean, its tab closed (#3019).
+    fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.reread_clean_notebook(path)
+    }
+
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false
     }
@@ -210,6 +229,22 @@ impl OpenDocumentKind for DesignReportKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {

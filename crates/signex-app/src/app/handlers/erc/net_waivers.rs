@@ -9,6 +9,7 @@ use iced::Task;
 use signex_types::project::ProjectRules;
 
 use super::super::super::*;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 impl Signex {
     /// The panel rows for the active project's waivers: every stored
@@ -30,22 +31,18 @@ impl Signex {
         handle_erc_net_waiver_set(self, rule_id, net, waive)
     }
 
-    /// The active project's rule set to add a waiver to: the stored one, or a
-    /// snapshot of this machine's preferences when it stores none (said in
-    /// the Messages panel, since the project's rules now travel with it). `None`
-    /// (logged) without a project, or when the project holds a rule set from
-    /// a newer build that storing would replace.
-    pub(super) fn rules_for_waiver_edit(&self) -> Option<ProjectRules> {
+    /// The project in view and its rule set to add a waiver to: the stored
+    /// one, or a snapshot of this machine's preferences when it stores none
+    /// (said in the Messages panel, since the project's rules now travel with
+    /// it). `None` (logged) without a project, or when the project holds a
+    /// rule set from a newer build that storing would replace.
+    pub(super) fn rules_for_waiver_edit(&self) -> Option<(ProjectId, ProjectRules)> {
         rules_for_waiver_edit(self)
     }
 }
 
 fn erc_waiver_entries(app: &Signex) -> Vec<crate::panels::ErcWaiverEntry> {
-    let Some(rules) = app
-        .document_state
-        .active_document_project()
-        .and_then(|p| p.data.rules.as_ref())
-    else {
+    let Some(rules) = project_of_sheet_in_view(app).and_then(|p| p.data.rules.as_ref()) else {
         return Vec::new();
     };
     rules
@@ -77,23 +74,23 @@ fn handle_erc_net_waiver_set(
     if app.refuse_if_active_project_leased().is_some() {
         return Task::none();
     }
-    let Some(mut rules) = app.rules_for_waiver_edit() else {
+    let Some((project, mut rules)) = app.rules_for_waiver_edit() else {
         return Task::none();
     };
     if !signex_erc::waivers::set_waived(&mut rules.erc_net_waivers, rule_id, net, waive) {
         return Task::none();
     }
-    if app.replace_project_rules(Some(rules), true).is_err() {
+    if app.replace_rules_of(project, Some(rules), true).is_err() {
         return Task::none();
     }
     app.handle_run_erc()
 }
 
-fn rules_for_waiver_edit(app: &Signex) -> Option<ProjectRules> {
-    let project = app.document_state.active_document_project()?;
+fn rules_for_waiver_edit(app: &Signex) -> Option<(ProjectId, ProjectRules)> {
+    let project = project_of_sheet_in_view(app)?;
     match project.data.rules.clone() {
-        Some(rules) => Some(rules),
-        None if app.active_project_has_unreadable_rules() => {
+        Some(rules) => Some((project.id, rules)),
+        None if project.data.has_unreadable_rules() => {
             crate::diagnostics::log_warning(
                 "Not waiving: this project holds a rule set from a newer Signex that \
                      storing would replace.",
@@ -106,7 +103,7 @@ fn rules_for_waiver_edit(app: &Signex) -> Option<ProjectRules> {
                      machine's preferences, so the waiver has a place to live.",
                 project.data.name
             ));
-            Some(app.document_state.seeded_project_rules())
+            Some((project.id, app.document_state.seeded_project_rules()))
         }
     }
 }

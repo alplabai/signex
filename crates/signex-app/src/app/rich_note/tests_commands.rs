@@ -6,9 +6,10 @@ use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{NoteFrame, NoteSize, TextNote, TextNoteFormat};
 
-use super::tests::{SOURCE, app_with, note, note_id, rich_note};
+use super::tests::{SOURCE, app_with, note, note_id, rich_note, sheet_with};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::keymap::AppCommandId;
 
 fn args(command: &AppCommandId, operands: &[&str]) -> CommandArgs {
@@ -258,6 +259,33 @@ fn open_rich_note_link_opens_only_a_link_the_note_makes() {
     assert!(reason.contains("has no link"), "{reason}");
     let reason = refusal(run(&mut app, "open_rich_note_link", &["target=../x"]));
     assert!(reason.contains("leaves the project folder"), "{reason}");
+}
+
+/// Two open sheets hold a note of the same id: the note, the sheet its editor
+/// is on and the folder of its links are those of the sheet in view.
+#[test]
+fn the_commands_read_the_note_of_the_sheet_in_view() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (first, second) = (dir.path().join("a"), dir.path().join("b"));
+    std::fs::create_dir_all(first.join("docs")).expect("folder");
+    std::fs::write(first.join("docs/h.pdf"), b"%PDF-1.7\n").expect("written");
+    let mut app = app_with(&first, rich_note(SOURCE));
+    let text = "#link(\"docs/h.pdf\")[Datasheet]";
+    let in_view = second.join("other.snxsch");
+    add_sheet_with(&mut app, &in_view, sheet_with(rich_note(text)));
+    app.configure_headless(Default::default());
+
+    let answer = answered(run(&mut app, "edit_rich_note", &[]));
+    assert_eq!(answer["source"], text);
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("open");
+    assert_eq!(editor.sheet.as_deref(), Some(in_view.as_path()));
+
+    let outcome = run(&mut app, "open_rich_note_link", &["target=docs/h.pdf"]);
+    let reason = refusal(outcome);
+    assert!(
+        reason.contains("is not in the project folder"),
+        "read in the folder of the other sheet: {reason}"
+    );
 }
 
 #[test]

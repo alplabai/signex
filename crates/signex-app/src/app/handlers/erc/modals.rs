@@ -463,7 +463,7 @@ fn handle_open_move_selection_dialog(app: &mut Signex) -> Task<Message> {
         open: true,
         dx: "0".to_string(),
         dy: "0".to_string(),
-        sheet: app.document_state.active_path.clone(),
+        sheet: app.sheet_in_view().map(std::path::Path::to_path_buf),
     };
     app.handle_detach_modal(super::super::super::state::ModalId::MoveSelection)
 }
@@ -477,7 +477,7 @@ fn handle_move_selection_apply(app: &mut Signex) -> Task<Message> {
     // The dialog paints in the main window, so Apply arrives untagged:
     // run it against the sheet it was opened on (#1910).
     if let Some(sheet) = app.ui_state.move_selection.sheet.clone()
-        && app.document_state.active_path.as_ref() != Some(&sheet)
+        && app.sheet_in_view() != Some(sheet.as_path())
     {
         if let Some(window) = app.undocked_canvas_window(&sheet) {
             return app.run_in_window_document(window, |app| app.handle_move_selection_apply());

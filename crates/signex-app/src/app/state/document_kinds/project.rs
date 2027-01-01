@@ -7,7 +7,8 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
+    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, PathTest, ReadRefusal,
+    RecoveryCopies, SettleFor, StepHistory,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -18,6 +19,7 @@ use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct ProjectKind;
 
@@ -51,6 +53,25 @@ impl OpenDocumentKind for ProjectKind {
     /// Never: a loaded project's folder has a probe of its own.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.projects
+            .iter()
+            .map(|project| project.path.clone())
+            .collect()
+    }
+
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held_over_switch(docs)
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// Never: a project's folder is bound when it loads.
@@ -260,5 +281,48 @@ impl RecoveryCopies for ProjectKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.project_autosave_bytes(path)?;
         app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "project"
+    }
+
+    /// As the project the copy is of: its folder is the project file's.
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        signex_types::project::parse_project_bytes(document.path, bytes, document.file_exists)
+            .map(|data| RestoredDocument::Project(Box::new(data)))
+            .map_err(ReadRefusal::malformed)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    /// A project has no tab of its own.
+    fn shows_restored_copy(&self) -> bool {
+        false
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Project(data) => {
+                app.restore_project_copy(path, *data);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }

@@ -10,19 +10,19 @@ use signex_types::schematic::SchematicSheet;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::autosave_row::row_snapshot_bytes;
 use crate::app::handlers::menu::export::tests as fx;
-use crate::app::{FootprintDocument, Signex, SymbolDocument, TabInfo, TabKind};
+use crate::app::{ComponentEditorTab, FootprintDocument, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::autosave::{RecoveryOffer, RestoreLoaded, RestoredDocument};
 use crate::library::state::{ComponentPreviewState, EditorAddress};
 
 /// One kind: the app with the document open, the path its copy is keyed
 /// by, the path a lease holds it under, the copy, and a check that the open
 /// document is as it was.
-struct Case {
-    app: Signex,
-    path: PathBuf,
+pub(super) struct Case {
+    pub(super) app: Signex,
+    pub(super) path: PathBuf,
     held: PathBuf,
-    copy: RestoredDocument,
-    unchanged: Box<dyn Fn(&Signex) -> bool>,
+    pub(super) copy: RestoredDocument,
+    pub(super) unchanged: Box<dyn Fn(&Signex) -> bool>,
 }
 
 fn push_tab(app: &mut Signex, path: &Path, kind: TabKind) {
@@ -34,7 +34,7 @@ fn push_tab(app: &mut Signex, path: &Path, kind: TabKind) {
     });
 }
 
-fn schematic() -> Case {
+pub(super) fn schematic() -> Case {
     let mut app = fx::app_workspace("/w/restore-lease", &["top.snxsch"]);
     let path = PathBuf::from("/w/restore-lease/top.snxsch");
     let sheet = SchematicSheet {
@@ -59,7 +59,7 @@ fn schematic() -> Case {
     }
 }
 
-fn symbol() -> Case {
+pub(super) fn symbol() -> Case {
     let (mut app, _task) = Signex::new();
     let path = PathBuf::from("held.snxsym");
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("A"));
@@ -87,7 +87,7 @@ fn symbol() -> Case {
     }
 }
 
-fn footprint() -> Case {
+pub(super) fn footprint() -> Case {
     let (mut app, _task) = Signex::new();
     let path = PathBuf::from("held.snxfpt");
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("A"));
@@ -124,7 +124,7 @@ fn board(uuid: u128) -> signex_types::pcb::PcbBoard {
     .expect("a board")
 }
 
-fn pcb() -> Case {
+pub(super) fn pcb() -> Case {
     let mut app = fx::app_workspace("/w/restore-lease", &[]);
     let path = PathBuf::from("/w/restore-lease/board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board(1));
@@ -144,7 +144,7 @@ fn pcb() -> Case {
     }
 }
 
-fn row() -> Case {
+pub(super) fn row() -> Case {
     let (mut app, _task) = Signex::new();
     let library = PathBuf::from("/w/restore-lease/lib.snxlib");
     let row = crate::library::component_preview::test_row();
@@ -155,6 +155,16 @@ fn row() -> Case {
     );
     let preview = ComponentPreviewState::from_row(row.clone());
     app.open_row_editor(address.clone(), preview);
+    let tab = ComponentEditorTab {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row_id: address.row_id,
+    };
+    push_tab(
+        &mut app,
+        &address.synthetic_tab_path(),
+        TabKind::ComponentEditor(tab),
+    );
     let before = row_snapshot_bytes(&row).expect("row bytes");
     let mut copy = row;
     copy.class = signex_library::ComponentClass::new("HeldCopyClass");

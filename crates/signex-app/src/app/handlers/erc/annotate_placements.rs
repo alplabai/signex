@@ -12,7 +12,8 @@ use signex_types::schematic::{InstancePath, Symbol};
 use super::annotate_sheet_prefix::StoredSheetPrefixes;
 use crate::app::Signex;
 use crate::app::project_sheets::{self as ps, ProjectSheetSet};
-use crate::app::state::DocumentState;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::state::LoadedProject;
 
 /// Every sheet file the project reaches more than once, or whose symbols hold
 /// an instance entry at its one placement (such a file resolves through the
@@ -132,19 +133,13 @@ impl<'a> WalkDocs<'a> {
     }
 }
 
-/// The directory sheet keys are made relative to: the active project's folder,
+/// The directory sheet keys are made relative to: the folder of `project`,
 /// else the root sheet's.
 pub(super) fn project_base_dir(
-    documents: &DocumentState,
+    project: Option<&LoadedProject>,
     set: &ProjectSheetSet,
 ) -> Option<PathBuf> {
-    project_base_dir_of(
-        documents
-            .active_document_project()
-            .map(|project| project.dir().to_path_buf())
-            .as_deref(),
-        set,
-    )
+    project_base_dir_of(project.map(LoadedProject::dir), set)
 }
 
 /// [`project_base_dir`] from an already-read project folder.
@@ -190,12 +185,11 @@ pub(super) fn unit_pages(
     pages
 }
 
-/// The numbering scheme of the active document's project (#1292), read by
+/// The numbering scheme of `project`, the one in view (#1292), read by
 /// the pass and the preview alike; a sheet in no project numbers
 /// continuously.
-pub(super) fn numbering_scheme(documents: &DocumentState) -> NumberingScheme {
-    documents
-        .active_document_project()
+pub(super) fn numbering_scheme(project: Option<&LoadedProject>) -> NumberingScheme {
+    project
         .map(|project| project.data.annotate_numbering())
         .unwrap_or_default()
 }
@@ -298,7 +292,8 @@ fn walk_project(
     resets: bool,
     in_run: &[PathBuf],
 ) -> Walked {
-    let base_dir = project_base_dir(&app.document_state, project_set);
+    let project = project_of_sheet_in_view(app);
+    let base_dir = project_base_dir(project, project_set);
     let multi = multi_placed_files(project_set, base_dir.as_deref());
     let walk = WalkDocs::new(
         ordered_paths,
@@ -325,14 +320,13 @@ fn walk_project(
     };
     // Under the sheet prefix scheme (#3458) `PWR_R5` holds back `PWR_R`;
     // otherwise the seed is the plain one.
-    let sheet_prefixes = StoredSheetPrefixes::of(&app.document_state)
+    let sheet_prefixes = StoredSheetPrefixes::of(project)
         .map(|stored| stored.for_walk(ordered_paths, &walk.first_unit, walk.docs.len()));
     let seed = signex_types::designator::seed_counted_prefixes(kept(), sheet_prefixes.as_ref());
-    let scheme = numbering_scheme(&app.document_state);
+    let scheme = numbering_scheme(project);
     let blocks = if scheme.block_size().is_none() {
         Ok(None)
     } else {
-        let project = app.document_state.active_document_project();
         let name = project.map_or("", |p| p.data.name.as_str());
         let printed = printed_pages(project_set, base_dir.as_deref(), name);
         let mut pages = unit_pages(&printed, ordered_paths, &multi);

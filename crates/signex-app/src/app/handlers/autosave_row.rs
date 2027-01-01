@@ -22,7 +22,7 @@ pub(crate) fn row_snapshot_bytes(row: &ComponentRow) -> Result<Vec<u8>, String> 
 impl Signex {
     /// The library holding the row of the open Component Preview whose tab
     /// path is `path`.
-    pub(super) fn row_library_at(&self, path: &Path) -> Option<std::path::PathBuf> {
+    pub(in crate::app) fn row_library_at(&self, path: &Path) -> Option<std::path::PathBuf> {
         row_library_at(self, path)
     }
 
@@ -48,7 +48,7 @@ impl Signex {
     /// row moved since the copy was written, the next save is refused as
     /// stale (or rebased when only this session's cascade moved it) instead
     /// of writing over the newer row.
-    pub(super) fn restore_row_copy(&mut self, path: &Path, row: ComponentRow) -> bool {
+    pub(in crate::app) fn restore_row_copy(&mut self, path: &Path, row: ComponentRow) -> bool {
         restore_row_copy(self, path, row)
     }
 }

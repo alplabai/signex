@@ -19,6 +19,7 @@ use signex_types::project::RuleProfileRef;
 use super::super::super::state::rule_profile_ui::SaveProfileDialog;
 use super::super::super::state::{PendingProfileUpdate, layout_differs};
 use super::super::super::*;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::rule_profiles::{self, ProfileMigration, ResolvedProfile, SaveOutcome};
 
 type Loaded = Arc<Result<Option<ResolvedProfile>, String>>;
@@ -54,7 +55,7 @@ impl Signex {
     /// order. Empty: the button is drawn disabled.
     pub fn erc_profile_actions(&self) -> Vec<ErcProfileAction> {
         profile_actions(ProfileMenuFacts {
-            has_project: self.document_state.active_document_project().is_some(),
+            has_project: project_of_sheet_in_view(self).is_some(),
             stores_rules: self.active_project_stores_rules(),
             unreadable_rules: self.active_project_has_unreadable_rules(),
             has_profile: self.active_project_has_profile(),
@@ -69,7 +70,7 @@ impl Signex {
 }
 
 fn active_profile_ref(app: &Signex) -> Option<(ProjectId, RuleProfileRef)> {
-    let project = app.document_state.active_document_project()?;
+    let project = project_of_sheet_in_view(app)?;
     let reference = project.data.rules.as_ref()?.profile.clone()?;
     Some((project.id, reference))
 }
@@ -322,16 +323,13 @@ impl Signex {
 }
 
 fn default_profile_name(app: &Signex) -> String {
-    let project = app
-        .document_state
-        .active_document_project()
-        .map_or("Project", |p| p.data.name.as_str());
+    let project = project_of_sheet_in_view(app).map_or("Project", |p| p.data.name.as_str());
     format!("{project} rules")
 }
 
 #[cfg(test)]
 fn current_rule_set_identity(app: &Signex) -> signex_output::ErcReportRuleSet {
-    app.rule_set_identity_of(app.document_state.active_document_project())
+    app.rule_set_identity_of(project_of_sheet_in_view(app))
 }
 
 fn rule_set_identity_of(
@@ -346,10 +344,8 @@ fn rule_set_identity_of(
 }
 
 fn handle_profile_save_dialog_opened(app: &mut Signex) -> Task<Message> {
-    let Some((project, true)) = app
-        .document_state
-        .active_document_project()
-        .map(|p| (p.id, p.data.rules.is_some()))
+    let Some((project, true)) =
+        project_of_sheet_in_view(app).map(|p| (p.id, p.data.rules.is_some()))
     else {
         crate::diagnostics::log_warning(
             "Save as profile: this project stores no ERC rules yet. Store them first.",
@@ -407,12 +403,19 @@ fn handle_profile_save_overwrite_confirmed(app: &mut Signex) -> Task<Message> {
     app.start_profile_save(true)
 }
 
-fn profile_to_save(app: &Signex, project: ProjectId) -> Option<signex_types::project::RuleProfile> {
-    app.document_state
-        .active_document_project()
+/// The rules `project` stores, while it is the one in view: a profile step
+/// begun for it is dropped once another project shows.
+fn rules_while_in_view(
+    app: &Signex,
+    project: ProjectId,
+) -> Option<&signex_types::project::ProjectRules> {
+    project_of_sheet_in_view(app)
         .filter(|p| p.id == project)
         .and_then(|p| p.data.rules.as_ref())
-        .map(rule_profiles::profile_of_project_rules)
+}
+
+fn profile_to_save(app: &Signex, project: ProjectId) -> Option<signex_types::project::RuleProfile> {
+    rules_while_in_view(app, project).map(rule_profiles::profile_of_project_rules)
 }
 
 fn start_profile_save(app: &mut Signex, overwrite: bool) -> Task<Message> {
@@ -490,12 +493,7 @@ fn handle_profile_saved(
     } else {
         Task::none()
     };
-    let Some(mut rules) = app
-        .document_state
-        .active_document_project()
-        .filter(|p| p.id == project)
-        .and_then(|p| p.data.rules.clone())
-    else {
+    let Some(mut rules) = rules_while_in_view(app, project).cloned() else {
         crate::diagnostics::log_warning(
             "The profile was saved, but the project it came from is no longer the active \
                  one, so the project does not record it.",
@@ -504,7 +502,7 @@ fn handle_profile_saved(
     };
     if rules.profile.as_ref() != Some(&saved.reference) {
         rules.profile = Some(saved.reference.clone());
-        if app.replace_project_rules(Some(rules), true).is_err() {
+        if app.replace_rules_of(project, Some(rules), true).is_err() {
             crate::diagnostics::log_warning(
                 "The profile was saved, but the project file is held, so the project does \
                      not record it.",
@@ -541,15 +539,7 @@ fn handle_profile_loaded_for_update(
     result: &Loaded,
 ) -> Task<Message> {
     // The user may have switched projects while the file was read.
-    let Some(current) = app.document_state.active_document_project() else {
-        return Task::none();
-    };
-    let Some(rules) = current
-        .data
-        .rules
-        .as_ref()
-        .filter(|_| current.id == project)
-    else {
+    let Some(rules) = rules_while_in_view(app, project) else {
         return Task::none();
     };
     let (profile, source) = match result.as_ref() {
@@ -595,7 +585,7 @@ fn handle_profile_loaded_for_update(
 }
 
 fn drop_pending_profile_update_for_other_project(app: &mut Signex) {
-    let active = app.document_state.active_document_project().map(|p| p.id);
+    let active = project_of_sheet_in_view(app).map(|p| p.id);
     if app
         .ui_state
         .pending_profile_update
@@ -633,12 +623,7 @@ fn handle_profile_update_confirmed(app: &mut Signex) -> Task<Message> {
     let Some(pending) = app.ui_state.pending_profile_update.take() else {
         return Task::none();
     };
-    let Some(mut rules) = app
-        .document_state
-        .active_document_project()
-        .filter(|p| p.id == pending.project)
-        .and_then(|p| p.data.rules.clone())
-    else {
+    let Some(mut rules) = rules_while_in_view(app, pending.project).cloned() else {
         crate::diagnostics::log_warning(format!(
             "Update from profile \"{}\" was not applied: the project it was prepared for \
                  is no longer the active one.",
@@ -678,7 +663,10 @@ fn handle_profile_update_confirmed(app: &mut Signex) -> Task<Message> {
     rules.profile = Some(profile_ref(&pending.profile, source));
     // A held project file keeps the panel open, so Apply can be pressed
     // again once it is let go (#3076).
-    if app.replace_project_rules(Some(rules), true).is_err() {
+    if app
+        .replace_rules_of(pending.project, Some(rules), true)
+        .is_err()
+    {
         app.ui_state.pending_profile_update = Some(pending);
     }
     Task::none()
@@ -686,7 +674,7 @@ fn handle_profile_update_confirmed(app: &mut Signex) -> Task<Message> {
 
 fn pending_profile_update_lines(app: &Signex) -> Option<(String, Vec<String>)> {
     let pending = app.ui_state.pending_profile_update.as_ref()?;
-    let active = app.document_state.active_document_project().map(|p| p.id);
+    let active = project_of_sheet_in_view(app).map(|p| p.id);
     if Some(pending.project) != active {
         return None;
     }
@@ -704,7 +692,7 @@ fn pending_profile_update_lines(app: &Signex) -> Option<(String, Vec<String>)> {
 }
 
 fn check_profile_drift_task(app: &Signex) -> Task<Message> {
-    match app.document_state.active_document_project() {
+    match project_of_sheet_in_view(app) {
         Some(project) => app.check_profile_drift_task_for(project.id),
         None => Task::none(),
     }
