@@ -16,12 +16,17 @@ impl ExtensionHost {
             .flat_map(|points| points.messages.files().iter().copied())
             .collect()
     }
+
+    /// The built-in messages for `pref` with the installed extensions'.
+    pub(crate) fn i18n_for(&self, pref: &LanguagePref) -> I18n {
+        I18n::new(pref).with_extension_messages(&self.message_files())
+    }
 }
 
 impl Signex {
     /// The catalog for `pref`, with the installed extensions' messages.
     pub(crate) fn i18n_for(&self, pref: &LanguagePref) -> I18n {
-        let i18n = I18n::new(pref).with_extension_messages(&self.extensions.message_files());
+        let i18n = self.extensions.i18n_for(pref);
         // The launch's product name wins over the built-in term; an
         // extension's messages cannot define it (#2958).
         if self.ui_state.branding.is_default() {

@@ -2134,10 +2134,13 @@ impl Extension for Sample {
   extension adds stays in its profile (the TOML parses ext ids) and is
   listed as "<id> (unavailable: extension not installed)"; its key does
   nothing.
-- **Not listed elsewhere.** `docs/COMMANDS.md` and the `signex commands`
-  output describe the Community build and list built-in commands only, and
-  `signex-cli` installs no extension, so it refuses an `ext.` id as an
-  unknown command.
+- **Not listed elsewhere.** `docs/COMMANDS.md` describes the Community build
+  and lists built-in commands only. `signex-cli commands` lists what the
+  registry of `signex-cli` holds, but `signex-cli` installs no extension, so
+  it lists built-in commands only and refuses an `ext.` id as an unknown
+  command. A program of your own gets the rows and en-US labels of its set,
+  without booting an app, from
+  `signex_app::headless::InstalledCommands::of(host)`.
 
 ### Catalog queries {#catalog-queries}
 
