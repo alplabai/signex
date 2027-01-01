@@ -28,19 +28,21 @@
 
 mod listing;
 mod read;
-mod verdict;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use signex_i18n::{Translatable, ids};
+#[cfg(test)]
+use signex_output::project_font_check::judge;
+use signex_output::project_font_check::{FileToJudge, FileVerdict, judge_font_file};
 use signex_types::project::{MAX_PROJECT_FONT_BYTES, is_project_font_asset_path};
 
 use crate::app::state::untrusted_file::read_regular_file;
 
-use super::collection::{
-    self, lacks_listed_face, listed_cut_bytes, listed_face_names, names_listed, registered_families,
-};
+#[cfg(test)]
+use super::collection::listed_face_names;
+use super::collection::{self, lacks_listed_face, listed_cut_bytes};
 
 #[cfg(test)]
 pub(super) use listing::present_families;
@@ -51,15 +53,15 @@ pub(super) use read::ReadPlan;
 pub use read::{ProjectFontRead, ReadFontFile, RefusedFont};
 
 use listing::families_listing;
-use verdict::{is_named_by_hash, judge, names_cut_refusal};
 
 /// Read the listed files under `project_dir`. Blocking. A path that is not a
 /// font file of `assets/fonts/` is never opened. A file already in the font
 /// system, and already found good for this project's board strings, is only
 /// checked to still be there, and counts toward the caps. A
-/// new file is accepted only when [`judge`] passes and it is named by its
-/// hash, and only while the file and byte caps hold; the first file past a
-/// cap is named once and reading new files stops.
+/// new file is accepted only when [`judge_font_file`] passes (it is named
+/// by its hash and `judge` finds its names good), and only while the file
+/// and byte caps hold; the first file past a cap is named once and reading
+/// new files stops.
 pub(super) fn read_font_files(
     project_dir: &Path,
     plan: &ReadPlan<'_>,
@@ -153,11 +155,6 @@ pub(super) fn read_font_files(
             // What was read is spent, accepted or not.
             count += 1;
             total = total.saturating_add(bytes.len() as u64);
-            // A name walk that met a bound refuses the file below (#4393).
-            let (faces, names_cut) = match registered_families(&bytes) {
-                Ok(faces) => (faces, false),
-                Err(pcb_geom::NamesCut) => (Vec::new(), true),
-            };
             // Board strings read the whole file, each face at its index,
             // whatever the fonts tab decides for it below (#4383).
             let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
@@ -171,29 +168,12 @@ pub(super) fn read_font_files(
                 read.export_checks.extend(board.iter().map(check));
                 read.board_faces.push((path.clone(), board));
             }
-            let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
             let listed = families_listing(plan.fonts, &path);
             // A collection some project loaded for other families: the
             // faces already in the font system are not loaded again, and
             // the same file under the same name is not shadowing.
             let prior = (plan.loaded)(&path);
             let content = prior.is_some().then_some(path.as_str());
-            // Only the faces the project lists reach the font system, so
-            // only their names are judged (#3453).
-            let judged: Vec<Vec<String>> = (names.iter())
-                .filter(|face| names_listed(face, &listed))
-                .cloned()
-                .collect();
-            let why = if !is_named_by_hash(&path, &bytes) {
-                Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
-            } else if names_cut {
-                Some(names_cut_refusal())
-            } else {
-                let judged = if judged.is_empty() { &names } else { &judged };
-                judge(judged, &listed, &|name| {
-                    is_reserved(name) || (plan.held_elsewhere)(name, content)
-                })
-            };
             let file_bytes = bytes.len() as u64;
             let prior_faces = prior.map(|prior| prior.faces).unwrap_or_default();
             let loaded_faces: Vec<usize> = prior_faces.iter().map(|face| face.index).collect();
@@ -202,29 +182,22 @@ pub(super) fn read_font_files(
             // listed ones an earlier read cut (as the kept path charges).
             let is_cut = collection::is_collection(&bytes);
             let prior_cut = listed_cut_bytes(&prior_faces, &listed);
-            let cut = match why {
-                Some(_) => Ok(Vec::new()),
-                None => collection::faces_to_load(
-                    bytes,
-                    &faces,
-                    &|names| names_listed(names, &listed),
-                    &loaded_faces,
-                    (plan.max_total_bytes.saturating_sub(total)).saturating_sub(prior_cut),
-                ),
-            };
-            match (why, cut) {
-                (Some(why), _) => {
+            let verdict = judge_font_file(FileToJudge {
+                path: &path,
+                bytes,
+                listed: &listed,
+                is_reserved: &|name| is_reserved(name) || (plan.held_elsewhere)(name, content),
+                loaded: &loaded_faces,
+                budget: (plan.max_total_bytes.saturating_sub(total)).saturating_sub(prior_cut),
+                max_total_bytes: plan.max_total_bytes,
+            });
+            match verdict {
+                Err(why) => {
                     read.refused.push(path.clone());
                     read.warnings.push(RefusedFont { path, why });
                 }
-                (None, Err(refusal)) => {
-                    let why = refusal.why(plan.max_total_bytes);
-                    read.refused.push(path.clone());
-                    read.warnings.push(RefusedFont { path, why });
-                }
-                (None, Ok(cut)) => {
+                Ok(FileVerdict { cut, families }) => {
                     total = total.saturating_add(prior_cut);
-                    let families = listed_face_names(names, &listed);
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families);
                     if cut.is_empty() {

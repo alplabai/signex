@@ -31,6 +31,7 @@ pub mod pdf;
 pub mod pin_assign;
 pub mod preview;
 pub mod project_faces;
+pub mod project_font_check;
 mod reference_display;
 pub mod substitution;
 pub mod svg;
