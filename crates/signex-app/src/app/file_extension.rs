@@ -16,6 +16,12 @@ pub(crate) fn has_extension(path: &Path, ext: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
+/// Whether `path` is named `.snxsch`. The sheet kind claims `.standard_sch`
+/// too (`is_sheet_file`); this is for what still passes such a sheet over.
+pub(crate) fn is_snxsch(path: &Path) -> bool {
+    has_extension(path, "snxsch")
+}
+
 #[cfg(test)]
 mod tests {
     use super::has_extension;

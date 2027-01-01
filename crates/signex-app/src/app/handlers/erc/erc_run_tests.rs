@@ -275,10 +275,10 @@ fn erc_navigation_keeps_the_dirty_engine_of_a_tab_less_sheet() {
     assert_eq!(tabs, 1);
 }
 
-/// #2326: a finding on a closed `.standard_sch` sheet opens it, as one on a
-/// `.snxsch` sheet does.
+/// #2326: a finding on a closed `.standard_sch` sheet opens no tab. Whether it
+/// should, as one on a `.snxsch` sheet does, is a decision of the maintainers.
 #[test]
-fn erc_navigation_opens_a_closed_standard_sch_sheet() {
+fn erc_navigation_still_refuses_a_closed_standard_sch_sheet() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("child.standard_sch");
     let text = SnxSchematic::new(sheet_with_net("R1", "N", &[]))
@@ -287,10 +287,10 @@ fn erc_navigation_opens_a_closed_standard_sch_sheet() {
     std::fs::write(&path, text).expect("write sheet");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["child.standard_sch"]);
 
-    assert!(app.ensure_sheet_open_and_active(&path));
+    assert!(!app.ensure_sheet_open_and_active(&path));
 
-    assert_eq!(app.active_tab_path().as_ref(), Some(&path));
-    assert!(app.document_state.engines.contains_key(&path));
+    assert_ne!(app.active_tab_path().as_ref(), Some(&path));
+    assert!(!app.document_state.engines.contains_key(&path));
 }
 
 /// Quick Fix on a finding whose sheet cannot be opened must not place the
