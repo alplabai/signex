@@ -145,6 +145,17 @@ fn pdf(schematic: &SchematicSheet, faces: &ProjectFaces) -> PdfOutput {
     PdfExporter.export(&ctx, &options(faces)).expect("export")
 }
 
+/// A `name` table registering `family`. It carries a PostScript name too:
+/// the font system registers no face without one, so neither do project
+/// faces (#4473).
+fn family_names(family: &str) -> (ttf_parser::Tag, Vec<u8>) {
+    let postscript: String = family.chars().filter(|c| !c.is_whitespace()).collect();
+    name_table(&[
+        (ttf_parser::name_id::FAMILY, family),
+        (PS, postscript.as_str()),
+    ])
+}
+
 fn latin1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| b as char).collect()
 }
@@ -377,10 +388,7 @@ fn project_faces_take_the_stored_check_and_subset_nothing() {
 #[test]
 fn characters_sharing_a_glyph_keep_their_own_text() {
     let family = "Shared Glyph";
-    let tables = vec![
-        cmap_table(&[('A', 1), ('B', 1)]),
-        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
-    ];
+    let tables = vec![cmap_table(&[('A', 1), ('B', 1)]), family_names(family)];
     let bytes = font(&[&[], &SIMPLE], tables);
     let page = sheet(vec![note("AB", family, 30.0)]);
     let text = latin1(&pdf(&page, &accepted_for(&bytes, family)).bytes);
@@ -443,10 +451,7 @@ fn a_bundled_only_export_is_the_same_whatever_project_faces_it_has() {
 fn a_glyph_past_the_outline_bounds_is_uncovered_in_the_pdf() {
     let family = "Bounds Test";
     let heavy = composite(&[1; 65]);
-    let tables = vec![
-        cmap_table(&[('A', 2), ('B', 1)]),
-        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
-    ];
+    let tables = vec![cmap_table(&[('A', 2), ('B', 1)]), family_names(family)];
     let bytes = font(&[&[], &SIMPLE, &heavy], tables);
     let faces = accepted_for(&bytes, family);
     assert!(!faces.is_empty(), "the face is drawn");
@@ -789,10 +794,7 @@ fn a_hidden_bold_field_in_a_variable_family_is_not_said() {
 #[test]
 fn a_face_with_no_cap_height_and_no_h_takes_the_canvas_fallback() {
     let family = "No H";
-    let tables = vec![
-        cmap_table(&[('A', 1)]),
-        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
-    ];
+    let tables = vec![cmap_table(&[('A', 1)]), family_names(family)];
     let bytes = font(&[&[], &SIMPLE], tables);
     let faces = accepted_for(&bytes, family);
     let face = faces.parsed("P1").expect("the face is drawn");
