@@ -11,20 +11,14 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
-use signex_types::font::BUNDLED_DEFAULT_FAMILY;
-
 /// Families compiled into the binary and registered with iced at startup
-/// (`fonts::bundled`). Always installed, on every machine.
-pub const BUNDLED_FAMILIES: [&str; 4] = [
-    BUNDLED_DEFAULT_FAMILY,
-    "Roboto",
-    "Inter",
-    crate::fonts::CHROME_MONO_FONT,
-];
+/// (`fonts::bundled`). Always installed, on every machine. The list is
+/// `signex_types`', shared with `signex-batch` (#4480).
+pub use signex_types::font::BUNDLED_FAMILIES;
 
 /// Is `family` one of [`BUNDLED_FAMILIES`], whatever its case?
 pub fn is_bundled(family: &str) -> bool {
-    (BUNDLED_FAMILIES.iter()).any(|bundled| bundled.eq_ignore_ascii_case(family.trim()))
+    signex_types::font::is_bundled_family(family)
 }
 
 /// The set of installed family names.
@@ -256,6 +250,15 @@ mod tests {
         assert!(!catalog.has("Comic Sans"));
         assert!(catalog.has("iosevka"), "bundled, so installed everywhere");
         assert!(catalog.has("Roboto"));
+    }
+
+    /// #4480: the shared list names the families the app bundles, the
+    /// chrome's monospace one included.
+    #[test]
+    fn the_shared_bundled_list_holds_the_chrome_mono_family() {
+        assert!(is_bundled(crate::fonts::CHROME_MONO_FONT));
+        assert!(is_bundled(signex_types::font::BUNDLED_DEFAULT_FAMILY));
+        assert!(!is_bundled("Comic Sans"));
     }
 
     #[test]

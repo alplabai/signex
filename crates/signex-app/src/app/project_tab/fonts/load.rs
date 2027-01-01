@@ -35,7 +35,9 @@ use std::sync::Arc;
 use signex_i18n::{Translatable, ids};
 #[cfg(test)]
 use signex_output::project_font_check::judge;
-use signex_output::project_font_check::{FileToJudge, FileVerdict, judge_font_file};
+use signex_output::project_font_check::{
+    FileToJudge, FileVerdict, absent_families, judge_font_file,
+};
 use signex_types::project::{MAX_PROJECT_FONT_BYTES, is_project_font_asset_path};
 
 use crate::app::state::untrusted_file::read_regular_file;
@@ -225,17 +227,11 @@ pub(super) fn read_font_files(
 /// A Messages warning for each family the project lists for `path` that the
 /// file does not contain: it is not registered for that file.
 fn warn_absent_families(read: &mut ProjectFontRead, path: &str, listed: &[&str], names: &[String]) {
-    for family in listed {
-        if !names
-            .iter()
-            .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
-        {
-            read.warnings.push(RefusedFont {
-                path: path.to_string(),
-                why: Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT)
-                    .arg("family", (*family).to_string()),
-            });
-        }
+    for why in absent_families(listed, names) {
+        read.warnings.push(RefusedFont {
+            path: path.to_string(),
+            why,
+        });
     }
 }
 

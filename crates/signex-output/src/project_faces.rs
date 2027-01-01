@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use pcb_geom::{FaceBytes, FaceLookup, FaceWanted, ListedFile, ProjectFace};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::font::{FaceStyle, requested_family};
 use signex_types::pcb_text_face::FaceRef;
 use signex_types::project::FontEmbedding;
@@ -72,6 +73,35 @@ pub enum UndrawnFont {
     TooManyFaces,
     /// The faces the export already draws hold [`MAX_EXPORT_FONT_BYTES`].
     TooMuchFontData,
+}
+
+impl UndrawnFont {
+    /// The warning an export gives for the texts of `family` (as the
+    /// project spells it) printed so. The app's exports and `signex-batch`
+    /// say it alike (#4480).
+    pub fn warning(self, family: &str) -> Translatable {
+        let line = match self {
+            Self::VariableWeight { weight, default } => {
+                Translatable::new(ids::PROJECT_FONTS_EXPORT_VARIABLE_WEIGHT)
+                    .arg("weight", u32::from(weight))
+                    .arg("default", u32::from(default))
+            }
+            Self::NoBoldFace { weight } => Translatable::new(ids::PROJECT_FONTS_EXPORT_NO_BOLD)
+                .arg("weight", u32::from(weight)),
+            Self::NotTrueType => Translatable::new(ids::PROJECT_FONTS_EXPORT_NOT_TRUETYPE),
+            Self::Unreadable => Translatable::new(ids::PROJECT_FONTS_EXPORT_UNREADABLE),
+            Self::Damaged => Translatable::new(ids::PROJECT_FONTS_EXPORT_DAMAGED),
+            Self::NotEmbeddable => Translatable::new(ids::PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE),
+            Self::NoSubsetting => Translatable::new(ids::PROJECT_FONTS_EXPORT_NO_SUBSETTING),
+            Self::BitmapOnly => Translatable::new(ids::PROJECT_FONTS_EXPORT_BITMAP_ONLY),
+            Self::TooManyFaces => {
+                Translatable::new(ids::PROJECT_FONTS_EXPORT_TOO_MANY).arg("max", MAX_EXPORT_FACES)
+            }
+            Self::TooMuchFontData => Translatable::new(ids::PROJECT_FONTS_EXPORT_TOO_LARGE)
+                .arg("megabytes", MAX_EXPORT_FONT_BYTES / (1024 * 1024)),
+        };
+        line.arg("family", family.to_string())
+    }
 }
 
 /// The project faces of one export. Empty (the default) draws every text in

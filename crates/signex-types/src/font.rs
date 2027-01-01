@@ -13,6 +13,18 @@ use std::sync::OnceLock;
 /// deterministic.
 pub const BUNDLED_DEFAULT_FAMILY: &str = "Iosevka";
 
+/// Families compiled into the app and registered at startup: the default,
+/// the chrome's two and its monospace one. Always installed, on every
+/// machine, so a project font may never take one of their names; the
+/// headless export reserves these alone (#4480).
+pub const BUNDLED_FAMILIES: [&str; 4] =
+    [BUNDLED_DEFAULT_FAMILY, "Roboto", "Inter", "JetBrains Mono"];
+
+/// Is `family` one of [`BUNDLED_FAMILIES`], whatever its case?
+pub fn is_bundled_family(family: &str) -> bool {
+    (BUNDLED_FAMILIES.iter()).any(|bundled| bundled.eq_ignore_ascii_case(family.trim()))
+}
+
 /// Millimetres of glyph height per em for a face we know nothing about
 /// (a system family, or a bundled face with no cap height).
 ///

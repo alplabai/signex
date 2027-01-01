@@ -21,6 +21,7 @@ mod erc;
 mod erc_report;
 mod error;
 mod exit;
+mod export_fonts;
 mod files;
 mod fonts;
 mod frames;

@@ -29,6 +29,7 @@ mod job_ports;
 mod library;
 mod outjob;
 mod package;
+mod project_font;
 mod skipped_sheet_parity;
 
 /// The day both clocks are pinned to.

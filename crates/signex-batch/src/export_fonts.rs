@@ -1,0 +1,261 @@
+//! The project faces a schematic PDF or PNG draws its texts in (#4480), as
+//! the app's export takes them: the project's listed font files read
+//! through the file port in the app's order and within its caps, each judged
+//! by the verdict the app's fonts tab gives (`signex_output::
+//! project_font_check`), and each face drawn as its export check says. A
+//! headless run has no installed fonts and no other project open, so only
+//! the bundled families are reserved. What the app says in Messages of a
+//! file it does not load is said here once per run, and a family the export
+//! could not draw is warned of in the app's words. Rules:
+//! `docs/PROJECT_TAB.md`, "Fonts".
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use pcb_geom::ProjectFace;
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
+use signex_output::project_font_check::collection::is_collection;
+use signex_output::project_font_check::{
+    FileToJudge, FileVerdict, absent_families, families_listing, judge_font_file, listed_paths,
+    not_loaded,
+};
+use signex_output::{FaceChecks, ProjectFaces, UndrawnFont, check_export_face};
+use signex_types::font::is_bundled_family;
+use signex_types::project::{
+    MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
+    ProjectFontFamily, is_project_font_asset_path,
+};
+use signex_types::schematic::{FontUses, SchematicSheet};
+
+use crate::files::{FileError, ProjectFiles};
+use crate::project::Project;
+
+#[cfg(test)]
+#[path = "export_fonts_tests.rs"]
+mod tests;
+
+/// What a run read of the project's fonts for its schematic exports.
+#[derive(Debug, Default)]
+pub(crate) struct ExportFonts {
+    /// Per accepted file, its faces and the families (lower case) it was
+    /// accepted for, by path.
+    files: BTreeMap<String, (Vec<ProjectFace>, Vec<String>)>,
+    /// Each face's export check.
+    checks: FaceChecks,
+    /// Each listed family (lower case) as the project spells it.
+    spelled: BTreeMap<String, String>,
+    /// What the read says of the files it did not load, in the app's
+    /// Messages words, each once.
+    pub(crate) notes: Vec<String>,
+}
+
+impl ExportFonts {
+    /// The faces an export of `sheets` draws in: those of the families its
+    /// texts are in first, as the app's export orders them.
+    pub(crate) fn faces<'a>(
+        &self,
+        sheets: impl IntoIterator<Item = &'a SchematicSheet>,
+    ) -> ProjectFaces {
+        if self.files.is_empty() {
+            return ProjectFaces::default();
+        }
+        let mut uses = FontUses::default();
+        for sheet in sheets {
+            uses.add_sheet(sheet);
+        }
+        let files = self.files.values().cloned().collect();
+        ProjectFaces::new(files, &self.checks, |family| uses.texts_in(family) > 0)
+    }
+
+    /// One warning per family and reason an export reported `undrawn`
+    /// (`PdfOutput::undrawn_fonts`), the family as the project spells it:
+    /// the app's words.
+    pub(crate) fn warnings(&self, undrawn: &[(String, UndrawnFont)]) -> Vec<String> {
+        (undrawn.iter())
+            .map(|(family, why)| {
+                let shown = self.spelled.get(family).unwrap_or(family);
+                why.warning(shown).render_en_us()
+            })
+            .collect()
+    }
+}
+
+/// Read the project's listed font files through `files` and judge each as
+/// the app's fonts tab does.
+pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> ExportFonts {
+    let fonts = project.data.project_fonts().unwrap_or_default();
+    let mut read = ExportFonts {
+        spelled: spellings(&fonts),
+        ..ExportFonts::default()
+    };
+    let mut said: Vec<Translatable> = Vec::new();
+    let (mut count, mut total) = (0usize, 0u64);
+    for path in listed_paths(&fonts) {
+        let target = project.dir.join(&path);
+        // A file outside the project through a link is not read, as the
+        // board strings' read leaves it: the family is then missing.
+        if !is_project_font_asset_path(&path)
+            || files.escapes_through_symlink(&project.dir, &target)
+        {
+            continue;
+        }
+        let bytes = match read_listed(files, &target, &path, count, total) {
+            Listed::Bytes(bytes) => bytes,
+            Listed::Missing => continue,
+            Listed::Refused(why) => {
+                say(&mut said, not_loaded(&path, why));
+                continue;
+            }
+            // The first file past a cap is named once and reading stops.
+            Listed::Capped(why) => {
+                say(&mut said, not_loaded(&path, why));
+                break;
+            }
+        };
+        // What was read is spent, accepted or not.
+        count += 1;
+        total = total.saturating_add(bytes.len() as u64);
+        let listed = families_listing(&fonts, &path);
+        match judge_file(&path, bytes, &listed, &mut total) {
+            Ok((faces, families)) => {
+                for why in absent_families(&listed, &families) {
+                    say(&mut said, not_loaded(&path, why));
+                }
+                keep_file(&mut read, path, faces, &listed, &families);
+            }
+            Err(why) => say(&mut said, not_loaded(&path, why)),
+        }
+    }
+    read.notes = (said.iter())
+        .map(|line| format!("signex-batch: {}", line.render_en_us()))
+        .collect();
+    read
+}
+
+/// What reading one listed file gave.
+enum Listed {
+    Bytes(Vec<u8>),
+    /// Gone, or a folder in its place: the fonts tab marks it, and neither
+    /// export says it.
+    Missing,
+    /// Not read, for this reason.
+    Refused(Translatable),
+    /// Past a project cap, for this reason: no later file is read.
+    Capped(Translatable),
+}
+
+/// Read the listed file `path` at `target`, `count` files and `total`
+/// bytes having been read, within the caps the app's read keeps.
+fn read_listed(
+    files: &dyn ProjectFiles,
+    target: &Path,
+    path: &str,
+    count: usize,
+    total: u64,
+) -> Listed {
+    let is_file = || files.has_entry(target) && !files.is_folder(target);
+    if count >= MAX_PROJECT_FONT_FILES {
+        if !is_file() {
+            return Listed::Missing;
+        }
+        return Listed::Capped(
+            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY)
+                .arg("max", MAX_PROJECT_FONT_FILES),
+        );
+    }
+    let over_total = |bytes: u64| total.saturating_add(bytes) > MAX_PROJECT_FONT_TOTAL_BYTES;
+    match files.read_capped(target, MAX_PROJECT_FONT_BYTES) {
+        Ok(bytes) if over_total(bytes.len() as u64) => Listed::Capped(too_much()),
+        Ok(bytes) => Listed::Bytes(bytes),
+        Err(FileError::NotFound) => Listed::Missing,
+        Err(_) if !is_file() => Listed::Missing,
+        // Larger than a file may be: past the project's total too when even
+        // the cap would be.
+        Err(FileError::TooLarge { .. }) if over_total(MAX_PROJECT_FONT_BYTES + 1) => {
+            Listed::Capped(too_much())
+        }
+        Err(FileError::TooLarge { .. }) => Listed::Refused(
+            Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
+                .arg("file", path.to_string())
+                .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024)),
+        ),
+        Err(_) => Listed::Refused(
+            Translatable::new(ids::PROJECT_FONTS_UNREAD).arg("file", path.to_string()),
+        ),
+    }
+}
+
+/// The faces of the file at `path` listed under `listed` and the family
+/// names it registers, if the fonts tab's verdict accepts it; the faces cut
+/// out of a collection are charged to `total`.
+fn judge_file(
+    path: &str,
+    bytes: Vec<u8>,
+    listed: &[&str],
+    total: &mut u64,
+) -> Result<(Vec<ProjectFace>, Vec<String>), Translatable> {
+    let faces = pcb_geom::project_faces(path, Arc::new(bytes.clone()));
+    let is_cut = is_collection(&bytes);
+    let FileVerdict { cut, families } = judge_font_file(FileToJudge {
+        path,
+        bytes,
+        listed,
+        is_reserved: &is_bundled_family,
+        loaded: &[],
+        budget: MAX_PROJECT_FONT_TOTAL_BYTES.saturating_sub(*total),
+        max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
+    })?;
+    if is_cut {
+        let cut_bytes: u64 = cut.iter().map(|face| face.bytes.len() as u64).sum();
+        *total = total.saturating_add(cut_bytes);
+    }
+    Ok((faces, families))
+}
+
+/// Keep the faces of the accepted file at `path` for the families of
+/// `listed` its faces register (`families`), with each face's export check.
+fn keep_file(
+    read: &mut ExportFonts,
+    path: String,
+    faces: Vec<ProjectFace>,
+    listed: &[&str],
+    families: &[String],
+) {
+    let accepted: Vec<String> = (listed.iter())
+        .filter(|family| {
+            (families.iter()).any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+        })
+        .map(|family| pcb_geom::listed_family(family))
+        .collect();
+    if faces.is_empty() || accepted.is_empty() {
+        return;
+    }
+    for face in &faces {
+        (read.checks).insert(face.face.id().clone(), check_export_face(&face.face));
+    }
+    read.files.insert(path, (faces, accepted));
+}
+
+/// The refusal of the first file past the project's byte cap.
+fn too_much() -> Translatable {
+    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
+        .arg("mib", MAX_PROJECT_FONT_TOTAL_BYTES / (1024 * 1024))
+}
+
+/// Say `line` unless it was said already.
+fn say(said: &mut Vec<Translatable>, line: Translatable) {
+    if !said.contains(&line) {
+        said.push(line);
+    }
+}
+
+/// Each listed family (lower case) as the list first spells it.
+fn spellings(fonts: &[ProjectFontFamily]) -> BTreeMap<String, String> {
+    let mut spelled = BTreeMap::new();
+    for family in fonts {
+        (spelled.entry(pcb_geom::listed_family(&family.family)))
+            .or_insert_with(|| family.family.trim().to_string());
+    }
+    spelled
+}

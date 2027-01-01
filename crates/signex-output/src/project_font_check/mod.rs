@@ -6,9 +6,56 @@
 
 pub mod collection;
 
-use signex_i18n_ids::{Translatable, ids};
+use std::collections::HashSet;
 
-use collection::{FaceFile, faces_to_load, listed_face_names, names_listed, registered_families};
+use signex_i18n_ids::{Translatable, ids};
+use signex_types::project::ProjectFontFamily;
+
+use collection::{
+    FaceFile, faces_to_load, is_listed, listed_face_names, names_listed, registered_families,
+};
+
+/// The listed font files, each once, in the order the list first names
+/// them: the order a read takes them in, so the caps cut at the same file.
+pub fn listed_paths(fonts: &[ProjectFontFamily]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    fonts
+        .iter()
+        .flat_map(|family| family.files.iter())
+        .filter(|file| seen.insert(file.path.clone()))
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+/// The families the list gives `path`.
+pub fn families_listing<'a>(fonts: &'a [ProjectFontFamily], path: &str) -> Vec<&'a str> {
+    fonts
+        .iter()
+        .filter(|family| family.files.iter().any(|file| file.path == path))
+        .map(|family| family.family.as_str())
+        .collect()
+}
+
+/// Why each family of `listed` is not registered from a file whose faces
+/// register `names`: the file does not hold it.
+pub fn absent_families(listed: &[&str], names: &[String]) -> Vec<Translatable> {
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    (listed.iter())
+        .filter(|family| !is_listed(&names, family))
+        .map(|family| {
+            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT)
+                .arg("family", (*family).to_string())
+        })
+        .collect()
+}
+
+/// The line that says the file at `path` was not loaded, and `why`: the
+/// app's Messages line, which `signex-batch` says too.
+pub fn not_loaded(path: &str, why: Translatable) -> Translatable {
+    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED)
+        .arg("file", path.to_string())
+        .arg("why", why)
+}
 
 /// Why a font whose faces register `faces` may not load for a file the
 /// project lists under `listed`, if it may not. Any reserved name refuses it,

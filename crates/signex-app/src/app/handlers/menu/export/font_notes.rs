@@ -59,39 +59,14 @@ impl ExportFontNotes {
 /// texts printed in the bundled default font, or not bold. It travels with
 /// the write outcome like `uncovered_chars_warning`. A family is named as
 /// the project's fonts spell it (`project`), the export's own key being
-/// lower case.
+/// lower case. The words are `UndrawnFont::warning`'s, which
+/// `signex-batch` says too (#4480).
 pub(crate) fn undrawn_fonts_warnings<'a>(
     undrawn: &'a [(String, UndrawnFont)],
     project: &'a ProjectFamilies,
 ) -> impl Iterator<Item = String> + 'a {
     undrawn.iter().map(|(family, why)| {
         let shown = project.canonical(family).unwrap_or(family);
-        let line = match *why {
-            UndrawnFont::VariableWeight { weight, default } => {
-                Translatable::new(ids::PROJECT_FONTS_EXPORT_VARIABLE_WEIGHT)
-                    .arg("weight", u32::from(weight))
-                    .arg("default", u32::from(default))
-            }
-            UndrawnFont::NoBoldFace { weight } => {
-                Translatable::new(ids::PROJECT_FONTS_EXPORT_NO_BOLD)
-                    .arg("weight", u32::from(weight))
-            }
-            UndrawnFont::NotTrueType => Translatable::new(ids::PROJECT_FONTS_EXPORT_NOT_TRUETYPE),
-            UndrawnFont::Unreadable => Translatable::new(ids::PROJECT_FONTS_EXPORT_UNREADABLE),
-            UndrawnFont::Damaged => Translatable::new(ids::PROJECT_FONTS_EXPORT_DAMAGED),
-            UndrawnFont::NotEmbeddable => {
-                Translatable::new(ids::PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE)
-            }
-            UndrawnFont::NoSubsetting => Translatable::new(ids::PROJECT_FONTS_EXPORT_NO_SUBSETTING),
-            UndrawnFont::BitmapOnly => Translatable::new(ids::PROJECT_FONTS_EXPORT_BITMAP_ONLY),
-            UndrawnFont::TooManyFaces => Translatable::new(ids::PROJECT_FONTS_EXPORT_TOO_MANY)
-                .arg("max", signex_output::MAX_EXPORT_FACES),
-            UndrawnFont::TooMuchFontData => Translatable::new(ids::PROJECT_FONTS_EXPORT_TOO_LARGE)
-                .arg(
-                    "megabytes",
-                    signex_output::MAX_EXPORT_FONT_BYTES / (1024 * 1024),
-                ),
-        };
-        line.arg("family", shown.to_string()).render_en_us()
+        why.warning(shown).render_en_us()
     })
 }
