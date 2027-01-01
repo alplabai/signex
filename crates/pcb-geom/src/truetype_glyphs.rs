@@ -131,17 +131,15 @@ pub fn draw_glyphs(
 
 /// [`draw_glyphs`] giving at most `max_points` outline points (and never
 /// more than [`MAX_GLYPH_POINTS`]), with the points it gave: a board's
-/// strings share one budget per pass. `outlines` were read from the same
-/// face.
+/// strings share one budget per pass. `face` is parsed by the caller, once
+/// for all its strings of the pass (#4545); `outlines` were read from it.
 pub(crate) fn draw_glyphs_within(
-    font: &[u8],
-    face_index: u32,
+    face: &Face<'_>,
     outlines: &FaceOutlines,
     source: GlyphSource,
     max_points: usize,
 ) -> Result<(DrawnGlyphs, usize), GlyphFault> {
-    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
-    draw_in(&face, outlines, source, max_points)
+    draw_in(face, outlines, source, max_points)
 }
 
 fn draw_in(

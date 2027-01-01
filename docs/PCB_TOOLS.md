@@ -1404,9 +1404,16 @@ rules against its new version. A face with CFF2 outlines (variable
 `.otf` fonts) is refused, with its own reason, until the same count
 covers them.
 
+The reader parses a face's tables each time the face is read: once when
+the project's font read keeps it, and once per glyph pass for all the
+strings that pass draws in it (#4545), never once per string. For a CFF
+face that parse also scans its charset, at most one range per glyph and
+so at most 65 534 ranges (a face has at most 65 535 glyphs); it is not
+charged to a string, as it is paid once per face and pass.
+
 The reader also reads a CFF table's dictionaries (DICTs), outside any
 glyph: the Top DICT and a name-keyed face's Private DICT each time the
-face is read (once per string), and, for a CID-keyed face, the glyph's
+face is read (once per face and pass), and, for a CID-keyed face, the glyph's
 FDSelect entry and its Font and Private DICT each time a glyph calls its
 first local subroutine. So these are bounded, and what is read per glyph
 is charged:

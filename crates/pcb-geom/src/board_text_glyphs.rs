@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use signex_types::pcb::{BoardText, PcbBoard};
 use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
+use ttf_parser::Face;
 use uuid::Uuid;
 
 use crate::glyph_parts::FaceOutlines;
@@ -150,6 +151,46 @@ pub struct GlyphWork {
 /// glyphs came from the face found now is left alone, so running this
 /// again on an unchanged board finds nothing to do.
 pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup<'a>) -> GlyphWork {
+    glyph_work_parsing(board, face, &mut ParsedFaces::default())
+}
+
+/// The faces one pass of [`glyph_work`] has parsed (#4545), each once for
+/// all its strings. Parsing a face reads its tables, and a CFF face's
+/// charset is scanned then (one range per glyph at most), so a parse per
+/// string paid that scan again for each.
+#[derive(Default)]
+struct ParsedFaces<'a> {
+    /// Each face by its bytes and index, and its parse (`None`: the bytes
+    /// did not parse, though they did when the face was read).
+    faces: Vec<(*const u8, u32, Option<Face<'a>>)>,
+}
+
+impl<'a> ParsedFaces<'a> {
+    /// `face` parsed, parsed now if this pass has not yet.
+    fn of(&mut self, face: &'a FaceBytes) -> Option<&Face<'a>> {
+        let (bytes, index) = (face.bytes.as_ptr(), face.id.index);
+        let known = (self.faces.iter()).position(|(b, i, _)| *b == bytes && *i == index);
+        let at = known.unwrap_or_else(|| {
+            let parsed = crate::font_face::parse_face(&face.bytes, index);
+            self.faces.push((bytes, index, parsed));
+            self.faces.len() - 1
+        });
+        self.faces[at].2.as_ref()
+    }
+
+    /// How many faces this pass parsed.
+    #[cfg(test)]
+    fn parsed(&self) -> usize {
+        self.faces.len()
+    }
+}
+
+/// [`glyph_work`] with the faces `parsed` already holds.
+fn glyph_work_parsing<'a>(
+    board: &PcbBoard,
+    face: impl Fn(&FaceWanted) -> FaceLookup<'a>,
+    parsed: &mut ParsedFaces<'a>,
+) -> GlyphWork {
     let mut work = GlyphWork::default();
     // One pass's glyph work is bounded for the whole board, not per string.
     let mut points_left = MAX_BOARD_GLYPH_POINTS;
@@ -173,7 +214,7 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
             }
             FaceLookup::Ready(bytes) if is_current(text, bytes) => continue,
             FaceLookup::Ready(bytes) => {
-                match draw_within(bytes, source.clone(), &mut points_left) {
+                match draw_within(bytes, parsed, source.clone(), &mut points_left) {
                     Drawn::Glyphs(glyphs) => Some(glyphs),
                     Drawn::Owed => {
                         work.deferred = true;
@@ -226,8 +267,13 @@ enum Drawn {
 }
 
 /// Draw `source` from `face` within the pass's `points_left`, charging
-/// what it took.
-fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -> Drawn {
+/// what it took; the face is parsed once per pass, in `parsed`.
+fn draw_within<'a>(
+    face: &'a FaceBytes,
+    parsed: &mut ParsedFaces<'a>,
+    source: GlyphSource,
+    points_left: &mut usize,
+) -> Drawn {
     // A face refused when it was read is not read again for each string.
     let outlines = match &face.outlines {
         Ok(outlines) => outlines,
@@ -239,8 +285,11 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
     // Less left than one string may take: a string too complex for what
     // is left may still fit a whole budget, so it is owed, not refused.
     let short = *points_left < MAX_GLYPH_POINTS;
-    let index = face.id.index;
-    match draw_glyphs_within(&face.bytes, index, outlines, source, *points_left) {
+    let drawn = match parsed.of(face) {
+        Some(parsed) => draw_glyphs_within(parsed, outlines, source, *points_left),
+        None => Err(GlyphFault::NotAFont),
+    };
+    match drawn {
         Ok((mut glyphs, points)) => {
             *points_left = points_left.saturating_sub(points);
             glyphs.drawn_from = Some(face.id.clone());

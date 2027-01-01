@@ -310,3 +310,88 @@ fn a_regular_face_says_it_is_neither_bold_nor_italic() {
     assert!(!face.is_bold());
     assert!(!face.is_italic());
 }
+
+const LIBERTINUS: &[u8] = include_bytes!("../../signex-notebook/fonts/LibertinusSerif-Regular.otf");
+
+/// A CFF face the app ships, as the font file `file`.
+fn cff_face_in(file: &str) -> FaceBytes {
+    FaceBytes::checked(file, Arc::new(LIBERTINUS.to_vec()), 0).expect("a font")
+}
+
+/// Strings of `contents` in the family `family`, ids from `first` on.
+fn texts_of(first: u128, family: &str, contents: &[String]) -> Vec<BoardText> {
+    (contents.iter().enumerate())
+        .map(|(n, content)| {
+            let mut text = text(first + n as u128, Some(family));
+            text.text = content.clone();
+            text
+        })
+        .collect()
+}
+
+/// #4545: drawn with the face parsed once for the pass, each string gets
+/// the glyphs, or the refusal, a parse of its own gives, for a CFF face
+/// and a TrueType one.
+#[test]
+fn strings_sharing_a_parse_draw_as_each_parsed_alone() {
+    // A private use character of the last plane: neither font has it.
+    let lacking = char::from_u32(0x10FFFD).expect("a character");
+    let contents = ["AB".to_string(), "Hello".to_string(), format!("A{lacking}")];
+    for (face, font) in [
+        (face_in("assets/fonts/r.ttf"), ROBOTO),
+        (cff_face_in("assets/fonts/l.otf"), LIBERTINUS),
+    ] {
+        let texts = texts_of(10, "f", &contents);
+        let work = glyph_work(&board(texts.clone()), |_| FaceLookup::Ready(&face));
+        assert_eq!(work.updates.len(), contents.len());
+        for text in &texts {
+            let source = GlyphSource::of(text).expect("a face");
+            let mut alone = crate::truetype_glyphs::draw_glyphs(font, 0, source).expect("drawn");
+            alone.drawn_from = Some(face.id().clone());
+            let (_, drawn) = (work.updates.iter())
+                .find(|(id, _)| *id == text.uuid)
+                .expect("an update");
+            assert_eq!(drawn.as_deref(), Some(&alone), "{}", text.text);
+        }
+        let faults: Vec<Uuid> = work.faults.iter().map(|(id, _)| *id).collect();
+        assert_eq!(faults, [Uuid::from_u128(12)]);
+        assert!(matches!(
+            work.faults[0].1,
+            GlyphFault::MissingCharacters(ref chars) if chars == &[lacking]
+        ));
+    }
+}
+
+/// #4545: a pass parses each face once, however many strings it draws.
+#[test]
+fn a_pass_parses_each_face_once_for_its_strings() {
+    let (roboto, libertinus) = (
+        face_in("assets/fonts/r.ttf"),
+        cff_face_in("assets/fonts/l.otf"),
+    );
+    let contents: Vec<String> = ["A", "B", "AB", "BA", "H"].map(str::to_string).to_vec();
+    let mut texts = texts_of(10, "Roboto", &contents);
+    let mut parsed = ParsedFaces::default();
+    let work = glyph_work_parsing(
+        &board(texts.clone()),
+        |_| FaceLookup::Ready(&roboto),
+        &mut parsed,
+    );
+    assert_eq!(work.updates.len(), 5);
+    assert_eq!(parsed.parsed(), 1);
+
+    texts.extend(texts_of(20, "Libertinus", &contents));
+    let mut parsed = ParsedFaces::default();
+    let lookup = |wanted: &FaceWanted| {
+        let face = if wanted.family == "roboto" {
+            &roboto
+        } else {
+            &libertinus
+        };
+        FaceLookup::Ready(face)
+    };
+    let work = glyph_work_parsing(&board(texts), lookup, &mut parsed);
+    assert_eq!(work.updates.len(), 10);
+    assert!(work.faults.is_empty(), "{:?}", work.faults);
+    assert_eq!(parsed.parsed(), 2);
+}

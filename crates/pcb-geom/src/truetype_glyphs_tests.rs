@@ -141,7 +141,7 @@ fn curves_follow_the_tolerance() {
 fn a_string_is_drawn_within_the_budget_left() {
     let face = crate::font_face::parse_face(ROBOTO, 0).expect("a font");
     let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
-    let within = |budget| draw_glyphs_within(ROBOTO, 0, &outlines, source("OO", 1.0), budget);
+    let within = |budget| draw_glyphs_within(&face, &outlines, source("OO", 1.0), budget);
     let (_, used) = within(10_000).expect("drawn");
     assert!(used > 0);
     let refused = within(used - 1);
