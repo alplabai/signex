@@ -736,6 +736,7 @@ place_board_fill net text optional
 place_board_fill start point required
 place_board_keepout corners text required
 place_board_keepout document document required
+place_board_keepout forbids text optional
 place_board_keepout layer text required
 place_board_multi_route corner text optional
 place_board_multi_route document document required

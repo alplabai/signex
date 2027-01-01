@@ -57,9 +57,7 @@ impl From<InstalledFontPickerMsg> for Message {
 /// no files to copy) and not already a project font, as Add <family> to
 /// project; sorted by name, each once whatever its case.
 pub(crate) fn pickable_families(scanned: Vec<String>, project: &ProjectFamilies) -> Vec<String> {
-    let bundled = |name: &str| {
-        (crate::fonts::catalog::BUNDLED_FAMILIES.iter()).any(|b| b.eq_ignore_ascii_case(name))
-    };
+    let bundled = crate::fonts::catalog::is_bundled;
     let mut names: Vec<String> = (scanned.into_iter())
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty() && !bundled(name) && !project.has(name))

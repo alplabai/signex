@@ -80,6 +80,7 @@ fn board(with_outline: bool) -> PcbBoard {
             component: Default::default(),
             pads: vec![pad(1, -1.0), pad(2, 1.0)],
             cutouts: Vec::new(),
+            keepouts: Vec::new(),
             graphics: Vec::new(),
             properties: Vec::new(),
             unknown: Default::default(),
@@ -373,6 +374,7 @@ fn top_pour(net: u32, net_name: &str, outline: &[(f64, f64)]) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }

@@ -46,6 +46,7 @@ pub(crate) fn one_component(designator: &str, footprint: &str) -> PcbComponentFa
         search: String::new(),
         drawing: None,
         illustration_hover: IllustrationHover::default(),
+        keepouts: Vec::new(),
     }
 }
 
@@ -279,6 +280,46 @@ fn the_library_row_shows_the_library_name_or_that_it_is_not_open() {
     facts.library = Shared::Same(Some(super::FootprintLibrary::NotOpen(id)));
     let texts = texts_of(facts, 0);
     assert!(has(&texts, &format!("{id} (not open)")), "{texts:?}");
+}
+
+/// #4357: a part's own keepouts are listed in its Footprint section, read
+/// only, each with its layer and the kinds it keeps out by the Keeps Out
+/// labels.
+#[test]
+fn the_footprint_section_lists_the_parts_own_keepouts() {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    use signex_types::sketch::attr::KeepoutKinds;
+    let mut facts = one_component("ANT1", "ANT");
+    let kinds = KeepoutKinds {
+        no_vias: true,
+        no_smd_pads: true,
+        ..KeepoutKinds::default()
+    };
+    facts.keepouts = vec![
+        super::OwnedKeepoutFacts {
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            kinds,
+        };
+        2
+    ];
+    let texts = texts_of(facts, 0);
+    assert!(has(&texts, "Keepout 1"), "{texts:?}");
+    assert!(has(&texts, "Keepout 2"), "{texts:?}");
+    let listed = (texts.iter()).filter(|t| t.ends_with("No vias, No SMD pads"));
+    assert_eq!(listed.count(), 2, "{texts:?}");
+
+    let none = texts_of(one_component("R7", "R_0603"), 0);
+    assert!(!has(&none, "Keepout 1"), "{none:?}");
+
+    // One a file holds with no kind says it keeps nothing out.
+    let mut empty = one_component("ANT2", "ANT");
+    empty.keepouts = vec![super::OwnedKeepoutFacts {
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        kinds: KeepoutKinds::default(),
+    }];
+    let texts = texts_of(empty, 0);
+    let nothing = (texts.iter()).filter(|t| t.ends_with("keeps nothing out"));
+    assert_eq!(nothing.count(), 1, "{texts:?}");
 }
 
 #[test]

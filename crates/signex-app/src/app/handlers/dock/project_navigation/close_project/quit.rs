@@ -1,6 +1,7 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
+use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
@@ -95,6 +96,7 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
     let waiting = close_check::is_waiting(app, CloseTarget::App);
     if app.ui_state.app_quit_confirm.is_none() && !waiting {
         close_check::forget(app, CloseTarget::App);
+        agreed_discards::forget(app, CloseTarget::App);
         profile_quit_wait::start_quit(app);
     }
     handle_app_quit_requested(app)
@@ -140,7 +142,7 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     let unreviewed = close_check::hold_for_unreviewed_work(app, CloseTarget::App);
     // A keyboard shortcuts draft kept from a failed write is listed too
     // (#3325); Save All cannot write it.
-    let unsaved = app.unsaved_set();
+    let unsaved = unsaved_to_ask(app);
     let keymap_draft = app.has_kept_keymap_draft();
     // So is a rule-profile change the quit's wait could not save (#4269).
     let profile_writes = profile_quit_wait::is_asking(app);
@@ -155,6 +157,16 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     app.ui_state.quit_confirm_refreshed = false;
     app.mark_quit_prompt();
     Task::none()
+}
+
+/// The unsaved work this quit still asks about: not a read-only project's
+/// settings whose discard was agreed at an earlier prompt of it.
+fn unsaved_to_ask(app: &Signex) -> UnsavedDocuments {
+    let UnsavedDocuments { files, rows } = app.unsaved_set();
+    UnsavedDocuments {
+        files: agreed_discards::still_asked(app, CloseTarget::App, files),
+        rows,
+    }
 }
 
 fn decline_quit() -> Task<Message> {
@@ -298,7 +310,7 @@ fn handle_app_quit_confirm(
             // (#3996).
             app.commit_pending_title_block_drafts();
             let edited_since = app.edited_behind_quit_prompt();
-            let unsaved = app.unsaved_set();
+            let unsaved = unsaved_to_ask(app);
             let (live, live_rows) = (unsaved.paths(), unsaved.rows);
             let keymap_draft = app.has_kept_keymap_draft();
             let unseen = edited_since

@@ -122,8 +122,7 @@ fn add_installed_option(
     project: &ProjectFamilies,
 ) -> Option<FontOption> {
     let installed = catalog?.canonical(current?)?;
-    let bundled = (crate::fonts::catalog::BUNDLED_FAMILIES.iter())
-        .any(|name| name.eq_ignore_ascii_case(installed));
+    let bundled = crate::fonts::catalog::is_bundled(installed);
     (!bundled && !project.has(installed)).then(|| FontOption::AddInstalled(installed.to_string()))
 }
 

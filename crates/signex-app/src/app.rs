@@ -12,6 +12,7 @@ use crate::toolbar::ToolMessage;
 
 mod actions;
 pub(crate) mod agent;
+pub(crate) mod agreed_discards;
 pub(crate) mod answer_guard;
 pub(crate) mod assign_footprints;
 pub(crate) mod back_annotate;

@@ -142,8 +142,8 @@ pub enum BoardCommandError {
     OuterCopperMoved(String),
     #[error("{items} items are still on {layer}; move or delete them before removing it")]
     LayerInUse { layer: String, items: usize },
-    #[error("a keepout of the board sketch covers {0}; edit the sketch first")]
-    KeepoutOnLayer(String),
+    #[error("{owner} covers {layer}{}", .owner.remedy())]
+    KeepoutOnLayer { layer: String, owner: KeepoutOwner },
     #[error("{0:?} has no lock of its own; footprints are locked as a whole")]
     NotLockable(BoardItemId),
     #[error("{0:?} is locked; unlock it first")]
@@ -193,4 +193,34 @@ pub enum BoardCommandError {
         label: super::coordinate_limit::PartLabel,
         limit_mm: f64,
     },
+}
+
+/// Whose keepout holds a copper layer a stack edit would take off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeepoutOwner {
+    /// A keepout of the board sketch.
+    Sketch,
+    /// A keepout a placed part owns (#4355), by the part's designator.
+    Part(String),
+}
+
+impl KeepoutOwner {
+    /// What the user edits to free the layer. A part's own keepouts cannot
+    /// be edited in the app yet, so its refusal states only the reason.
+    fn remedy(&self) -> &'static str {
+        match self {
+            Self::Sketch => "; edit the sketch first",
+            Self::Part(_) => "",
+        }
+    }
+}
+
+impl std::fmt::Display for KeepoutOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sketch => f.write_str("a keepout of the board sketch"),
+            Self::Part(designator) if designator.is_empty() => f.write_str("a keepout of a part"),
+            Self::Part(designator) => write!(f, "a keepout of part {designator}"),
+        }
+    }
 }
