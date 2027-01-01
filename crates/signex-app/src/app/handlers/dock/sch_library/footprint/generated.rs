@@ -387,4 +387,58 @@ mod tests {
         assert_eq!(footprint.generated.silk, baked, "a second bake");
         assert_eq!(dot_beside(&footprint).as_deref(), Some("P1"));
     }
+
+    /// #4536 review point 6: with pads `P1` and `S1` and the marker on
+    /// `S1`, typing `P10` over `S1` sends `P`, `P1` and `P10`; the marker
+    /// follows the pad typed in, not the number `P1` it passes through, and
+    /// the run is one undo step that puts it back on `S1`.
+    #[test]
+    fn typing_over_the_named_pad_keeps_the_marker_on_that_pad() {
+        use crate::app::Message;
+        use crate::dock::DockMessage;
+        use crate::panels::PanelMsg;
+        let square = |number: &str, position| Pad {
+            number: number.into(),
+            size: [0.6, 0.6],
+            position,
+            ..Pad::default()
+        };
+        let mut footprint = Footprint::empty("two");
+        footprint.pads = vec![square("P1", [-2.0, 0.0]), square("S1", [2.0, 0.0])];
+        footprint.body_3d.outline = Some(Polygon::new(vec![[-3.0, -1.0], [3.0, 1.0]]));
+        footprint.generated.silk_outline = true;
+        footprint.generated.silk_line_width_mm = 0.1;
+        let path = PathBuf::from("generated-pin-one-typed.snxfpt");
+        let mut app = app_on_a_file(&path, FootprintFile::from_footprint(footprint));
+        app.refresh_panel_ctx();
+        app.handle_fp_editor_generated_feature(&Edit::PinOnePadPicked("S1".into()));
+        let editor = &app.document_state.footprint_editors[&path];
+        assert_eq!(dot_beside(editor.primitive()).as_deref(), Some("S1"));
+
+        for typed in ["P", "P1", "P10"] {
+            let rename = PanelMsg::FpEditorSetSelectedPadDesignator {
+                idx: 1,
+                value: typed.into(),
+            };
+            drop(app.update(Message::Dock(DockMessage::Panel(rename))));
+            let editor = &app.document_state.footprint_editors[&path];
+            let footprint = editor.primitive();
+            assert_eq!(footprint.pads[1].number, typed);
+            assert_eq!(
+                footprint.generated.pin_one_pad.as_deref(),
+                Some(typed),
+                "the setting names the pad typed in"
+            );
+        }
+        let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        let footprint = editor.primitive();
+        assert_eq!(footprint.pads[0].number, "P1", "the other pad is as it was");
+        assert_eq!(dot_beside(footprint).as_deref(), Some("P10"));
+        assert_eq!(editor.draft.history.undo_len(), 2, "the pick and the run");
+        assert!(editor.undo());
+        let footprint = editor.primitive();
+        assert_eq!(footprint.pads[1].number, "S1");
+        assert_eq!(footprint.generated.pin_one_pad.as_deref(), Some("S1"));
+        assert_eq!(dot_beside(footprint).as_deref(), Some("S1"));
+    }
 }

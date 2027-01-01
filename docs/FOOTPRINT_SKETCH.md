@@ -117,7 +117,12 @@ pad 1 unless the marker names another, chosen beside the Pin 1 marker switch
 stored as `generated.pin_one_pad` (`snxfpt/1.13`); pad 1 is not written. The
 dot goes beside the first pad with that number and never falls back to
 another pad. Renaming the named pad moves the setting with it (see
-DECISIONS, 2026-12-31). While the silkscreen outline and the marker are on
+DECISIONS, 2026-12-31). The Designator field sends every keystroke, and a
+typed value can pass through another pad's number (`P10` typed over `S1`
+passes through `P1` beside a pad `P1`), so the keystrokes of one typing run,
+the one undo step they share, are followed from the pad as the run began:
+the setting stays with the pad typed in and ends on its last number. While
+the silkscreen outline and the marker are on
 and no dot is placed, for either reason or because no pad has the number, the
 section shows a note saying so.
 
