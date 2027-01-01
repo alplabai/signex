@@ -12,7 +12,7 @@
 use ttf_parser::loca;
 use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
 
-use crate::cff_tables::Cff;
+use crate::cff_tables::{Cff, CffLayout};
 use crate::truetype_glyphs::GlyphFault;
 
 /// The most parts (a glyph and the components it names) one glyph may
@@ -30,6 +30,51 @@ const MORE_COMPONENTS: u16 = 0x0020;
 const HAS_X_Y_SCALE: u16 = 0x0040;
 const HAS_TWO_BY_TWO: u16 = 0x0080;
 
+/// What is read of a face's outlines once, when the face is, not for each
+/// string drawn from it (#4497): which kind they are and, for CFF ones,
+/// where the table's parts are.
+#[derive(Debug, Clone)]
+pub(crate) struct FaceOutlines {
+    kind: OutlineKind,
+}
+
+#[derive(Debug, Clone)]
+enum OutlineKind {
+    TrueType,
+    Cff(CffLayout),
+}
+
+impl FaceOutlines {
+    /// The face's outlines, or why board strings are not drawn from it.
+    pub(crate) fn read(face: &Face<'_>) -> Result<Self, GlyphFault> {
+        let kind = if TrueType::of(face).is_some() {
+            OutlineKind::TrueType
+        } else if face.tables().cff.is_some() {
+            // The same bytes the reader parsed, else no outlines are drawn.
+            let table = reader_table(face, b"CFF ").ok_or(GlyphFault::NoOutlines)?;
+            OutlineKind::Cff(CffLayout::parse(table)?)
+        } else if reader_table(face, b"CFF2").is_some() {
+            return Err(GlyphFault::Cff2Outlines);
+        } else {
+            return Err(GlyphFault::NoOutlines);
+        };
+        Ok(FaceOutlines { kind })
+    }
+
+    /// The glyph data of `face`, the face these were read from; nothing is
+    /// read again but the reader's own per-face tables.
+    pub(crate) fn glyphs<'a>(&'a self, face: &Face<'a>) -> Option<Glyphs<'a>> {
+        match &self.kind {
+            OutlineKind::TrueType => TrueType::of(face).map(Glyphs::TrueType),
+            OutlineKind::Cff(layout) => {
+                let table = face.tables().cff?;
+                let parts = Cff::view(reader_table(face, b"CFF ")?, layout)?;
+                Some(Glyphs::Cff(Box::new(CffGlyphs { table, parts })))
+            }
+        }
+    }
+}
+
 /// The face's glyph data, when its outlines are ones this build draws:
 /// TrueType ones, walked through the plain glyph table (never a variation
 /// of it), or CFF ones, walked through the CFF table. These are the paths
@@ -46,28 +91,6 @@ pub(crate) struct CffGlyphs<'a> {
 }
 
 impl<'a> Glyphs<'a> {
-    pub(crate) fn of(face: &Face<'a>) -> Option<Self> {
-        Self::read(face).ok()
-    }
-
-    /// The face's glyph data, or why board strings are not drawn from it.
-    pub(crate) fn read(face: &Face<'a>) -> Result<Self, GlyphFault> {
-        if let Some(glyphs) = TrueType::of(face) {
-            return Ok(Glyphs::TrueType(glyphs));
-        }
-        if let Some(table) = face.tables().cff {
-            // The same bytes the reader parsed, else no outlines are drawn.
-            let parts = reader_table(face, b"CFF ").and_then(Cff::parse);
-            return parts
-                .map(|parts| Glyphs::Cff(Box::new(CffGlyphs { table, parts })))
-                .ok_or(GlyphFault::NoOutlines);
-        }
-        if reader_table(face, b"CFF2").is_some() {
-            return Err(GlyphFault::Cff2Outlines);
-        }
-        Err(GlyphFault::NoOutlines)
-    }
-
     /// Whether `id` may be walked within the per-glyph bounds.
     pub(crate) fn walkable(&self, id: GlyphId) -> bool {
         self.cost(id, usize::MAX).is_some()

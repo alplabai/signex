@@ -5,7 +5,7 @@
 
 use ttf_parser::{Face, GlyphId};
 
-use crate::glyph_parts::Glyphs;
+use crate::glyph_parts::FaceOutlines;
 use crate::{GlyphFault, draw_glyphs};
 use signex_types::pcb_text_face::GlyphSource;
 
@@ -149,7 +149,8 @@ fn source(content: &str) -> GlyphSource {
 fn a_composite_is_counted_with_its_parts() {
     let bytes = face_bytes(&[composite(&[1, 1]), empty_simple()]);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), Some(3));
     assert_eq!(glyphs.parts(GlyphId(1), 64), Some(1));
     assert_eq!(glyphs.parts(GlyphId(0), 2), None, "past the bound");
@@ -162,7 +163,8 @@ fn records_are_read_as_the_reader_reads_them() {
     let records = [(0, 1, Vec::new()), (XY_BYTES | 0x0001, 1, vec![0; 4])];
     let bytes = face_bytes(&[composite_of(&records), empty_simple()]);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), Some(3));
 }
 
@@ -172,7 +174,8 @@ fn records_are_read_as_the_reader_reads_them() {
 fn a_glyph_that_names_itself_is_refused_not_followed() {
     let bytes = face_bytes_with_a(&[composite(&[0, 0]), composite(&[1, 1])], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), None);
     let drawn = draw_glyphs(&bytes, 0, source("A"));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
@@ -201,7 +204,8 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
     // "A" is glyph 1: its 60 001 is over the drawing budget by itself.
     let bytes = face_bytes_with_a(&[composite(&[1, 1]), simple], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Some(60_001));
     assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Some(120_003));
     assert_eq!(glyphs.cost(GlyphId(0), 120_002), None);
@@ -214,7 +218,8 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
 fn a_face_without_truetype_or_cff_outlines_is_refused() {
     let bytes = font_of(&base_tables(1));
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    assert!(Glyphs::of(&face).is_none());
+    let refused = FaceOutlines::read(&face).err();
+    assert_eq!(refused, Some(GlyphFault::NoOutlines));
     let drawn = draw_glyphs(&bytes, 0, source("A"));
     assert_eq!(drawn.err(), Some(GlyphFault::NoOutlines));
 }

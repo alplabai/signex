@@ -11,6 +11,7 @@ use signex_types::pcb::{BoardText, PcbBoard};
 use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
 use uuid::Uuid;
 
+use crate::glyph_parts::FaceOutlines;
 use crate::truetype_glyphs::{
     GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within,
 };
@@ -45,9 +46,10 @@ pub struct FaceBytes {
     italic: bool,
     /// The OS/2 weight class (400 regular, 700 bold).
     weight: u16,
-    /// Why it is not drawn from, when it has no outlines that are (TrueType
-    /// or CFF ones, #4497).
-    refused: Option<GlyphFault>,
+    /// Its outlines, read once with the face (#4497), or why it is not
+    /// drawn from: no outlines that are (TrueType or CFF ones), or CFF
+    /// tables past the bounds.
+    outlines: Result<FaceOutlines, GlyphFault>,
 }
 
 impl FaceBytes {
@@ -55,9 +57,9 @@ impl FaceBytes {
     /// one this build draws from. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = Self::read(file, bytes, index)?;
-        match face.refused {
-            Some(fault) => Err(fault),
-            None => Ok(face),
+        match &face.outlines {
+            Err(fault) => Err(fault.clone()),
+            Ok(_) => Ok(face),
         }
     }
 
@@ -67,7 +69,7 @@ impl FaceBytes {
     /// and not that it is missing.
     pub(crate) fn read(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = crate::font_face::parse_face(&bytes, index).ok_or(GlyphFault::NotAFont)?;
-        let refused = crate::glyph_parts::Glyphs::read(&face).err();
+        let outlines = FaceOutlines::read(&face);
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
         let weight = face.weight().to_number();
         let id = FaceRef {
@@ -80,7 +82,7 @@ impl FaceBytes {
             bold,
             italic,
             weight,
-            refused,
+            outlines,
         })
     }
 
@@ -214,13 +216,19 @@ enum Drawn {
 /// Draw `source` from `face` within the pass's `points_left`, charging
 /// what it took.
 fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -> Drawn {
+    // A face refused when it was read is not read again for each string.
+    let outlines = match &face.outlines {
+        Ok(outlines) => outlines,
+        Err(fault) => return Drawn::Refused(fault.clone()),
+    };
     if *points_left == 0 {
         return Drawn::Owed;
     }
     // Less left than one string may take: a string too complex for what
     // is left may still fit a whole budget, so it is owed, not refused.
     let short = *points_left < MAX_GLYPH_POINTS;
-    match draw_glyphs_within(&face.bytes, face.id.index, source, *points_left) {
+    let index = face.id.index;
+    match draw_glyphs_within(&face.bytes, index, outlines, source, *points_left) {
         Ok((mut glyphs, points)) => {
             *points_left = points_left.saturating_sub(points);
             glyphs.drawn_from = Some(face.id.clone());
@@ -234,7 +242,8 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
         Err(
             fault @ (GlyphFault::MissingCharacters(_)
             | GlyphFault::NoOutlines
-            | GlyphFault::Cff2Outlines),
+            | GlyphFault::Cff2Outlines
+            | GlyphFault::CffTooLarge),
         ) => Drawn::Refused(fault),
         // A refused string may have walked up to its bound: it is charged
         // the whole of it.
@@ -265,7 +274,7 @@ pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a
             face.weight
         };
         (
-            face.refused.is_some(),
+            face.outlines.is_err(),
             slant,
             face.weight.abs_diff(target),
             side,

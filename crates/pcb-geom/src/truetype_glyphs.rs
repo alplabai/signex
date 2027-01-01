@@ -18,7 +18,7 @@ use signex_types::pcb_text_face::{
 };
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
-use crate::glyph_parts::Glyphs;
+use crate::glyph_parts::{FaceOutlines, Glyphs};
 use crate::region::{Polygon, fill_rings};
 use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
 
@@ -55,6 +55,10 @@ pub enum GlyphFault {
     /// The font's outlines are CFF2 ones, which board strings are not
     /// drawn from yet.
     Cff2Outlines,
+    /// The font's CFF table has a DICT, or FDSelect ranges, past what the
+    /// face reader may read again for each string or glyph
+    /// ([`crate::cff_tables`]).
+    CffTooLarge,
     /// The text, at its size, does not fit the board's geometry.
     Unrepresentable(GeomError),
     /// The string is longer, or its glyphs have more outline points, than
@@ -73,6 +77,9 @@ impl fmt::Display for GlyphFault {
             GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
             GlyphFault::NoOutlines => f.write_str("the font has no TrueType or CFF outlines"),
             GlyphFault::Cff2Outlines => f.write_str("CFF2 outlines are not drawn yet"),
+            GlyphFault::CffTooLarge => {
+                f.write_str("the font's CFF tables are larger than board text reads")
+            }
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
             GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
             GlyphFault::MissingCharacters(chars) => {
@@ -98,7 +105,11 @@ pub fn draw_glyphs(
     face_index: u32,
     source: GlyphSource,
 ) -> Result<DrawnGlyphs, GlyphFault> {
-    match draw_glyphs_within(font, face_index, source.clone(), MAX_GLYPH_POINTS) {
+    // One string: its face's outlines are read for it. A board's strings
+    // share one read per face ([`crate::FaceBytes`]).
+    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
+    let outlines = FaceOutlines::read(&face)?;
+    match draw_in(&face, &outlines, source.clone(), MAX_GLYPH_POINTS) {
         Ok((glyphs, _)) => Ok(glyphs),
         Err(GlyphFault::MissingCharacters(chars)) => Ok(DrawnGlyphs::missed(
             source,
@@ -110,25 +121,36 @@ pub fn draw_glyphs(
 
 /// [`draw_glyphs`] giving at most `max_points` outline points (and never
 /// more than [`MAX_GLYPH_POINTS`]), with the points it gave: a board's
-/// strings share one budget per pass.
+/// strings share one budget per pass. `outlines` were read from the same
+/// face.
 pub(crate) fn draw_glyphs_within(
     font: &[u8],
     face_index: u32,
+    outlines: &FaceOutlines,
+    source: GlyphSource,
+    max_points: usize,
+) -> Result<(DrawnGlyphs, usize), GlyphFault> {
+    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
+    draw_in(&face, outlines, source, max_points)
+}
+
+fn draw_in(
+    face: &Face<'_>,
+    outlines: &FaceOutlines,
     source: GlyphSource,
     max_points: usize,
 ) -> Result<(DrawnGlyphs, usize), GlyphFault> {
     let max_points = max_points.min(MAX_GLYPH_POINTS);
-    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
+    let glyphs = outlines.glyphs(face).ok_or(GlyphFault::NoOutlines)?;
     // Every glyph walked is checked first, the cap height's "H" too.
-    let glyphs = Glyphs::read(&face)?;
-    let scale = source.size_mm / cap_height_units(&face, &glyphs);
+    let scale = source.size_mm / cap_height_units(face, &glyphs);
     if !(scale.is_finite() && scale > 0.0) {
         return Err(GeomError::Unrepresentable("text.size").into());
     }
     if source.content.chars().count() > MAX_GLYPH_CHARS {
         return Err(GlyphFault::TooComplex);
     }
-    let lacking = missing_characters(&face, &source.content);
+    let lacking = missing_characters(face, &source.content);
     if !lacking.is_empty() {
         return Err(GlyphFault::MissingCharacters(lacking));
     }

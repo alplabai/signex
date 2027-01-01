@@ -4,14 +4,16 @@
 //! draws is counted at least step for step. The CFF faces are built here,
 //! table by table; the real face is one the notebook already ships.
 
+use std::sync::Arc;
+
 use signex_types::pcb_text_face::GlyphSource;
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 use super::*;
-use crate::cff_tables::Cff;
-use crate::glyph_parts::{Glyphs, reader_table};
+use crate::cff_tables::{Cff, CffLayout, MAX_DICT_BYTES, MAX_FD_RANGES};
+use crate::glyph_parts::{FaceOutlines, reader_table};
 use crate::glyph_parts_tests::{base_tables, cmap_of, font_of};
-use crate::{GlyphFault, draw_glyphs};
+use crate::{FaceBytes, GlyphFault, draw_glyphs};
 
 const LIBERTINUS: &[u8] = include_bytes!("../../signex-notebook/fonts/LibertinusSerif-Regular.otf");
 
@@ -59,6 +61,24 @@ fn index(items: &[Vec<u8>]) -> Vec<u8> {
 /// A name-keyed CFF table: `glyphs`' charstrings, the global `gsubrs`
 /// and the local `subrs`.
 fn cff(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>]) -> Vec<u8> {
+    cff_padded(glyphs, gsubrs, subrs, 0)
+}
+
+/// `pad` bytes of DICT entries the reader reads and no count needs (a
+/// StdHW of 0, two bytes each).
+fn dict_padding(pad: usize) -> Vec<u8> {
+    assert_eq!(pad % 2, 0);
+    [139, 10].repeat(pad / 2)
+}
+
+/// A Private DICT of `pad` bytes of padding naming local subroutines
+/// right after it.
+fn private_dict(pad: usize) -> Vec<u8> {
+    [dict_padding(pad), dict_int(pad + 6), vec![19]].concat()
+}
+
+/// [`cff`] with its Private DICT `pad` bytes longer.
+fn cff_padded(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>], pad: usize) -> Vec<u8> {
     let (header, name, strings, gsubrs) = (
         vec![1, 0, 4, 4],
         index(&[b"T".to_vec()]),
@@ -70,7 +90,7 @@ fn cff(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>]) -> Vec<u8> {
     let char_strings = index(glyphs);
     let private_at = char_strings_at + char_strings.len();
     // The Private DICT names the local subroutines right after it.
-    let private = [dict_int(6), vec![19]].concat();
+    let private = private_dict(pad);
     let top = [
         dict_int(char_strings_at),
         vec![17],
@@ -104,10 +124,119 @@ fn cff_face(table: Vec<u8>, glyphs: usize) -> Vec<u8> {
 
 /// An "H" 500 wide and 700 high, drawn from (100, 0) with lines.
 fn h_glyph() -> Vec<u8> {
+    [op(&[100, 0], 21), h_lines(), vec![14]].concat()
+}
+
+/// The lines of [`h_glyph`]: 22 operands and the operator.
+fn h_lines() -> Vec<u8> {
     let steps = [
         100, 0, 0, 300, 200, 0, 0, -300, 100, 0, 0, 700, -100, 0, 0, -300, -200, 0, 0, 300, -100, 0,
     ];
-    [op(&[100, 0], 21), op(&steps, 5), vec![14]].concat()
+    op(&steps, 5)
+}
+
+/// [`h_glyph`] with its lines in local subroutine 0 ([`h_subr`]).
+fn h_by_subr() -> Vec<u8> {
+    [op(&[100, 0], 21), op(&[-107], 10), vec![14]].concat()
+}
+
+/// The subroutine [`h_by_subr`] calls.
+fn h_subr() -> Vec<u8> {
+    [h_lines(), vec![11]].concat()
+}
+
+/// A CID-keyed CFF table: `glyphs`' charstrings, the FDSelect
+/// `fd_select` (its format byte first), and one Font DICT per entry of
+/// `fd_subrs`, each naming a Private DICT of `pad` bytes of padding and
+/// then those local subroutines.
+fn cid_cff(
+    glyphs: &[Vec<u8>],
+    fd_select: Vec<u8>,
+    fd_subrs: &[Vec<Vec<u8>>],
+    pad: usize,
+) -> Vec<u8> {
+    let (header, name, strings, gsubrs) = (
+        vec![1, 0, 4, 4],
+        index(&[b"T".to_vec()]),
+        index(&[]),
+        index(&[]),
+    );
+    // The Top DICT is 43 bytes, its INDEX 54.
+    let char_strings_at = header.len() + name.len() + 54 + strings.len() + gsubrs.len();
+    let char_strings = index(glyphs);
+    let charset_at = char_strings_at + char_strings.len();
+    // Format 0: a CID for each glyph after .notdef.
+    let cids = (1..glyphs.len() as u16).flat_map(u16::to_be_bytes);
+    let charset: Vec<u8> = std::iter::once(0).chain(cids).collect();
+    let fd_select_at = charset_at + charset.len();
+    let fd_array_at = fd_select_at + fd_select.len();
+    // Each Font DICT is 11 bytes: the Private DICT's size and offset.
+    let mut at = fd_array_at + index(&vec![vec![0; 11]; fd_subrs.len()]).len();
+    let (mut font_dicts, mut privates) = (Vec::new(), Vec::new());
+    for subrs in fd_subrs {
+        let private = [private_dict(pad), index(subrs)].concat();
+        font_dicts.push([dict_int(pad + 6), dict_int(at), vec![18]].concat());
+        at += private.len();
+        privates.push(private);
+    }
+    let top = [
+        [dict_int(0), dict_int(0), dict_int(0), vec![12, 30]].concat(),
+        [dict_int(charset_at), vec![15]].concat(),
+        [dict_int(char_strings_at), vec![17]].concat(),
+        [dict_int(fd_array_at), vec![12, 36]].concat(),
+        [dict_int(fd_select_at), vec![12, 37]].concat(),
+    ]
+    .concat();
+    let top = index(&[top]);
+    assert_eq!(top.len(), 54);
+    [
+        header,
+        name,
+        top,
+        strings,
+        gsubrs,
+        char_strings,
+        charset,
+        fd_select,
+        index(&font_dicts),
+        privates.concat(),
+    ]
+    .concat()
+}
+
+/// A format 3 FDSelect of `ranges` ranges, all of Font DICT 0: each but
+/// the last is empty, and glyph 1 is in the last, read last.
+fn fd_select_3(ranges: u16) -> Vec<u8> {
+    let mut bytes = vec![3];
+    bytes.extend(ranges.to_be_bytes());
+    for first in (1..ranges).map(|_| 0u16).chain([1]) {
+        bytes.extend(first.to_be_bytes());
+        bytes.push(0);
+    }
+    bytes.extend(2u16.to_be_bytes());
+    bytes
+}
+
+/// `bytes`' "H" draws one filled area as high as the size: the reader
+/// walked it whole.
+fn assert_h_drawn(bytes: &[u8]) {
+    let drawn = draw_glyphs(bytes, 0, source(2.0)).expect("the CFF face draws");
+    assert!(drawn.miss.is_none());
+    assert_eq!(drawn.regions.len(), 1, "{drawn:?}");
+    let ys = drawn.regions[0].outline.iter().map(|p| p.y);
+    let (low, high) = ys.fold((f64::MAX, f64::MIN), |(a, b), y| (a.min(y), b.max(y)));
+    assert!((high - low - 2.0).abs() < 1e-6, "ink {low}..{high}");
+}
+
+/// The face of `bytes` is refused for its CFF tables' size, when it is
+/// read and when a string is drawn from it.
+fn assert_refused_as_too_large(bytes: &[u8]) {
+    let face = Face::parse(bytes, 0).expect("the built face parses");
+    let too_large = Some(GlyphFault::CffTooLarge);
+    assert_eq!(FaceOutlines::read(&face).err(), too_large);
+    assert_eq!(draw_glyphs(bytes, 0, source(1.0)).err(), too_large);
+    let checked = FaceBytes::checked("assets/fonts/x.otf", Arc::new(bytes.to_vec()), 0);
+    assert_eq!(checked.err(), too_large);
 }
 
 fn source(size_mm: f64) -> GlyphSource {
@@ -120,10 +249,23 @@ fn source(size_mm: f64) -> GlyphSource {
     }
 }
 
-fn parts(bytes: &[u8]) -> (Face<'_>, Cff<'_>) {
+/// The face of `bytes` and where its CFF table's parts are.
+fn parts(bytes: &[u8]) -> (Face<'_>, CffLayout) {
     let face = Face::parse(bytes, 0).expect("the built face parses");
-    let cff = reader_table(&face, b"CFF ").and_then(Cff::parse);
-    (face, cff.expect("the CFF table reads"))
+    let table = reader_table(&face, b"CFF ").expect("a CFF table");
+    (face, CffLayout::parse(table).expect("the CFF table reads"))
+}
+
+/// The parts `layout` finds in `face`'s CFF table.
+fn view<'a>(face: &Face<'a>, layout: &'a CffLayout) -> Cff<'a> {
+    let table = reader_table(face, b"CFF ").expect("a CFF table");
+    Cff::view(table, layout).expect("the parts are where they were")
+}
+
+/// What walking glyph `id` of the face of `bytes` costs within `budget`.
+fn cost_of(bytes: &[u8], id: u16, budget: usize) -> Option<usize> {
+    let (face, layout) = parts(bytes);
+    cost(&view(&face, &layout), GlyphId(id), budget)
 }
 
 /// A CFF-only "H" draws filled areas, one per outline, from the baseline
@@ -145,7 +287,8 @@ fn a_cff_only_face_draws_an_h_at_its_cap_height() {
 #[test]
 fn every_step_of_a_glyph_is_counted() {
     let bytes = cff_face(cff(&[op(&[], 14), h_glyph()], &[], &[]), 2);
-    let (_, cff) = parts(&bytes);
+    let (face, layout) = parts(&bytes);
+    let cff = view(&face, &layout);
     assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(27));
     assert_eq!(cost(&cff, GlyphId(1), 26), None);
 }
@@ -159,7 +302,8 @@ fn a_subroutine_is_counted_where_it_is_called() {
     let glyph = [op(&[0, 0], 21), op(&[-107], 10), op(&[-107], 29), vec![14]].concat();
     let gsubr = [op(&[0, -700], 5), vec![11]].concat();
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &[gsubr], &[lines]), 2);
-    let (face, cff) = parts(&bytes);
+    let (face, layout) = parts(&bytes);
+    let cff = view(&face, &layout);
     // Glyph 3 + 2 + 2 + 1, the local subroutine 7 + 1, the global 3 + 1.
     assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(20));
     let mut steps = Steps(0);
@@ -191,7 +335,8 @@ fn subroutines_that_fan_out_are_refused() {
         .collect();
     let glyph = [op(&[-107], 29), vec![14]].concat();
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &gsubrs, &[]), 2);
-    let (_, cff) = parts(&bytes);
+    let (face, layout) = parts(&bytes);
+    let cff = view(&face, &layout);
     assert_eq!(cost(&cff, GlyphId(1), usize::MAX), None);
     let drawn = draw_glyphs(&bytes, 0, source(1.0));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
@@ -203,7 +348,8 @@ fn subroutines_that_fan_out_are_refused() {
 fn a_hint_masks_bytes_are_skipped() {
     let glyph = [op(&[0, 700], 18), vec![19, 14], h_glyph()].concat();
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
-    let (_, cff) = parts(&bytes);
+    let (face, layout) = parts(&bytes);
+    let cff = view(&face, &layout);
     // The stem 3, the mask 1, the "H" 27.
     assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(31));
     let drawn = draw_glyphs(&bytes, 0, source(1.0)).expect("the CFF face draws");
@@ -215,7 +361,8 @@ fn a_hint_masks_bytes_are_skipped() {
 fn a_glyph_built_from_two_is_refused() {
     let glyph = op(&[0, 0, 65, 66], 14);
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
-    let (_, cff) = parts(&bytes);
+    let (face, layout) = parts(&bytes);
+    let cff = view(&face, &layout);
     assert_eq!(cost(&cff, GlyphId(1), usize::MAX), None);
 }
 
@@ -227,7 +374,7 @@ fn a_malformed_index_is_refused() {
     let at = table.len() - (index(&[op(&[], 14), h_glyph()]).len() + 6 + 2);
     assert_eq!(table[at + 2], 4, "the CharStrings offset size");
     table[at + 2] = 5;
-    assert!(Cff::parse(&table).is_none());
+    assert_eq!(CffLayout::parse(&table).err(), Some(GlyphFault::NoOutlines));
     let bytes = cff_face(table, 2);
     assert_eq!(
         draw_glyphs(&bytes, 0, source(1.0)).err(),
@@ -242,7 +389,8 @@ fn a_cff2_face_is_refused_as_such() {
     tables.insert(0, (*b"CFF2", vec![2, 0, 5, 0, 0]));
     let bytes = font_of(&tables);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    assert_eq!(Glyphs::read(&face).err(), Some(GlyphFault::Cff2Outlines));
+    let refused = FaceOutlines::read(&face).err();
+    assert_eq!(refused, Some(GlyphFault::Cff2Outlines));
 }
 
 /// Outline steps the reader gives, counted.
@@ -269,7 +417,8 @@ impl OutlineBuilder for Steps {
 /// (each step takes at least one operand), so the walk did not stop first.
 #[test]
 fn a_real_faces_glyphs_are_counted_at_least_step_for_step() {
-    let (face, cff) = parts(LIBERTINUS);
+    let (face, layout) = parts(LIBERTINUS);
+    let cff = view(&face, &layout);
     let table = face.tables().cff.expect("the reader's CFF table");
     for id in 0..face.number_of_glyphs() {
         let mut steps = Steps(0);
@@ -297,4 +446,62 @@ fn a_real_cff_faces_h_is_drawn() {
         .flat_map(|r| r.outline.iter().map(|p| p.y));
     let (low, high) = ys.fold((f64::MAX, f64::MIN), |(a, b), y| (a.min(y), b.max(y)));
     assert!((high - low - 2.0).abs() < 0.05, "ink {low}..{high}");
+}
+
+/// A CID-keyed glyph's local subroutines are its Font DICT's, found once
+/// with the face. On its first local call the glyph is charged what the
+/// reader reads again to find them: the FDSelect entry and that Font and
+/// Private DICT (11 and 6 bytes).
+#[test]
+fn a_cid_keyed_face_with_fd_select_0_is_drawn_and_counted() {
+    let glyphs = [op(&[], 14), h_by_subr()];
+    let bytes = cff_face(cid_cff(&glyphs, vec![0, 0, 0], &[vec![h_subr()]], 0), 2);
+    // The glyph 6, the subroutine 24, the look-up 1 + 11 + 6.
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Some(48));
+    assert_eq!(cost_of(&bytes, 1, 47), None);
+    assert_h_drawn(&bytes);
+}
+
+/// Format 3: glyph 1 is in the second range, of Font DICT 1; Font DICT 0
+/// has no subroutines. The ranges read are charged.
+#[test]
+fn a_cid_keyed_face_with_fd_select_3_is_drawn_and_counted() {
+    let glyphs = [op(&[], 14), h_by_subr()];
+    let fd_select = vec![3, 0, 2, 0, 0, 0, 0, 1, 1, 0, 2];
+    let bytes = cff_face(cid_cff(&glyphs, fd_select, &[vec![], vec![h_subr()]], 0), 2);
+    // The glyph 6, the subroutine 24, the look-up 3 + 11 + 6.
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Some(50));
+    assert_h_drawn(&bytes);
+}
+
+/// FDSelect ranges are bounded and the ones read charged: at the bound a
+/// glyph in the last range is drawn, charged every range; past it the
+/// face is refused.
+#[test]
+fn fd_select_ranges_past_the_bound_are_refused() {
+    let glyphs = [op(&[], 14), h_by_subr()];
+    let subrs = [vec![h_subr()]];
+    let at_bound = cff_face(cid_cff(&glyphs, fd_select_3(MAX_FD_RANGES), &subrs, 0), 2);
+    // The glyph 6, the subroutine 24, the ranges 4 097, the DICTs 17.
+    assert_eq!(cost_of(&at_bound, 1, usize::MAX), Some(4_144));
+    assert_h_drawn(&at_bound);
+    let past = cid_cff(&glyphs, fd_select_3(MAX_FD_RANGES + 1), &subrs, 0);
+    assert_refused_as_too_large(&cff_face(past, 2));
+}
+
+/// A Private DICT is bounded, name-keyed or CID-keyed: at the bound the
+/// face draws, past it it is refused.
+#[test]
+fn an_oversized_private_dict_is_refused() {
+    let glyphs = [op(&[], 14), h_glyph()];
+    let at_bound = cff_padded(&glyphs, &[], &[], MAX_DICT_BYTES - 6);
+    assert_h_drawn(&cff_face(at_bound, 2));
+    let past = cff_padded(&glyphs, &[], &[], MAX_DICT_BYTES - 4);
+    assert_refused_as_too_large(&cff_face(past, 2));
+    let glyphs = [op(&[], 14), h_by_subr()];
+    let subrs = [vec![h_subr()]];
+    let at_bound = cid_cff(&glyphs, vec![0, 0, 0], &subrs, MAX_DICT_BYTES - 6);
+    assert_h_drawn(&cff_face(at_bound, 2));
+    let past = cid_cff(&glyphs, vec![0, 0, 0], &subrs, MAX_DICT_BYTES - 4);
+    assert_refused_as_too_large(&cff_face(past, 2));
 }

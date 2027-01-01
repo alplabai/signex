@@ -7,9 +7,10 @@
 //! (ttf-parser 0.25.1, `tables/cff/cff1.rs`), counting each operator and
 //! operand: a glyph past the bound is not walked. Where the reader stops
 //! (an error, or the glyph's end) this walk stops too, or goes on and so
-//! counts more; it never stops first. A glyph built from two others
-//! (`seac`) is refused. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted
-//! strings".
+//! counts more; it never stops first. What the reader reads to find a
+//! CID-keyed glyph's local subroutines is counted too. A glyph built from
+//! two others (`seac`) is refused. Rules: `docs/PCB_TOOLS.md`, "Fonts and
+//! inverted strings".
 
 use ttf_parser::GlyphId;
 
@@ -60,7 +61,7 @@ enum Flow {
 struct Walk<'c, 'a> {
     cff: &'c Cff<'a>,
     glyph: GlyphId,
-    /// The glyph's local subroutines, looked up on its first call.
+    /// The glyph's local subroutines, looked up on its first local call.
     local: Option<Option<Index<'a>>>,
     /// The operands, as the reader holds them.
     stack: Vec<f32>,
@@ -187,8 +188,17 @@ impl Walk<'_, '_> {
         let index = match subrs {
             Subrs::Global => self.cff.global_subrs,
             Subrs::Local => {
-                let (cff, glyph) = (self.cff, self.glyph);
-                match *self.local.get_or_insert_with(|| cff.local_subrs(glyph)) {
+                if self.local.is_none() {
+                    // The reader finds them on the glyph's first call, reading
+                    // FDSelect and DICTs again: that is charged too.
+                    let (local, read) = self.cff.local_subrs(self.glyph);
+                    self.ops = self.ops.saturating_add(read);
+                    if self.ops > self.budget {
+                        return Flow::Refused;
+                    }
+                    self.local = Some(local);
+                }
+                match self.local.flatten() {
                     Some(local) => local,
                     None => return Flow::Stop,
                 }
