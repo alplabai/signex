@@ -113,7 +113,8 @@ fn a_headless_call_with_a_folder_answers_once_the_package_is_read() {
     let marker = signex_types::object_id::short_id(&uuid::Uuid::now_v7());
     let dir = package_folder(&marker);
     let not_read = format!("notes-{marker}.txt");
-    let mark = crate::diagnostics::newest_entry_id();
+    // The headless run lands the read in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, _task) = Signex::new();
     let (outcome, _task) = app.run_headless_command_in_test(&command(), with_path(dir.path()));
     let answer = answer(outcome);
@@ -137,8 +138,8 @@ fn a_headless_call_with_a_folder_answers_once_the_package_is_read() {
         eprintln!("skipped the Messages half: the log filter drops information");
         return;
     }
-    let rows: Vec<_> = crate::diagnostics::entries_since(mark)
-        .entries
+    let rows: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|entry| entry.message.contains(&not_read))
         .collect();
@@ -158,7 +159,8 @@ fn a_package_that_cannot_be_read_refuses_the_call_and_names_it() {
     let marker = signex_types::object_id::short_id(&uuid::Uuid::now_v7());
     let dir = tempfile::tempdir().expect("a temp dir");
     let gone = format!("gone-{marker}.gbr");
-    let mark = crate::diagnostics::newest_entry_id();
+    // The headless run lands the read in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, _task) = Signex::new();
     let args = with_path(&dir.path().join(&gone));
     let (outcome, _task) = app.run_headless_command_in_test(&command(), args);
@@ -177,8 +179,8 @@ fn a_package_that_cannot_be_read_refuses_the_call_and_names_it() {
         eprintln!("skipped the Messages half: the log filter drops errors");
         return;
     }
-    let rows: Vec<_> = crate::diagnostics::entries_since(mark)
-        .entries
+    let rows: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|entry| {
             entry.message.starts_with("Gerber Viewer:") && entry.message.contains(&gone)

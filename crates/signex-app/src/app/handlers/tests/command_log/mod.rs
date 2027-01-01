@@ -227,7 +227,8 @@ fn a_replayed_move_of_an_object_locked_since_changes_nothing() {
     assert!(engine.execute(Command::CreateUnion { union }).is_ok());
     let at = position(&app, &path, 1);
     let steps = app.document_state.engines[&path].undo_position();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The replay is run on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     replay(&mut app, seq);
 
@@ -239,12 +240,7 @@ fn a_replayed_move_of_an_object_locked_since_changes_nothing() {
     );
     let reason = failure(&newest(&app)).to_string();
     assert!(reason.contains("changed nothing"), "{reason}");
-    let skipped = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .filter(|entry| entry.message.contains("union Kept2326"))
-        .count();
-    assert_eq!(skipped, 1);
+    assert_eq!(caught.count("union Kept2326"), 1);
 }
 
 #[test]

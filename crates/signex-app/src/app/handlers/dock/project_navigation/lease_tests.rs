@@ -64,7 +64,8 @@ fn a_copy_landing_on_a_project_held_meanwhile_is_not_listed() {
     let copied = dir.path().join("Copied.snxsch");
     std::fs::write(&copied, b"x").unwrap();
     let warning = "copied into the project folder but not listed in the project";
-    let before = crate::diagnostics::logged_count(warning);
+    // The landing is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.update(Message::Project(ProjectMsg::AddExistingFilesCopied {
         project_id: id,
@@ -74,7 +75,7 @@ fn a_copy_landing_on_a_project_held_meanwhile_is_not_listed() {
 
     assert_eq!(listed(&app), ["top.snxsch"]);
     assert!(!app.document_state.is_document_dirty(&project));
-    assert_eq!(crate::diagnostics::logged_count(warning), before + 1);
+    assert_eq!(caught.count(warning), 1);
 }
 
 fn land_new_sheet(app: &mut Signex, path: PathBuf, patch: EntryPatch) {
@@ -93,7 +94,7 @@ fn a_new_sheet_landing_on_a_project_held_meanwhile_is_not_listed() {
     let fresh = dir.path().join("LateFresh.snxsch");
     std::fs::write(&fresh, b"x").unwrap();
     let warning = "LateFresh.snxsch was written in the project folder but not listed";
-    let before = crate::diagnostics::logged_count(warning);
+    let caught = crate::test_scope::OwnLines::begin();
 
     for patch in [
         EntryPatch::NoProjectFile,
@@ -104,7 +105,7 @@ fn a_new_sheet_landing_on_a_project_held_meanwhile_is_not_listed() {
 
     assert_eq!(listed(&app), ["top.snxsch"]);
     assert!(!app.document_state.is_document_dirty(&project));
-    assert_eq!(crate::diagnostics::logged_count(warning), before + 2);
+    assert_eq!(caught.count(warning), 2);
 }
 
 /// The worker already rewrote the saved project file: memory follows disk,
@@ -116,7 +117,7 @@ fn a_new_sheet_the_saved_project_already_lists_is_followed_with_a_warning() {
     let fresh = dir.path().join("Patched.snxsch");
     std::fs::write(&fresh, b"x").unwrap();
     let warning = "Added Patched.snxsch: the saved project file was patched by a write";
-    let before = crate::diagnostics::logged_count(warning);
+    let caught = crate::test_scope::OwnLines::begin();
 
     land_new_sheet(
         &mut app,
@@ -126,7 +127,7 @@ fn a_new_sheet_the_saved_project_already_lists_is_followed_with_a_warning() {
 
     assert_eq!(listed(&app), ["top.snxsch", "Patched.snxsch"]);
     assert!(!app.document_state.is_document_dirty(&project));
-    assert_eq!(crate::diagnostics::logged_count(warning), before + 1);
+    assert_eq!(caught.count(warning), 1);
 }
 
 /// The held project file the worker patched is not committed to project

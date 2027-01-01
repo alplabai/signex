@@ -12,6 +12,7 @@ use uuid::Uuid;
 use super::{app_workspace, sheet_with_net};
 use crate::app::Signex;
 use crate::app::handlers::menu::export::{build_export_scope, isolate_undeclared_current};
+use crate::test_scope::OwnLines;
 
 /// Sheet symbol "A" and "B" in `top.snxsch`, both placing `child.snxsch`.
 pub(crate) const PLACEMENT_A: u128 = 1;
@@ -310,11 +311,9 @@ fn save_as_forgets_the_placement_of_the_old_file() {
 }
 
 /// Messages-panel warnings about `dir`'s vanished placements.
-fn dead_placement_warnings(dir: &Path) -> usize {
-    let _ = crate::diagnostics::init_logging();
+fn dead_placement_warnings(caught: &OwnLines, dir: &Path) -> usize {
     let marker = dir.to_string_lossy().into_owned();
-    crate::diagnostics::recent_entries()
-        .iter()
+    (caught.lines().iter())
         .filter(|e| {
             e.message.contains(&marker) && e.message.contains("was opened through sheet placement")
         })
@@ -324,6 +323,8 @@ fn dead_placement_warnings(dir: &Path) -> usize {
 #[test]
 fn renaming_the_child_file_drops_its_placement_without_a_warning() {
     use crate::app::{Message, RenameDialogState, RenameMsg};
+    // The warning is raised by `&mut Signex` code only, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
     descend_by_canvas(&mut app, PLACEMENT_B);
@@ -349,11 +350,13 @@ fn renaming_the_child_file_drops_its_placement_without_a_warning() {
     assert!(renamed.exists(), "the file moved");
     assert_eq!(app.document_view.tab_placements.get(&child), None);
     assert_eq!(app.document_view.tab_placements.get(&renamed), None);
-    assert_eq!(dead_placement_warnings(dir.path()), 0);
+    assert_eq!(dead_placement_warnings(&caught, dir.path()), 0);
 }
 
 #[test]
 fn a_vanished_placement_is_reported_once_across_renders() {
+    // The raster jobs are planned on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, child) = placed_twice_on_disk(&dir);
     descend_by_canvas(&mut app, PLACEMENT_B);
@@ -390,11 +393,13 @@ fn a_vanished_placement_is_reported_once_across_renders() {
         placement_text(PLACEMENT_A)
     );
     assert_eq!(app.document_view.tab_placements.get(&child), None);
-    assert_eq!(dead_placement_warnings(dir.path()), 1);
+    assert_eq!(dead_placement_warnings(&caught, dir.path()), 1);
 }
 
 #[test]
 fn a_vanished_copy_of_a_declared_page_is_reported_too() {
+    // The raster jobs are planned on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
     descend_by_canvas(&mut app, PLACEMENT_B);
@@ -423,7 +428,7 @@ fn a_vanished_copy_of_a_declared_page_is_reported_too() {
     let _ = app.preview_raster_job();
 
     assert_eq!(job.ctx.sheets[job.ctx.current_sheet_index()].path, child);
-    assert_eq!(dead_placement_warnings(dir.path()), 1);
+    assert_eq!(dead_placement_warnings(&caught, dir.path()), 1);
 }
 
 /// `top` places `mid.snxsch` as M1 (uuid 1) and M2 (uuid 2); `mid` places

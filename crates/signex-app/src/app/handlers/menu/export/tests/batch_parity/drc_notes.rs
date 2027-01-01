@@ -73,15 +73,13 @@ fn run_drc_notes() -> Vec<String> {
         .pcb_board(&path)
         .cloned()
         .expect("the board is open");
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    // The finished run is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let task = app.start_pcb_drc(path, board);
     settle(&mut app, task);
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|e| e.id > since && is_note(&e.message))
-        .map(|e| e.message)
-        .collect()
+    let mut notes = caught.messages();
+    notes.retain(|line| is_note(line));
+    notes
 }
 
 #[test]

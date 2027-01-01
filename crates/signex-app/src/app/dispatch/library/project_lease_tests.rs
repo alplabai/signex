@@ -92,11 +92,12 @@ fn a_saved_primitive_does_not_attach_its_library_to_a_held_project() {
     let lib = dir.path().join("Attach.snxlib");
     crate::library::commands::create_library_file(&lib, &Default::default()).unwrap();
     let warning = "Attach.snxlib not attached: the project file is held";
-    let before = crate::diagnostics::logged_count(warning);
+    // The attach is refused by the app's handler, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     app.attach_library_for_path(&lib.join("symbols").join("r.snxsym"));
 
     assert!(app.document_state.projects[0].data.libraries.is_empty());
     assert!(!app.document_state.is_document_dirty(&project));
-    assert_eq!(crate::diagnostics::logged_count(warning), before + 1);
+    assert_eq!(caught.count(warning), 1);
 }

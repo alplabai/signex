@@ -244,7 +244,8 @@ fn a_setting_of_a_held_project_is_not_stored_and_says_why_once() {
     let _ = app.open_bom_studio_tab(id);
     let before = stored(&app);
     let line = format!("Not changed: HeldBomSetting.snxprj cannot be edited now. {HELD_REASON}");
-    let said = crate::diagnostics::logged_count(&line);
+    // Every edit is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     hold(&book, &project);
 
     send(&mut app, id, TabEvent::BuildQtyEdited("250".into()));
@@ -253,8 +254,7 @@ fn a_setting_of_a_held_project_is_not_stored_and_says_why_once() {
     assert_eq!(stored(&app), before);
     assert!(!is_unsaved(&app));
     // A line that wraps the hold's own would count too.
-    let now = crate::diagnostics::logged_count(&line);
-    assert_eq!(now, said + 1, "the hold is said once");
+    assert_eq!(caught.count(&line), 1, "the hold is said once");
 }
 
 /// The hover tips over the project overage box holding `typed`.

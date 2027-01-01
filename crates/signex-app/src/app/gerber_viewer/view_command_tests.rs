@@ -338,7 +338,8 @@ fn a_failed_recent_check_is_a_gerber_viewer_warning_from_the_catalog() {
     let _ = crate::diagnostics::said_on_this_thread();
     let marker = signex_types::object_id::short_id(&uuid::Uuid::now_v7());
     let why = format!("worker gone {marker}");
-    let mark = crate::diagnostics::newest_entry_id();
+    // The failed check is said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, _task) = Signex::new();
     app.document_view.gerber_viewer.now = Some(5);
     let _ = app.update(Message::from(GerberViewerMsg::RecentCheckFailed(
@@ -353,8 +354,8 @@ fn a_failed_recent_check_is_a_gerber_viewer_warning_from_the_catalog() {
     let expected = signex_i18n::Translatable::new(ids::GERBER_VIEWER_RECENT_CHECK_FAILED)
         .arg("why", why.as_str())
         .render_en_us();
-    let rows: Vec<_> = crate::diagnostics::entries_since(mark)
-        .entries
+    let rows: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|entry| entry.message.contains(&why))
         .collect();

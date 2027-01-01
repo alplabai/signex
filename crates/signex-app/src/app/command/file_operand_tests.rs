@@ -12,6 +12,7 @@ use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The tests share one log and one headless picker, so they take turns.
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -44,6 +45,13 @@ fn messages_since(mark: Option<u64>, needle: &str) -> Vec<String> {
         .entries
         .into_iter()
         .map(|entry| entry.message)
+        .filter(|message| message.contains(needle))
+        .collect()
+}
+
+/// The lines `caught` holds that name `needle`.
+fn messages_in(caught: &OwnLines, needle: &str) -> Vec<String> {
+    (caught.messages().into_iter())
         .filter(|message| message.contains(needle))
         .collect()
 }
@@ -228,16 +236,17 @@ fn an_unsupported_file_is_refused_with_its_reason_in_the_log_and_the_notice() {
     let file = dir.path().join("x.zq2155");
     let needle = "zq2155";
 
+    // Both routes refuse with the app, on this thread.
     let (mut by_dialog, answers) = headless_app();
-    let dialog_mark = log_mark();
+    let dialog_caught = OwnLines::begin();
     run_with_dialog(&mut by_dialog, &answers, MenuMessage::OpenProject, &file);
-    let dialog_log = messages_since(dialog_mark, needle);
+    let dialog_log = messages_in(&dialog_caught, needle);
 
     let (mut app, _) = headless_app();
     let id = command("open_document");
     let operand = format!("path={}", file.display());
     let args = CommandArgs::parse_operands(&id, &[operand.as_str()]).expect("operands");
-    let mark = log_mark();
+    let caught = OwnLines::begin();
     let (outcome, _) = app.run_operands(&id, &args);
 
     let CommandOutcome::Disabled { reason } = outcome else {
@@ -248,7 +257,7 @@ fn an_unsupported_file_is_refused_with_its_reason_in_the_log_and_the_notice() {
         reason.contains("unsupported file type: .zq2155"),
         "{reason}"
     );
-    let log = messages_since(mark, needle);
+    let log = messages_in(&caught, needle);
     assert!(
         log.iter()
             .any(|m| m.contains("Failed to open document path")),

@@ -377,6 +377,7 @@ mod tests {
     use signex_i18n::RenderTranslatable;
 
     use super::*;
+    use crate::test_scope::OwnLines;
 
     fn join_error_of(f: impl FnOnce() + Send + 'static) -> tokio::task::JoinError {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -418,7 +419,8 @@ mod tests {
     #[test]
     fn the_newest_render_failure_shows_the_card_and_reaches_messages() {
         let reason = "raster-1092-newest-unique-reason";
-        let before = crate::diagnostics::logged_count(reason);
+        // The failure is handled on this thread.
+        let caught = OwnLines::begin();
         let mut app = app_with_preview_at(5);
 
         app.handle_print_preview_raster_failed(5, reason);
@@ -426,17 +428,14 @@ mod tests {
         let notice = app.document_view.error_notice.as_ref().expect("error card");
         let detail = notice.detail.render_en_us();
         assert!(detail.contains(reason), "card names the reason: {detail}");
-        assert_eq!(
-            crate::diagnostics::logged_count(reason),
-            before + 1,
-            "one Messages entry"
-        );
+        assert_eq!(caught.count(reason), 1, "one Messages entry");
     }
 
     #[test]
     fn a_superseded_render_failure_is_dropped_silently() {
         let reason = "raster-1092-superseded-unique-reason";
-        let before = crate::diagnostics::logged_count(reason);
+        // A failure is handled on this thread, so a line would be seen here.
+        let caught = OwnLines::begin();
         let mut app = app_with_preview_at(6);
 
         app.handle_print_preview_raster_failed(5, reason);
@@ -445,11 +444,7 @@ mod tests {
             app.document_view.error_notice.is_none(),
             "no card for a stale render"
         );
-        assert_eq!(
-            crate::diagnostics::logged_count(reason),
-            before,
-            "nothing reaches Messages"
-        );
+        assert_eq!(caught.count(reason), 0, "nothing reaches Messages");
     }
 
     /// How many lines applying a one-page layout whose page prints
@@ -479,13 +474,11 @@ mod tests {
     /// How many Messages lines hold `words`, Fluent's isolation marks taken
     /// out and whitespace folded as Messages folds it. Each test below uses
     /// its own count, so its words are its own.
-    fn lines_saying(words: &str) -> usize {
+    fn lines_saying(caught: &OwnLines, words: &str) -> usize {
         let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
         let words = words.as_str();
-        let _ = crate::diagnostics::logged_count("");
-        crate::diagnostics::recent_entries()
-            .iter()
-            .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        (caught.messages().into_iter())
+            .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
             .filter(|message| message.contains(words))
             .count()
     }
@@ -511,14 +504,15 @@ mod tests {
              finish compiling",
             "the en-US wording"
         );
-        let before = lines_saying(words);
+        // Both layouts are applied on this thread.
+        let caught = OwnLines::begin();
         let quiet = lines_said_by_a_layout(0);
         assert_eq!(
             lines_said_by_a_layout(2),
             quiet + 1,
             "one warning for the unfinished notes"
         );
-        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+        assert_eq!(lines_saying(&caught, words), 1, "the preview's own words");
     }
 
     fn one_page_info() -> signex_output::PreviewPageInfo {
@@ -590,14 +584,15 @@ mod tests {
         let mut app = app_with_preview_at(1);
         let words = preview_line(&app, 1);
         let words = words.as_str();
-        let before = lines_saying(words);
+        // The pages are applied on this thread.
+        let caught = OwnLines::begin();
         let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
         assert_eq!(
             lines_said_by_two_pages(&mut app, 2, 1, 1),
             quiet + 1,
             "one warning for both pages"
         );
-        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+        assert_eq!(lines_saying(&caught, words), 1, "the preview's own words");
         assert_eq!(
             lines_said_by_two_pages(&mut app, 3, 1, 1),
             quiet + 1,
@@ -612,14 +607,15 @@ mod tests {
         let mut app = app_with_preview_at(1);
         let words = preview_line(&app, 3);
         let words = words.as_str();
-        let before = lines_saying(words);
+        // The pages are applied on this thread.
+        let caught = OwnLines::begin();
         let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
         assert_eq!(
             lines_said_by_two_pages(&mut app, 2, 0, 3),
             quiet + 1,
             "the page drawn later warns"
         );
-        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+        assert_eq!(lines_saying(&caught, words), 1, "the preview's own words");
         let more = Arc::new(vec![(1, drawn_page(3))]);
         let said = crate::diagnostics::said_on_this_thread();
         app.handle_print_preview_pages_rasterized(2, more);

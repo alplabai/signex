@@ -8,6 +8,7 @@ use super::super::queue::QuitFlush;
 use super::rebind::{Scene, scene};
 use super::rename_wait::{commands_in, deliver, run_later};
 use crate::app::handlers::menu::export::settle;
+use crate::test_scope::OwnLines;
 
 /// Long enough for every write here; no test waits for it to pass.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -77,11 +78,11 @@ fn a_line_queued_after_the_quit_flush_ended_is_said_as_not_written() {
     assert!(flush.run_within(LIMIT).is_empty());
     let journal = scene.old.join(".signex").join("agent-edits.jsonl");
     let needle = format!("a line for {} was not written", journal.display());
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     let late = scene.line("late");
     deliver(&mut scene, run_later(late));
 
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
     assert!(commands_in(&scene.old, &["late"]).is_empty());
 }

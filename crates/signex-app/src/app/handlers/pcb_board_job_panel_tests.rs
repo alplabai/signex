@@ -104,6 +104,8 @@ fn a_repour_report_waits_for_the_job_and_is_said_when_it_lands() {
     assert!(words.contains("9 polygon pours"), "{said}");
     assert_eq!(logged_count(&said), 0);
 
+    // The report is said when the job lands through `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     app.repour_board_in_view(false);
     let _held = app.update(Message::Ui(UiMsg::Noop));
     let ratsnest = &app.interaction_state.pcb_ratsnest;
@@ -113,7 +115,7 @@ fn a_repour_report_waits_for_the_job_and_is_said_when_it_lands() {
 
     land_jobs(&mut app);
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&path));
-    assert_eq!(logged_count(&said), 1, "said once the job landed");
+    assert_eq!(caught.count(&said), 1, "said once the job landed");
 }
 
 /// [`poured_board`] with more net-2 pours below it, `pours` in all: a pour

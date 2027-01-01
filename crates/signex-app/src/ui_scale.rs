@@ -210,9 +210,10 @@ mod prefs_file_tests {
             .tempdir()
             .unwrap();
         let path = prefs_in(&dir);
-        let before = crate::diagnostics::logged_count("snx-1228-none");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_ui_scale_pref_at(&path), 1.0);
-        assert_eq!(crate::diagnostics::logged_count("snx-1228-none"), before);
+        assert_eq!(caught.count("snx-1228-none"), 0);
     }
 
     #[test]
@@ -223,9 +224,10 @@ mod prefs_file_tests {
             .unwrap();
         let path = prefs_in(&dir);
         std::fs::write(&path, br#"{"ui_scale": 7.5}"#).unwrap();
-        let before = crate::diagnostics::logged_count("snx-1228-hi");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_ui_scale_pref_at(&path), 2.0);
-        assert_eq!(crate::diagnostics::logged_count("snx-1228-hi"), before + 1);
+        assert_eq!(caught.count("snx-1228-hi"), 1);
     }
 
     #[test]
@@ -236,8 +238,9 @@ mod prefs_file_tests {
             .unwrap();
         let path = prefs_in(&dir);
         std::fs::write(&path, br#"{"ui_scale": "huge"}"#).unwrap();
-        let before = crate::diagnostics::logged_count("snx-1228-bad");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_ui_scale_pref_at(&path), 1.0);
-        assert_eq!(crate::diagnostics::logged_count("snx-1228-bad"), before + 1);
+        assert_eq!(caught.count("snx-1228-bad"), 1);
     }
 }

@@ -15,6 +15,7 @@ use crate::app::{Message, ProjectGitMsg, Signex, TabInfo, TabKind, UiMsg};
 use crate::panels::history::{
     HistoryCommitMsg, HistoryPanelMsg, HistoryRenderMode, folder_missing_words,
 };
+use crate::test_scope::OwnLines;
 
 /// A repository with one commit whose sub-folder `board` holds the sheet.
 struct Disk {
@@ -97,13 +98,14 @@ fn agent() -> Origin {
     Origin::agent(Some(7))
 }
 
-/// How often Messages said that `folder`, or one inside it, is missing.
-/// Fluent closes the name with U+2069; other lines name the folder too.
-fn said_about(folder: &Path) -> usize {
+/// How often the `caught` lines said that `folder`, or one inside it, is
+/// missing. Fluent closes the name with U+2069; other lines name the folder
+/// too.
+fn said_about(caught: &OwnLines, folder: &Path) -> usize {
     let words = folder_missing_words(signex_i18n::I18n::en_us_ref(), folder).into_string();
     let up_to_the_name = words.split('\u{2069}').next().expect("the folder's name");
     assert!(up_to_the_name.ends_with(&folder.display().to_string()));
-    crate::diagnostics::logged_count(up_to_the_name)
+    caught.count(up_to_the_name)
 }
 
 #[test]
@@ -149,7 +151,8 @@ fn a_missing_folder_is_told_once_and_its_history_is_back_with_it() {
     let disk = Disk::new();
     let mut app = app_showing(&disk.sheet());
     refresh(&mut app);
-    let before = said_about(&disk.board());
+    // The reads answer in `update`, run by `settle_task` on this thread.
+    let caught = OwnLines::begin();
 
     disk.unplug();
     reload(&mut app);
@@ -158,7 +161,7 @@ fn a_missing_folder_is_told_once_and_its_history_is_back_with_it() {
     let shown = &app.document_view.panel_ctx.history;
     assert_eq!(shown.mode, HistoryRenderMode::FolderMissing(disk.board()));
     assert!(shown.entries.is_empty() && shown.repo.is_none());
-    assert_eq!(said_about(&disk.board()), before + 1);
+    assert_eq!(said_about(&caught, &disk.board()), 1);
 
     disk.plug_in();
     reload(&mut app);
@@ -168,7 +171,7 @@ fn a_missing_folder_is_told_once_and_its_history_is_back_with_it() {
 
     disk.unplug();
     reload(&mut app);
-    assert_eq!(said_about(&disk.board()), before + 2, "it went again");
+    assert_eq!(said_about(&caught, &disk.board()), 2, "it went again");
 }
 
 /// A symbol on the same missing drive is read on the library's route, which
@@ -179,7 +182,8 @@ fn a_library_tab_between_two_looks_does_not_repeat_the_line() {
     let mut app = app_showing(&disk.sheet());
     let symbol = disk.board().join("part.snxsym");
     show(&mut app, &symbol, TabKind::SymbolEditor(symbol.clone()));
-    let before = said_about(&disk.board());
+    // The reads answer in `update`, run by `settle_task` on this thread.
+    let caught = OwnLines::begin();
     disk.unplug();
 
     for (tab, expected) in [
@@ -192,7 +196,7 @@ fn a_library_tab_between_two_looks_does_not_repeat_the_line() {
         assert_eq!(mode(&app), &expected);
     }
 
-    assert_eq!(said_about(&disk.board()), before + 1);
+    assert_eq!(said_about(&caught, &disk.board()), 1);
 }
 
 #[test]
@@ -229,13 +233,14 @@ fn the_project_tab_adds_no_second_line_about_the_same_folder() {
         }));
         settle_task(app, task);
     };
-    let before = said_about(&disk.top());
+    // The reads answer in `update`, run by `settle_task` on this thread.
+    let caught = OwnLines::begin();
 
     disk.unplug();
     read(&mut app);
     read(&mut app);
     reload(&mut app);
-    assert_eq!(said_about(&disk.top()), before + 1);
+    assert_eq!(said_about(&caught, &disk.top()), 1);
 
     disk.plug_in();
     read(&mut app);
@@ -272,7 +277,8 @@ fn an_agent_looking_at_a_missing_folder_reads_and_says_nothing() {
     show(&mut app, &disk.sheet(), TabKind::Schematic);
     let project_id = app.document_state.projects[0].id;
     disk.unplug();
-    let before = said_about(&disk.top());
+    // No task is run, so anything said would be said on this thread.
+    let caught = OwnLines::begin();
 
     let (panel, tab) = app.with_origin(agent(), |app| {
         (
@@ -282,7 +288,7 @@ fn an_agent_looking_at_a_missing_folder_reads_and_says_nothing() {
     });
 
     assert_eq!((panel.units(), tab.units()), (0, 0));
-    assert_eq!(said_about(&disk.top()), before);
+    assert_eq!(said_about(&caught, &disk.top()), 0);
 }
 
 /// A headless run holds no person the panel could wait for.
