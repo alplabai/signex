@@ -236,8 +236,11 @@ The DRC results panel lists the last run's violations grouped by rule, each
 group with its count. A row shows the severity, what broke, the nets, the
 objects involved and the location; a click selects its objects and centres
 the view on it at the zoom in use (`show_drc_violation`). The filters (rule, layer, severity,
-Show waived) are `filter_drc_results`; its `layer` is a copper layer of the
-board, and another name is refused with the board's copper layers (#4120).
+Show waived) are view state of the panel. `filter_drc_results` answers with
+the rows its own filter passes and the total, and leaves the panel's filter,
+the view and the selection as they were (#4119); its `layer` is a copper
+layer of the board, and another name is refused with the board's copper
+layers (#4120).
 Waive opens a note field; its Waive
 stores the waiver with the note in the board (`waive_drc_violation`, one
 board undo step), and Unwaive takes it back (`unwaive_drc_violation`). A
