@@ -111,6 +111,7 @@ impl DocumentState {
                     editor.draft.take_saved_versions(&versions);
                     editor.draft.take_saved_models(&saved.models);
                     editor.draft.baseline = saved;
+                    editor.draft.is_baseline_saved = true;
                     editor.draft.cascade_owed = owed;
                     editor.is_dirty()
                 })

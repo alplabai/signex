@@ -740,6 +740,10 @@ impl LibraryAdapter for LocalGitAdapter {
         Ok(self.commit_pending_changes(message))
     }
 
+    fn held_file_stamp(&self) -> Option<crate::DiskStamp> {
+        self.known_stamp()
+    }
+
     fn take_held_back_files(&self) -> Vec<crate::adapter::HeldBackFile> {
         self.take_held_back()
     }

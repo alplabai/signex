@@ -34,6 +34,9 @@ pub struct FootprintDraft {
     /// before the load repairs are cleared, so a repaired footprint counts as
     /// changed.
     pub baseline: FootprintFile,
+    /// Whether `baseline` is what this editor last saved, not what it loaded:
+    /// the file may then hold another window's snap grids (#4566).
+    pub(crate) is_baseline_saved: bool,
     /// Which footprint within the file is currently being edited. The
     /// Footprint Library left-dock panel and the canvas tab strip drive this;
     /// defaults to the first footprint.
@@ -90,6 +93,7 @@ impl FootprintDraft {
         Self {
             file,
             baseline,
+            is_baseline_saved: false,
             active_idx: 0,
             content,
             // An arc repaired on load differs from what is on disk, so the

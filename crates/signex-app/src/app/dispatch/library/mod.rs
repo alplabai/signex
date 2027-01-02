@@ -56,6 +56,7 @@ mod document_options;
 #[cfg(test)]
 mod edit_modal_tests;
 mod editor;
+pub(crate) use editor::rewrite_unmounted;
 #[cfg(test)]
 mod editor_reads_tests;
 mod external_edits;

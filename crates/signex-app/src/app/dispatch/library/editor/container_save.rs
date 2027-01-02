@@ -70,6 +70,15 @@ fn rewrite_primitive_file(
     if let SaveLibrary::Mounted(adapter) | SaveLibrary::Opened(adapter) = library {
         return adapter.rewrite_file_locked(path, commit_message, rewrite);
     }
+    rewrite_unmounted(path, rewrite)
+}
+
+/// Rewrite the primitive or library file at `path` through no open library,
+/// and commit nothing.
+pub(crate) fn rewrite_unmounted(
+    path: &std::path::Path,
+    rewrite: &mut signex_library::FileRewrite<'_>,
+) -> Result<bool, LibraryError> {
     // A file opened on its own may still sit in a library another
     // window has mounted; take that library's lock too.
     match signex_library::enclosing_library_file(path) {

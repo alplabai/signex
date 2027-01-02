@@ -6,22 +6,30 @@
 //! comes from the version read, not from a second read of the file.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
+use signex_io::StoreKey;
+use signex_vcs::VersionRead;
 
 use super::save_port::{
-    PortSaveMsg, StoreSave, UnboundSave, admit_replace, land_and_run_queued, written_by_the_store,
+    PortSaveMsg, StoreSave, UnboundSave, admit_replace, land_and_run_queued, no_store,
+    written_by_the_store,
 };
-use super::store_write::{SaveExpect, StoreWrite};
-use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
+use super::store_write::{SaveExpect, StoreWrite, read_version};
+use crate::app::core::ports::admission::Admitted;
+use crate::app::core::ports::effect::{InstalledPorts, SAVE_OVERDUE_AFTER};
 use crate::app::document_read::ReadRequest;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::restore_job::{EditStamp, KnownContent, RestoreFailure, RestoredFile, Revision};
-use crate::app::state::ErrorNotice;
+use crate::app::restore_job::{
+    EditStamp, KnownContent, Replaceable, RestoreFailure, RestoredFile, Revision,
+};
 use crate::app::state::document_kinds::ReadAs;
+use crate::app::state::{ErrorNotice, NotLetIn, key_in_project};
 use crate::app::{Message, Signex};
 use crate::autosave::SaveHold;
 use crate::ignore::IgnoreResult as _;
@@ -77,8 +85,34 @@ pub(super) enum RestoreRoute {
     /// The document store.
     Store(Box<StoreSave>),
     /// The library's own writer (`RestoreJob`), for a symbol, footprint or library file,
-    /// asked by the subject and claimed on the save ledger.
-    Library(Subject, SaveClaim),
+    /// asked by the subject and claimed on the save ledger; the version comes from the
+    /// project's history.
+    Library(Subject, SaveClaim, VersionSource),
+}
+
+/// A file's versions in its project's history, read through the port.
+pub(crate) struct VersionSource {
+    ports: Arc<InstalledPorts>,
+    document: StoreKey,
+    deadline: Instant,
+}
+
+impl VersionSource {
+    /// The file's bytes at `revision`, read under `admitted`, the admission
+    /// of the restore that asks; else why not. Blocking.
+    pub(crate) fn read(
+        self,
+        admitted: Option<&Admitted>,
+        revision: &str,
+    ) -> Result<Vec<u8>, String> {
+        let admitted = admitted.ok_or("it was not admitted")?;
+        let read = VersionRead {
+            document: self.document,
+            revision: revision.to_owned(),
+            deadline: self.deadline,
+        };
+        read_version(&self.ports, admitted, read)
+    }
 }
 
 /// How a restore of the file at `path`, read back as `read_as`, goes, for
@@ -96,19 +130,45 @@ fn route_of(app: &Signex, path: &Path, read_as: ReadAs, asked_by: Subject) -> Re
         return Ok(RestoreRoute::Store(Box::new(save)));
     }
 
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
     let stamp = app.admit_into_project_folder(path, &asked_by)?;
+    let document = (app.document_state.project_owning(path))
+        .and_then(|project| key_in_project(project.dir(), path))
+        .ok_or_else(|| NotLetIn::NoKey.of_save(path))?;
+    let version = VersionSource {
+        ports,
+        document,
+        deadline: Signex::path_op_deadline(),
+    };
     let claim = app.document_state.document_saves.claim(path, stamp);
-    Ok(RestoreRoute::Library(asked_by, claim))
+    Ok(RestoreRoute::Library(asked_by, claim, version))
+}
+
+/// What a restore of `revision` may replace, `asked_over` being the
+/// unreadable content the person was asked about.
+pub(super) fn replaceable(
+    app: &Signex,
+    revision: &Revision,
+    asked_over: Option<ContentHash>,
+) -> Replaceable {
+    let path = &revision.full_path;
+    Replaceable {
+        known: known_content(app, path, revision.kind),
+        asked_over,
+        is_read_again: matches!(revision.kind, ReadAs::Library)
+            && app.library.refresh_in_flight(path),
+    }
 }
 
 /// What the app last read from or wrote to the file at `path`, which its
-/// library's writer restores (#4566); nothing for a library that is not open
-/// or was never read.
-pub(super) fn known_content(app: &Signex, path: &Path, read_as: ReadAs) -> Option<KnownContent> {
+/// library's writer restores (#4566); nothing for a library that is not open,
+/// or whose tables are not from the file the app last saw there.
+fn known_content(app: &Signex, path: &Path, read_as: ReadAs) -> Option<KnownContent> {
     match read_as {
         ReadAs::Library => {
-            let stamp = app.library.library_at(path)?.observed_stamp?;
-            Some(KnownContent::Library(stamp))
+            let library = app.library.library_at(path)?;
+            let stamp = library.observed_stamp?;
+            (library.dangling.read_stamp == Some(stamp)).then_some(KnownContent::Library(stamp))
         }
         ReadAs::File(reader) => reader.known_content(&app.document_state, path),
     }

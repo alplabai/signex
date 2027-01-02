@@ -17,6 +17,7 @@ mod cache_refresh_tests;
 mod cascade;
 pub(super) use cascade::{OtherLibrary, cascade_saved_model, other_library};
 mod container_save;
+pub(crate) use container_save::rewrite_unmounted;
 #[cfg(test)]
 mod footprint_preset_tests;
 #[cfg(test)]

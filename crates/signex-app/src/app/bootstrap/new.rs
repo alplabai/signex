@@ -930,6 +930,7 @@ impl Signex {
                 stand_in_texts: Default::default(),
                 raster_queue: Default::default(),
                 error_notice: None,
+                unreadable_restore: None,
                 queued_notices: Default::default(),
                 disk_card_recheck: None,
                 netlist_incomplete_prompt: None,

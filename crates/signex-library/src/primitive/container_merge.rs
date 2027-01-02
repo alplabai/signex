@@ -219,12 +219,14 @@ impl FootprintFile {
         changed_uuids(&self.footprints, &baseline.footprints)
     }
 
-    /// The footprint counterpart of [`SymbolFile::holds_content_of`]. The
-    /// snap grids and embedded models are not compared either: a save merges
-    /// them differently from the footprints, so they may differ after it.
+    /// The footprint counterpart of [`SymbolFile::holds_content_of`], with the
+    /// embedded models. The snap grids are not compared: a save keeps another
+    /// window's, so the file may hold others than its editor
+    /// ([`Self::holds_grids_of`]).
     pub fn holds_content_of(&self, baseline: &FootprintFile) -> bool {
         self.display_name == baseline.display_name
             && same_items(&self.footprints, &baseline.footprints)
+            && self.embeds_models_of(baseline)
     }
 
     /// The footprint counterpart of [`SymbolFile::merge_into`].
@@ -356,6 +358,26 @@ mod tests {
         let mut theirs = disk;
         theirs.footprints[0].description = "theirs".into();
         assert!(!theirs.holds_content_of(&loaded));
+    }
+
+    /// #4566: an entry the footprints attach is compared, one left behind by
+    /// a detach is not: a save drops it.
+    #[test]
+    fn a_footprint_file_is_compared_with_the_models_it_attaches() {
+        let fp = footprint("Y");
+        let mut loaded = FootprintFile::from_footprint(fp.clone());
+        (loaded.attach_step_model(fp.uuid, "y.step", b"ISO-10303-21;")).expect("attached");
+        let text = loaded.to_toml_string().unwrap();
+        let disk = FootprintFile::from_bytes(text.as_bytes()).unwrap();
+        assert!(disk.holds_content_of(&loaded));
+
+        let mut taken_out = disk.clone();
+        taken_out.models = Default::default();
+        assert!(!taken_out.holds_content_of(&loaded));
+
+        let mut left_behind = disk;
+        left_behind.models.insert_step("z.step", b"another");
+        assert!(left_behind.holds_content_of(&loaded));
     }
 
     #[test]

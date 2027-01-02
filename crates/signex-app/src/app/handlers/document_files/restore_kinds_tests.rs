@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
-use signex_library::{FORMAT_TOKEN, LibraryFile, LibrarySection, SnxlibManifest};
+use signex_library::{
+    FORMAT_TOKEN, FootprintFile, FpGrid, LibraryFile, LibrarySection, SnxlibManifest,
+};
 
 use super::restore_commit_tests::{
     commit_revision, finish_restore, footprint_text, open_editor, symbol_text,
@@ -21,6 +23,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::state::NoticeAction;
 use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{Message, OverlayMsg, Signex, TabInfo, TabKind};
+use crate::library::messages::LibraryMessage;
 use crate::persist::ContentHash;
 
 const DCDC: &str =
@@ -336,7 +339,14 @@ fn a_library_files_restore_over_an_outside_change_is_refused() {
         let asks =
             matches!(&card.action, Some(NoticeAction::DiskChanged { path: p, .. }) if *p == path);
         // A library is no document, so there is nothing to overwrite with.
-        assert_eq!(asks, name != "parts.snxlib", "{name}: {card:?}");
+        let is_document = name != "parts.snxlib";
+        assert_eq!(asks, is_document, "{name}: {card:?}");
+        let way_on = if is_document {
+            "It was not restored. Reload, then restore again."
+        } else {
+            "so it was not restored. Restore again once its tab shows"
+        };
+        assert!(said.contains(way_on), "{name}: {said}");
         let is_saving = s.app.document_state.document_saves.is_saving(&path);
         assert!(!is_saving, "{name}: nothing is held");
     }
@@ -360,7 +370,7 @@ fn a_library_file_saved_with_no_commit_is_restored_over() {
 }
 
 /// What the first restore wrote is known to the app: the next one is not
-/// taken for an outside change.
+/// taken for an outside change, and asks about no unsaved edits.
 #[test]
 fn a_library_file_is_restored_twice_in_a_row() {
     for name in LIBRARY {
@@ -372,6 +382,8 @@ fn a_library_file_is_restored_twice_in_a_row() {
 
         restore_shown(&mut s, &sha);
         assert_eq!(on_disk(&path), first, "{name}");
+        let is_unsaved = s.app.document_state.is_document_dirty(&path);
+        assert!(!is_unsaved, "{name}: the restored version is in the file");
         restore_shown(&mut s, &newer);
         assert_eq!(on_disk(&path), second, "{name}");
         assert!(s.app.document_view.error_notice.is_none(), "{name}");
@@ -410,6 +422,198 @@ fn a_library_file_the_app_has_not_read_is_not_restored() {
         let said = said(&s.app);
         assert!(said.contains("was not read"), "{name}: {said}");
     }
+}
+
+/// What a merge by another program leaves in a file: no kind reads it.
+const MARKERS: &str = "<<<<<<< ours\n=======\n>>>>>>> theirs\n";
+
+/// The restore was refused because the file cannot be read, and the card
+/// names the way on.
+fn assert_asks_over_unreadable(s: &Scene, name: &str) {
+    let said = said(&s.app);
+    for part in [
+        "could not be read as it is on disk, so it was not restored",
+        "Restoring this version again replaces the file",
+    ] {
+        assert!(said.contains(part), "{name}: {said}");
+    }
+}
+
+/// A file that cannot be read is replaced by the same restore asked again
+/// (#4566).
+#[test]
+fn a_library_file_broken_on_disk_is_restored_by_the_second_click() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        std::fs::write(&path, MARKERS).expect("another program's merge");
+
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), MARKERS, "{name}");
+        assert_asks_over_unreadable(&s, name);
+
+        s.app.document_view.close_error_notice();
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), first, "{name}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+/// The second click answers for the bytes the first one met, and for the
+/// version it picked.
+#[test]
+fn a_library_file_broken_another_way_asks_again() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = two_versions(&mut s, name, &first, &library_text(name, "other"));
+        let other = commit_revision(s.dir.path(), &path, &library_text(name, "newest"));
+        std::fs::write(&path, &second).expect("a save");
+        open_library_file(&mut s, name, &path);
+        std::fs::write(&path, MARKERS).expect("another program's merge");
+        restore_shown(&mut s, &sha);
+        assert_asks_over_unreadable(&s, name);
+
+        let again = format!("{MARKERS}{MARKERS}");
+        std::fs::write(&path, &again).expect("another program's merge");
+        for picked in [&sha, &other] {
+            s.app.document_view.close_error_notice();
+            restore_shown(&mut s, picked);
+            assert_eq!(on_disk(&path), again, "{name}");
+            assert_asks_over_unreadable(&s, name);
+        }
+    }
+}
+
+/// Over unsaved edits the restore is confirmed once: the click that answers
+/// for the broken file is not taken for a new question.
+#[test]
+fn a_dirty_symbols_restore_over_a_broken_file_asks_each_question_once() {
+    let mut s = scene();
+    let (sha, path, first) = with_symbol(&mut s);
+    let editor = s.app.document_state.symbol_editors.get_mut(&path);
+    editor.expect("it is open").mark_dirty();
+    s.app.document_state.mark_document_dirty(&path);
+    std::fs::write(&path, MARKERS).expect("another program's merge");
+
+    restore_shown(&mut s, &sha);
+    assert!(s.app.document_view.error_notice.is_none(), "the row asks");
+    restore_shown(&mut s, &sha);
+    assert_asks_over_unreadable(&s, "part.snxsym");
+    assert!(s.app.document_state.is_document_dirty(&path), "it is kept");
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// What the poll of the open libraries finds, up to its end.
+fn poll_libraries(s: &mut Scene) {
+    use crate::library::external_poll::{PollOutcome, libraries_changed};
+    let changed = libraries_changed(&s.app.library.watched_libraries());
+    assert!(!changed.is_empty(), "the poll sees the outside change");
+    let polled = LibraryMessage::ExternalEditsPolled(PollOutcome::Changed(changed));
+    let task = s.app.update(Message::Library(polled));
+    settle(&mut s.app, task);
+}
+
+/// The poll takes note of a library file it cannot read and keeps the older
+/// tables: what the file holds is still not known, so the restore asks.
+#[test]
+fn a_broken_library_the_poll_has_passed_is_not_taken_as_known() {
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    let opened_as = s
+        .app
+        .library
+        .library_at(&path)
+        .expect("open")
+        .observed_stamp;
+    std::fs::write(&path, MARKERS).expect("another program's merge");
+    poll_libraries(&mut s);
+    let seen = s
+        .app
+        .library
+        .library_at(&path)
+        .expect("open")
+        .observed_stamp;
+    assert_ne!(seen, opened_as, "the poll is done with it");
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), MARKERS);
+    assert_asks_over_unreadable(&s, name);
+    s.app.document_view.close_error_notice();
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// An outside change the poll read is known, as the tab shows it.
+#[test]
+fn a_changed_library_the_poll_has_read_is_restored_over() {
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    std::fs::write(&path, library_text(name, "theirs")).expect("an outside change");
+    poll_libraries(&mut s);
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// A library whose file moved on and is being read again, as after a write of
+/// the app itself, is not told to have changed on disk.
+#[test]
+fn a_library_being_read_again_says_to_try_in_a_moment() {
+    use crate::library::refresh::RefreshFollowUp;
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    let written = library_text(name, "just written");
+    std::fs::write(&path, &written).expect("a write");
+    let started = s.app.library.begin_refresh(&path, RefreshFollowUp::Nothing);
+    started.expect("it is read again");
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), written);
+    let said = said(&s.app);
+    assert!(said.contains("is being read again"), "{said}");
+    assert!(said.contains("Try again in a moment"), "{said}");
+    assert!(!said.contains("changed on disk"), "{said}");
+}
+
+/// The footprint file `second`, open with its first version committed, and
+/// `theirs` written over it by another program: the restore is refused.
+fn refuse_over_footprint_change(second: &str, theirs: &str) {
+    let name = "part.snxfpt";
+    let mut s = scene();
+    let (sha, path) = library_file(&mut s, name, &library_text(name, "old"), second);
+    std::fs::write(&path, theirs).expect("an outside change");
+    restore_shown(&mut s, &sha);
+
+    assert_eq!(on_disk(&path), theirs);
+    let said = said(&s.app);
+    assert!(said.contains("It was not restored"), "{said}");
+}
+
+/// Another program changed only the snap grids, or only an embedded model.
+#[test]
+fn a_footprint_restore_over_changed_grids_or_models_is_refused() {
+    let read = |text: &str| FootprintFile::from_bytes(text.as_bytes()).expect("a footprint file");
+    let text = |file: &FootprintFile| file.to_toml_string().expect("encode");
+    let plain = read(&library_text("part.snxfpt", "new"));
+    let mut with_grid = plain.clone();
+    with_grid.grids = vec![FpGrid::base(), FpGrid::base()];
+    refuse_over_footprint_change(&text(&plain), &text(&with_grid));
+
+    let mut with_model = plain;
+    let uuid = with_model.footprints[0].uuid;
+    (with_model.attach_step_model(uuid, "part.step", b"ISO-10303-21;")).expect("attached");
+    let mut without = with_model.clone();
+    without.models = Default::default();
+    refuse_over_footprint_change(&text(&with_model), &text(&without));
 }
 
 /// The files the document store restores. No kind claims `.txt`, so no sheet
@@ -594,7 +798,11 @@ fn no_kind_is_restored_while_the_folder_is_being_bound() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn every_restore_answers_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 11] = [
+    let checks: [fn(); 15] = [
+        a_library_file_broken_on_disk_is_restored_by_the_second_click,
+        a_library_file_broken_another_way_asks_again,
+        a_broken_library_the_poll_has_passed_is_not_taken_as_known,
+        a_footprint_restore_over_changed_grids_or_models_is_refused,
         a_library_files_restore_is_claimed_and_records_no_baseline,
         a_library_files_version_that_does_not_parse_is_not_restored,
         a_library_files_restore_over_an_outside_change_is_refused,

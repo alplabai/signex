@@ -132,7 +132,6 @@ fn restore(kind: RestoreKind, path: &Path) -> Result<RestoreJobDocument, Restore
 
 fn revision(kind: RestoreKind, path: &Path) -> Revision {
     Revision {
-        project_root: path.parent().expect("a folder").to_path_buf(),
         rel_path: path.file_name().expect("a name").into(),
         full_path: path.to_path_buf(),
         sha: SHA.into(),

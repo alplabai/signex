@@ -73,6 +73,11 @@ impl FootprintFile {
             Vec::new()
         }
     }
+
+    /// Whether a save writes the same grids for both files.
+    pub fn holds_grids_of(&self, other: &Self) -> bool {
+        self.grids_to_write() == other.grids_to_write()
+    }
 }
 
 /// A colour as `#rrggbbaa` text.
