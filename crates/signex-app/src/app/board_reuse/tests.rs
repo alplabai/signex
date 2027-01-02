@@ -21,6 +21,7 @@ use crate::app::{ContextAction, ContextMenuMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_scope::OwnLines;
 
 const CH_A: Uuid = Uuid::from_u128(0xca);
 const CH_B: Uuid = Uuid::from_u128(0xcb);
@@ -624,12 +625,12 @@ fn a_menu_save_of_a_selection_with_nothing_a_block_holds_is_refused() {
     app.open_pcb_tab(path, "board".into(), pcb);
     let zone = Uuid::from_u128(0x41);
     app.select_pcb_items(&[pcb_geom::ItemRef::Zone { zone, kind }]);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let task = app.update(Message::Menu(MenuMessage::command(
         "save_board_reuse_block",
     )));
     settle(&mut app, task);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter()
             .any(|e| e.message.contains("a block needs at least one footprint")),
@@ -757,17 +758,13 @@ fn an_agent_places_a_block_around_the_component_its_uuid_names() {
 /// The menu's Place row sent with U2 selected, its task settled.
 fn place_on_u2(app: &mut Signex, name: &str) -> Vec<String> {
     click(app, 49.0, 50.0, ClickMode::Replace);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let place = ReuseBlockMsg::PlaceRequested {
         name: name.to_string(),
     };
     let task = app.update(Message::Pcb(crate::app::PcbMsg::ReuseBlock(place)));
     settle(app, task);
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|e| e.message)
-        .collect()
+    caught.messages()
 }
 
 /// A menu Place is refused at once, as it always was, while the project's
@@ -919,9 +916,10 @@ fn a_block_not_written_says_why_after_a_long_path() {
         vias: 0,
     };
 
+    let caught = OwnLines::begin();
     app.report_block_written(&saved, Err("disk full zq3491".into()));
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &file,
         ": disk full zq3491. It can be placed until Signex closes."
     ));

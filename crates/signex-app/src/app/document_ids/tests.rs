@@ -11,6 +11,7 @@ use super::{DocumentKind, DocumentTarget, HeaderRead};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{SHEET, answer, app_with, path, uid};
 use crate::app::state::LoadedProject;
+use crate::test_scope::OwnLines;
 
 fn temp_dir() -> tempfile::TempDir {
     tempfile::Builder::new()
@@ -475,7 +476,7 @@ fn a_query_on_an_unloaded_sheet_loads_it_for_the_answer_and_drops_it() {
 
 #[test]
 fn an_unreadable_sheet_is_named_and_the_read_is_refused() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = temp_dir();
     let mut app = app_with_files(dir.path());
     std::fs::write(dir.path().join("Sub.snxsch"), "not a sheet").unwrap();
@@ -495,7 +496,8 @@ fn an_unreadable_sheet_is_named_and_the_read_is_refused() {
         "{outcome:?}"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Sub.snxsch") && e.message.contains("could not be read"))
     );
@@ -853,7 +855,7 @@ fn a_headless_query_does_not_move_the_documents_epoch() {
 /// opens, with no agent asking.
 #[test]
 fn opening_a_copied_file_repairs_and_warns_at_once() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = temp_dir();
     let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
     write_sheet_file(&a, uid(SHEET));
@@ -872,7 +874,8 @@ fn opening_a_copied_file_repairs_and_warns_at_once() {
     assert_eq!(id(&a), uid(SHEET), "the first opened keeps its id");
     assert_ne!(id(&b), uid(SHEET), "the copy is repaired on open");
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("b.snxsch") && e.message.contains("same document id"))
     );
@@ -997,7 +1000,7 @@ fn undo_and_redo_keep_a_footprint_files_live_id() {
 
 #[test]
 fn a_parked_dirty_sheet_keeps_its_id_against_a_copy_opened_later() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = temp_dir();
     let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
     write_sheet_file(&a, uid(SHEET));
@@ -1041,7 +1044,8 @@ fn a_parked_dirty_sheet_keeps_its_id_against_a_copy_opened_later() {
     let copy = app.document_state.engines[&b].document().uuid;
     assert_ne!(copy, uid(SHEET), "the copy was given a new id");
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("b.snxsch") && e.message.contains("same document id")),
         "Messages says so"

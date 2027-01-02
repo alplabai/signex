@@ -9,6 +9,7 @@ use signex_types::pcb::Point;
 
 use super::copper_tests::{app_with_board, board_of, id, live, run, run_operands};
 use crate::app::command::{CommandOutcome, translator};
+use crate::test_scope::OwnLines;
 
 /// The board after `command` from operands with `operands` on a fresh app.
 fn by_operands(command: &str, operands: &[&str]) -> String {
@@ -121,10 +122,10 @@ fn a_translated_refusal_is_said_in_messages_as_before() {
     let (mut app, path) = app_with_board(dir.path());
     let before = live(&app, &path);
     app.select_pcb_items(&[ItemRef::Via(id(20))]);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     run(&mut app, "gloss_selected_routes");
     assert_eq!(live(&app, &path), before);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|e| e
             .message

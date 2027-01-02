@@ -5,6 +5,7 @@
 
 use super::tests::{app_with_notebook, body, send};
 use super::{NotebookMsg, ViewMode};
+use crate::test_scope::OwnLines;
 use signex_notebook::Reference;
 
 /// A notebook with two ripple readings of `+3V3`.
@@ -243,7 +244,7 @@ fn assert_export_refused(
 ) {
     // Fluent isolates the arguments, so the needle is the fixed text.
     let needle = "is still being read; export again when it shows";
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let said = crate::diagnostics::said_on_this_thread();
     send(
         app,
@@ -254,7 +255,7 @@ fn assert_export_refused(
     );
     assert!(!path.exists(), "a timeline not shown was written");
     assert_eq!(crate::diagnostics::said_on_this_thread(), said + 1);
-    assert!(crate::diagnostics::logged_count(needle) > before);
+    assert!(caught.count(needle) > 0);
 }
 
 /// #3390, Q10: another target's tab pressed, Export CSV before the compile

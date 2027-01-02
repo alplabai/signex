@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_scope::OwnLines;
 
 #[test]
 fn a_project_without_a_board_has_nothing_to_read() {
@@ -32,10 +33,11 @@ fn a_refused_execute_says_why_after_a_long_path() {
     let sheet = crate::diagnostics::long_test_dir().join("annotated.snxsch");
     let (mut app, _task) = crate::app::Signex::new();
     let why = app.sheet_write_refusal_text(SheetWriteRefusal::ReadOnly(sheet.clone()));
+    let caught = OwnLines::begin();
 
     let _task = app.refuse_back_annotate_execute(why);
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &sheet,
         "opened read-only (a newer format), so it cannot be changed."
     ));
@@ -60,13 +62,11 @@ fn a_library_that_did_not_open_says_why_after_a_long_path() {
         library_errors: vec![(library.clone(), "not a library zq3491".into())],
     };
 
+    let caught = OwnLines::begin();
     let _ = app.update(crate::app::Message::from(BackAnnotateMsg::Read {
         job: 1,
         result: Ok(Arc::new(read)),
     }));
 
-    assert!(crate::diagnostics::said_whole(
-        &library,
-        "did not open: not a library zq3491"
-    ));
+    assert!(caught.said_whole(&library, "did not open: not a library zq3491"));
 }

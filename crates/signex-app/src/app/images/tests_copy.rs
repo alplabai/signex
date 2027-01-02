@@ -19,6 +19,7 @@ use super::tests::{answered, app_in, empty_sheet, images, place, png, undo, writ
 use crate::app::handlers::editing_commands::net_color_driver::{add_sheet_with, is_dirty};
 use crate::app::{EditMsg, FileMsg, Message, Signex};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// Save the sheet at `target` (from `save_as_from` for a Save As) and land
 /// every message the save yields, the copies included.
@@ -533,12 +534,12 @@ fn the_print_preview_says_which_image_file_it_left_out() {
         sheet_naming("assets/images/preview-gone-3249.png", "ab"),
     );
     let needle = "preview-gone-3249.png was not embedded";
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
 
     let task = app.handle_print_preview_requested();
     crate::app::handlers::menu::export::settle(&mut app, task);
 
-    assert!(crate::diagnostics::logged_count(needle) > before, "said");
+    assert!(caught.count(needle) > 0, "said");
 }
 
 fn is_copies_written(message: &Message) -> bool {

@@ -13,6 +13,7 @@ use crate::app::handlers::menu::export::tests as fx;
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::{Message, Signex};
 use crate::extension::{EditKind, EditRequest, Extension, ExtensionHost, LeaseRefused};
+use crate::test_scope::OwnLines;
 
 /// The reason the holder gives.
 pub(crate) const HELD_REASON: &str = "held by another editor";
@@ -124,17 +125,10 @@ fn revision(app: &Signex) -> u64 {
     app.document_state.engines[&top()].revision()
 }
 
-fn logged(needle: &str) -> usize {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|entry| entry.message.contains(needle))
-        .count()
-}
-
 #[test]
 fn a_drag_on_a_held_sheet_is_refused_with_the_reason_and_changes_nothing() {
     let (mut app, main, book) = held_app();
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     hold(&book, &top());
     let (before, at) = (wire_end(&app), revision(&app));
     drag(&mut app, main);
@@ -144,7 +138,7 @@ fn a_drag_on_a_held_sheet_is_refused_with_the_reason_and_changes_nothing() {
     assert!(!app.document_state.is_document_dirty(&top()));
     assert!(asked(&book, &top()).contains(&EditKind::Edit));
     let line = "Not changed: top.snxsch cannot be edited now. held by another editor";
-    assert!(logged(line) >= 1, "the reason is in Messages");
+    assert!(caught.count(line) >= 1, "the reason is in Messages");
 
     // Let go: the same drag edits the sheet.
     release(&book);

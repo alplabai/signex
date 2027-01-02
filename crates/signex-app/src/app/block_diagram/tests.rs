@@ -14,6 +14,7 @@ use super::{BlockDiagramMsg, TabEvent};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex, TabKind};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 fn app_in(dir: &tempfile::TempDir) -> Signex {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -384,14 +385,12 @@ fn a_failed_save_says_why_after_a_long_path() {
     assert_eq!(new_diagram(&mut app), path);
     assert!(path.as_os_str().len() > 100, "{}", path.display());
 
+    let caught = OwnLines::begin();
     let task = send(&mut app, &path, TabEvent::SavePressed);
     TaskDriver::new().settle(&mut app, task).expect("settles");
 
     assert_eq!(std::fs::read(&path).unwrap(), b"keep me");
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "failed: a file is already at the path"
-    ));
+    assert!(caught.said_whole(&path, "failed: a file is already at the path"));
 }
 
 /// #3491: the saved line comes from the catalog and names the whole path.
@@ -401,12 +400,13 @@ fn a_save_says_so_with_the_whole_path() {
     let mut app = app_in(&dir);
     let path = new_diagram(&mut app);
     let _ = add_block(&mut app, &path);
+    let caught = OwnLines::begin();
 
     let task = send(&mut app, &path, TabEvent::SavePressed);
     TaskDriver::new().settle(&mut app, task).expect("settles");
 
     assert!(!app.document_state.is_document_dirty(&path));
-    assert!(crate::diagnostics::said_whole(&path, "Saved "));
+    assert!(caught.said_whole(&path, "Saved "));
 }
 
 /// #3491: a read that failed gives the catalog's reason to Messages, after
@@ -420,12 +420,13 @@ fn a_failed_open_says_why_after_a_long_path_and_in_the_notice() {
     let path = dir.path().join("Changed.snxblk");
     let reason = "the file changed on disk since it was opened or saved";
 
+    let caught = OwnLines::begin();
     let _ = app.update(Message::from(BlockDiagramMsg::Read {
         path: path.clone(),
         result: Err(super::FileFailure::Changed),
     }));
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &path,
         &format!("Open of {} failed: {reason}", path.display())
     ));

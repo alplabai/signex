@@ -23,6 +23,7 @@ use crate::app::handlers::menu::export::tests::sheet_with_net;
 use crate::app::{Message, Signex, TabKind};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The project in `dir` with its sheet, which has R1, open in a tab.
 pub(super) fn app_with_tab(dir: &Path) -> Signex {
@@ -118,7 +119,7 @@ fn a_sheet_read_again_before_the_first_file_starts_the_run_again() {
 
 #[test]
 fn a_sheet_read_again_with_no_time_left_writes_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_with_tab(dir.path());
     app.agent.read_wait = Duration::ZERO;
@@ -131,7 +132,7 @@ fn a_sheet_read_again_with_no_time_left_writes_nothing() {
     let job = dir.path().join("fab.snxout");
     assert!(app.output_jobs().runs.running(&job).is_none(), "it ended");
     let project = app.document_state.projects[0].path.display().to_string();
-    let entries = crate::diagnostics::recent_entries();
+    let entries = caught.lines();
     let is_said = |text: &str| text.contains("Nothing was written") && text.contains(&project);
     assert!(entries.iter().any(|entry| is_said(&entry.message)));
 }

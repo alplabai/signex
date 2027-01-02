@@ -18,6 +18,7 @@ use super::CompareBoardMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// Parts on the root sheet: R1 (10k) and R2 (4k7).
 const R1: Uuid = Uuid::from_u128(0x101);
@@ -711,16 +712,14 @@ fn compare_says_why_a_library_did_not_open_after_a_long_path() {
     state.job = 1;
     state.phase = crate::app::update_pcb::Phase::Computing;
     rig.app.ui_state.compare_board = Some(Box::new(state));
+    let caught = OwnLines::begin();
 
     let _task = rig.app.update(Message::from(CompareBoardMsg::Read {
         job: 1,
         result: Ok(std::sync::Arc::new(read)),
     }));
 
-    assert!(crate::diagnostics::said_whole(
-        &root,
-        "); its parts have no footprint."
-    ));
+    assert!(caught.said_whole(&root, "); its parts have no footprint."));
 }
 
 /// #4408: glyphs worked out after the check move the board's revision but
@@ -850,6 +849,7 @@ fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {
     state.core.job = 1;
     state.core.phase = crate::app::update_pcb::Phase::Computing;
     rig.app.ui_state.update_pcb = Some(Box::new(state));
+    let caught = OwnLines::begin();
 
     let _task = rig.app.update(Message::from(
         crate::app::update_pcb::UpdatePcbMsg::Computed {
@@ -858,8 +858,5 @@ fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {
         },
     ));
 
-    assert!(crate::diagnostics::said_whole(
-        &root,
-        "); its parts have no footprint."
-    ));
+    assert!(caught.said_whole(&root, "); its parts have no footprint."));
 }

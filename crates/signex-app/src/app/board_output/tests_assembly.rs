@@ -11,9 +11,9 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::reserved_folders;
 use crate::app::{Message, Signex};
-use crate::ignore::IgnoreResult;
 use crate::io_ports::FolderPick;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn headless(
     app: &mut Signex,
@@ -304,8 +304,7 @@ fn an_export_over_existing_drawings_says_it_replaced_them() {
         "only the top file was there"
     );
 
-    crate::diagnostics::init_logging().ignore("the logger may already be installed");
-    let since = crate::diagnostics::recent_entries().last().map(|e| e.id);
+    let caught = OwnLines::begin();
     let task = output(
         &mut app,
         BoardOutputMsg::SvgFolderChosen {
@@ -317,11 +316,7 @@ fn an_export_over_existing_drawings_says_it_replaced_them() {
     );
     settle(&mut app, task);
     assert_ne!(std::fs::read_to_string(&top).unwrap(), "old");
-    let logged = |needle: String| {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .any(|e| Some(e.id) > since && e.message.contains(&needle))
-    };
+    let logged = |needle: String| caught.said(&needle);
     assert!(logged(format!("Replaced {}", top.display())));
     let bottom = dir.path().join("board-assembly-bottom.svg");
     assert!(logged(format!("Wrote {}", bottom.display())));

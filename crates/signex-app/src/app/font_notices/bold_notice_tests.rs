@@ -11,6 +11,7 @@ use crate::app::command::CommandArgs;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// Bundled with Regular and Medium only: no bold face.
 const MONO: &str = "JetBrains Mono";
@@ -35,9 +36,9 @@ fn label_in(family: &str, bold: bool) -> Label {
     }
 }
 
-/// The Messages lines since `mark` saying that [`MONO`] has no bold face.
-fn no_bold_lines(mark: Option<u64>) -> usize {
-    (crate::diagnostics::entries_since(mark).entries.into_iter())
+/// The Messages lines `caught` holds saying that [`MONO`] has no bold face.
+fn no_bold_lines(caught: &OwnLines) -> usize {
+    (caught.lines().into_iter())
         .filter(|entry| entry.message.contains(MONO) && entry.message.contains("no bold face"))
         .count()
 }
@@ -72,20 +73,20 @@ fn a_bold_text_on_a_closed_sheet_of_the_project_is_said() {
     );
     app.document_view.missing_fonts.forget(&scope);
     let _stale = app.document_view.missing_fonts.take_pending_bold();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     app.report_missing_fonts(&top);
-    assert_eq!(no_bold_lines(mark), 0, "the open sheet has no bold text");
+    assert_eq!(no_bold_lines(&caught), 0, "the open sheet has no bold text");
     let mut driver = crate::task_driver::TaskDriver::new();
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("the scan settled");
-    assert_eq!(no_bold_lines(mark), 1);
+    assert_eq!(no_bold_lines(&caught), 1);
 
     // Once per project: the sheet checked again repeats nothing.
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("nothing to scan");
-    assert_eq!(no_bold_lines(mark), 1);
+    assert_eq!(no_bold_lines(&caught), 1);
 }
 
 /// r1 review: while the project's own fonts are still being read, a bold
@@ -108,20 +109,20 @@ fn no_bold_face_is_said_before_the_projects_fonts_are_read() {
     project.data.restore_project_fonts_raw(Some(fonts));
     let project_dir = project.dir().to_path_buf();
     app.document_state.forget_board_faces(&project_dir);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let mut driver = crate::task_driver::TaskDriver::new();
 
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("nothing to scan");
-    assert_eq!(no_bold_lines(mark), 0, "the fonts are still being read");
+    assert_eq!(no_bold_lines(&caught), 0, "the fonts are still being read");
 
     app.document_state
         .keep_board_faces(&project_dir, &[], Default::default());
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("the scan settled");
-    assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
+    assert_eq!(no_bold_lines(&caught), 1, "said once the read landed");
 }
 
 /// The font list of `app`'s project as it is now.
@@ -154,7 +155,7 @@ fn no_bold_face_is_said_while_a_changed_font_list_is_read_again() {
     state.keep_board_faces(&project_dir, &[], Default::default());
     state.note_board_fonts_read_for(&project_dir, project_id, read_for);
     state.note_board_font_lists();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let mut driver = crate::task_driver::TaskDriver::new();
 
     // A bold scan starts; a file joins the list before the scan lands.
@@ -167,17 +168,21 @@ fn no_bold_face_is_said_while_a_changed_font_list_is_read_again() {
     let project = &mut app.document_state.projects[0];
     project.data.restore_project_fonts_raw(Some(fonts));
     driver.settle(&mut app, scan).expect("the scan settled");
-    assert_eq!(no_bold_lines(mark), 0, "the scan landed during the read");
+    assert_eq!(no_bold_lines(&caught), 0, "the scan landed during the read");
 
     // A check in the update that changed the list, then after the update
     // noted it.
     app.report_missing_fonts(&top);
-    assert_eq!(no_bold_lines(mark), 0, "the list just changed");
+    assert_eq!(no_bold_lines(&caught), 0, "the list just changed");
     app.document_state.note_board_font_lists();
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("nothing to scan");
-    assert_eq!(no_bold_lines(mark), 0, "the new list is still being read");
+    assert_eq!(
+        no_bold_lines(&caught),
+        0,
+        "the new list is still being read"
+    );
 
     // The read of the new list lands; the file held no bold face of it.
     let read_for = listed_now(&app);
@@ -186,7 +191,7 @@ fn no_bold_face_is_said_while_a_changed_font_list_is_read_again() {
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("the scan settled");
-    assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
+    assert_eq!(no_bold_lines(&caught), 1, "said once the read landed");
 }
 
 /// #4475 review: a project's fonts read landing scans its closed sheets
@@ -201,14 +206,14 @@ fn a_project_font_read_landing_scans_the_closed_sheets_again() {
     let scope = app.font_scope(&top);
     app.document_view.missing_fonts.forget(&scope);
     let _stale = app.document_view.missing_fonts.take_pending_bold();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let mut driver = crate::task_driver::TaskDriver::new();
     app.report_missing_fonts(&top);
     let scan = app.start_missing_font_counts();
     driver
         .settle(&mut app, scan)
         .expect("the first scan settled");
-    assert_eq!(no_bold_lines(mark), 0, "no bold text yet");
+    assert_eq!(no_bold_lines(&caught), 0, "no bold text yet");
 
     let mut sheet = read_sheet(&child);
     sheet.labels.push(label_in(MONO, true));
@@ -218,7 +223,7 @@ fn a_project_font_read_landing_scans_the_closed_sheets_again() {
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("nothing to scan");
     assert_eq!(
-        no_bold_lines(mark),
+        no_bold_lines(&caught),
         0,
         "scanned once, until the fonts change"
     );
@@ -234,7 +239,7 @@ fn a_project_font_read_landing_scans_the_closed_sheets_again() {
     driver.settle(&mut app, task).expect("the landing settled");
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("the scan settled");
-    assert_eq!(no_bold_lines(mark), 1, "said when the read landed");
+    assert_eq!(no_bold_lines(&caught), 1, "said when the read landed");
     assert!(
         !app.document_state.engines.contains_key(&child),
         "still closed"
@@ -304,7 +309,7 @@ fn bold_set_on_a_named_sheet_behind_the_active_one_is_said() {
         app.document_state.active_path.as_deref(),
         Some(behind.as_path())
     );
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let command = AppCommandId::new("set_object_text").expect("a catalog id");
     let operands = [
@@ -319,5 +324,5 @@ fn bold_set_on_a_named_sheet_behind_the_active_one_is_said() {
 
     let engine = &app.document_state.engines[&behind];
     assert!(engine.document().labels[0].style.bold, "made bold");
-    assert_eq!(no_bold_lines(mark), 1);
+    assert_eq!(no_bold_lines(&caught), 1);
 }

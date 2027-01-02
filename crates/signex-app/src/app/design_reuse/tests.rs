@@ -19,6 +19,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 use signex_types::reuse::{ReuseEntry, ReuseKind, ReuseListing, ReuseScope};
 
 const PART: Uuid = Uuid::from_u128(0x51);
@@ -236,7 +237,7 @@ fn a_snippet_save_finds_the_file_in_any_extension_case() {
 #[test]
 fn a_snippet_overwrite_names_the_file_it_wrote() {
     // Before the save: an Info line logged with no logger installed is lost.
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_in(dir.path());
     let real = upper_case_ldo(&mut app, dir.path());
@@ -251,7 +252,7 @@ fn a_snippet_overwrite_names_the_file_it_wrote() {
         ],
     ));
     assert_eq!(saved["file"], json!(real));
-    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert!(caught.said_whole(&real, ": 1 objects"));
     assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 }
 
@@ -368,7 +369,7 @@ fn save_selection_from_menu(app: &mut Signex) {
 /// lists the folders first.
 #[test]
 fn save_as_snippet_finds_the_file_in_any_extension_case_with_no_listing_shown() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_in(dir.path());
     let real = upper_case_r7(&mut app, dir.path());
@@ -378,7 +379,7 @@ fn save_as_snippet_finds_the_file_in_any_extension_case_with_no_listing_shown() 
     save_selection_from_menu(&mut app);
     assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
     assert_eq!(std::fs::read(&real).expect("kept"), first);
-    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+    assert!(caught.said_whole(&real, "overwrite=true"));
 }
 
 /// #3756: a Snippets panel listing read before `R7.SNXSCH` was made outside
@@ -386,7 +387,7 @@ fn save_as_snippet_finds_the_file_in_any_extension_case_with_no_listing_shown() 
 /// folders again first, and makes no second file.
 #[test]
 fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_in(dir.path());
     let real = upper_case_r7(&mut app, dir.path());
@@ -397,7 +398,7 @@ fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
     save_selection_from_menu(&mut app);
     assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
     assert_eq!(std::fs::read(&real).expect("kept"), first);
-    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+    assert!(caught.said_whole(&real, "overwrite=true"));
 }
 
 /// #3778: the person's save over `ldo.SNXSCH` (Save as Snippet's operands
@@ -406,7 +407,7 @@ fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
 /// it writes, and Messages names that file, never the `ldo.snxsch` asked for.
 #[test]
 fn a_snippet_save_from_the_view_names_the_file_it_wrote() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_in(dir.path());
     let real = upper_case_ldo(&mut app, dir.path());
@@ -423,7 +424,7 @@ fn a_snippet_save_from_the_view_names_the_file_it_wrote() {
         "{outcome:?}"
     );
     settle(&mut app, task);
-    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert!(caught.said_whole(&real, ": 1 objects"));
     assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 
     let listing = ReuseListing {
@@ -824,9 +825,10 @@ fn a_snippet_not_written_says_why_after_a_long_path() {
         document: PathBuf::from("/w/top.snxsch"),
     };
 
+    let caught = OwnLines::begin();
     let _task = app.snippet_written(saved, Err("disk full zq3489".to_string()), None);
 
-    assert!(crate::diagnostics::said_whole(&file, ": disk full zq3489"));
+    assert!(caught.said_whole(&file, ": disk full zq3489"));
 }
 
 /// #3456, mockup row 216: a project template brings its sheets and its

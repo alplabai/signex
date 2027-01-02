@@ -16,6 +16,7 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, TabKind};
 use crate::io_ports::Clock;
 use crate::layout_probe::{lay_out_texts, messages_on_click};
+use crate::test_scope::OwnLines;
 
 const WINDOW: Size = Size::new(1200.0, 800.0);
 
@@ -30,8 +31,9 @@ fn texts(app: &Signex, id: ProjectId) -> Vec<String> {
         .collect()
 }
 
-fn said(needles: &[&str]) -> bool {
-    crate::diagnostics::recent_entries()
+fn said(caught: &OwnLines, needles: &[&str]) -> bool {
+    caught
+        .lines()
         .iter()
         .any(|entry| needles.iter().all(|needle| entry.message.contains(needle)))
 }
@@ -324,6 +326,7 @@ fn a_snapshot_file_opens_through_the_reader_and_a_double_click() {
 #[test]
 fn a_newer_token_is_refused_by_name_in_messages_and_nothing_opens() {
     let mut app = bare();
+    let caught = OwnLines::begin();
     open_text(
         &mut app,
         "/x/future-token.snxbom",
@@ -331,15 +334,16 @@ fn a_newer_token_is_refused_by_name_in_messages_and_nothing_opens() {
     );
     assert!(app.document_state.tabs.is_empty());
     assert!(
-        said(&["future-token.snxbom", "snxbom/2", "newer"]),
+        said(&caught, &["future-token.snxbom", "snxbom/2", "newer"]),
         "{:#?}",
-        crate::diagnostics::recent_entries()
+        caught.lines()
     );
 }
 
 #[test]
 fn a_file_that_is_not_json_or_not_read_is_named_too() {
     let mut app = bare();
+    let caught = OwnLines::begin();
     open_text(&mut app, "/x/broken-json.snxbom", Ok("not json".into()));
     open_text(
         &mut app,
@@ -347,20 +351,21 @@ fn a_file_that_is_not_json_or_not_read_is_named_too() {
         Err("permission denied".into()),
     );
     assert!(app.document_state.tabs.is_empty());
-    assert!(said(&["broken-json.snxbom", "not valid JSON"]));
-    assert!(said(&["unreadable.snxbom", "permission denied"]));
+    assert!(said(&caught, &["broken-json.snxbom", "not valid JSON"]));
+    assert!(said(&caught, &["unreadable.snxbom", "permission denied"]));
 }
 
 #[test]
 fn a_missing_required_field_is_named_in_messages() {
     let mut app = bare();
+    let caught = OwnLines::begin();
     open_text(
         &mut app,
         "/x/no-lines.snxbom",
         Ok("{\"format\": \"snxbom/1\"}".into()),
     );
     assert!(app.document_state.tabs.is_empty());
-    assert!(said(&["no-lines.snxbom", "required field"]));
+    assert!(said(&caught, &["no-lines.snxbom", "required field"]));
 }
 
 #[test]

@@ -21,6 +21,7 @@ use crate::layout_probe::{draw_pixels, lay_out_texts, messages_for_moves, messag
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 const WINDOW: Size = Size::new(1600.0, 900.0);
 
@@ -391,11 +392,11 @@ fn hovering_a_row_outlines_its_block() {
     assert_ne!(outlined, plain, "the hover outline is drawn");
 }
 
-/// The Messages lines logged since `mark`, without the isolation marks
-/// around their arguments.
-fn said_since(mark: Option<u64>) -> Vec<String> {
-    crate::diagnostics::entries_since(mark)
-        .entries
+/// The Messages lines `caught` holds, without the isolation marks around
+/// their arguments.
+fn said_lines(caught: &OwnLines) -> Vec<String> {
+    caught
+        .lines()
         .iter()
         .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
@@ -417,7 +418,7 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
     let leaf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../signex-types/tests/corpus/schematic/hierarchy-child-leaf.snxsch");
     std::fs::copy(leaf, dir.path().join("b.snxsch")).expect("Beta without an id");
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     send(&mut app, &file, TabEvent::ResyncPressed);
 
     let editor = app.open_diagram(&file).expect("open");
@@ -429,7 +430,7 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
         bytes,
         "nothing written"
     );
-    let said = said_since(mark);
+    let said = said_lines(&caught);
     assert!(
         said.iter().any(|line| line.contains(
             "Block diagram: the sheet b.snxsch has no document id yet; \

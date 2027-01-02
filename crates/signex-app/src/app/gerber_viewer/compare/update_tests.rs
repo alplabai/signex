@@ -21,6 +21,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// The size the mockup shows the tab at.
 const TAB: Size = Size::new(1200.0, 760.0);
@@ -799,9 +800,9 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
         result.as_ref().is_ok_and(|run| run.no_edge_gaps.is_some()),
         "the run keeps why"
     );
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     send(&mut app, CompareMsg::Compared { job, result });
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|e| e
             .message

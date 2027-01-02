@@ -258,6 +258,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::test_scope::OwnLines;
 
     /// What the folder holds on the disk, as the native store lists it.
     fn on_disk(folder: &Path) -> Option<Vec<Listed>> {
@@ -464,7 +465,7 @@ mod tests {
 
     #[test]
     fn a_lock_file_that_cannot_be_removed_is_reported_once_with_its_reason() {
-        let _ = crate::diagnostics::init_logging();
+        let caught = OwnLines::begin();
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = tmp.path().join("lib");
         fs::create_dir_all(&dir).unwrap();
@@ -479,7 +480,8 @@ mod tests {
         assert!(!left.contains(&stuck), "listed twice: {left:?}");
         let shown = stuck.display().to_string();
         assert!(
-            crate::diagnostics::recent_entries()
+            caught
+                .lines()
                 .iter()
                 .any(|e| e.message.contains(&shown) && e.message.contains("Could not remove")),
             "the failure reaches Messages with its path"

@@ -16,6 +16,7 @@ use crate::app::{Message, Signex};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 /// A project `ProjectA` in `dir` with its one sheet open: R1 on the global
 /// net NET_A. The native ports are installed and the project's folder is
@@ -425,7 +426,7 @@ fn a_command_run_or_png_export_commits_the_pending_drafts_first() {
 /// under the code a plain warning line has.
 #[test]
 fn a_run_warning_is_kept_whole_in_messages() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let note = signex_output::fab::FabNote::StaleStockLand {
         designator: "Q1".into(),
         land: "SOT-23",
@@ -439,9 +440,8 @@ fn a_run_warning_is_kept_whole_in_messages() {
         warnings: vec![warning.clone()],
         ..Default::default()
     };
-    let before = crate::diagnostics::newest_entry_id();
     super::run::log_report("Export Job", &report);
-    let logged = crate::diagnostics::entries_since(before).entries;
+    let logged = caught.lines();
     let whole = format!("Export Job: {warning}");
     let line = logged
         .iter()
@@ -449,9 +449,8 @@ fn a_run_warning_is_kept_whole_in_messages() {
         .unwrap_or_else(|| panic!("the whole line {whole:?} in {logged:?}"));
     assert_eq!(line.level, crate::diagnostics::DiagnosticLevel::Warning);
     let probe = "output_job: a plain warning line for its code";
-    let since = crate::diagnostics::newest_entry_id();
     crate::diagnostics::log_warning(probe);
-    let plain = crate::diagnostics::entries_since(since).entries;
+    let plain = caught.lines();
     let plain = plain
         .iter()
         .find(|e| e.message == probe)

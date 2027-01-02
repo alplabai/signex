@@ -19,6 +19,7 @@ use crate::library::LibraryMessage;
 use crate::library::messages::EditorMsg;
 use crate::library::stock_copy::StockCopyMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// A project `P` in a folder of its own, its file, a sheet and a library on
 /// disk, with a checkout to `other` running.
@@ -184,12 +185,13 @@ fn the_switch_result_runs_completions_and_quits_wait_and_writes_are_refused() {
 fn library_writes_during_the_checkout_are_refused_and_not_replayed() {
     let mut fx = checking_out();
     let before = said();
+    let caught = OwnLines::begin();
     for message in library_writes(&fx) {
         assert_refused(&mut fx, message, "a library write");
     }
     assert_refused(&mut fx, Message::File(FileMsg::Save), "Save");
     assert_eq!(said(), before + 1, "one line for the checkout");
-    let newest = crate::diagnostics::recent_entries();
+    let newest = caught.lines();
     assert!(
         newest.iter().any(|entry| entry.message.contains(REFUSED)),
         "the line says why"

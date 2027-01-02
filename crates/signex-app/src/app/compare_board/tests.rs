@@ -144,12 +144,10 @@ fn a_refused_apply_says_why_after_a_long_path() {
     let mut app = app_with_state(1);
     let why = app.sheet_write_refusal_text(SheetWriteRefusal::Busy(sheet.clone()));
 
+    let caught = OwnLines::begin();
     let _task = app.refuse_compare_apply(why.clone());
 
-    assert!(crate::diagnostics::said_whole(
-        &sheet,
-        "is being saved or moved."
-    ));
+    assert!(caught.said_whole(&sheet, "is being saved or moved."));
     let state = app.ui_state.compare_board.as_ref().expect("the dialog");
     assert_eq!(state.error.as_deref(), Some(why.as_str()));
 }

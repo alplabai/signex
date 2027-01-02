@@ -12,6 +12,7 @@ use crate::app::command::project_name_tests::project_app;
 use crate::app::document::DocumentKey;
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 fn send(app: &mut Signex, path: &Path, event: TabEvent) {
     let task = app.update(Message::from(BlockDiagramMsg::Tab {
@@ -27,7 +28,7 @@ fn id_of(app: &Signex, path: &Path) -> DocumentId {
 
 #[test]
 fn opening_a_copied_diagram_gives_the_copy_a_new_id() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
     crate::test_adapter::saves_to_disk(&mut app);
@@ -56,7 +57,8 @@ fn opening_a_copied_diagram_gives_the_copy_a_new_id() {
         Some(editor.diagram.id)
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Copied.snxblk") && e.message.contains("same document id"))
     );

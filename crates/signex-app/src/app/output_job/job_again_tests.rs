@@ -23,6 +23,7 @@ use crate::app::project_git::{ProjectGitMsg, SwitchDone};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The job as the other branch has it: a netlist alone, into `next`. Its
 /// profile is `Auto`, as in [`auto_job`].
@@ -104,8 +105,8 @@ fn assert_not_written(app: &Signex, dir: &Path, words: &[&str]) {
 }
 
 /// Whether Messages has a line with every one of `words`.
-fn said(words: &[&str]) -> bool {
-    let entries = crate::diagnostics::recent_entries();
+fn said(caught: &OwnLines, words: &[&str]) -> bool {
+    let entries = caught.lines();
     (entries.iter()).any(|entry| words.iter().all(|word| entry.message.contains(word)))
 }
 
@@ -185,7 +186,7 @@ fn a_run_on_save_after_a_switch_reads_its_job_again() {
 /// The other branch has `Auto` without the trigger `off` takes away: the run
 /// a save began before the switch writes nothing, and Messages says why.
 fn assert_not_run_without(set: impl Fn(&mut JobProfile), off: impl Fn(&mut JobProfile), id: &str) {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_with_tab(dir.path());
     let path = write_job(dir.path(), &auto_job(&set));
@@ -206,7 +207,10 @@ fn assert_not_run_without(set: impl Fn(&mut JobProfile), off: impl Fn(&mut JobPr
     assert!(!dir.path().join("out").exists(), "{id}: nothing written");
     assert!(!app.output_jobs().runs.is_busy(&path), "{id}: it ended");
     let file = path.display().to_string();
-    assert!(said(&[&file, "Auto", "no longer starts it", id]), "{id}");
+    assert!(
+        said(&caught, &[&file, "Auto", "no longer starts it", id]),
+        "{id}"
+    );
 }
 
 #[test]
@@ -374,7 +378,7 @@ fn a_run_refused_while_it_waited_does_not_block_the_next() {
 /// A project that closes leaves no time to read the job file, so a job read
 /// before a switch does not run. `held` is one whose read lands during it.
 fn assert_not_run_before_close(held: bool) {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_with_tab(dir.path());
     let always = |auto: &mut JobProfile| auto.triggers.before_close = BeforeClose::Always;
@@ -400,14 +404,17 @@ fn assert_not_run_before_close(held: bool) {
     assert!(!dir.path().join("out").exists(), "held: {held}");
     assert!(!dir.path().join("next").exists(), "held: {held}");
     let file = path.display().to_string();
-    assert!(said(&[&file, "since the last branch switch", "Auto"]));
+    assert!(said(
+        &caught,
+        &[&file, "since the last branch switch", "Auto"]
+    ));
 }
 
 /// A run before close whose project does not come to one state in time: only
 /// Messages can say which profile did not run, and why.
 #[test]
 fn a_run_before_close_refused_after_its_wait_names_its_profile() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_with_tab(dir.path());
     let always = |auto: &mut JobProfile| auto.triggers.before_close = BeforeClose::Always;
@@ -424,12 +431,10 @@ fn a_run_before_close_refused_after_its_wait_names_its_profile() {
 
     assert!(!dir.path().join("out").exists(), "nothing written");
     let file = path.display().to_string();
-    assert!(said(&[
-        &file,
-        "Auto",
-        "before_close",
-        "Nothing was written"
-    ]));
+    assert!(said(
+        &caught,
+        &[&file, "Auto", "before_close", "Nothing was written"]
+    ));
     settle(&mut app, read);
 }
 

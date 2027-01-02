@@ -131,6 +131,7 @@ fn a_held_sheet_refuses_the_whole_replace_and_nothing_is_written() {
     let on_disk = std::fs::read(&child).expect("child");
     let steps = app.document_state.engines[&top].undo_position();
     hold(&book, &child);
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, GHOST, "Roboto");
 
@@ -145,14 +146,12 @@ fn a_held_sheet_refuses_the_whole_replace_and_nothing_is_written() {
         "the held sheet is not loaded"
     );
     assert_eq!(std::fs::read(&child).expect("child"), on_disk);
-    let refused = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.starts_with(&format!(
-                "{GHOST} was not replaced with Roboto on any sheet"
-            ))
-        });
+    let refused = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.starts_with(&format!(
+            "{GHOST} was not replaced with Roboto on any sheet"
+        ))
+    });
     assert!(refused, "the refusal is said in Messages");
 }
 
@@ -209,15 +208,13 @@ fn the_notice_counts_texts_and_sheets_across_the_project_once_per_family() {
 
 /// Whether Messages holds a refusal of replacing `family` with Roboto that
 /// says `why`.
-fn refused_because(family: &str, why: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.starts_with(&format!(
-                "{family} was not replaced with Roboto on any sheet"
-            )) && text.contains(why)
-        })
+fn refused_because(caught: &OwnLines, family: &str, why: &str) -> bool {
+    caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.starts_with(&format!(
+            "{family} was not replaced with Roboto on any sheet"
+        )) && text.contains(why)
+    })
 }
 
 fn is_replace_read(message: &Message) -> bool {
@@ -243,6 +240,7 @@ fn a_closed_sheet_written_on_disk_after_every_read_refuses_the_replace() {
         },
     };
     let mut driver = crate::task_driver::TaskDriver::new();
+    let caught = OwnLines::begin();
     let first = app.update(Message::Dock(DockMessage::Panel(acted)));
     let mut queue: std::collections::VecDeque<Message> =
         driver.outputs(first).expect("the first read").into();
@@ -274,7 +272,11 @@ fn a_closed_sheet_written_on_disk_after_every_read_refuses_the_replace() {
         read_sheet(&child).labels[0].text.matches('x').count(),
         writes
     );
-    assert!(refused_because(GHOST, "changed while they were read"));
+    assert!(refused_because(
+        &caught,
+        GHOST,
+        "changed while they were read"
+    ));
 }
 
 /// A sheet of the project that cannot be read may hold texts in the family:
@@ -286,6 +288,7 @@ fn an_unreadable_sheet_refuses_the_whole_replace() {
     let (mut app, top, child) = ghost_project(&dir, GHOST);
     std::fs::write(&child, "not a sheet").expect("break the child");
     let steps = app.document_state.engines[&top].undo_position();
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, GHOST, "Roboto");
 
@@ -293,7 +296,7 @@ fn an_unreadable_sheet_refuses_the_whole_replace() {
     assert_eq!(app.document_state.engines[&top].undo_position(), steps);
     assert!(!app.document_state.engines.contains_key(&child));
     assert_eq!(std::fs::read(&child).expect("child"), b"not a sheet");
-    assert!(refused_because(GHOST, "could not be read"));
+    assert!(refused_because(&caught, GHOST, "could not be read"));
 }
 
 /// A sheet open in a second tab with unsaved edits is replaced through its
@@ -407,6 +410,7 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
     );
     let steps = app.document_state.engines[&top].undo_position();
     let on_disk = std::fs::read(&child).expect("child");
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, GHOST, "Roboto");
 
@@ -421,7 +425,8 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
         "not loaded"
     );
     assert_eq!(std::fs::read(&child).expect("child"), on_disk);
-    let line = crate::diagnostics::recent_entries()
+    let line = caught
+        .lines()
         .into_iter()
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .find(|text| text.starts_with(&format!("{GHOST} was not replaced with Roboto")))
@@ -537,8 +542,9 @@ fn add_body_text_on_open(app: &mut Signex, top: &Path, family: &str) {
 }
 
 /// The Messages lines naming `family`, without isolation marks.
-fn lines_naming(family: &str) -> Vec<String> {
-    crate::diagnostics::recent_entries()
+fn lines_naming(caught: &OwnLines, family: &str) -> Vec<String> {
+    caught
+        .lines()
         .into_iter()
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|text| text.contains(family))
@@ -555,12 +561,13 @@ fn a_replace_leaving_only_a_body_text_says_the_body_text_keeps_the_font() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _child) = ghost_project(&dir, DEFAULT);
     add_body_text_on_open(&mut app, &top, BODY);
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, BODY, "Roboto");
 
     let still = texts_asking_for(app.document_state.engines[&top].document(), BODY).len();
     assert_eq!(still, 1, "Replace leaves the body text");
-    let lines = lines_naming(BODY);
+    let lines = lines_naming(&caught, BODY);
     assert!(
         !lines.iter().any(|line| line.starts_with("No text")),
         "{lines:?}"
@@ -580,13 +587,14 @@ fn a_replace_beside_a_body_text_says_the_body_text_keeps_the_font() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _child) = ghost_project(&dir, GHOST);
     add_body_text_on_open(&mut app, &top, GHOST);
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, GHOST, "Roboto");
 
     assert_eq!(family_of(&app, &top).as_deref(), Some("Roboto"));
     let still = texts_asking_for(app.document_state.engines[&top].document(), GHOST).len();
     assert_eq!(still, 1, "Replace leaves the body text");
-    let lines = lines_naming(GHOST);
+    let lines = lines_naming(&caught, GHOST);
     let replaced = format!("Texts in {GHOST} now use Roboto on 2 sheets");
     assert!(
         lines.iter().any(|line| line.starts_with(&replaced)),
@@ -611,6 +619,7 @@ fn a_closed_sheet_holding_only_a_body_text_is_counted_by_the_replace() {
     add_body_text(&mut child_sheet, BODY);
     write_sheet(&child, child_sheet);
     let on_disk = std::fs::read(&child).expect("child");
+    let caught = OwnLines::begin();
 
     replace(&mut app, &top, BODY, "Roboto");
 
@@ -620,7 +629,7 @@ fn a_closed_sheet_holding_only_a_body_text_is_counted_by_the_replace() {
     );
     assert_eq!(std::fs::read(&child).expect("child"), on_disk);
     assert_eq!(texts_asking_for(&read_sheet(&child), BODY).len(), 1);
-    let lines = lines_naming(BODY);
+    let lines = lines_naming(&caught, BODY);
     assert!(
         !lines.iter().any(|line| line.starts_with("No text")),
         "{lines:?}"

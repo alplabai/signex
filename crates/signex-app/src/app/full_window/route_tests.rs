@@ -24,6 +24,7 @@ use crate::keymap::AppCommandId;
 use crate::menu_bar::model::{ItemState, Menu, MenuEntry, menu_bar_model};
 use crate::menu_bar::{MenuContext, MenuMessage};
 use crate::panels::command_log::{CommandLogMsg, LogOutcome};
+use crate::test_scope::OwnLines;
 
 /// The refusal, in en-US.
 const HIDDEN: &str = "A full-window view hides the documents; leave it to edit them.";
@@ -89,15 +90,6 @@ fn has_command_row(rows: &[(MenuMessage, bool)], command: &str) -> bool {
         .any(|(row, _)| matches!(row, MenuMessage::Command(c) if c.as_str() == command))
 }
 
-/// The Messages lines logged after entry `since`.
-fn said_since(since: u64) -> Vec<String> {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|entry| entry.id > since)
-        .map(|entry| entry.message)
-        .collect()
-}
-
 fn refusal_text(outcome: &CommandOutcome) -> Option<String> {
     match outcome {
         CommandOutcome::Disabled { reason } => Some(reason.render_en_us()),
@@ -145,11 +137,11 @@ fn a_menu_row_command_does_not_edit_the_hidden_sheet_and_says_why() {
     let mut app = app_with_selected_symbol();
     enter(&mut app);
 
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
     let _ = app.run_menu_command(&id("delete_selection"), None);
     assert_eq!(symbol_count(&app), 1, "the hidden sheet is unchanged");
     let line = format!("Menu: delete_selection did nothing: {HIDDEN}");
-    let said = said_since(since);
+    let said = caught.messages();
     assert!(said.contains(&line), "{said:?}");
 
     leave(&mut app);
@@ -172,10 +164,10 @@ fn a_menu_row_with_no_command_is_greyed_and_refused_under_a_surface() {
 
     enter(&mut app);
     assert_eq!(place_text(&menu_rows(&app)), Some(false));
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
     let _ = app.update(Message::Menu(MenuMessage::PlaceText));
     assert_eq!(app.interaction_state.current_tool, before, "no tool armed");
-    let said = said_since(since);
+    let said = caught.messages();
     assert!(said.contains(&HIDDEN.to_string()), "{said:?}");
 
     leave(&mut app);

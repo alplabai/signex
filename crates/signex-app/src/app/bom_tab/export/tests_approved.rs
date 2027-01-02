@@ -19,6 +19,7 @@ use crate::app::Signex;
 use crate::app::bom_tab::tests_data::{shown, tab};
 use crate::app::state::ProjectId;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::test_scope::OwnLines;
 
 const PREFERRED: &str = "GRM21BR71E106KA73L";
 
@@ -223,18 +224,15 @@ fn a_row_that_cannot_be_named_is_counted_in_messages_once_per_export() {
     let (app, id, _) = app_with_alternates();
     let said = crate::diagnostics::said_on_this_thread;
     let before = said();
+    let caught = OwnLines::begin();
     assert!(app.prepare_export(id, ExportKind::Csv).is_some());
     assert_eq!(said(), before + 1);
     assert!(app.prepare_export(id, ExportKind::Snapshot).is_some());
     assert_eq!(said(), before + 2);
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message.contains(
-                "One approved MPN is in no open library, so its row key stands in its place."
-            )),
+        caught.said("One approved MPN is in no open library, so its row key stands in its place."),
         "{:#?}",
-        crate::diagnostics::recent_entries()
+        caught.lines()
     );
 }
 

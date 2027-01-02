@@ -16,6 +16,7 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn sheet_text(paper: &str) -> String {
     let sheet = SchematicSheet {
@@ -255,7 +256,7 @@ fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
 /// test's own, so the refusal found in Messages is this save's.
 #[test]
 fn save_current_as_template_refuses_a_name_taken_in_another_case() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let name = "power-zq3756-taken";
     let tmp = tempfile::tempdir().expect("tempdir");
     let (mut app, real) = picker_on(tmp.path(), name);
@@ -271,7 +272,7 @@ fn save_current_as_template_refuses_a_name_taken_in_another_case() {
     // The line names the template, not its file: "a sheet template named
     // `<name>` exists".
     let refused = PathBuf::from(format!("a sheet template named `{name}`"));
-    assert!(crate::diagnostics::said_whole(&refused, "exists"));
+    assert!(caught.said_whole(&refused, "exists"));
 }
 
 /// #3756: a read of the folders started before Save current as template…
@@ -279,7 +280,7 @@ fn save_current_as_template_refuses_a_name_taken_in_another_case() {
 /// landed.
 #[test]
 fn save_current_as_template_waits_for_its_own_read() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let name = "power-zq3756-order";
     let tmp = tempfile::tempdir().expect("tempdir");
     let (mut app, real) = picker_on(tmp.path(), name);
@@ -292,11 +293,11 @@ fn save_current_as_template_waits_for_its_own_read() {
 
     settle(&mut app, older);
     assert!(
-        !crate::diagnostics::said_whole(&refused, "exists"),
+        !caught.said_whole(&refused, "exists"),
         "no save on the older read"
     );
     settle(&mut app, own);
-    assert!(crate::diagnostics::said_whole(&refused, "exists"));
+    assert!(caught.said_whole(&refused, "exists"));
     assert_eq!(template_files(tmp.path()), [format!("{name}.SNXSCH")]);
     assert_eq!(std::fs::read_to_string(&real).expect("kept"), before);
 }

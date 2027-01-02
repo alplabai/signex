@@ -476,6 +476,7 @@ fn unread_model_parts(board: &PcbBoard, failures: &[(String, String)]) -> Vec<St
 mod tests {
     use super::*;
     use crate::app::board_output::tests::{app_with_pcb, board};
+    use crate::test_scope::OwnLines;
     use signex_types::project::ProjectRules;
 
     /// #4382: the glTF job fills the pours keeping the board-edge gap the
@@ -528,9 +529,9 @@ mod tests {
         let mut rules = ProjectRules::default();
         rules.drc.dsl = Some(dsl.into());
         app.document_state.projects[0].data.rules = Some(rules);
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
         let gaps = app.output_pour_edge_gaps(&path, &poured());
-        let said = (crate::diagnostics::entries_since(mark).entries.iter())
+        let said = (caught.lines().iter())
             .filter(|e| e.message.contains("edge clearance"))
             .count();
         (gaps.is_empty(), said)

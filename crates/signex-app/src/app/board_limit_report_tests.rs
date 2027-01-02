@@ -18,6 +18,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::pcb_edit::BoardEditError;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const PART: u128 = 50;
 const TRACK: u128 = 11;
@@ -88,9 +89,9 @@ fn a_board_opened_past_the_limit_names_the_item_and_refuses_an_edit_left_past_it
     let dir = tempfile::tempdir().unwrap();
     let report = "limit4227a.snxpcb: 1 item lies outside the board coordinate limit of \
                   1000 mm from the board file's zero point: track 00000000. The board opens as it is";
-    let before = crate::diagnostics::logged_count(report);
+    let caught = OwnLines::begin();
     let (mut app, path) = app_with_board(dir.path(), "limit4227a.snxpcb");
-    assert_eq!(crate::diagnostics::logged_count(report), before + 1);
+    assert_eq!(caught.count(report), 1);
     let kept = live(&app, &path);
     assert!(!app.document_state.is_document_dirty(&path), "control");
     let board = app.document_state.pcb_board(&path).expect("board");
@@ -153,7 +154,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     assert!(moved.is_ok(), "the raised limit holds the board: {moved:?}");
 
     let report = "limit4227b.snxpcb: 2 items lie outside the board coordinate limit of 1100 mm";
-    let before = crate::diagnostics::logged_count(report);
+    let caught = OwnLines::begin();
     let lowered = answer(&mut app, &["coordinate_limit=1100"]);
     assert_eq!(lowered["limit_mm"], 1100.0);
     let expected = vec![
@@ -165,7 +166,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
         expected,
         "not refused, listed by full id and label"
     );
-    assert_eq!(crate::diagnostics::logged_count(report), before + 1);
+    assert_eq!(caught.count(report), 1);
 
     let CommandOutcome::Disabled { reason } = set_limit(&mut app, &["coordinate_limit=6000"])
     else {

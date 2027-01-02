@@ -7,6 +7,7 @@ use crate::app::handlers::menu::export::tests::current_placement::placed_twice_o
 use crate::dock::DockMessage;
 use crate::panels::PanelMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// What the scan would answer on some machine: a bundled face, a family
 /// twice in two cases, and two others.
@@ -105,6 +106,7 @@ fn picking_a_family_adds_it_to_the_project_through_update() {
     let dir = tempfile::tempdir().expect("a folder");
     let (mut app, id) = open_picker(&dir);
     crate::app::agent::journal::tests_support::bound_project(&mut app, dir.path());
+    let caught = OwnLines::begin();
 
     TaskDriver::new()
         .send(
@@ -117,12 +119,10 @@ fn picking_a_family_adds_it_to_the_project_through_update() {
     let tab = &app.document_view.project_tabs[&id].fonts;
     assert!(!tab.adding, "the add ran and finished");
     // No machine has this family: the add finds no files and says so.
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.starts_with(&format!("No font files of {FAMILY} were found"))
-        });
+    let said = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.starts_with(&format!("No font files of {FAMILY} were found"))
+    });
     assert!(said, "the add reached the project");
 }
 
