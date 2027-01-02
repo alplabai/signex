@@ -37,6 +37,7 @@ use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, args_on_target, read_before_refusal};
 use crate::app::core::call_context::ReuseFolders;
 pub(crate) use crate::app::core::reuse_names::{checked_name, scope_of};
+use crate::app::state::DocumentState;
 use crate::app::state::reads::ReadRevision;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, ProjectId, Signex};
 use crate::keymap::AppCommandId;
@@ -104,7 +105,33 @@ pub struct RerunAs {
     pub sheet: Option<PathBuf>,
     /// The project in view then, or the one a run that waited was asked for:
     /// a command that names none runs there, whatever is in view by now.
-    pub(crate) project: Option<ProjectId>,
+    pub(crate) project: Option<AskedProject>,
+}
+
+/// The open project a command was asked for. A branch switch opens one whose
+/// file changed again under a new id, so its file goes with the id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AskedProject {
+    id: ProjectId,
+    /// Empty for a project that was closed already.
+    file: PathBuf,
+}
+
+impl AskedProject {
+    fn new(docs: &DocumentState, id: ProjectId) -> Self {
+        let file = docs.project_by_id(id).map(|project| project.path.clone());
+        Self {
+            id,
+            file: file.unwrap_or_default(),
+        }
+    }
+
+    /// The id it is open under now. A closed one keeps its id, so that the
+    /// command is refused and does not run in the project in view.
+    fn id_now(&self, docs: &DocumentState) -> ProjectId {
+        docs.project_read(self.id, &self.file)
+            .map_or(self.id, |project| project.id)
+    }
 }
 
 /// Whether `command` acts on one sheet, the one its `document` names or else
@@ -182,11 +209,12 @@ impl Signex {
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let sheet = self.document_state.edit_path();
+        let project = (self.agent.rerun_project).or_else(|| self.project_in_view());
         let rerun_as = RerunAs {
             serving: self.agent.serving,
             sheet: (sheet.filter(|_| acts_on_a_sheet(command))).map(Path::to_path_buf),
             asked_at: self.document_state.read_revision(),
-            project: (self.agent.rerun_project).or_else(|| self.project_in_view()),
+            project: project.map(|id| AskedProject::new(&self.document_state, id)),
         };
         let task = Task::perform(
             async move {
@@ -261,7 +289,8 @@ impl Signex {
             origin,
         } = waiting;
         let previous = self.document_state.swap_reuse_listing(Some(listing));
-        let outer_project = std::mem::replace(&mut self.agent.rerun_project, rerun_as.project);
+        let project = (rerun_as.project).map(|asked| asked.id_now(&self.document_state));
+        let outer_project = std::mem::replace(&mut self.agent.rerun_project, project);
         let task = if args.context.from_view {
             self.save_selection_on_listing(&command, &args)
         } else {

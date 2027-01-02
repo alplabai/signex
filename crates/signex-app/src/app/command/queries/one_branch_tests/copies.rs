@@ -368,6 +368,61 @@ fn a_sheet_that_waited_is_made_in_the_project_it_was_asked_for() {
     }
 }
 
+/// Ask for a sheet from a template, then bring another project into view while
+/// the templates are listed. The second value is the folder of that project.
+fn asked_with_another_project_in_view(
+    scene: &mut Scene,
+) -> ((CommandOutcome, Task<Message>), tempfile::TempDir) {
+    let other = tempfile::tempdir().expect("a folder");
+    let second = second_project(scene, other.path(), "other.snxsch".into());
+    let second_id = second.id;
+    scene.app.document_state.projects.push(second);
+    let asked = sheet_from_template(scene);
+    let shown = other.path().join("other.snxsch");
+    show(scene, &shown, page(0xf4445, "R7"), Some(second_id));
+    (asked, other)
+}
+
+/// A branch switch that changed the file of a project opens it again under a
+/// new id.
+#[test]
+fn a_sheet_is_made_in_its_project_opened_again_while_the_templates_were_listed() {
+    let mut scene = scene();
+    let (asked, other) = asked_with_another_project_in_view(&mut scene);
+    let docs = &mut scene.app.document_state;
+    let before = docs.projects[0].id;
+    let reopened = docs.mint_project_id();
+    docs.projects[0].id = reopened;
+    for tab in &mut docs.tabs {
+        if tab.project_id == Some(before) {
+            tab.project_id = Some(reopened);
+        }
+    }
+
+    let outcome = scene.outcome(asked, Task::none());
+
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+    assert!(scene.folder.join("New.snxsch").exists(), "it is not there");
+    let elsewhere = other.path().join("New.snxsch");
+    assert!(!elsewhere.exists(), "the other project has it");
+}
+
+#[test]
+fn a_sheet_for_a_project_closed_while_the_templates_were_listed_is_refused() {
+    let mut scene = scene();
+    let (asked, other) = asked_with_another_project_in_view(&mut scene);
+    scene.app.document_state.projects.remove(0);
+
+    let outcome = scene.outcome(asked, Task::none());
+
+    let text = refused("new_schematic_sheet", outcome);
+    assert!(text.contains("the project is no longer open"), "{text}");
+    for folder in [scene.folder.as_path(), other.path()] {
+        let made = folder.join("New.snxsch");
+        assert!(!made.exists(), "{} was made", made.display());
+    }
+}
+
 #[test]
 fn a_sheet_from_a_template_with_no_time_left_is_not_made() {
     let mut scene = scene();
