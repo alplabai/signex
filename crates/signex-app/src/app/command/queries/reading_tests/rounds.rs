@@ -250,6 +250,37 @@ fn a_project_file_outside_the_folder_gives_no_bodies() {
     assert_eq!(scene.read(), ["a.snxsch"]);
 }
 
+/// A page and a placed sheet whose names are no sheet's are not read, though
+/// their text is a sheet; one in capital letters is, and one that is not
+/// there is missing.
+#[test]
+fn a_sheet_without_a_sheets_name_is_named_and_not_read() {
+    let mut scene = scene(&["a.snxsch", "page.txt"]);
+    scene.save(
+        "a.snxsch",
+        parent("A", &["child.standard_sch", "C.SNXSCH", "gone.txt"]),
+    );
+    scene.save("page.txt", pair("PAGE"));
+    scene.save("child.standard_sch", pair("CHILD"));
+    scene.save("C.SNXSCH", pair("C"));
+
+    let answer = scene.answer();
+
+    assert_eq!(pairs(&answer), ["A", "C"], "{answer}");
+    assert_eq!(answer["incomplete"], true, "{answer}");
+    let unread_sheets = answer["unread_sheets"].as_array().expect("a list");
+    for (name, reason) in [
+        ("page.txt", "not_a_sheet"),
+        ("child.standard_sch", "not_a_sheet"),
+        ("gone.txt", "missing"),
+    ] {
+        let entry = unread(&scene.folder.join(name), reason);
+        assert!(unread_sheets.contains(&entry), "{name}: {answer}");
+    }
+    assert_eq!(unread_sheets.len(), 3, "{answer}");
+    assert_eq!(scene.read(), ["a.snxsch", "C.SNXSCH"]);
+}
+
 /// The reason named for the page `b.snxsch`, once `make` put something at
 /// its path.
 fn reason_of_page(make: impl FnOnce(&Scene, &Path)) -> Value {

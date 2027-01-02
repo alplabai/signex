@@ -14,8 +14,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
-    ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
@@ -518,6 +518,10 @@ impl RecoveryCopies for SymbolKind {
         docs.symbol_editors.contains_key(path)
     }
 
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
+    }
+
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
         if let RestoredDocument::Symbol(file) = copy
             && let Some(live) = docs.symbol_editors.get(path)
@@ -911,6 +915,10 @@ impl RecoveryCopies for FootprintKind {
 
     fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
         docs.footprint_editors.contains_key(path)
+    }
+
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
     }
 
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {

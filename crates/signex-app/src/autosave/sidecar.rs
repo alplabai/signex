@@ -33,7 +33,11 @@ use super::{keys::KeyForm, pending_move};
 
 pub use crate::app::core::recovery_names::{SIDECAR_EXTENSION, bytes_hash};
 #[cfg(test)]
+use crate::app::{CaseFold, core::recovery_names::never_saved_name};
+#[cfg(test)]
 pub(super) use crate::io_ports::move_no_replace;
+#[cfg(test)]
+use signex_types::document_id::DocumentId;
 
 /// Extension appended to a copy that a newer copy of the same document
 /// displaced; it is kept on disk but never offered.
@@ -71,6 +75,18 @@ pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
 /// The sidecar path for the document at `document` inside `recovery_dir`.
 pub fn sidecar_path(recovery_dir: &Path, document: &Path) -> PathBuf {
     sidecar_path_with(recovery_dir, document, keys::stable_ignores_case(document))
+}
+
+/// The sidecar path for `document` while it was never saved, made in the
+/// project whose file holds the id `project`.
+#[cfg(test)]
+pub(crate) fn never_saved_path(
+    recovery_dir: &Path,
+    document: &Path,
+    project: Option<DocumentId>,
+) -> PathBuf {
+    let volume = CaseFold::from_probe(keys::stable_ignores_case(document));
+    recovery_dir.join(never_saved_name(document, project, volume))
 }
 
 /// [`sidecar_path`] under an explicit case rule.

@@ -1012,7 +1012,8 @@ mm), as for `draw_rectangle`. `file` is the child sheet's reference, relative
 to the sheet's folder: a `.snxsch` inside the project folder (a link that
 leaves it included), checked as the Create Sheet dialog checks it. A name with
 the extension of another kind of document (`sub.snxsym`, in any letter case) is
-refused, and the reason names the kind. The operand is text,
+refused, and the reason names the kind. A sheet that a symbol already places
+under a name that does not end in `.snxsch` is not read. The operand is text,
 not a path operand: nothing is opened, created or written, so the CLI does not
 confine it, and the handler refuses any reference that leaves the project
 folder (whether a link leaves it is read off the UI thread first). A name
@@ -3327,8 +3328,8 @@ lists the sheets that could not be read, so their pairs are not listed
 (not on disk: a page the project declares, or a file a sheet symbol places),
 `outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
 (outside the project folder, not a regular file, or too large), `read_failed`,
-`newer_format` (written by a newer Signex), `not_a_sheet` or
-`symbol_bodies_missing` (the symbols of the sheet are neither in the open
+`newer_format` (written by a newer Signex), `not_a_sheet` (the text is no
+sheet, or the file name does not end in `.snxsch`) or `symbol_bodies_missing` (the symbols of the sheet are neither in the open
 project nor in the project file the sheet names). It is `[]` when every sheet
 was read. `incomplete` is `true` when it is not empty; the exit code is 0
 either way. A page the project declares counts as inside the project when its
@@ -4134,12 +4135,20 @@ and `to`.
   no area is refused, and so is one the board file cannot store: a corner,
   or a rectangle's width or height, beyond its range (#3044).
 - `create_rooms_from_sheets` reads the sheets of the board's project off
-  the UI thread, as the dialog does, and answers once the rooms are made:
+  the UI thread, as `check_erc` does, and answers once the rooms are made:
   `document`, `rooms` (each room made), `moved` (the parts packed into
   their rooms), `kept` (names of rooms already on the board that were
-  kept) and `replaced`. Its options are the dialog's, with the dialog's
+  kept), `replaced` and `unread_sheets` (each sheet that could not be read
+  and changes no room, as `{"path", "reason"}`, with `size` and `limit` in
+  bytes for one over the size limit). Its options are the dialog's, with the dialog's
   defaults; `margin` is above zero. `rooms` makes only the rooms it names
-  (a sheet placed N times has rooms `<sheet>_CH1`..`<sheet>_CHN`).
+  (a sheet placed N times has rooms `<sheet>_CH1`..`<sheet>_CHN`). While a
+  sheet the rooms need is missing, cannot be read, is over 64 MiB, lies
+  outside the project folder (also through a link) or is placed from outside
+  its folder, the command is refused and changes nothing, also when `rooms`
+  names only others; the reason names the first 20 such sheets and why, and
+  counts the rest. Which sheets the rooms need: `docs/PCB_ROOMS.md`, "Create
+  Rooms from Sheets".
 - `arrange_in_room` packs the room's unlocked parts inside it, as Arrange in
   Box packs, clear of its locked parts and of other parts inside it. It
   answers `document`, `room`, `moved` and `outside`: the designators of

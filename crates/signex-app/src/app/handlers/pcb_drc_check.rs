@@ -255,13 +255,16 @@ fn drc_rule_set(
 }
 
 /// The board file at `path`, read and parsed; refused when it lies outside
-/// the folder `confine` (its project's, or its own for a loose board) or is
-/// no file a headless run reads. A caller draws its TrueType strings from
-/// the project's faces after the read (`DiskBoardFaces::fill`, #4383).
+/// the folder `confine` (its project's, or its own for a loose board), is
+/// no file a headless run reads or has no board's name. A caller draws its
+/// TrueType strings from the project's faces after the read
+/// (`DiskBoardFaces::fill`, #4383).
 pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;
     }
+    signex_types::listed_files::may_read_as_board(path)
+        .map_err(|why| format!("{} {why}", path.display()))?;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
     signex_types::format::SnxPcb::parse(&text)

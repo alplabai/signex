@@ -127,6 +127,37 @@ fn an_unparseable_sheet_is_failed_and_a_missing_one_is_absent() {
     );
 }
 
+/// The text is a sheet; the name is no sheet's, so nothing asks for it. A
+/// name in capital letters is read, and a file that is not there is absent.
+#[test]
+fn a_page_without_a_sheets_name_is_failed_and_never_read() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(
+                &["root.snxsch", "page.txt", "MORE.SNXSCH", "gone.txt"],
+                None,
+            ),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/work/p/page.txt", sheet_file(&valueless_part()))
+        .with("/work/p/MORE.SNXSCH", sheet_file(&valueless_part()));
+    let project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
+
+    let set = load_sheets(&files, &project);
+
+    let page = PathBuf::from("/work/p/page.txt");
+    let why = "is not read: its extension is .txt, and a sheet file has the extension .snxsch";
+    assert_eq!(set.assembled.failed, [(page.clone(), why.to_string())]);
+    assert_eq!(set.assembled.absent, [PathBuf::from("/work/p/gone.txt")]);
+    assert!(!files.asked_to_read().contains(&page));
+    let more = Path::new("/work/p/MORE.SNXSCH");
+    assert!(set.assembled.sheets.contains_key(more));
+}
+
 #[test]
 fn a_project_with_no_root_and_no_pages_names_nothing_to_check() {
     let json = br#"{"name":"p","dir":"","schematic_root":null,"pcb_file":null}"#;

@@ -5,6 +5,7 @@
 //! current. Reading changes nothing: not the UI, not the dirty mark.
 
 use serde_json::{Map, Value, json};
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_edit_frame::board_in_edit_frame;
 
@@ -343,6 +344,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
                     path.display()
                 ));
             }
+            may_read_as_board(path).map_err(|why| format!("{} {why}", path.display()))?;
             let text = std::fs::read_to_string(path)
                 .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
             let board = signex_types::format::SnxPcb::parse(&text)
@@ -355,6 +357,9 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
             )
         }
         None => {
+            if let (DocumentKind::Schematic, Some(path)) = (entry.kind, &entry.path) {
+                may_read_as_sheet(path).map_err(|why| format!("{} {why}", path.display()))?;
+            }
             return Err(format!(
                 "{} is referenced by a project but could not be read",
                 entry

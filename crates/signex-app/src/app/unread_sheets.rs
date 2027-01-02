@@ -16,11 +16,13 @@ use serde_json::{Value, json};
 use signex_types::schematic::{SchDrawing, TableSource};
 
 use crate::app::core::unreadable_cause::UnreadableCause;
+use crate::app::document_ids::NotReadable;
 use crate::app::project_sheets::{
     ChildReferenceRefusal, OpenSheets, ProjectSheetSet, lexically_normalize,
     resolve_child_reference_quiet,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::headless::MAX_FILE_BYTES;
 
 /// Why a sheet of a project was not read, as a command answer names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub(crate) enum UnreadReason {
     /// The read's guard did not allow it: in a headless or confined run, a
     /// file outside the project folder, not a regular file, or too large.
     Refused,
+    /// Refused for its size, `bytes`, over [`MAX_FILE_BYTES`].
+    OverLimit { bytes: u64 },
     /// Larger than a read takes.
     TooLarge,
     /// A folder, device or FIFO where the sheet should be.
@@ -40,7 +44,8 @@ pub(crate) enum UnreadReason {
     ReadFailed,
     /// Written by a newer Signex.
     NewerFormat,
-    /// The text is not a sheet this build reads.
+    /// The text is not a sheet this build reads, or the file has no sheet's
+    /// name.
     NotASheet,
     /// The symbols of the sheet are neither in the open project nor in the
     /// project file the sheet names.
@@ -53,13 +58,25 @@ impl UnreadReason {
         match self {
             Self::Missing => "missing",
             Self::OutsideProject => "outside_project",
-            Self::Refused => "refused",
+            Self::Refused | Self::OverLimit { .. } => "refused",
             Self::TooLarge => "too_large",
             Self::NotAFile => "not_a_file",
             Self::ReadFailed => "read_failed",
             Self::NewerFormat => "newer_format",
             Self::NotASheet => "not_a_sheet",
             Self::SymbolBodiesMissing => "symbol_bodies_missing",
+        }
+    }
+
+    /// [`Self::as_str`] for a message, with the size and the limit of a file
+    /// refused for its size.
+    pub(crate) fn in_words(self) -> String {
+        match self {
+            Self::OverLimit { bytes } => format!(
+                "{}: {bytes} bytes, the limit is {MAX_FILE_BYTES} bytes",
+                self.as_str()
+            ),
+            _ => self.as_str().to_string(),
         }
     }
 
@@ -74,6 +91,28 @@ impl UnreadReason {
             Some(UnreadableCause::ReadFailed) | None => Self::ReadFailed,
         }
     }
+
+    /// The reason for a file found at a path that may not be read. Only one
+    /// that is not there is `missing`.
+    pub(crate) fn of_refusal(why: &NotReadable) -> Self {
+        match why {
+            NotReadable::NotThere(_) => Self::Missing,
+            NotReadable::NoFolder(_) => Self::ReadFailed,
+            NotReadable::Outside(_) | NotReadable::NotAFile(_) => Self::Refused,
+            NotReadable::TooLarge { bytes, .. } => Self::OverLimit { bytes: *bytes },
+        }
+    }
+
+    /// `{"path", "reason"}`, and `size` and `limit` in bytes for a file
+    /// refused for its size.
+    fn to_json(self, path: &Path) -> Value {
+        let mut json = json!({ "path": path.display().to_string(), "reason": self.as_str() });
+        if let Self::OverLimit { bytes } = self {
+            json["size"] = json!(bytes);
+            json["limit"] = json!(MAX_FILE_BYTES);
+        }
+        json
+    }
 }
 
 /// One sheet a command could not read, and why.
@@ -84,9 +123,10 @@ pub(crate) struct UnreadSheet {
 }
 
 impl UnreadSheet {
-    /// `{"path", "reason"}`.
+    /// `{"path", "reason"}`, and `size` and `limit` in bytes for a file
+    /// refused for its size.
     pub(crate) fn to_json(&self) -> Value {
-        json!({ "path": self.path.display().to_string(), "reason": self.reason.as_str() })
+        self.reason.to_json(&self.path)
     }
 }
 

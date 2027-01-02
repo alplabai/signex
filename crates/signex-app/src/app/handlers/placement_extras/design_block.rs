@@ -55,9 +55,10 @@ pub(crate) fn read_block_sheet(read: &BlockSheetRead) -> BlockSheet {
     }
 }
 
-/// Read the sheet at `path`. Blocking: run it off the UI thread.
+/// Read the picked sheet at `path`, whatever its name. Blocking: run it off
+/// the UI thread.
 fn read_sheet_file(path: &Path) -> Result<Arc<SchematicSheet>, String> {
-    match crate::app::project_sheets::load_sheet_file(path) {
+    match crate::app::project_sheets::load_picked_sheet_file(path) {
         Ok(Some(sheet)) => Ok(Arc::new(sheet)),
         Ok(None) => Err(format!("there is no file at {}", path.display())),
         Err(error) => Err(error),

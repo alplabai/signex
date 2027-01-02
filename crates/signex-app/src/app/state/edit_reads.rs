@@ -101,6 +101,18 @@ impl DocumentState {
         }
     }
 
+    /// [`Self::prefetched_sheet`] for the file of a design block, which may
+    /// have any name.
+    pub(crate) fn prefetched_block(&self, path: &Path) -> Result<Option<SchematicSheet>, String> {
+        if let Some(engine) = self.engines.get(path) {
+            return Ok(Some(engine.document().clone()));
+        }
+        match (self.edit_reads()).and_then(|reads| reads.blocks.get(path)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
     /// The file the snippet at `entry` (its entry path) is placed from
     /// (#3756), as the edit's reads found it; `None` when they did not.
     pub(crate) fn prefetched_snippet_file(&self, entry: &Path) -> Option<&PathBuf> {

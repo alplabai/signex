@@ -35,8 +35,12 @@ pub struct LoadedBoard {
 /// Where the board comes from.
 #[derive(Debug, Clone)]
 pub enum BoardSource {
-    /// Read the first of these that is there.
+    /// Read the first of these that is there; none is read under a name no
+    /// board has.
     Search(Vec<PathBuf>),
+    /// Read this file, which the person or the call named: it may have any
+    /// name.
+    Picked(PathBuf),
     /// The board of the last run: a new tolerance or a new match compares
     /// again without reading the disk.
     Loaded(Arc<LoadedBoard>),
@@ -80,7 +84,7 @@ pub enum CompareFailure {
     NotFound(Vec<PathBuf>),
     /// The file is there and cannot be read.
     Unreadable { path: PathBuf, why: String },
-    /// The file was read and is not a board.
+    /// The file is not a board: what it holds, or the name it has.
     NotABoard { path: PathBuf, why: String },
     /// The worker failed.
     Worker(String),
@@ -193,9 +197,10 @@ pub(super) fn unknown_layers_failure(
 
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
-    let read = matches!(job.source, BoardSource::Search(_));
+    let read = !matches!(job.source, BoardSource::Loaded(_));
     let mut board = match job.source {
-        BoardSource::Search(candidates) => Arc::new(read_first(&candidates)?),
+        BoardSource::Search(candidates) => Arc::new(read_first(&candidates, false)?),
+        BoardSource::Picked(path) => Arc::new(read_first(&[path], true)?),
         BoardSource::Loaded(board) => board,
     };
     if read {
@@ -269,8 +274,17 @@ fn is_loose(path: &Path, faces: &[(PathBuf, DiskBoardFaces)]) -> bool {
     (faces.iter()).any(|(file, faces)| file == path && matches!(faces, DiskBoardFaces::Loose))
 }
 
-fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
+fn read_first(candidates: &[PathBuf], is_picked: bool) -> Result<LoadedBoard, CompareFailure> {
     for path in candidates {
+        if !is_picked && let Err(why) = signex_types::listed_files::may_read_as_board(path) {
+            if crate::io_ports::is_nothing_at(path) {
+                continue;
+            }
+            return Err(CompareFailure::NotABoard {
+                path: path.clone(),
+                why,
+            });
+        }
         match std::fs::read_to_string(path) {
             Ok(text) => return parse(path, &text),
             Err(error) if error.kind() == ErrorKind::NotFound => continue,

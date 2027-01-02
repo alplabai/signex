@@ -1,6 +1,6 @@
 //! Recovery of a sidecar an earlier run left behind (#1164, #1185): the check
-//! when a schematic, PCB, symbol or footprint opens, the Restore / Discard prompt, and the startup
-//! sweep. The recovery store does the disk work on a worker, asked through
+//! when a document that keeps copies opens, the Restore / Discard prompt, and
+//! the startup sweep. The recovery store does the disk work on a worker, asked through
 //! `app/recovery_copies.rs`; the pure decisions are in
 //! `crate::autosave::recovery`, and what a copy means for the open document
 //! is decided by the core operations in `app/state/recovery_landing.rs`.
@@ -12,10 +12,11 @@ use std::time::SystemTime;
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 
+use super::autosave_filing::file_copy_to;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
 use crate::app::state::sheet_refs::file_label;
-use crate::app::state::{CopyRead, ErrorNotice, RecoveryAnswer};
+use crate::app::state::{CheckEnd, CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
@@ -62,8 +63,8 @@ impl Signex {
     }
 
     /// Start the recovery check of every document opened since the last
-    /// call (schematic, PCB, project, Component Preview row). The opening
-    /// path already held autosave back for each of them.
+    /// call (schematic, PCB, project, Component Preview row, block diagram,
+    /// Export Job). The opening path already held autosave back for each.
     pub(crate) fn start_due_recovery_checks(&mut self) -> Task<Message> {
         start_due_recovery_checks(self)
     }
@@ -125,6 +126,7 @@ impl Signex {
                 self.report_recovery_failure(text);
                 return Task::none();
             }
+            CopyRead::LookAgain { path } => return self.autosave_check_recovery(&path),
         };
         let kind = copy_kind(&path);
         // A held document takes no copy (#3076); the prompt comes back.
@@ -180,7 +182,11 @@ impl Signex {
             }
         }
         self.document_state.recovery_copy_restored(&path);
-        Task::none()
+        // A copy whose move failed was read where it was; it goes on now.
+        match self.document_state.copy_left_behind(&path) {
+            Some((from, to)) => file_copy_to(self, path, from, to),
+            None => Task::none(),
+        }
     }
 }
 
@@ -218,7 +224,11 @@ fn start_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {
     }
     // A move the live state owns into this path finishes on its own.
     let finish_owed = !app.document_state.autosave.move_owed(path);
+    let has_no_file = app.document_state.never_saved(path).is_some();
     check_task(app, path, move |job, path, now| {
+        if has_no_file {
+            return job.check_unsaved(path, now);
+        }
         job.check(path, finish_owed, now)
     })
 }
@@ -259,13 +269,22 @@ fn autosave_finish_pending_moves(app: &mut Signex) {
 
 fn recovery_checked(app: &mut Signex, checked: RecoveryChecked) -> Task<Message> {
     let is_held = app.is_open_document(&checked.path);
-    if let Some(reason) = app.document_state.recovery_check_ended(checked, is_held) {
-        app.report_autosave_failure(&format!(
-            "{reason}. The recovery copy was not touched and autosave is paused for \
+    match app.document_state.recovery_check_ended(checked, is_held) {
+        CheckEnd::Settled => Task::none(),
+        CheckEnd::Unjudged(reason) => {
+            app.report_autosave_failure(&format!(
+                "{reason}. The recovery copy was not touched and autosave is paused for \
                      this document; close and reopen it to check the copy again."
-        ));
+            ));
+            Task::none()
+        }
+        CheckEnd::KeyChanged { path, from, to } => {
+            let filed = file_copy_to(app, path.clone(), from, to);
+            // Autosave is held from here on; the look waits for the move.
+            filed.chain(app.autosave_check_recovery(&path))
+        }
+        CheckEnd::LookAgain { path } => app.autosave_check_recovery(&path),
     }
-    Task::none()
 }
 
 fn recovery_answered(app: &mut Signex, choice: RecoveryChoice) -> Task<Message> {
@@ -295,7 +314,7 @@ fn recovery_answered(app: &mut Signex, choice: RecoveryChoice) -> Task<Message> 
 impl Signex {
     /// A schematic engine (possibly parked), a symbol editor or a footprint
     /// editor holds `path`.
-    fn is_open_document(&self, path: &Path) -> bool {
+    pub(super) fn is_open_document(&self, path: &Path) -> bool {
         is_open_document(self, path)
     }
 
@@ -327,6 +346,7 @@ fn check_task(
 ) -> Task<Message> {
     let guard = app.document_state.autosave.track_job();
     let job = RecoveryJob::checking(app, path);
+    let looked_under = job.key_of(path);
     let clock: Clock = app.ui_state.io.clock;
     let path = path.to_path_buf();
     let target = path.clone();
@@ -343,6 +363,7 @@ fn check_task(
         move |result| {
             Message::Autosave(AutosaveMsg::RecoveryChecked(RecoveryChecked {
                 path: path.clone(),
+                looked_under,
                 result,
             }))
         },
@@ -352,6 +373,7 @@ fn check_task(
 fn restore_task(job: RecoveryJob, offer: RecoveryOffer, guard: InFlight) -> Task<Message> {
     let path = offer.path.clone();
     let target = path.clone();
+    let looked_under = job.key_of(&path);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -366,6 +388,7 @@ fn restore_task(job: RecoveryJob, offer: RecoveryOffer, guard: InFlight) -> Task
             Message::Autosave(AutosaveMsg::RestoreLoaded(RestoreLoaded {
                 path: path.clone(),
                 offer: offer.clone(),
+                looked_under,
                 result,
             }))
         },
@@ -397,6 +420,7 @@ mod tests {
                 saved_age_secs: Some(0),
                 checked_at: SystemTime::UNIX_EPOCH,
             },
+            looked_under: Default::default(),
             result: Err(LoadError::Invalid(format!(
                 "{needle}: could not read recovery copy a.recovery"
             ))),
@@ -486,6 +510,7 @@ mod tests {
                 saved_age_secs: Some(0),
                 checked_at: SystemTime::UNIX_EPOCH,
             },
+            looked_under: Default::default(),
             result: Ok(RestoredDocument::Pcb(Box::new(board))),
         });
         assert_eq!(caught.count(needle), 1);

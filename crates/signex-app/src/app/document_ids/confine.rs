@@ -27,8 +27,8 @@ pub(crate) enum NotReadable {
     Outside(PathBuf),
     /// Not a regular file: a FIFO or device would hang the read.
     NotAFile(PathBuf),
-    /// Larger than [`crate::headless::MAX_FILE_BYTES`].
-    TooLarge(PathBuf),
+    /// `bytes` long, larger than [`crate::headless::MAX_FILE_BYTES`].
+    TooLarge { path: PathBuf, bytes: u64 },
 }
 
 impl fmt::Display for NotReadable {
@@ -52,7 +52,7 @@ impl fmt::Display for NotReadable {
                 "{} is not a regular file; a headless run does not read it",
                 path.display()
             ),
-            Self::TooLarge(path) => write!(
+            Self::TooLarge { path, .. } => write!(
                 f,
                 "{} is larger than {} bytes; a headless run does not read it",
                 path.display(),
@@ -122,7 +122,10 @@ pub(crate) fn readable_file(path: &Path) -> Result<(), NotReadable> {
         return Err(NotReadable::NotAFile(path.to_path_buf()));
     }
     if meta.len() > crate::headless::MAX_FILE_BYTES {
-        return Err(NotReadable::TooLarge(path.to_path_buf()));
+        return Err(NotReadable::TooLarge {
+            path: path.to_path_buf(),
+            bytes: meta.len(),
+        });
     }
     Ok(())
 }

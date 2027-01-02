@@ -196,6 +196,33 @@ fn a_listed_sheet_that_does_not_read_is_named_in_messages() {
     );
 }
 
+/// A listed sheet without a sheet's name is copied as it is and not read, so
+/// Messages names it; the board is no sheet and is not named.
+#[test]
+fn a_listed_sheet_without_a_sheets_name_is_copied_and_named_in_messages() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let picture = png(30, 20);
+    put(&images(&dir).join("misnamed.png"), &picture);
+    let placed = [("assets/images/misnamed.png", content_hash(&picture))];
+    let sheet = sheet_placing(&placed);
+    put(&dir.join("misnamed-sheet.txt"), &sheet);
+    list_sheet(&mut data, "misnamed-sheet.txt");
+    put(&dir.join("misnamed-board.dat"), b"a board");
+    data.pcb_file = Some("misnamed-board.dat".into());
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let said = crate::diagnostics::logged_count;
+    let before = (said("misnamed-sheet.txt"), said("misnamed-board.dat"));
+
+    let copy = write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert_eq!(fs::read(copy.join("misnamed-sheet.txt")).ok(), Some(sheet));
+    assert!(!images(&copy).join("misnamed.png").exists());
+    assert!(said("misnamed-sheet.txt") > before.0);
+    assert_eq!(said("misnamed-board.dat"), before.1);
+}
+
 /// An open sheet gives its pictures from its engine, so a file on disk that
 /// does not read (opened read-only from a newer minor) still takes them.
 #[test]

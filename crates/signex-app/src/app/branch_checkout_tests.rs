@@ -898,6 +898,7 @@ fn a_recovery_restore_still_reading_holds_off_a_switch() {
         RestoreLoaded {
             path: path.clone(),
             offer,
+            looked_under: Default::default(),
             result: Err(LoadError::Missing("removed meanwhile".into())),
         },
     )));

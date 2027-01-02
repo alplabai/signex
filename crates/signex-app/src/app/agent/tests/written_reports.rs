@@ -6,11 +6,14 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use signex_engine::pcb::BoardCommand;
 use signex_notebook::generate::generated_path;
 
-use super::{call_pending, settle_pending};
-use crate::app::Signex;
+use super::{
+    AgentCall, AgentMsg, AgentReply, Input, Pending, app_in, call_pending, settle_pending,
+};
 use crate::app::command::project_name_tests::project_app;
+use crate::app::{Message, Signex};
 use crate::keymap::permission::AgentPermissionMode as Mode;
 
 /// The project on disk in `dir`, served on the agent channel in Full auto;
@@ -71,6 +74,55 @@ fn a_report_written_when_the_session_token_changed_reports_it() {
         "{reply}"
     );
     assert!(dir.path().join(generated_path()).is_file());
+}
+
+/// #2410: a reuse block whose file is written is answered with the block,
+/// also when the board moved off the request's `if_revision` during the
+/// write. "Nothing ran" would be wrong of the file on disk.
+#[test]
+fn a_written_block_is_reported_when_the_board_moved_during_the_write() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let board = dir.path().join("board.snxpcb");
+    let pcb = crate::app::board_reuse::tests::board();
+    let moved = pcb.footprints[0].uuid;
+    app.open_pcb_tab(board.clone(), "board".into(), pcb);
+    crate::test_adapter::saves_to_disk(&mut app);
+    let save =
+        |name: &str| json!({"document": board.display().to_string(), "name": name, "ids": "U1"});
+    // The project's blocks are read before this one is saved, so the next
+    // save waits for its write alone.
+    let first = call_pending(&mut app, "save_board_reuse_block", save("first"));
+    let first = settle_pending(&mut app, first);
+    assert_eq!(first["status"], "answered", "{first}");
+
+    let started = app.document_state.pcb_revisions[&board];
+    let token = app.agent.token().expect("a token").as_str().to_string();
+    let line = json!({
+        "token": token, "id": "save_board_reuse_block", "args": save("amp"),
+        "if_revision": started,
+    });
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(4242),
+        input: Input::Line(line.to_string()),
+        reply,
+    };
+    let task = app.update(Message::Agent(AgentMsg::Request(call)));
+    let step = BoardCommand::MoveFootprint {
+        footprint: moved,
+        to: signex_types::pcb::Point::new(1.0, 2.0),
+    };
+    app.execute_board_commands(&board, vec![step], None)
+        .expect("the person moves a part");
+    assert_ne!(app.document_state.pcb_revisions[&board], started);
+
+    let reply = settle_pending(&mut app, Pending { task, answer });
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert_eq!(reply["data"]["name"], "amp", "{reply}");
+    assert!(dir.path().join("reuse-blocks/amp.snxpcb").is_file());
 }
 
 /// A run without `save` writes nothing, so it only answers: a closed gate

@@ -256,6 +256,29 @@ fn only_files_not_yet_read_are_read() {
     assert_eq!(app.read_missing_document_headers(project).units(), 0);
 }
 
+/// The name of a listed file is asked only when its head is wanted.
+#[test]
+fn a_file_whose_head_is_known_is_not_named_again() {
+    let dir = temp_dir();
+    let mut app = app_with_project(dir.path());
+    app.document_state.projects[0].data.sheets[1].filename = "notes.txt".into();
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, "text").unwrap();
+    let modified = std::fs::metadata(&notes).unwrap().modified().unwrap();
+    let caught = crate::test_scope::OwnLines::begin();
+    app.read_wanted_document_headers_now();
+    assert_eq!(caught.count("notes.txt is not read"), 1);
+
+    app.document_state.document_ids.set_header(
+        notes,
+        DocumentId::from_uuid(uid(9)),
+        Some(modified),
+    );
+    app.read_wanted_document_headers_now();
+
+    assert_eq!(caught.count("notes.txt is not read"), 1);
+}
+
 /// For an agent, the worker checks where a head read may go, not the update
 /// thread (#3745): asking for the reads says nothing yet, and the refused
 /// file is named in Messages once the read lands. Mutation: put the

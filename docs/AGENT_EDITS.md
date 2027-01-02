@@ -639,9 +639,12 @@ nothing applied, the project is read, and the edit runs again on it.
   has no edit line. An export whose worker already wrote its files
   (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
   PDF, an output-job PNG, `export_board_report`, `export_board_pdf`, and
-  `generate_design_notebook` with `save=true`) is never refused this way
+  `generate_design_notebook` with `save=true`), or a `save_board_reuse_block`
+  whose block file is written (#2410), is never refused this way
   (#3700, #3814): its reply is the real result, and its `reason` adds "the
-  agent session ended while this ran:" and the gate's reason. A run that
+  agent session ended while this ran:" and the gate's reason. Nor is its
+  `if_revision` compared again once the files are written: it held when the
+  work started, and the document may have moved since. A run that
   wrote nothing (a failed write, a report not saved) only answers and is
   refused as before. The other finishes that write files (the Export Job
   edits and saves, `save_snippet`, the checklist template and CSV,

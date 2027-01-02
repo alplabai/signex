@@ -443,6 +443,10 @@ pub(crate) trait RecoveryCopies: OpenDocumentKind {
     /// as unsaved edits do? If the save fails, they are unsaved again.
     fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool;
 
+    /// What the document held at `path` means for a copy when no file of it
+    /// was ever read or saved; `None` for every other document.
+    fn never_saved(&self, docs: &DocumentState, path: &Path) -> Option<NeverSaved>;
+
     /// Give `copy`, when it is of this kind, the id the open document at
     /// `path` holds.
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument);
@@ -455,6 +459,16 @@ pub(crate) trait RecoveryCopies: OpenDocumentKind {
         path: &Path,
         copy: RestoredDocument,
     ) -> Result<InstalledCopy, RestoredDocument>;
+}
+
+/// A document New made that has no file yet. It is unsaved from the start, so
+/// its dirty mark does not say that a person put something in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NeverSaved {
+    /// A copy may go in: nothing a person made is lost by it.
+    TakesCopy,
+    /// It holds edits a copy would drop.
+    HasEdits,
 }
 
 /// What [`RecoveryCopies::install_copy`] did.

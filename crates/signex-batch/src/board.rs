@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use signex_net::assemble::{DeclaredPageRefusalKind, resolve_declared_page};
 use signex_types::format::SnxPcb;
+use signex_types::listed_files::may_read_as_board;
 use signex_types::pcb::PcbBoard;
 
 use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
@@ -38,6 +39,11 @@ pub(crate) enum BoardLoadError {
         project: PathBuf,
         reason: &'static str,
     },
+    /// The file's name is not a board's: never read.
+    Misnamed {
+        path: PathBuf,
+        why: String,
+    },
     /// The port could not give the file, which includes a file that is not
     /// there: the project declares a board, so its absence is a failure.
     Unreadable {
@@ -65,6 +71,7 @@ impl fmt::Display for BoardLoadError {
                 "the board '{entry}' of the project in {} was not read: {reason}",
                 project.display()
             ),
+            Self::Misnamed { path, why } => write!(f, "{} {why}", path.display()),
             Self::Unreadable { path, why } => {
                 write!(f, "{} could not be read: {why}", path.display())
             }
@@ -103,6 +110,10 @@ pub(crate) fn load_board(
     if files.escapes_through_symlink(&project.dir, &path) {
         return Err(refused("it leads out of the project folder through a link"));
     }
+    may_read_as_board(&path).map_err(|why| BoardLoadError::Misnamed {
+        path: path.clone(),
+        why,
+    })?;
     let bytes =
         files
             .read_capped(&path, MAX_FILE_BYTES)

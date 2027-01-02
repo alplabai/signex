@@ -79,8 +79,9 @@ fn new_block_diagram_in(
     project: crate::app::ProjectId,
     name: Option<&str>,
 ) -> Result<PathBuf, Refusal> {
+    let project_id = project;
     let project = (app.document_state)
-        .project_by_id(project)
+        .project_by_id(project_id)
         .ok_or(Refusal::NoProject)?;
     let stem = name.map_or_else(|| project.data.name.clone(), |n| n.trim().to_string());
     if stem.is_empty() || stem.contains(['/', '\\']) || stem == "." || stem == ".." {
@@ -105,6 +106,8 @@ fn new_block_diagram_in(
     app.document_state.note_block_diagram_seen(&path);
     super::view_of(&mut app.document_view.block_diagrams, &path);
     app.document_state.sync_block_diagram_dirty(&path);
+    // One never saved before a crash had this name.
+    (app.document_state).owe_new_document_check(&path, Some(project_id));
     app.show_block_diagram_tab(&path);
     Ok(path)
 }

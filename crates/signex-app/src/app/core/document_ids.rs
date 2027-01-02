@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use signex_types::document_id::DocumentId;
 
 use crate::app::core::document_key::DocumentKey;
+use crate::app::core::project_id::ProjectId;
 
 /// One cached head: the id read and the file's modification time then.
 #[derive(Debug, Clone, Copy)]
@@ -31,9 +32,33 @@ pub struct DocumentIds {
     /// Sheets a headless query loaded only to answer and drops afterwards:
     /// they are listed as not loaded and carry no revision.
     transient: std::collections::HashSet<PathBuf>,
+    /// The id in the file of each project that was given another one in
+    /// memory (`None`: the file holds none), and of each project saved since.
+    /// Any other project has the id of its file.
+    in_project_files: HashMap<ProjectId, Option<DocumentId>>,
 }
 
 impl DocumentIds {
+    /// `project` takes a new id in memory for `held`, the one it had. Its
+    /// file keeps what it holds until the next save.
+    pub(crate) fn project_id_replaced(&mut self, project: ProjectId, held: Option<DocumentId>) {
+        self.in_project_files.entry(project).or_insert(held);
+    }
+
+    /// The file of `project` was written with `id` in it.
+    pub(crate) fn project_id_written(&mut self, project: ProjectId, id: Option<DocumentId>) {
+        self.in_project_files.insert(project, id);
+    }
+
+    /// The id the file of `project` holds; `held` is the one in memory.
+    pub(crate) fn id_in_project_file(
+        &self,
+        project: ProjectId,
+        held: Option<DocumentId>,
+    ) -> Option<DocumentId> {
+        (self.in_project_files.get(&project)).map_or(held, |in_file| *in_file)
+    }
+
     pub(crate) fn is_transient(&self, path: &std::path::Path) -> bool {
         self.transient.contains(path)
     }

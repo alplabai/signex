@@ -539,3 +539,27 @@ fn a_confined_scan_does_not_read_a_sheet_linked_out_of_the_project() {
     let confined = scan_notebooks(&inputs).expect("scan");
     assert!(confined.parts.is_none(), "the linked page is not read");
 }
+
+/// A confined scan asks for a sheet's name too: with a page under another
+/// extension the design is not read whole, so no part is looked up.
+#[test]
+fn a_confined_scan_does_not_read_a_page_without_a_sheets_name() {
+    let text = signex_types::format::SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .expect("encode");
+    for (page, is_read) in [("child.snxsch", true), ("child.txt", false)] {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["top.snxsch", page] {
+            std::fs::write(dir.path().join(name), &text).unwrap();
+        }
+        let workspace = dir.path().to_string_lossy();
+        let listed = ["top.snxsch", page];
+        let mut app = crate::app::handlers::menu::export::tests::app_workspace(&workspace, &listed);
+        let id = app.document_state.projects[0].id;
+        app.agent.serving = true;
+
+        let scan = scan_notebooks(&app.capture_annotation_inputs(id, dir.path())).expect("scan");
+
+        assert_eq!(scan.parts.is_some(), is_read, "{page}");
+    }
+}

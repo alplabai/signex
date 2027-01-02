@@ -15,7 +15,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState,
-    InstallLoaded, InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath,
+    InstallLoaded, InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NeverSaved, NewPath,
     OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
     SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
@@ -111,7 +111,7 @@ impl OpenDocumentKind for SheetKind {
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsch"]
+        signex_types::listed_files::SHEET_FILE_EXTENSIONS
     }
 
     fn noun(&self) -> &'static str {
@@ -676,6 +676,10 @@ impl RecoveryCopies for SheetKind {
 
     fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
         false
+    }
+
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
     }
 
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {

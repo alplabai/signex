@@ -129,8 +129,40 @@ fn row() -> Sample {
     }
 }
 
+fn diagram() -> Sample {
+    use signex_types::block_diagram::{BlockDiagram, encode_block_diagram, parse_block_diagram};
+    Sample {
+        name: "d.snxblk",
+        word: "block diagram",
+        copy: encode_block_diagram(&BlockDiagram::new())
+            .expect("encodes")
+            .into_bytes(),
+        is_read: |read| matches!(read, RestoredDocument::BlockDiagram(_)),
+        parser_words: |_, bytes| match std::str::from_utf8(bytes) {
+            Ok(text) => parse_block_diagram(text).expect_err("refused").to_string(),
+            Err(error) => error.to_string(),
+        },
+    }
+}
+
+fn job() -> Sample {
+    use signex_types::output_job::{OutputJob, encode_output_job, parse_output_job};
+    Sample {
+        name: "j.snxout",
+        word: "Export Job",
+        copy: encode_output_job(&OutputJob::default())
+            .expect("encodes")
+            .into_bytes(),
+        is_read: |read| matches!(read, RestoredDocument::OutputJob(_)),
+        parser_words: |_, bytes| match std::str::from_utf8(bytes) {
+            Ok(text) => parse_output_job(text).expect_err("refused").to_string(),
+            Err(error) => error.to_string(),
+        },
+    }
+}
+
 /// Every document a copy is kept for, by each spelling of its file. No kind
-/// claims `.txt`: a sheet symbol may name its sheet so.
+/// claims `.txt`: the copy of a held sheet is a sheet's under any name.
 fn samples() -> Vec<Sample> {
     vec![
         sheet("a.snxsch"),
@@ -142,6 +174,8 @@ fn samples() -> Vec<Sample> {
         footprint(),
         project(),
         row(),
+        diagram(),
+        job(),
     ]
 }
 

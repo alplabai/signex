@@ -168,3 +168,11 @@ not overwritten: the save is refused with a notice and the edits stay
 its path. Closing the tab of a diagram with unsaved edits keeps the diagram
 held: Save All and the quit prompt see it, and opening the file again shows
 the edits.
+
+With Autosave recovery copies on, unsaved edits are also kept in a recovery
+copy, offered after a crash when the diagram is opened again. Restore puts
+the copy in as one undo step and writes nothing to the file. A diagram that
+was never saved has no file to open: its copy is offered when the next new
+diagram takes its name in the same project, and is not put over a new diagram
+edited since. A diagram of a newer format takes no edit, so its
+copy is not offered and stays.

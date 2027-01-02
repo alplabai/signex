@@ -13,7 +13,8 @@ pub enum UnreadableCause {
     ReadFailed,
     /// Written by a newer Signex.
     NewerFormat,
-    /// The text is not a sheet this build reads.
+    /// The text is not a sheet this build reads, or the file has no sheet's
+    /// name.
     NotASheet,
     /// The caller's read guard did not allow the read (#2199).
     Refused,

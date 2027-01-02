@@ -9,7 +9,7 @@ use std::sync::Arc;
 use iced::Task;
 use pcb_geom::ItemRef;
 use signex_engine::pcb::BoardCommand;
-use signex_engine::pcb::rooms::{SheetMembers, pull_moves};
+use signex_engine::pcb::rooms::pull_moves;
 use signex_i18n::{MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::parse_length_field_mm;
@@ -21,12 +21,13 @@ use signex_engine::pcb::rooms::part_box;
 use signex_types::object_id::short_id;
 use signex_types::schematic::InstancePath;
 
-use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg};
+use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg, read_sheets};
 use crate::app::command::{CommandOutcome, EditReads, OperandValue, translator};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::project_sheets::{
     ProjectSheetPlan, plan_project_sheets_for, project_root_sheet_path,
 };
+use crate::app::state::commands::rooms_from_sheets::{RoomSheets, not_needed, sheets_for_rooms};
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_room_properties::{RoomFacts, RoomPart, SheetChoice};
@@ -358,16 +359,19 @@ impl Signex {
         let job = rooms.reads;
         Task::perform(
             async move {
-                crate::io_ports::worker::run_job(move || sheet_members(plan, &project_dir))
-                    .await
-                    .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+                crate::io_ports::worker::run_job(move || {
+                    read_sheets::read(&plan, &project_dir, read_sheets::Told::InFull)
+                })
+                .await
+                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },
             move |result| Message::from(CreateRoomsMsg::SheetsRead { job, result }),
         )
     }
 
-    /// The sheets came back: open the dialog, or say why not.
-    fn open_create_rooms(&mut self, job: u64, result: Result<Vec<SheetMembers>, String>) {
+    /// The sheets came back: open the dialog, or say why not. Messages names
+    /// the sheets not read either way.
+    fn open_create_rooms(&mut self, job: u64, result: Result<RoomSheets, String>) {
         let rooms = &mut self.ui_state.rooms;
         if job != rooms.reads {
             return;
@@ -375,22 +379,19 @@ impl Signex {
         let Some((board, project_file)) = rooms.pending.take() else {
             return;
         };
-        match result {
-            Ok(sheets) if sheets.is_empty() => {
-                let line = t!(self.ui_state.i18n, ids::ROOMS_NO_SHEETS);
-                crate::diagnostics::log_warning(line.into_string());
+        let told = match sheets_for_rooms(result) {
+            Ok(RoomSheets { placed, unread }) => {
+                let told = not_needed(&unread);
+                let mut dialog = CreateRoomsDialog::new(board, project_file, placed);
+                dialog.unread = unread;
+                rooms.create = Some(Box::new(dialog));
+                told
             }
-            Ok(sheets) => {
-                rooms.create = Some(Box::new(CreateRoomsDialog::new(
-                    board,
-                    project_file,
-                    sheets,
-                )));
-            }
-            Err(why) => {
-                let line = t!(self.ui_state.i18n, ids::ROOMS_READ_FAILED, "why" => why);
-                crate::diagnostics::log_warning(line.into_string());
-            }
+            Err(reason) => Some(reason),
+        };
+        // Kept whole: it names the sheets not read.
+        if let Some(line) = told {
+            crate::diagnostics::log_worded_warning(line.render(&self.ui_state.i18n));
         }
     }
 
@@ -412,7 +413,10 @@ impl Signex {
             return Task::none();
         };
         let reads = EditReads {
-            room_sheets: Some(dialog.sheets),
+            room_sheets: Some(RoomSheets {
+                placed: dialog.sheets,
+                unread: dialog.unread,
+            }),
             ..EditReads::default()
         };
         self.document_state.agent_edits.reads = Some(Arc::new(reads));
@@ -543,35 +547,4 @@ fn sheet_choices(board: &PcbBoard, room: &Room, i18n: &signex_i18n::I18n) -> Vec
             }
         }))
         .collect()
-}
-
-/// The sheets placed directly under the project's root, each with every
-/// placement in design order; a sheet placed twice is one entry with two
-/// placements.
-pub(super) fn sheet_members(
-    plan: ProjectSheetPlan,
-    project_dir: &Path,
-) -> Result<Vec<SheetMembers>, String> {
-    let set = plan.assemble();
-    let design = crate::app::design_read::DesignGraph::read(&set, project_dir)?;
-    let mut sheets: Vec<SheetMembers> = Vec::new();
-    for (placement, _, file) in design.placed() {
-        if placement.chain().len() != 1 {
-            continue;
-        }
-        let stem = |p: Option<&std::ffi::OsStr>| {
-            p.map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-        let (name, file) = (stem(file.file_stem()), stem(file.file_name()));
-        match sheets.iter_mut().find(|s| s.file == file) {
-            Some(sheet) => sheet.placements.push(placement),
-            None => sheets.push(SheetMembers {
-                name,
-                file,
-                placements: vec![placement],
-            }),
-        }
-    }
-    Ok(sheets)
 }

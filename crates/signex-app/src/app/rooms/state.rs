@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::RoomField;
 use crate::app::command::OperandValue;
+use crate::app::state::commands::rooms_from_sheets::UnreadSheet;
 
 /// The rooms slice of the UI state.
 #[derive(Debug, Clone, Default)]
@@ -78,6 +79,8 @@ pub struct CreateRoomsDialog {
     /// The project file, as the subtitle names it.
     pub project_file: String,
     pub sheets: Vec<SheetMembers>,
+    /// The sheets not read that no room needs, for Create's answer.
+    pub unread: Vec<UnreadSheet>,
     /// Rooms left out, by name; every room starts ticked.
     pub unticked: BTreeSet<String>,
     pub options: RoomOptions,
@@ -121,6 +124,7 @@ impl CreateRoomsDialog {
             board,
             project_file,
             sheets,
+            unread: Vec::new(),
             unticked: BTreeSet::new(),
             margin_text: format!("{:.3}", options.margin_mm),
             options,

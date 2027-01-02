@@ -49,6 +49,17 @@ impl DocumentState {
         self.mark_document_dirty(path);
     }
 
+    /// A recovery copy takes the place of the draft held at `path`, unsaved.
+    /// The baseline of its saves stays the file's, and the history holds the
+    /// runs of both.
+    pub(crate) fn take_output_job_copy(&mut self, path: &Path, mut job: OutputJob) {
+        if let Some(held) = self.output_jobs.get(path) {
+            job.merge_history(&held.history);
+        }
+        self.set_output_job(path.to_path_buf(), Some(job));
+        self.mark_document_dirty(path);
+    }
+
     /// The completion of a write to `path` was handled.
     pub(crate) fn finish_document_save(&mut self, path: &Path) {
         self.document_saves.finish(path);

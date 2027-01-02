@@ -21,6 +21,10 @@ A sheet symbol whose file does not exist opens the **Create Sheet** dialog:
   another kind of document (`sub.snxsym`) is refused with the kind named, here
   and in every other place that names a sheet file. Missing sub-folders are
   created.
+- **Files already there.** A sheet that a project lists or a symbol places, and
+  a project's board, are read only when the name ends in `.snxsch` or `.snxpcb`
+  (in any letter case). Another file is left as it is. Opening it says why it
+  is not read, and a check or an output treats it as one that cannot be read.
 - **Create.** Writes a blank sheet plus one Hierarchical label per entry on
   the symbol (`signex_engine::child_document_for_symbol`), on a worker thread
   with a temp file, fsync and a no-clobber rename. The file is listed

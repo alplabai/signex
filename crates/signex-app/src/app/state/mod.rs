@@ -23,6 +23,7 @@ mod confine;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
+mod copy_filing;
 pub(crate) mod cross_select;
 mod default_rule_profile;
 mod dirty;
@@ -187,6 +188,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use copy_filing::RefileEnd;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
@@ -241,7 +243,7 @@ pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
-pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
+pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};

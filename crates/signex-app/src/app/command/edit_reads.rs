@@ -62,6 +62,8 @@ pub struct EditReads {
     pub(crate) parts: HashMap<PartKey, Result<ResolvedPlacement, String>>,
     /// Child sheet files by path: `None` when there is no file.
     pub(crate) children: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
+    /// Design block files by path (#1667): `None` when there is no file.
+    pub(crate) blocks: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
     /// The file each snippet named by its entry path was read from, as the
     /// reuse listing held it (#3756).
     pub(crate) snippet_files: HashMap<PathBuf, PathBuf>,
@@ -75,7 +77,7 @@ pub struct EditReads {
     pub(crate) footprints: HashMap<PrimitiveRef, Result<Footprint, String>>,
     /// The sheets Create Rooms from Sheets makes rooms for, as its dialog
     /// read them (#2987): the handler takes them rather than the dialog.
-    pub(crate) room_sheets: Option<Vec<signex_engine::pcb::rooms::SheetMembers>>,
+    pub(crate) room_sheets: Option<crate::app::state::commands::rooms_from_sheets::RoomSheets>,
     /// For a loose target, the files its sheet symbols refer to and what they
     /// place, as read.
     pub(crate) subtree: Option<ProjectSheetSet>,
@@ -121,6 +123,7 @@ struct ReadPlan {
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     children: Vec<PathBuf>,
+    blocks: Vec<PathBuf>,
     /// `(entry path, real file)` of each snippet named (#3756).
     snippet_files: Vec<(PathBuf, PathBuf)>,
     /// `(project folder, path)` to check for a link out of the folder.
@@ -137,6 +140,7 @@ impl ReadPlan {
             && self.subtree.is_none()
             && self.parts.is_empty()
             && self.children.is_empty()
+            && self.blocks.is_empty()
             && self.links.is_empty()
             && self.texts.is_empty()
             && self.images.is_empty()
@@ -169,6 +173,14 @@ impl ReadPlan {
             .into_iter()
             .map(|path| {
                 let read = crate::app::project_sheets::load_sheet_file(&path);
+                (path, read)
+            })
+            .collect();
+        let blocks = self
+            .blocks
+            .into_iter()
+            .map(|path| {
+                let read = crate::app::project_sheets::load_picked_sheet_file(&path);
                 (path, read)
             })
             .collect();
@@ -209,6 +221,7 @@ impl ReadPlan {
             subtree,
             parts,
             children,
+            blocks,
             snippet_files: self.snippet_files.into_iter().collect(),
             escapes,
             texts,
@@ -583,7 +596,7 @@ fn plan_reads(
             if let Ok(path) = super::placement_extras_operands::path_operand(args)
                 && !app.document_state.engines.contains_key(&path)
             {
-                plan.children.push(path);
+                plan.blocks.push(path);
             }
         }
         "import_graphics" => {

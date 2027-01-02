@@ -515,7 +515,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   answered with the plan as JSON), and the board's `swap_pins`, `swap_gates`,
   `save_board_reuse_block` and `place_board_reuse_block` (#2410; a swap is
   one undo step across the board and its sheet, a save writes the block's
-  file in the project's `reuse-blocks` folder, and a place may wait for the
+  file in the project's `reuse-blocks` folder and is answered when it is
+  written or is not, and a place may wait for the
   project's blocks to be read like an edit waiting for its reads; a swap or
   a place names its component by `ids`, its uuid, or by `designator`,
   exactly one), and the same swaps on a sheet, `swap_schematic_pins` and

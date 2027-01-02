@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::{ScopeTarget, Subject};
 use signex_io::{BindRefusal, StoreKey};
 use signex_types::lexical_path::lexically_normalize;
+use signex_types::listed_files::may_read_as_sheet;
 
 use super::queries::{QueryAnswer, QueryRefusal};
 use super::{DocumentState, LoadedProject, ProjectId};
@@ -69,6 +70,15 @@ impl Wanted {
     pub(crate) fn path(&self) -> &Path {
         match self {
             Self::Sheet(path) | Self::Bodies(path) => path,
+        }
+    }
+
+    /// Whether the file has the name it is wanted under; a sheet without a
+    /// sheet's name is not read.
+    pub(crate) fn has_its_name(&self) -> bool {
+        match self {
+            Self::Sheet(path) => may_read_as_sheet(path).is_ok(),
+            Self::Bodies(_) => true,
         }
     }
 }

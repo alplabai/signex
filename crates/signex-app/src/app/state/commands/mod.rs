@@ -94,6 +94,7 @@ pub(crate) mod properties;
 pub(crate) mod reannotate;
 pub(crate) mod replace_text;
 pub(crate) mod room_answer;
+pub(crate) mod rooms_from_sheets;
 pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;

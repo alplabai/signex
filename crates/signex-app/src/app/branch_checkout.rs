@@ -149,6 +149,7 @@ fn autosave_during_checkout(message: &crate::autosave::AutosaveMsg) -> DuringChe
         | M::RecoveryChecked(_)
         | M::StartupSwept(_)
         | M::Moved(_)
+        | M::Refiled(_)
         | M::JournalCleared => DuringCheckout::Hold,
         // A restore read that lands now would put the copy into a document
         // the checkout is about to reload.
@@ -237,7 +238,11 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })
-        | M::ReuseBlock(ReuseBlockMsg::Written { .. } | ReuseBlockMsg::Read { .. })
+        | M::ReuseBlock(
+            ReuseBlockMsg::Written { .. }
+            | ReuseBlockMsg::Replaced { .. }
+            | ReuseBlockMsg::Read { .. },
+        )
         | M::CreateRooms(CreateRoomsMsg::SheetsRead { .. }) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }

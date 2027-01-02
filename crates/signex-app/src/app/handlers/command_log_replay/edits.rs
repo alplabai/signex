@@ -301,7 +301,7 @@ fn run_document_input(app: &mut Signex, document: &Path, input: &ReplayInput) ->
             degrees,
         } => match app.place_reuse_block(document, name, *anchor, *degrees) {
             Ok(_) => CommandOutcome::Ran,
-            Err(why) => refused_with(why),
+            Err(not) => refused_with(not.said),
         },
         _ => refused(no_change()),
     }

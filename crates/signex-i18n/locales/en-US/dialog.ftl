@@ -2,7 +2,7 @@
 
 # Autosave recovery prompt, the recovery copy's row: how long ago the copy
 # was written and when. $age is an already-worded duration, such as
-# "5 minutes ago"; $time is a clock time, such as "14:26" or "Nov 16 17:40".
+# "5 minutes ago"; $time is the date and time, such as "Nov 16, 2026, 5:40 PM".
 dialog-autosave-recovery-autosaved-age = autosaved { $age } · { $time }
 
 ## Tools ▸ Assign Footprints (#2248): the project's placed parts and the

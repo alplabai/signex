@@ -1073,8 +1073,11 @@ fn a_descent_deduplicated_against_an_untracked_open_arrives_when_it_succeeds() {
 fn a_descent_parked_on_a_deferred_open_that_fails_to_reopen_does_not_strand() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _parent, id) = parent_with_symbol(dir.path());
-    // A file the open path refuses outright (unsupported type).
+    // A file the open path refuses outright (unsupported type). A descent
+    // refuses that name at once too, unless the file is known to be missing.
     let child = dir.path().join("sheet1.txt");
+    let facts = &mut app.document_state.project_fs.facts;
+    facts.set_exists(child.clone(), false);
     assert!(app.document_state.pending_opens.insert(child.clone()));
     let _ = app.descend_through_sheet_symbol(id, "sheet1.txt");
     assert!(

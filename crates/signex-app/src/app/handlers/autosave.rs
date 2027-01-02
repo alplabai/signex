@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use iced::Task;
 use signex_io::CopyMove;
 
+use super::autosave_filing::{copy_refiled, file_copy_to};
+use crate::app::core::recovery_names::CopyKey;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
@@ -102,6 +104,13 @@ impl Signex {
         autosave_after_save(self, path)
     }
 
+    /// [`Self::autosave_after_save`] for a document that may have been
+    /// edited while its file was written: edits it still holds keep their
+    /// copy.
+    pub(crate) fn drop_copy_of_saved(&mut self, path: &Path) -> Task<Message> {
+        drop_copy_of_saved(self, path)
+    }
+
     /// The file at `path` was rewritten without going through a document
     /// save (a History restore, or a change from outside Signex). Only a
     /// copy this run wrote is removed. A copy an earlier
@@ -150,6 +159,7 @@ fn dispatch_autosave_message(app: &mut Signex, msg: AutosaveMsg) -> Task<Message
             Task::none()
         }
         AutosaveMsg::Moved(moved) => app.autosave_moved(moved),
+        AutosaveMsg::Refiled(done) => copy_refiled(app, done),
         AutosaveMsg::JournalCleared => Task::none(),
         AutosaveMsg::RecoveryChecked(checked) => app.recovery_checked(checked),
         AutosaveMsg::Recovery(choice) => app.recovery_answered(choice),
@@ -259,11 +269,23 @@ fn autosave_discard_all(app: &mut Signex) -> Task<Message> {
 }
 
 fn start_remove(app: &mut Signex, path: PathBuf) -> Task<Message> {
+    let filed_as = app.document_state.autosave.copy_key(&path);
+    let task = start_remove_under(app, path.clone(), filed_as);
+    app.document_state.file_next_copy(&path);
+    task
+}
+
+/// Remove the copy of `path` filed under `filed_as`, and no other.
+pub(super) fn start_remove_under(
+    app: &mut Signex,
+    path: PathBuf,
+    filed_as: CopyKey,
+) -> Task<Message> {
     app.document_state.autosave.forget(&path);
     app.document_state.autosave.begin_remove(&path);
     let guard = app.document_state.autosave.track_job();
-    let job = RecoveryJob::keeping(app, &[&path]);
-    remove_task(job, path, guard)
+    let job = RecoveryJob::keeping(app, &[&path]).filed_as(&path, filed_as);
+    remove_task(guard, path, move |path| job.remove(path))
 }
 
 fn wait_for_autosave_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
@@ -331,6 +353,7 @@ fn autosave_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>
 fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
     let AutosaveDone {
         path,
+        filed_as,
         stamp,
         result,
     } = done;
@@ -353,10 +376,16 @@ fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
         return flush_untried_moves(app);
     }
     if ok && nothing_to_recover {
-        return app.start_remove(path);
+        return start_remove_under(app, path, filed_as);
     }
     if !ok {
         return Task::none();
+    }
+    // While the write ran the document was saved for the first time, and
+    // edited since, or its project was saved with another id.
+    let now = app.document_state.autosave.copy_key(&path);
+    if now != filed_as {
+        return file_copy_to(app, path, filed_as, now);
     }
     // The fresh copy at `path` is current, so the older copy a failing
     // move still owes it is obsolete (#1433). A move settled without a
@@ -381,9 +410,45 @@ fn autosave_after_save(app: &mut Signex, path: &Path) -> Task<Message> {
     Task::batch(remove.into_iter().chain([moves]))
 }
 
+/// The document at `path`, which New made, has a file now: its first save
+/// landed, or it took a file that appeared there. From here on its copy is
+/// filed by its path.
+fn settle_copy_of_new_document(app: &mut Signex, path: &Path) -> Task<Message> {
+    let autosave = &app.document_state.autosave;
+    let filed_as = autosave.copy_key(path);
+    let is_wanted = autosave.has_unanswered_copy(path)
+        || (autosave.has_written(path) && app.holds_recoverable_edits(path));
+    if is_wanted {
+        // By the path, where the next open of the file looks.
+        return file_copy_to(app, path.to_path_buf(), filed_as, CopyKey::Path);
+    }
+    let removed = app.autosave_after_save(path);
+    app.document_state.file_copy_by_path(path);
+    if !app.is_open_document(path) {
+        return removed;
+    }
+    // A file that was here before may have left a copy, which the next
+    // autosave would write over: it is offered, as when that file opens.
+    removed.chain(app.autosave_check_recovery(path))
+}
+
+fn drop_copy_of_saved(app: &mut Signex, path: &Path) -> Task<Message> {
+    if app.document_state.autosave.copy_key(path) != CopyKey::Path {
+        return settle_copy_of_new_document(app, path);
+    }
+    if app.holds_recoverable_edits(path) {
+        return Task::none();
+    }
+    app.autosave_after_save(path)
+}
+
 fn autosave_after_disk_write(app: &mut Signex, path: &Path) -> Task<Message> {
     // The file changed behind the engines; any earlier read of it is stale.
     app.document_state.note_document_written_behind_engines();
+    let is_new = app.document_state.autosave.copy_key(path) != CopyKey::Path;
+    if is_new && app.document_state.never_saved(path).is_none() {
+        return settle_copy_of_new_document(app, path);
+    }
     let ours = app.document_state.autosave.saved(path);
     if app.document_state.autosave.dir().is_none() {
         return Task::none();
@@ -443,7 +508,14 @@ fn autosave_moved(app: &mut Signex, moved: AutosaveMoved) -> Task<Message> {
     let autosave = &mut app.document_state.autosave;
     let Err(reason) = moved.result else {
         autosave.move_landed(&moved.sidecar);
-        return flush_untried_moves(app);
+        let new = moved.sidecar.new;
+        let now = autosave.copy_key(&new);
+        if now == moved.filed_as {
+            return flush_untried_moves(app);
+        }
+        // Its project was saved with another id while the copy moved.
+        let refiled = file_copy_to(app, new, moved.filed_as, now);
+        return Task::batch([refiled, flush_untried_moves(app)]);
     };
     let obsolete = autosave.move_failed(moved.sidecar);
     app.report_autosave_failure(&format!(
@@ -488,6 +560,7 @@ fn write_task(
     guard: InFlight,
 ) -> Task<Message> {
     let target = path.clone();
+    let filed_as = job.key_of(&path);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -515,6 +588,7 @@ fn write_task(
         move |result| {
             Message::Autosave(AutosaveMsg::Written(AutosaveDone {
                 path: path.clone(),
+                filed_as,
                 stamp,
                 result,
             }))
@@ -524,6 +598,7 @@ fn write_task(
 
 fn move_task(job: RecoveryJob, owed: SidecarMove, guard: InFlight) -> Task<Message> {
     let sidecar = owed.clone();
+    let filed_as = job.key_of(&owed.new);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -550,6 +625,7 @@ fn move_task(job: RecoveryJob, owed: SidecarMove, guard: InFlight) -> Task<Messa
         move |result| {
             Message::Autosave(AutosaveMsg::Moved(AutosaveMoved {
                 sidecar: sidecar.clone(),
+                filed_as,
                 result,
             }))
         },
@@ -580,13 +656,19 @@ fn clear_journal_task(
     )
 }
 
-fn remove_task(job: RecoveryJob, path: PathBuf, guard: InFlight) -> Task<Message> {
+/// Run `remove`, which takes the copy of `path` away from its name; the
+/// caller holds the path ([`AutosaveState::begin_remove`]).
+fn remove_task(
+    guard: InFlight,
+    path: PathBuf,
+    remove: impl FnOnce(&Path) -> Result<(), String> + Send + 'static,
+) -> Task<Message> {
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                job.remove(&path)
+                remove(&path)
             })
             .await
             .map_err(|e| format!("the autosave cleanup task failed: {e}"))
@@ -700,7 +782,11 @@ mod tests {
                     true => Err("locked".to_string()),
                     false => Ok(()),
                 };
-                let _task = app.autosave_moved(AutosaveMoved { sidecar, result });
+                let _task = app.autosave_moved(AutosaveMoved {
+                    sidecar,
+                    filed_as: CopyKey::Path,
+                    result,
+                });
             }
 
             let autosave = &mut app.document_state.autosave;
@@ -734,6 +820,7 @@ mod tests {
             &mut app,
             AutosaveDone {
                 path: project,
+                filed_as: CopyKey::Path,
                 stamp,
                 result: Ok(()),
             },
@@ -774,6 +861,7 @@ mod tests {
         autosave.rekey(&t, &a);
         let task = app.autosave_moved(AutosaveMoved {
             sidecar: running,
+            filed_as: CopyKey::Path,
             result: Err("locked".to_string()),
         });
         let mut stream = iced_runtime::task::into_stream(task).expect("a journal clear");

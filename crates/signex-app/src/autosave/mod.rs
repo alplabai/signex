@@ -1,10 +1,11 @@
-//! Opt-in autosave of dirty schematics, PCBs, symbols and footprints to a
-//! recovery sidecar (#104, #1185).
+//! Opt-in autosave of unsaved documents to a recovery sidecar (#104, #1185).
+//! The kinds that have one are those whose `recovery_copies` says so
+//! (`app/state/document_kinds`).
 //!
 //! Off by default (Preferences > System › General). When on, a timer
 //! subscription asks every `CoreSettings::autosave_interval` (60 s, #4202)
-//! for a recovery copy of each dirty schematic, symbol editor and footprint
-//! editor. The copy goes to a sidecar file, through the recovery store
+//! for a recovery copy of each document of these kinds with unsaved
+//! edits. The copy goes to a sidecar file, through the recovery store
 //! ([`signex_io::RecoveryStore`]); the user's real file is never touched. Writing needs the preference; removing a sidecar does
 //! not, so a copy written earlier is still cleaned up after the
 //! preference goes off.
@@ -35,6 +36,7 @@
 //!    copy is older than the file. From open until that check resolves, and
 //!    while its offer is unanswered, no write may replace the copy.
 
+mod filing;
 #[cfg(any(test, feature = "__internal_tests"))]
 mod keys;
 mod moves;
@@ -51,10 +53,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+pub use filing::{AutosaveRefiled, Refile};
 pub use moves::{FAILED_MOVES_BEFORE_FRESH_COPY, SidecarMove};
 
 use iced::Subscription;
 use serde::Serialize;
+
+use crate::app::core::recovery_names::CopyKey;
 
 /// How long quit waits for autosave work before exiting anyway.
 pub const QUIT_WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -101,6 +106,8 @@ pub enum AutosaveMsg {
     /// A recovery copy followed its document to a new path (rename or
     /// project folder move), or failed to.
     Moved(AutosaveMoved),
+    /// The copy of a document moved to another key of it, or failed to.
+    Refiled(AutosaveRefiled),
     /// A dropped owed move's journal entry was cleared off-thread.
     JournalCleared,
 }
@@ -120,6 +127,8 @@ pub enum RecoveryChoice {
 #[derive(Debug, Clone, Serialize)]
 pub struct RecoveryChecked {
     pub path: PathBuf,
+    /// The key of the document when the check started.
+    pub(crate) looked_under: CopyKey,
     pub result: Result<Option<recovery::Recoverable>, String>,
 }
 
@@ -134,6 +143,9 @@ pub enum RestoredDocument {
     Project(Box<signex_types::project::ProjectData>),
     /// A Component Preview row, from its JSON snapshot.
     Row(Box<signex_library::ComponentRow>),
+    BlockDiagram(Box<signex_types::block_diagram::ReadBlockDiagram>),
+    /// An Export Job's draft, with the fault it may have.
+    OutputJob(Box<signex_types::output_job::OutputJob>),
 }
 
 /// Result of reading the sidecar a Restore chose.
@@ -142,6 +154,8 @@ pub struct RestoreLoaded {
     pub path: PathBuf,
     /// The offer the user accepted, so a refused Restore can put it back.
     pub offer: RecoveryOffer,
+    /// The key of the document when the read started.
+    pub(crate) looked_under: CopyKey,
     pub result: Result<RestoredDocument, recovery::LoadError>,
 }
 
@@ -207,6 +221,8 @@ pub struct AutosaveRemoved {
 #[derive(Debug, Clone, Serialize)]
 pub struct AutosaveMoved {
     pub sidecar: SidecarMove,
+    /// The key of the new path the copy was moved to.
+    pub(crate) filed_as: CopyKey,
     pub result: Result<(), String>,
 }
 
@@ -214,6 +230,8 @@ pub struct AutosaveMoved {
 #[derive(Debug, Clone, Serialize)]
 pub struct AutosaveDone {
     pub path: PathBuf,
+    /// The key the copy was written under.
+    pub filed_as: CopyKey,
     pub stamp: DocStamp,
     pub result: Result<(), String>,
 }
@@ -338,6 +356,15 @@ pub struct AutosaveState {
     /// change: the write landing does not settle the fresh copy they owe.
     #[serde(skip)]
     outdated_in_flight: HashSet<PathBuf>,
+    /// What the copies of documents never saved are filed under (#4512); any
+    /// other path's copy is filed by its path. The entry of a renamed
+    /// document's old path stays until its copy moved.
+    filed: HashMap<PathBuf, filing::Filed>,
+    /// Copies whose document's key changed, with the key they are still
+    /// under.
+    refiles_due: Vec<(PathBuf, CopyKey)>,
+    /// Copies moving from one key of their document to another now.
+    refiling: Vec<Refile>,
 }
 
 /// The recovery directory under the per-user config root, if the platform
@@ -361,6 +388,17 @@ impl AutosaveState {
     /// Point autosave at another recovery directory.
     pub fn set_dir(&mut self, dir: Option<PathBuf>) {
         self.dir = dir;
+    }
+
+    /// A copy of `path` that this session wrote or restored is on disk.
+    pub(crate) fn has_written(&self, path: &Path) -> bool {
+        self.written.contains_key(path)
+    }
+
+    /// An earlier run's copy of `path` is on offer, kept for later or being
+    /// read.
+    pub(crate) fn has_unanswered_copy(&self, path: &Path) -> bool {
+        self.deferred.contains(path) || self.offers.iter().any(|offer| offer.path == path)
     }
 
     /// Does `path` at `stamp` need a new sidecar?
@@ -633,6 +671,7 @@ impl AutosaveState {
 
     /// Stop tracking `path`'s sidecar. Returns true if one was on disk.
     pub fn forget(&mut self, path: &Path) -> bool {
+        self.discard_refiles(path);
         self.due_write.remove(path);
         self.written.remove(path).is_some()
     }

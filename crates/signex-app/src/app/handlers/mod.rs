@@ -1,6 +1,7 @@
 pub mod active_bar;
 pub(crate) mod annotations;
 pub mod autosave;
+mod autosave_filing;
 #[cfg(test)]
 mod autosave_install_tests;
 #[cfg(test)]
@@ -16,6 +17,8 @@ pub mod autosave_recovery;
 #[cfg(test)]
 mod autosave_repair_tests;
 pub mod autosave_row;
+#[cfg(test)]
+mod autosave_slice_docs_tests;
 pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;

@@ -171,7 +171,14 @@ fn rename(doc: Doc) -> Answer {
 
 fn recovery(doc: Doc) -> Answer {
     match doc {
-        Doc::Sheet | Doc::Board | Doc::Symbol | Doc::Footprint | Doc::Project | Doc::Row => Tested(
+        Doc::Sheet
+        | Doc::Board
+        | Doc::Symbol
+        | Doc::Footprint
+        | Doc::Diagram
+        | Doc::Project
+        | Doc::Row
+        | Doc::Job => Tested(
             COPY_LANDING,
             "a_copy_finds_the_open_document_of_its_own_kind_alone",
         ),
@@ -179,9 +186,6 @@ fn recovery(doc: Doc) -> Answer {
             NOTEBOOK_COPIES,
             "notebook_tab/tests_recovery.rs: unsaved_text_comes_back_after_a_crash",
         ),
-        Doc::Diagram | Doc::Job => {
-            Open("it keeps no recovery copy, so a crash loses its unsaved edits")
-        }
         Doc::Report => DoesNotApply("a report is generated from its project again"),
     }
 }

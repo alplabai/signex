@@ -12,8 +12,8 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
-    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_automatically,
     not_saved_by_path, not_stepped_by_command,
 };
@@ -461,6 +461,10 @@ impl RecoveryCopies for RowKind {
 
     fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
         false
+    }
+
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
     }
 
     /// A row's id is its place in the library.

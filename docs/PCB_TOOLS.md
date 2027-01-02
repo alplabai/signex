@@ -3079,9 +3079,23 @@ again on another channel of the same circuit, with its tracks and vias.
   alone, written off the update thread. A name is letters, digits, spaces,
   `-`, `_` and `.` inside, at most 64 characters, and not a name the system
   keeps for a device (`CON`, `NUL`, `COM1`, ... with or without a dot after
-  it). Saving a name again replaces that block; a name that differs from a
-  block's only in case is refused, since a case-blind file system would
-  overwrite that block's file. The case check needs the project's blocks
+  it). Saving a name again replaces that block. A block file that could not
+  be read (a merge conflict, no access) is never replaced: a save under its
+  name, in any case of its letters, is refused with the file and the reason,
+  and another name can be used. The file is read again right before it is
+  written. One that turned unreadable meanwhile is left as it is, and so is
+  one that appeared since the blocks were read; the next save reads the
+  folder first and then replaces a file it could read. With operands the
+  command answers when the file is written or is not, with the block or the
+  reason; a save from the menu is reported in Messages. A save that waits for
+  an earlier write of its file also gets its answer when a later save takes
+  its place, its project closes or the project folder is renamed. An agent or
+  the CLI reads the cause of an unreadable file; the reader's own text is
+  said in Messages. A block whose file was not written can still be placed
+  until Signex closes. The file is written through the document store, so the
+  project's folder must be bound. A name that differs
+  from a block's only in case is refused, since a case-blind file system
+  would overwrite that block's file. The case check needs the project's blocks
   on disk, so a save before they are read reads them first (the menu saves
   once they land; with operands it answers once they land), and a save is
   refused when the folder cannot be listed. A folder that could not be
@@ -3100,12 +3114,15 @@ again on another channel of the same circuit, with its tracks and vias.
   anchor. The project's blocks are read once, when a board menu first opens.
   The row closes the menu and acts on the board of the window it was in,
   around the clicked anchor by its uuid. It reads no blocks: the block kept
-  in memory is placed at once, and a missing one, or a failed read, is
-  refused at once.
+  in memory is placed at once, and a missing one, a failed read, or blocks
+  not read yet, are refused at once, each with its own reason.
   `place_board_reuse_block document=<board> name=<name> ids=<uuid>
   [degrees=<turn>]` does the same; the anchor is named by `ids` or by
   `designator=<ref>`, exactly one, as for a pin swap. While the project's
   blocks are not read yet it reads them first and answers when they land.
+  A block whose file could not be read is refused with the file and why, not
+  as a missing block; once the file is repaired the next command reads it
+  again. So is every block while the block folder cannot be listed.
   Without operands from the palette or a key it does nothing and says what
   it needs.
 

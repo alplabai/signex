@@ -28,6 +28,7 @@ mod disk_changes;
 mod edit_stamps;
 mod finished_opens;
 mod installs;
+mod listed_names;
 mod loose_folders;
 mod opens;
 mod pages;
@@ -161,6 +162,21 @@ impl World {
         let jobs = &mut self.app.document_state.output_jobs;
         jobs.insert(path.clone(), OutputJob::default());
         self.add_unsaved(&path, TabKind::OutputJob);
+    }
+
+    /// Put something in the diagram and the job, which are as New made them.
+    fn edit_new_documents(&mut self) {
+        let (diagram, job) = (self.path(Doc::Diagram), self.path(Doc::Job));
+        let docs = &mut self.app.document_state;
+        let editor = docs.block_diagrams.editors.get_mut(&diagram);
+        let origin = signex_types::schematic::Point::new(0.0, 0.0);
+        let fields = signex_types::block_diagram::BlockFields::named("typed", origin);
+        let ids = &mut signex_types::object_id::UuidV7Ids;
+        (editor.expect("held").diagram)
+            .add_block(ids, fields)
+            .expect("a block");
+        let draft = docs.output_jobs.get_mut(&job);
+        draft.expect("held").folder = "typed".into();
     }
 
     fn add_notebook(&mut self) {
@@ -433,18 +449,22 @@ fn a_discard_drops_a_parked_board_and_a_parked_job() {
     }
 }
 
-/// A diagram, a notebook, a report and an Export Job keep no recovery copy.
+/// A notebook and a report keep no recovery copy. The diagram and the job
+/// are edited first: an untouched new one has nothing to copy.
 #[test]
-fn a_tick_copies_six_kinds() {
-    const COPIED: [Doc; 6] = [
+fn a_tick_copies_eight_kinds() {
+    const COPIED: [Doc; 8] = [
         Doc::Sheet,
         Doc::Board,
         Doc::Symbol,
         Doc::Footprint,
+        Doc::Diagram,
         Doc::Project,
         Doc::Row,
+        Doc::Job,
     ];
     let mut world = World::new();
+    world.edit_new_documents();
     let recovery = world.dir.path().join("recovery");
     let autosave = &mut world.app.document_state.autosave;
     autosave.set_dir(Some(recovery.clone()));
@@ -568,7 +588,7 @@ fn every_boundary_answers_the_same_with_the_kinds_in_reverse_order() {
         a_tab_closed_without_parking_drops_the_kinds_it_holds,
         a_discard_clears_every_mark_and_drops_five_kinds,
         a_discard_drops_a_parked_board_and_a_parked_job,
-        a_tick_copies_six_kinds,
+        a_tick_copies_eight_kinds,
         a_rekey_moves_six_kinds_and_every_stored_mark,
         a_rekeyed_draft_is_saved_and_shown_at_its_new_path,
         a_rekey_onto_an_open_board_moves_nothing,

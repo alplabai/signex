@@ -552,6 +552,12 @@ pub fn encode_output_job(job: &OutputJob) -> Result<String, OutputJobError> {
     if let Some(fault) = job.fault() {
         return Err(fault.into());
     }
+    encode_output_job_draft(job)
+}
+
+/// [`encode_output_job`] for a draft still being edited, a fault in it
+/// included: what a recovery copy holds. [`parse_output_job`] reads it back.
+pub fn encode_output_job_draft(job: &OutputJob) -> Result<String, OutputJobError> {
     let file = JobFileOut {
         format: snxout_token(job),
         job,

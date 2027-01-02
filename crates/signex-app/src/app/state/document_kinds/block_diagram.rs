@@ -7,15 +7,15 @@ use std::sync::Arc;
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::{RevisionDropped, StepMark, StepProvenance};
-use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
+use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, ReadBlockDiagram, SNXBLK_VERSION};
 use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, AskSaveAs, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts,
-    NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded,
-    SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
-    WaitingSave,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupSteps, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SavedMarks, SettleFor,
+    SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::block_diagram::view_of;
 use crate::app::command::Ran;
@@ -29,6 +29,7 @@ use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct BlockDiagramKind;
 
@@ -307,9 +308,8 @@ impl OpenDocumentKind for BlockDiagramKind {
         Task::none()
     }
 
-    /// None: nothing writes or reads a copy of a diagram.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
-        None
+        Some(&BlockDiagramKind)
     }
 
     /// A diagram already held at `new`, made while the files moved: nothing
@@ -396,6 +396,111 @@ impl KeptRevisions for BlockDiagramKind {
     }
 }
 
+/// #4512. The dirty mark is asked, not the editor: a discard clears the mark
+/// and leaves the editor held.
+impl RecoveryCopies for BlockDiagramKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        self.held_over_switch(&app.document_state)
+    }
+
+    /// A diagram of a newer format is not written, in a copy either.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.block_diagrams.editors.iter())
+            .filter(|(path, editor)| !editor.is_read_only() && self.holds_edits(app, path))
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    /// A new diagram is unsaved from the start; an untouched one holds
+    /// nothing to recover.
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        let docs = &app.document_state;
+        let held = docs.block_diagrams.editors.get(path);
+        held.is_some_and(|editor| !editor.is_untouched()) && docs.is_document_dirty(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        let editor = app.document_state.block_diagrams.editors.get(path)?;
+        let bytes = signex_types::block_diagram::encode_block_diagram(&editor.diagram)
+            .map(String::into_bytes)
+            .map_err(|error| error.to_string());
+        app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_diagram(bytes).map(RestoredDocument::BlockDiagram)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::BlockDiagram(_))
+            && docs.block_diagrams.editors.contains_key(path)
+    }
+
+    /// Its dirty mark stays until the save lands.
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    /// New fills a diagram from the sheets at once, so one without a file is
+    /// seldom empty: what New put in it is no person's edit.
+    fn never_saved(&self, docs: &DocumentState, path: &Path) -> Option<NeverSaved> {
+        let editor = docs.block_diagrams.editors.get(path)?;
+        editor.is_new().then(|| {
+            if editor.is_untouched() {
+                NeverSaved::TakesCopy
+            } else {
+                NeverSaved::HasEdits
+            }
+        })
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::BlockDiagram(read) = copy
+            && let Some(live) = docs.block_diagrams.editors.get(path)
+        {
+            read.diagram.id = live.diagram.id;
+        }
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::BlockDiagram(read) => {
+                app.restore_block_diagram_copy(path, *read);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
+}
+
+/// The diagram in `bytes`, a file's or a recovery copy's.
+fn parse_diagram(bytes: &[u8]) -> Result<Box<ReadBlockDiagram>, ReadRefusal> {
+    signex_types::block_diagram::parse_block_diagram(text_of(bytes)?)
+        .map(Box::new)
+        .map_err(ReadRefusal::malformed)
+}
+
 impl FileReader for BlockDiagramKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::BlockDiagram
@@ -406,9 +511,7 @@ impl FileReader for BlockDiagramKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let read = signex_types::block_diagram::parse_block_diagram(text_of(bytes)?)
-            .map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
+        parse_diagram(bytes).map(RestoreJobDocument::BlockDiagram)
     }
 
     fn install(

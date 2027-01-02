@@ -90,7 +90,8 @@ fn read_first(app: &mut Signex, board: &Path, id: &str, args: &CommandArgs) -> O
 
 /// `save_board_reuse_block document=<board> name=<name> ids=<list>`. The
 /// name is checked against the blocks on disk, so they are read first
-/// when they are not read yet (`Deferred`).
+/// when they are not read yet (`Deferred`). It is answered when the block's
+/// file is written or is not (`Deferred`); the board menu at once.
 pub(crate) fn save_board_reuse_block(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -107,13 +108,11 @@ pub(crate) fn save_board_reuse_block(app: &mut Signex, args: &CommandArgs) -> Ra
         Ok(items) => items,
         Err(reason) => return refused(reason),
     };
-    match app.save_reuse_block(&board, text(args, "name"), &items) {
-        Ok((saved, task)) => {
-            let mut answer = serde_json::to_value(&saved).unwrap_or_else(|_| json!({}));
-            answer["document"] = json!(board.display().to_string());
-            (CommandOutcome::Answered(answer), task)
-        }
-        Err(reason) => refused(reason),
+    match app.save_reuse_block(&board, args, text(args, "name"), &items) {
+        Ok(ran) => ran,
+        // The menu says it in Messages, with the reader's own text.
+        Err(not) if args.context.from_view => refused(not.said),
+        Err(not) => refused(not.why),
     }
 }
 
@@ -153,6 +152,8 @@ pub(crate) fn place_board_reuse_block(app: &mut Signex, args: &CommandArgs) -> R
             answer["document"] = json!(board.display().to_string());
             (CommandOutcome::Answered(answer), Task::none())
         }
-        Err(reason) => refused(reason),
+        // As for a save: the menu says the reader's own text.
+        Err(not) if args.context.from_view => refused(not.said),
+        Err(not) => refused(not.why),
     }
 }

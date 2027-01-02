@@ -146,6 +146,24 @@ fn place_design_block_off_the_grid_is_refused_and_places_nothing() {
     assert!(doc(&app).wires.is_empty());
 }
 
+/// The call names a design block's file itself and only looks at it, so it is
+/// read under any name.
+#[test]
+fn place_design_block_takes_a_file_with_another_extension() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let block = dir.path().join("block.txt");
+    std::fs::rename(write_block(dir.path()), &block).expect("rename");
+    let mut app = app_in(dir.path(), empty_sheet());
+
+    let answer = answered(run(
+        &mut app,
+        "place_design_block",
+        &[format!("path={}", block.display()), "at=50.8,50.8".into()],
+    ));
+
+    assert_eq!(answer, json!({"placed": 3, "skipped_sheet_symbols": 0}));
+}
+
 #[test]
 fn place_design_block_of_a_missing_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");

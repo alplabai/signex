@@ -10,6 +10,7 @@
 
 mod corners;
 mod operands;
+mod read_sheets;
 mod state;
 mod tool;
 mod tree;
@@ -17,6 +18,8 @@ mod update;
 
 #[cfg(test)]
 mod corner_tests;
+#[cfg(test)]
+mod every_sheet_tests;
 #[cfg(test)]
 mod operand_tests;
 #[cfg(test)]
@@ -34,6 +37,7 @@ use signex_widgets::property_illustration::IllustrationMsg;
 use uuid::Uuid;
 
 use crate::app::Message;
+use crate::app::state::commands::rooms_from_sheets::RoomSheets;
 use crate::pcb_canvas::PcbSelectionState;
 
 /// A field of Room Properties that takes typed text.
@@ -113,11 +117,11 @@ pub enum CreateRoomsMsg {
     /// `create_rooms_from_sheets` ran: the sheets of the board's project are
     /// read off the update thread, then the dialog opens.
     Requested,
-    /// The read of read `job` came back: the sheets placed under the root,
-    /// or why there are none.
+    /// The read of read `job` came back: the sheets placed under the root
+    /// and those not read, or why there are none.
     SheetsRead {
         job: u64,
-        result: Result<Vec<signex_engine::pcb::rooms::SheetMembers>, String>,
+        result: Result<RoomSheets, String>,
     },
     /// A row's checkbox, by room name.
     RowToggled(String),
@@ -136,7 +140,7 @@ pub enum CreateRoomsMsg {
         waiting: Box<crate::app::agent::WaitingCommand>,
         board: std::path::PathBuf,
         request: Box<RoomsRequest>,
-        result: Result<Vec<signex_engine::pcb::rooms::SheetMembers>, String>,
+        result: Result<RoomSheets, String>,
     },
 }
 

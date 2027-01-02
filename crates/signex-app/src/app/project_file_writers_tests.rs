@@ -49,6 +49,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/agent/journal/queue.rs", "take_for_quit", OTHER_MAP),
     ("app/agent/journal/queue.rs", "take_pending", OTHER_MAP),
     ("app/board_reuse/store.rs", "answer_read_failure", OTHER_MAP),
+    ("app/board_reuse/store.rs", "answer_unread", OTHER_MAP),
+    ("app/board_reuse/store.rs", "end_write", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_answered_failure", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_failed_read", OTHER_MAP),
     ("app/design_reuse/store.rs", "apply_project_template_to",

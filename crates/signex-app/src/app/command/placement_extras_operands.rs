@@ -34,7 +34,7 @@ pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
             let at = app.grid_point(sheet, args, "at")?;
             let read = app
                 .document_state
-                .prefetched_sheet(&path)?
+                .prefetched_block(&path)?
                 .ok_or_else(|| format!("there is no file at {}", path.display()))?;
             let block = app.design_block_from(&path, Ok(Arc::new(read)))?;
             let answer = json!({

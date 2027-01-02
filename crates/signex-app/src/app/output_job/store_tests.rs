@@ -113,7 +113,7 @@ fn a_new_jobs_first_save_replaces_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(dir.path());
     let job: PathBuf = dir.path().join("fab.snxout");
-    let task = app.new_output_job_draft(job.clone());
+    let task = app.new_output_job_draft(job.clone(), None);
     settle(&mut app, task);
     write_output_job(&job, &outside_job("Theirs")).unwrap();
     save(&mut app);

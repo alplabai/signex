@@ -313,6 +313,21 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
+    /// A recovery copy takes the place of the diagram held at `path`, as one
+    /// unsaved undo step (#4512).
+    pub(crate) fn take_block_diagram_copy(
+        &mut self,
+        path: &std::path::Path,
+        copy: signex_types::block_diagram::ReadBlockDiagram,
+    ) {
+        let depth = self.settings.undo_depth;
+        let Some(editor) = self.block_diagrams.editors.get_mut(path) else {
+            return;
+        };
+        editor.take_copy(copy, depth);
+        self.sync_block_diagram_dirty(path);
+    }
+
     /// The file of the diagram at `path` may hold another version than the
     /// one it was read from or saved as: it reads unsaved until a save lands
     /// or its file is read again. Nothing when no diagram is held there.

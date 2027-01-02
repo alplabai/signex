@@ -207,6 +207,13 @@ dialog-recovery-older = { $name } was saved after this copy was written. Restore
 # $undo is the Undo shortcut, such as "Ctrl+Z".
 dialog-recovery-restore-hint = Restore loads the copy as unsaved edits; nothing is written to the file until you save. Restoring replaces the open document and cannot be undone with { $undo }.
 dialog-recovery-later-hint = Discard deletes the copy. Decide later keeps it for the next time this file is opened, and pauses autosave for this document for the rest of the session.
+# The same prompt for a document New made that has no file yet: its first
+# line, the two notes, and the title of its row in place of "Saved file".
+# $name is the document's file name.
+dialog-recovery-found-never-saved = { -brand-name } found a recovery copy of { $name }, a document that was never saved.
+dialog-recovery-restore-never-saved = Restore puts the copy into the new document as unsaved edits; nothing is written until you save. If you have edited the new document, it stays as it is and the copy is kept.
+dialog-recovery-later-never-saved = Discard deletes the copy. Decide later keeps it for the next new document of this name, and pauses autosave for this document for the rest of the session.
+dialog-recovery-not-saved = New document, not saved yet
 # The two versions the prompt lists, and the mark on the newer one.
 dialog-recovery-copy = Recovery copy
 dialog-recovery-saved = Saved file

@@ -17,12 +17,12 @@ use std::sync::Arc;
 use signex_i18n::{I18n, ids, t};
 use signex_types::format::SnxSchematic;
 use signex_types::image_asset::{ImageRefusal, PendingImageCopy};
+use signex_types::listed_files::may_read_as_sheet;
 use signex_types::schematic::SchDrawing;
 
 use super::plan::{Listed, OpenSheetPictures};
 use super::unsaved::UnsavedCopy;
 use super::write::CopyFile;
-use crate::app::file_extension::has_extension;
 use crate::app::images::read::read_placed_image;
 use crate::app::images::{read_error_text, refusal_text};
 
@@ -38,11 +38,12 @@ pub(super) struct PlacedPictures {
 }
 
 impl PlacedPictures {
-    /// The pictures of the sheets `listed` holds: those of the `open` ones
-    /// now, the others as their bytes are noted; and those of the bodies of
-    /// the project's table (`table`, #4367).
+    /// The pictures of the sheets `listed` holds, every file but the `board`:
+    /// those of the `open` ones now, the others as their bytes are noted; and
+    /// those of the bodies of the project's table (`table`, #4367).
     pub(super) fn of(
         listed: &[Listed],
+        board: Option<&Path>,
         open: &[OpenSheetPictures],
         table: &[(String, String)],
         i18n: Arc<I18n>,
@@ -51,7 +52,7 @@ impl PlacedPictures {
         let sheets = listed
             .iter()
             .filter_map(|item| match item {
-                Listed::File(rel) if has_extension(rel, "snxsch") => Some(rel.clone()),
+                Listed::File(rel) if board != Some(rel.as_path()) => Some(rel.clone()),
                 _ => None,
             })
             .filter(|rel| !is_open(rel))
@@ -74,14 +75,16 @@ impl PlacedPictures {
     }
 
     /// The copy's file `rel` is written as `bytes`: when it is one of its
-    /// sheets, note the pictures it places. Bytes that do not read as a
-    /// sheet are named in Messages: the pictures they place are not known.
+    /// sheets, note the pictures it places. A sheet whose bytes do not read as
+    /// one, or whose name is no sheet's, is named in Messages: the pictures it
+    /// places are not known.
     pub(super) fn note(&mut self, rel: &Path, bytes: &[u8]) {
         if !self.sheets.iter().any(|sheet| sheet == rel) {
             return;
         }
-        let parsed = std::str::from_utf8(bytes)
+        let parsed = may_read_as_sheet(rel)
             .ok()
+            .and_then(|()| std::str::from_utf8(bytes).ok())
             .and_then(|text| SnxSchematic::parse(text).ok());
         let Some(file) = parsed else {
             let sheet = rel.display().to_string();

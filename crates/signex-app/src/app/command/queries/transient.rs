@@ -34,6 +34,7 @@ const ONE_DOCUMENT_READS: [&str; 4] = [
 /// Read and parse the sheet at `path`, a 1.6 sheet with its project's
 /// bodies (#2212), carrying the hash of the bytes read as its source hash.
 fn read_sheet(path: &Path) -> Result<signex_types::schematic::SchematicSheet, String> {
+    signex_types::listed_files::may_read_as_sheet(path)?;
     let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
     let hash = crate::persist::ContentHash::of(text.as_bytes()).to_raw();
     crate::app::project_bodies::parse_sheet(&text, path)

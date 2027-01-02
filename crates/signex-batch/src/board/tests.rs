@@ -190,6 +190,40 @@ fn an_absolute_board_entry_is_refused_and_never_read() {
     );
 }
 
+/// The text is a board; the name is no board's, so nothing asks for it.
+#[test]
+fn a_board_without_a_boards_name_is_refused_and_never_read() {
+    let (files, project) = files_with_board(Some("main.txt"), "/work/p/main.txt", board_text());
+
+    let error = load_board(&files, &project).err().expect("an error");
+
+    assert!(
+        matches!(error, BoardLoadError::Misnamed { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} is not read: its extension is .txt, and a board file has the extension .snxpcb",
+            shown("/work/p/main.txt")
+        )
+    );
+    assert!(
+        files
+            .asked_to_read()
+            .iter()
+            .all(|p| p != Path::new("/work/p/main.txt"))
+    );
+}
+
+#[test]
+fn a_boards_name_in_capital_letters_is_read() {
+    let (files, project) =
+        files_with_board(Some("MAIN.SNXPCB"), "/work/p/MAIN.SNXPCB", board_text());
+
+    assert!(load_board(&files, &project).expect("no error").is_some());
+}
+
 #[test]
 fn a_board_that_is_not_utf8_is_named() {
     let (files, project) = files_with_board(

@@ -11,15 +11,16 @@ use std::path::{Path, PathBuf};
 use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::json;
-use signex_engine::pcb::rooms::{PlanShape, RoomOptions, SheetMembers, plan_rooms_from_sheets};
+use signex_engine::pcb::rooms::{PlanShape, RoomOptions, plan_rooms_from_sheets};
 use signex_i18n::{Translatable, ids};
 use uuid::Uuid;
 
 use super::CreateRoomsMsg;
+use super::read_sheets::{self, Told};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::project_sheets::ProjectSheetPlan;
 use crate::app::state::commands::place_room::side;
+use crate::app::state::commands::rooms_from_sheets::{RoomSheets, sheets_for_rooms};
 use crate::app::state::commands::{board_rooms, room_answer as answer};
 use crate::app::state::queries;
 use crate::app::{Message, Signex};
@@ -133,28 +134,31 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
         Ok(command) => command,
         Err(why) => return refused_why(why),
     };
+    // Who asks settles the words only, not which sheets are read.
+    let told = match app.is_confined() {
+        true => Told::Cause,
+        false => Told::InFull,
+    };
+    let read = move || read_sheets::read(&plan, &project_dir, told);
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = read_sheets_for(plan, project_dir, waiting, path, request);
+    let task = read_sheets_for(read, waiting, path, request);
     (CommandOutcome::Deferred { ticket }, task)
 }
 
-/// Read the sheets for a command run with operands; it is answered when
-/// they land (`CreateRoomsMsg::SheetsReadFor`).
+/// Run `read`, the sheets for a command run with operands, on a worker; the
+/// command is answered when they land (`CreateRoomsMsg::SheetsReadFor`).
 fn read_sheets_for(
-    plan: ProjectSheetPlan,
-    project_dir: PathBuf,
+    read: impl FnOnce() -> Result<RoomSheets, String> + Send + 'static,
     waiting: WaitingCommand,
     board: PathBuf,
     request: RoomsRequest,
 ) -> Task<Message> {
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || {
-                super::update::sheet_members(plan, &project_dir)
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(read)
+                .await
+                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         move |result| {
             Message::from(CreateRoomsMsg::SheetsReadFor {
@@ -175,7 +179,7 @@ impl Signex {
         waiting: WaitingCommand,
         board: PathBuf,
         request: Box<RoomsRequest>,
-        result: Result<Vec<SheetMembers>, String>,
+        result: Result<RoomSheets, String>,
     ) -> Task<Message> {
         let target = board.clone();
         self.finish_waiting_command(waiting, &target, move |app| {
@@ -188,21 +192,18 @@ impl Signex {
 
     /// The rooms `sheets` get on the board at `path` as one undo step, as
     /// the dialog's Create makes the ticked ones; the rooms made, the parts
-    /// moved and the names kept or replaced.
+    /// moved, the names kept or replaced and the sheets not read that no
+    /// room needs. Nothing changes when [`sheets_for_rooms`] refuses.
     fn make_rooms_from_sheets(
         &mut self,
         path: &Path,
-        sheets: Result<Vec<SheetMembers>, String>,
+        sheets: Result<RoomSheets, String>,
         request: &RoomsRequest,
     ) -> Result<serde_json::Value, Translatable> {
-        let sheets = match sheets {
-            Ok(sheets) if sheets.is_empty() => return Err(Translatable::new(ids::ROOMS_NO_SHEETS)),
-            Ok(sheets) => sheets,
-            Err(why) => return Err(Translatable::new(ids::ROOMS_READ_FAILED).arg("why", why)),
-        };
+        let RoomSheets { placed, unread } = sheets_for_rooms(sheets)?;
         let not_open = || Translatable::new(ids::ROOMS_REFUSED).arg("why", "the board is not open");
         let board = self.document_state.pcb_board(path).ok_or_else(not_open)?;
-        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut app_ids());
+        let mut plan = plan_rooms_from_sheets(board, &placed, &request.options, &mut app_ids());
         if let Some(only) = &request.only {
             plan.retain_rooms(|name| only.iter().any(|n| n == name));
         }
@@ -232,6 +233,7 @@ impl Signex {
             "moved": moved,
             "kept": plan.kept,
             "replaced": replaced,
+            "unread_sheets": unread.iter().map(read_sheets::answered).collect::<Vec<_>>(),
         }))
     }
 }

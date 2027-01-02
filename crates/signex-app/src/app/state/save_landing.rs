@@ -329,6 +329,7 @@ impl DocumentState {
         path: &Path,
         saved: &CommitBytes,
     ) -> bool {
+        self.note_project_id_in_file(project_id, saved);
         // The file holds these library symbol bodies now (#2212).
         let bodies = signex_types::project::written_body_refs(&saved.bytes);
         if !bodies.is_empty() {

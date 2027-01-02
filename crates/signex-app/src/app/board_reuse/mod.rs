@@ -7,6 +7,7 @@
 //! reuse blocks".
 
 mod operands;
+mod save;
 mod store;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -24,7 +25,7 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 pub(crate) use operands::{place_board_reuse_block, save_board_reuse_block};
-pub use store::{BlocksOnDisk, ReuseBlockStore};
+pub use store::{BlockRefusal, BlocksOnDisk, ReuseBlockStore};
 
 use crate::app::agent::Origin;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, translator};
@@ -42,11 +43,16 @@ pub enum ReuseBlockMsg {
     /// A board menu row: place the block `name` around the one footprint
     /// selected on the board in view.
     PlaceRequested { name: String },
-    /// A block file was written, or why it was not.
+    /// A block file was written, or why it was not; `ticket` is the command
+    /// that waits for it.
     Written {
         saved: SavedBlock,
-        result: Result<(), String>,
+        result: Result<(), BlockRefusal>,
+        ticket: Option<u64>,
     },
+    /// A later save of the block `name` took the place of the one the
+    /// command on `ticket` waits for.
+    Replaced { name: String, ticket: u64 },
     /// The block folder of the project in `folder` was read off the update
     /// thread; `rerun` is a command that waited for it.
     Read {
@@ -105,11 +111,18 @@ impl Signex {
         match msg {
             ReuseBlockMsg::SaveRequested => self.save_selection_as_block(),
             ReuseBlockMsg::PlaceRequested { name } => self.place_block_on_selection(&name),
-            ReuseBlockMsg::Written { saved, result } => {
+            ReuseBlockMsg::Written {
+                saved,
+                result,
+                ticket,
+            } => {
                 self.end_project_write(&saved.file);
-                self.report_block_written(&saved, result);
-                self.start_waiting_block_write(&saved.file)
+                let is_written = result.is_ok();
+                let answered = save::save_ended(self, &saved, result, ticket);
+                let next = self.start_waiting_block_write(&saved.file, is_written);
+                Task::batch([answered, next])
             }
+            ReuseBlockMsg::Replaced { name, ticket } => save::save_replaced(self, &name, ticket),
             ReuseBlockMsg::Read {
                 folder,
                 read,
@@ -162,14 +175,18 @@ impl Signex {
             .unwrap_or_default()
     }
 
-    /// Save `items` of `board` as the project's block `name`: kept in the
-    /// Model at once, its file written by the returned task.
-    pub(crate) fn save_reuse_block(
+    /// Save `items` of `board` as the project's block `name`, as `args` ask:
+    /// kept in the Model at once, its file written by the returned task. Run
+    /// with operands, the command is answered when that write ends
+    /// (`Deferred`); from the board menu at once, and Messages says how the
+    /// write went.
+    fn save_reuse_block(
         &mut self,
         board: &Path,
+        args: &CommandArgs,
         name: &str,
         items: &[BoardItemId],
-    ) -> Result<(SavedBlock, Task<Message>), String> {
+    ) -> Result<(CommandOutcome, Task<Message>), BlockRefusal> {
         let folder = self.reuse_block_folder(board)?;
         let pcb = self
             .document_state
@@ -183,13 +200,12 @@ impl Signex {
         // block of an earlier session is not seen.
         let blocks = &mut self.document_state.reuse_blocks;
         if blocks.needs_read(&folder) {
-            return Err("the project's reuse blocks are not read yet".to_string());
+            return Err(store::NOT_READ_YET.to_string().into());
         }
         if let Some(why) = blocks.answer_read_failure(&folder) {
-            return Err(format!(
-                "the project's reuse blocks could not be read: {why}"
-            ));
+            return Err(store::unlisted_refusal(&folder, &why));
         }
+        blocks.refuse_unread(&folder, &name)?;
         // A case-blind file system keeps one file for names that differ only
         // in case, so such a name would overwrite the other block's file.
         if let Some(other) = blocks
@@ -197,9 +213,9 @@ impl Signex {
             .into_iter()
             .find(|other| *other != name && other.eq_ignore_ascii_case(&name))
         {
-            return Err(format!(
-                "the project has a reuse block named {other}; use that name or another"
-            ));
+            let why =
+                format!("the project has a reuse block named {other}; use that name or another");
+            return Err(why.into());
         }
         let file = store::block_file(&folder, &name);
         self.refuse_while_project_moves(&file, "save the reuse block to")
@@ -214,29 +230,39 @@ impl Signex {
             vias: block.vias.len(),
             name,
         };
+        let asked_by = self.command_subject();
+        let (outcome, ticket) = if args.context.from_view {
+            let answer = save::answer(&saved, board);
+            (CommandOutcome::Answered(answer), None)
+        } else {
+            let ticket = save::wait_for_write(self, board, args)?;
+            (CommandOutcome::Deferred { ticket }, Some(ticket))
+        };
         let blocks = &mut self.document_state.reuse_blocks;
         blocks.put(&folder, &saved.name, block);
-        let task = match blocks.begin_write((saved.clone(), text)) {
-            Some(write) => self.start_block_write(write),
-            None => Task::none(),
-        };
-        Ok((saved, task))
+        let name = saved.name.clone();
+        let (write, replaced) = blocks.begin_write((saved, text, asked_by, ticket));
+        let written = write.map_or_else(Task::none, |write| self.start_block_write(write));
+        let replaced = replaced.map_or_else(Task::none, |ticket| {
+            let replaced = ReuseBlockMsg::Replaced { name, ticket };
+            Task::done(Message::Pcb(PcbMsg::ReuseBlock(replaced)))
+        });
+        Ok((outcome, Task::batch([written, replaced])))
     }
 
     /// The project's block `name` of `board`, as kept in the Model; refused
-    /// when the project's blocks could not be read or it has none so named.
-    fn block_to_place(&mut self, board: &Path, name: &str) -> Result<PcbBoard, String> {
+    /// when the project's blocks or its file could not be read, or it has none
+    /// so named.
+    fn block_to_place(&mut self, board: &Path, name: &str) -> Result<PcbBoard, BlockRefusal> {
         let folder = self.reuse_block_folder(board)?;
         let blocks = &mut self.document_state.reuse_blocks;
         if let Some(why) = blocks.answer_read_failure(&folder) {
-            return Err(format!(
-                "the project's reuse blocks could not be read: {why}"
-            ));
+            return Err(store::unlisted_refusal(&folder, &why));
         }
-        blocks
-            .block(&folder, name.trim())
-            .cloned()
-            .ok_or_else(|| format!("the project has no reuse block named {}", name.trim()))
+        match blocks.block(&folder, name.trim()) {
+            Some(block) => Ok(block.clone()),
+            None => Err(blocks.refuse_missing(&folder, name.trim())),
+        }
     }
 
     /// Place the project's block `name` on `board` around `anchor`, turned
@@ -247,7 +273,7 @@ impl Signex {
         name: &str,
         anchor: Uuid,
         degrees: f64,
-    ) -> Result<PlacedBlock, String> {
+    ) -> Result<PlacedBlock, BlockRefusal> {
         let block = self.block_to_place(board, name)?;
         let engine = self
             .document_state
@@ -378,21 +404,22 @@ impl Signex {
     /// project folder rename waits for it ([`Self::begin_project_write`]).
     fn start_block_write(&mut self, write: store::BlockWrite) -> Task<Message> {
         self.begin_project_write(&write.0.file);
-        write_block_task(write)
+        save::write_block_task(self, write)
     }
 
     /// The write of `file` landed: start the save that waited for it, unless
     /// the project folder is being renamed or was renamed since. The write
     /// would then recreate the old folder, so it is dropped and Messages
     /// says why.
-    fn start_waiting_block_write(&mut self, file: &Path) -> Task<Message> {
-        let Some(next) = self.document_state.reuse_blocks.end_write(file) else {
+    fn start_waiting_block_write(&mut self, file: &Path, is_written: bool) -> Task<Message> {
+        let blocks = &mut self.document_state.reuse_blocks;
+        let Some(next) = blocks.end_write(file, is_written) else {
             return Task::none();
         };
         if let Err(refusal) = self.refuse_while_project_moves(file, "save the reuse block to") {
             self.document_state.reuse_blocks.drop_write(file);
-            self.report_block_written(&next.0, Err(refusal.to_string()));
-            return Task::none();
+            let (saved, .., ticket) = next;
+            return save::save_ended(self, &saved, Err(refusal.to_string().into()), ticket);
         }
         self.start_block_write(next)
     }
@@ -426,12 +453,15 @@ impl Signex {
         let footprints = self.pcb_selected_footprints();
         let anchor = match (footprints.len(), footprints.first()) {
             (1, Some(anchor)) => self.block_to_place(&board, name).map(|_| *anchor),
-            _ => Err("select one component of the channel to place the block on".to_string()),
+            _ => {
+                let why = "select one component of the channel to place the block on";
+                Err(why.to_string().into())
+            }
         };
         let anchor = match anchor {
             Ok(anchor) => anchor,
-            Err(why) => {
-                self.refuse_reuse(command_ids::CMD_MENU_PLACE_BOARD_REUSE_BLOCK, &why);
+            Err(not) => {
+                self.refuse_reuse(command_ids::CMD_MENU_PLACE_BOARD_REUSE_BLOCK, &not.said);
                 return Task::none();
             }
         };
@@ -458,7 +488,8 @@ impl Signex {
             "what" => what.as_str(),
             "why" => why
         );
-        crate::diagnostics::log_warning(line.into_string());
+        // Whole: a refusal may name a file by its long path.
+        crate::diagnostics::log_worded_warning(line.into_string());
     }
 
     fn report_block_written(&self, saved: &SavedBlock, result: Result<(), String>) {
@@ -539,25 +570,6 @@ pub(crate) fn read_blocks_task(folder: PathBuf, rerun: Option<Box<ReuseRerun>>) 
                 folder: folder.clone(),
                 read: SharedRead(Arc::new(read)),
                 rerun: rerun.clone(),
-            }))
-        },
-    )
-}
-
-/// Write a saved block's file off the update thread. One file's writes are
-/// started one at a time ([`ReuseBlockStore::begin_write`]).
-fn write_block_task((saved, text): store::BlockWrite) -> Task<Message> {
-    let file = saved.file.clone();
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || store::write_block(&file, &text))
-                .await
-                .unwrap_or_else(|error| Err(format!("the write did not finish: {error}")))
-        },
-        move |result| {
-            Message::Pcb(PcbMsg::ReuseBlock(ReuseBlockMsg::Written {
-                saved: saved.clone(),
-                result,
             }))
         },
     )

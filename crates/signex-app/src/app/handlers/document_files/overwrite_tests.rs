@@ -148,7 +148,7 @@ fn diagram(s: &mut Scene) -> PathBuf {
 
 fn job(s: &mut Scene) -> PathBuf {
     let path = s.dir.path().join("ow_job.snxout");
-    let draft = s.app.new_output_job_draft(path.clone());
+    let draft = s.app.new_output_job_draft(path.clone(), None);
     settle(&mut s.app, draft);
     let first = save_job(&mut s.app, &path);
     settle(&mut s.app, first);

@@ -64,6 +64,7 @@ impl AutosaveState {
     /// crash before the next tick leaves the recovery copy under the old
     /// path, where nothing looks for it.
     pub fn rekey(&mut self, old: &Path, new: &Path) {
+        self.file_renamed(old, new);
         // A write running for `old` lands there; it is recorded under `new`
         // and its copy moves once it has landed ([`Self::take_moves`]).
         for target in self.forwarded.values_mut().filter(|p| p.as_path() == old) {
@@ -270,6 +271,9 @@ impl AutosaveState {
         if moved.held {
             Self::release(&mut self.removing, &moved.new);
         }
+        if !self.key_in_use(&moved.old) {
+            self.filed.remove(&moved.old);
+        }
     }
 
     /// The rename of `failed.old`'s sidecar to `failed.new` failed (a file
@@ -393,6 +397,12 @@ impl AutosaveState {
         }
         self.running_moves.extend(start.iter().cloned());
         (start, obsolete)
+    }
+
+    /// Whether a rename of the copy at `path` to another path is owed or
+    /// running.
+    pub(super) fn is_moving_out(&self, path: &Path) -> bool {
+        (self.moves.iter().chain(&self.running_moves)).any(|owed| owed.old == path)
     }
 
     /// Whether `path`'s sidecar is not where it belongs yet: a rename into

@@ -64,6 +64,10 @@ define_ids! {
     DIALOG_UNSAVED_READ_ONLY_PROJECTS = "dialog-unsaved-read-only-projects";
     DIALOG_UNSAVED_READ_ONLY_PROJECTS_ONLY = "dialog-unsaved-read-only-projects-only";
     DIALOG_RECOVERY_FOUND = "dialog-recovery-found";
+    DIALOG_RECOVERY_FOUND_NEVER_SAVED = "dialog-recovery-found-never-saved";
+    DIALOG_RECOVERY_RESTORE_NEVER_SAVED = "dialog-recovery-restore-never-saved";
+    DIALOG_RECOVERY_LATER_NEVER_SAVED = "dialog-recovery-later-never-saved";
+    DIALOG_RECOVERY_NOT_SAVED = "dialog-recovery-not-saved";
     DIALOG_RECOVERY_OLDER = "dialog-recovery-older";
     DIALOG_RECOVERY_RESTORE_HINT = "dialog-recovery-restore-hint";
     DIALOG_RECOVERY_LATER_HINT = "dialog-recovery-later-hint";

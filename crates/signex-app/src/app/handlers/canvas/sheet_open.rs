@@ -233,6 +233,15 @@ fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task
     open_sheet_for(app, path, open, asked_by)
 }
 
+/// An open that did not start: `detail` says why, in Messages and on a card.
+fn refused_open(app: &mut Signex, detail: String) -> (Task<Message>, bool) {
+    crate::diagnostics::log_warning(detail.clone());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
+        crate::app::state::untranslated(detail),
+    ));
+    (Task::none(), true)
+}
+
 /// [`Signex::open_sheet_outcome`] for `asked_by`, whoever runs now.
 fn open_sheet_for(
     app: &mut Signex,
@@ -256,12 +265,14 @@ fn open_sheet_for(
     // A rename or delete still moving the file would leave the new tab on
     // a path that is about to vanish.
     if let Err(refusal) = app.refuse_start_while_path_op(&path, "opened") {
-        let detail = refusal.to_string();
-        crate::diagnostics::log_warning(detail.clone());
-        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
-            crate::app::state::untranslated(detail),
-        ));
-        return (Task::none(), true);
+        return refused_open(app, refusal.to_string());
+    }
+    // A file known to be missing is still asked for: the answer offers to
+    // create the sheet. The read refuses the name again if it came back.
+    if let Err(why) = signex_types::listed_files::may_read_as_sheet(&path)
+        && !app.document_state.project_fs.facts.is_missing(&path)
+    {
+        return refused_open(app, format!("{} {why}", path.display()));
     }
     let title = path
         .file_stem()

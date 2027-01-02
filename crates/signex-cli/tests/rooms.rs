@@ -7,9 +7,10 @@
 
 use crate::support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use signex_app::headless::MAX_FILE_BYTES;
 use signex_types::pcb::{Footprint, Point};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root, without_journals};
@@ -22,9 +23,16 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
-/// Replace the fixture's root sheet with one placing `dcdc.snxsch` (sheet
-/// A) and `mcu.snxsch` (sheet B), and write both.
-fn write_hierarchy(dir: &Path) {
+fn save(path: PathBuf, sheet: SchematicSheet) {
+    signex_engine::Engine::new_with_path(sheet, Some(path))
+        .expect("engine")
+        .save()
+        .expect("sheet saved");
+}
+
+/// Write the root sheet, placing `dcdc.snxsch` as sheet A and `mcu` as
+/// sheet B.
+fn save_root(dir: &Path, mcu: &str) {
     let child = |n: u128, file: &str| -> ChildSheet {
         serde_json::from_value(json!({
             "uuid": id(n), "name": file.trim_end_matches(".snxsch"), "filename": file,
@@ -32,26 +40,24 @@ fn write_hierarchy(dir: &Path) {
         }))
         .expect("a child sheet")
     };
-    let save = |file: &str, sheet: SchematicSheet| {
-        signex_engine::Engine::new_with_path(sheet, Some(dir.join(file)))
-            .expect("engine")
-            .save()
-            .expect("sheet saved");
+    let sheet = SchematicSheet {
+        uuid: id(0x100),
+        child_sheets: vec![child(SHEET_A, "dcdc.snxsch"), child(SHEET_B, mcu)],
+        ..Default::default()
     };
-    save(
-        "main.snxsch",
-        SchematicSheet {
-            uuid: id(0x100),
-            child_sheets: vec![child(SHEET_A, "dcdc.snxsch"), child(SHEET_B, "mcu.snxsch")],
-            ..Default::default()
-        },
-    );
+    save(dir.join("main.snxsch"), sheet);
+}
+
+/// Replace the fixture's root sheet with one placing `dcdc.snxsch` (sheet
+/// A) and `mcu.snxsch` (sheet B), and write both.
+fn write_hierarchy(dir: &Path) {
+    save_root(dir, "mcu.snxsch");
     for (n, file) in [(0x101, "dcdc.snxsch"), (0x102, "mcu.snxsch")] {
         let sheet = SchematicSheet {
             uuid: id(n),
             ..Default::default()
         };
-        save(file, sheet);
+        save(dir.join(file), sheet);
     }
 }
 
@@ -105,6 +111,80 @@ fn room_names(data: &Value) -> Vec<String> {
         .iter()
         .map(|r| r["name"].as_str().unwrap_or_default().to_string())
         .collect()
+}
+
+/// Create Rooms from Sheets of a project `damage` was done to is refused
+/// with a reason that holds `texts`, and writes nothing.
+fn assert_refused(damage: impl Fn(&Path), texts: &[&str]) {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    write_hierarchy(&fx.dir);
+    damage(&fx.dir);
+    write_board(&fx.dir.join("board.snxpcb"));
+    set_board(&fx.project, "board.snxpcb");
+    let before = without_journals(snapshot(&root));
+    let out = run_cli(
+        &["run", fx.project.to_str().unwrap(), "--headless"],
+        jsonl(&[
+            json!({"id": "open_document", "args": {"path": "board.snxpcb"}}),
+            command("create_rooms_from_sheets", json!({})),
+        ]),
+    );
+    assert_eq!(out.lines[1]["status"], "refused", "{}", out.stdout);
+    let reason = out.lines[1]["reason"].as_str().unwrap_or_default();
+    for text in texts {
+        assert!(reason.contains(text), "{text} in {reason}");
+    }
+    assert_eq!(without_journals(snapshot(&root)), before, "nothing written");
+}
+
+/// While a sheet of the project is missing, no room is made and the refusal
+/// names the sheet.
+#[test]
+fn create_rooms_from_sheets_is_refused_while_a_sheet_is_missing() {
+    assert_refused(
+        |dir| std::fs::remove_file(dir.join("mcu.snxsch")).expect("the sheet is removed"),
+        &["mcu.snxsch is not there"],
+    );
+}
+
+/// A sheet symbol naming a file outside the project folder, which is there.
+#[test]
+fn create_rooms_from_sheets_is_refused_for_a_sheet_outside_the_folder() {
+    assert_refused(
+        |dir| {
+            let outside = dir.with_file_name("mcu.snxsch");
+            std::fs::rename(dir.join("mcu.snxsch"), outside).expect("the sheet is moved");
+            save_root(dir, "../mcu.snxsch");
+        },
+        &["../mcu.snxsch is outside the folder of"],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn create_rooms_from_sheets_is_refused_for_a_sheet_linked_out_of_the_folder() {
+    assert_refused(
+        |dir| {
+            let (inside, outside) = (dir.join("mcu.snxsch"), dir.with_file_name("mcu.snxsch"));
+            std::fs::rename(&inside, &outside).expect("the sheet is moved");
+            std::os::unix::fs::symlink(&outside, &inside).expect("a link");
+        },
+        &["mcu.snxsch is outside the project folder, or is a link out of it"],
+    );
+}
+
+#[test]
+fn create_rooms_from_sheets_is_refused_for_a_sheet_over_the_size_limit() {
+    let size = format!("{} bytes", MAX_FILE_BYTES + 1);
+    let limit = format!("the limit is {MAX_FILE_BYTES} bytes");
+    assert_refused(
+        |dir| {
+            let sheet = std::fs::File::create(dir.join("mcu.snxsch")).expect("a file");
+            sheet.set_len(MAX_FILE_BYTES + 1).expect("its length");
+        },
+        &["mcu.snxsch could not be read", &size, &limit],
+    );
 }
 
 #[test]

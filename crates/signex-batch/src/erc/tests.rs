@@ -345,6 +345,29 @@ fn a_sheet_that_cannot_be_parsed_exits_two_instead_of_passing() {
     assert!(message.contains("could not be parsed"), "{message}");
 }
 
+/// A page whose text is a sheet and whose name is no sheet's is not checked,
+/// so the run does not pass.
+#[test]
+fn a_page_without_a_sheets_name_exits_two_with_the_reason() {
+    let files = clean_project()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "page.txt"], None),
+        )
+        .with("/work/p/page.txt", sheet_file(&SchematicSheet::default()));
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    let message = outcome.stderr.join("\n");
+    let said = format!(
+        "sheet {} is not read: its extension is .txt",
+        shown("/work/p/page.txt")
+    );
+    assert!(message.contains(&said), "{message}");
+    assert!(files.written().is_empty());
+}
+
 #[test]
 fn a_missing_root_sheet_exits_two() {
     let files = MemoryFiles::new().with("/work/p/p.snxprj", project_file(&["root.snxsch"], None));

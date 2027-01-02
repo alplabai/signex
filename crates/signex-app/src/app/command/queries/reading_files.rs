@@ -18,8 +18,9 @@ use crate::app::state::reads::Wanted;
 use crate::app::unread_sheets::UnreadReason;
 use crate::io_ports::worker::run_job;
 
-/// One file to read. `issued` is `None` for a file outside the project,
-/// which is not read: only why it is not there or not taken is asked.
+/// One file to read. `issued` is `None` for a file outside the project and
+/// for a sheet without a sheet's name, which are not read: only why it is not
+/// there or not taken is asked.
 pub(super) struct WantedRead {
     pub(super) wanted: Wanted,
     pub(super) issued: Option<Issued>,
@@ -97,7 +98,11 @@ fn file_read(
     let bytes = match answer {
         Some(Ok(EffectResult::ReadDocument(Ok(bytes)))) => bytes,
         answer => {
-            let reason = why_not_read(answer, readable_in(folder, wanted.path()))?;
+            let found = readable_in(folder, wanted.path());
+            let reason = match found {
+                Ok(()) if !wanted.has_its_name() => UnreadReason::NotASheet,
+                found => why_not_read(answer, found)?,
+            };
             return Ok(not_read(wanted, reason));
         }
     };
@@ -135,7 +140,7 @@ fn why_not_read(
         (Failure::RefusedReference, Err(NotReadable::NotThere(_)))
         | (Failure::NotFound | Failure::MissingParentDir, _) => UnreadReason::Missing,
         (Failure::RefusedReference, Err(NotReadable::Outside(_)))
-        | (Failure::Io(_), Err(NotReadable::NotAFile(_) | NotReadable::TooLarge(_))) => {
+        | (Failure::Io(_), Err(NotReadable::NotAFile(_) | NotReadable::TooLarge { .. })) => {
             UnreadReason::Refused
         }
         // The store says it is outside the bound folder, the path says it is

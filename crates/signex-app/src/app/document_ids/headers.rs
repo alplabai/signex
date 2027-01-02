@@ -9,7 +9,9 @@ use std::time::SystemTime;
 
 use iced::Task;
 use signex_types::document_id::DocumentId;
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 
+use super::DocumentKind;
 use super::entries::referenced_files;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
@@ -90,6 +92,27 @@ fn id_in_head(extension: &str, mut bytes: Vec<u8>) -> Option<DocumentId> {
     signex_types::format::document_id_in_header(extension, &bytes)
 }
 
+/// May the file at `path` be read as the `kind` its project lists it as? One
+/// that may not is listed without an id.
+fn may_read_as(kind: DocumentKind, path: &Path) -> Result<(), String> {
+    match kind {
+        DocumentKind::Schematic => may_read_as_sheet(path),
+        DocumentKind::Pcb => may_read_as_board(path),
+        _ => Ok(()),
+    }
+}
+
+/// [`may_read_as`], the reason in Messages when `said`.
+fn may_read_as_said(kind: DocumentKind, path: &Path, said: bool) -> bool {
+    let Err(why) = may_read_as(kind, path) else {
+        return true;
+    };
+    if said {
+        crate::diagnostics::log_warning(format!("{} {why}", path.display()));
+    }
+    false
+}
+
 /// `paths` split into the ones a run confined to `confine` may read and the
 /// reasons the rest may not; all of them when nothing confines the run.
 fn confined_paths(paths: Vec<PathBuf>, confine: Option<&Path>) -> (Vec<PathBuf>, Vec<String>) {
@@ -164,6 +187,7 @@ impl Signex {
         };
         let paths = referenced_files(project)
             .into_iter()
+            .filter(|(path, kind)| may_read_as(*kind, path).is_ok())
             .map(|(path, _)| path)
             .filter(|path| !docs.engines.contains_key(path))
             .filter(|path| {
@@ -232,12 +256,13 @@ impl Signex {
             .flat_map(|project| {
                 referenced_files(project)
                     .into_iter()
-                    .map(move |(path, _)| (project, path))
+                    .map(move |(path, kind)| (project, path, kind))
             })
-            .filter(|(_, path)| !docs.engines.contains_key(path))
-            .filter(|(_, path)| docs.document_ids.header_wanted(path))
-            .filter(|(project, path)| self.may_read_referenced_said(project, path, said))
-            .map(|(_, path)| path)
+            .filter(|(_, path, _)| !docs.engines.contains_key(path))
+            .filter(|(_, path, _)| docs.document_ids.header_wanted(path))
+            .filter(|(_, path, kind)| may_read_as_said(*kind, path, said))
+            .filter(|(project, path, _)| self.may_read_referenced_said(project, path, said))
+            .map(|(_, path, _)| path)
             .collect();
         for path in wanted {
             // The time and the id from one read (see `read_header`).

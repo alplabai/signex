@@ -98,6 +98,39 @@ fn renaming_a_non_sheet_extension_file_another_project_places_is_refused() {
     rename_is_refused_for("power.sch");
 }
 
+/// The file of a parent without a sheet's name is not read at a rename, so it
+/// is not written either, also when the parent is open. Messages names it.
+#[test]
+fn a_rename_does_not_write_a_parent_without_a_sheets_name() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_sheet(tmp.path(), "top.snxsch", &["child.snxsch"]);
+    write_sheet(tmp.path(), "page.txt", &["child.snxsch"]);
+    write_sheet(tmp.path(), "child.snxsch", &[]);
+    let page = tmp.path().join("page.txt");
+    let before = std::fs::read(&page).expect("the parent");
+    let dir = tmp.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&dir, &["top.snxsch", "page.txt"]);
+    let text = String::from_utf8(before.clone()).expect("a text file");
+    let held = signex_types::format::SnxSchematic::parse(&text).expect("a sheet");
+    let engine = signex_engine::Engine::new_with_path(held.sheet, Some(page.clone()));
+    (app.document_state.engines).insert(page.clone(), engine.expect("engine"));
+    crate::test_adapter::saves_to_disk(&mut app);
+    settle(&mut app, false);
+    let child = key(&app, &["top.snxsch", "child.snxsch"]);
+    let _ = app.handle_project_tree_action(ProjectTreeAction::OpenRenameDialog(child));
+    app.ui_state.rename_dialog.as_mut().expect("opens").buffer = "moved.snxsch".into();
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let task = app.handle_rename_submit();
+    crate::app::path_ops::settle_task(&mut app, task);
+
+    assert!(tmp.path().join("moved.snxsch").exists(), "the sheet moved");
+    let top = std::fs::read_to_string(tmp.path().join("top.snxsch")).expect("top");
+    assert!(top.contains("moved.snxsch"), "its other parent follows");
+    assert_eq!(std::fs::read(&page).expect("still there"), before);
+    assert!(caught.said("page.txt is not read"), "named in Messages");
+}
+
 #[test]
 fn a_corrupt_sheet_can_be_deleted_but_blocks_deleting_others_with_its_name() {
     let tmp = tempfile::tempdir().expect("tempdir");

@@ -32,6 +32,20 @@ fn a_job_round_trips_under_its_token() {
     assert_eq!(parse_output_job(&text).unwrap(), job);
 }
 
+/// A recovery copy holds the draft as it is; a save refuses its fault.
+#[test]
+fn a_faulty_draft_is_encoded_for_a_recovery_copy_alone() {
+    let mut job = sample();
+    job.folder = "../".into();
+    assert!(encode_output_job(&job).is_err());
+    let copy = encode_output_job_draft(&job).unwrap();
+    assert_eq!(parse_output_job(&copy).unwrap(), job);
+    assert_eq!(
+        encode_output_job_draft(&sample()),
+        encode_output_job(&sample())
+    );
+}
+
 #[test]
 fn keys_this_build_does_not_know_are_kept() {
     let text = format!(

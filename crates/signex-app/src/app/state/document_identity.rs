@@ -221,8 +221,9 @@ impl DocumentState {
             // the diagram stays clean and no step brings the old id back.
             DocumentKey::BlockDiagram(path) => self.reassign_block_diagram_id(path, id),
             DocumentKey::Project(project) => {
-                if let Some(project) = self.project_by_id_mut(*project) {
-                    project.data.document_id = Some(id);
+                if let Some(loaded) = self.project_by_id_mut(*project) {
+                    let held = loaded.data.document_id.replace(id);
+                    self.document_ids.project_id_replaced(*project, held);
                 }
             }
             // A row's id is its library identity; the library never repeats one.

@@ -48,9 +48,11 @@ pub fn read_board_rooms(
     found
 }
 
-/// The rooms of the board file at `path`; `None` when it cannot be read or
-/// parsed (the open reports that, the tree only leaves the rooms out).
+/// The rooms of the board file at `path`; `None` when it has no board's name
+/// or cannot be read or parsed (the open reports that, the tree only leaves
+/// the rooms out).
 fn parse_rooms(path: &Path) -> Option<Vec<Room>> {
+    signex_types::listed_files::may_read_as_board(path).ok()?;
     let text = std::fs::read_to_string(path).ok()?;
     let pcb = signex_types::format::SnxPcb::parse(&text).ok()?;
     Some(pcb.board.rooms)
@@ -123,7 +125,10 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let broken = tmp.path().join("broken.snxpcb");
         std::fs::write(&broken, "not a board").expect("write");
-        let boards = vec![tmp.path().join("gone.snxpcb"), broken];
+        // A whole board under a name no board has is not read.
+        let misnamed = tmp.path().join("board.txt");
+        write_board(&misnamed, &["Power"]);
+        let boards = vec![tmp.path().join("gone.snxpcb"), broken, misnamed];
         assert!(read_board_rooms(&boards, &HashMap::new()).is_empty());
     }
 }

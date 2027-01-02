@@ -321,7 +321,8 @@ impl Signex {
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
     /// is written), else `run`. `owed` says whether its work has had an
-    /// effect yet (files already `Written` are reported, never turned away),
+    /// effect yet (files already `Written` are reported, never turned away
+    /// and whatever the document's revision is by then),
     /// and the origin it runs as.
     fn run_waiting(
         &mut self,
@@ -762,10 +763,9 @@ fn run_waiting(
         }
         None => None,
     };
-    let expected = app
-        .agent
-        .waiting
-        .get(&ticket)
+    // Written files are reported: "nothing ran" would be wrong of them.
+    let expected = (app.agent.waiting.get(&ticket))
+        .filter(|_| owed != OwedWork::Written)
         .and_then(|waiting| waiting.if_revision);
     if let Some(expected) = expected
         && let Some(refusal) = app.revision_refusal(args, expected)

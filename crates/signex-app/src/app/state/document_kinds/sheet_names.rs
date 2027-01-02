@@ -6,7 +6,8 @@ use super::{claimed_reader, kinds_claiming};
 use crate::app::restore_job::RestoreKind;
 
 /// Does the sheet kind claim the extension of `path`, in any letter case? By
-/// the name alone: a project may list a sheet under any other name.
+/// the name alone. A sheet listed or placed under any other name is not read
+/// (`signex_types::listed_files`).
 pub(crate) fn has_sheet_extension(path: &Path) -> bool {
     claimed_reader(path).is_some_and(|reader| reader.reads() == RestoreKind::Schematic)
 }

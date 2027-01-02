@@ -120,6 +120,88 @@ Without the rule, a part counts as outside only past the outline itself.
 that belongs to an open project. It reads the project's sheets off the update
 thread and opens the dialog for the sheets placed directly under the root.
 
+The sheets that decide the rooms have to be read, because the rooms are laid
+out together: the root, each page the project lists that the root does not
+reach, and the sheets placed directly under one of these that gives rooms. (A
+page below another top sheet may give none: see "proved safe" below.) While one is
+missing, cannot be read, is over 64 MiB when read from the disk, lies outside
+the project folder (also through a link) or is placed from outside its
+parent's folder, no dialog opens, no room is made, and Messages names such
+sheets and why. A headless run and an agent ask the same function
+(`sheets_for_rooms` in `state/commands/rooms_from_sheets.rs`); they get the
+cause of an unreadable sheet as a word where the window says it in full, but a
+file outside the project folder is said in the same words to all three. The
+read is the same for all three, a person included: only files in the project
+folder, and of the open sheets only those in it, taken as they are held
+whatever their size. A file refused for its size is named with its size and
+the limit.
+
+**A sheet kept outside the project folder.** A project could make rooms for a
+sheet that is a link out of its folder, and for the sheets of a listed page
+outside it. Now it cannot, and the reason names the file: `mcu.snxsch is
+outside the project folder, or is a link out of it, so it is not read`. To
+make the rooms, put the sheet into the project folder:
+
+- **A link:** put the file itself in its place, under the same name. Delete the
+  link first: Save As onto its name is refused, because it leads out of the
+  folder, and writes nothing.
+- **A sheet symbol that names a file outside:** put a copy beside the sheet
+  that holds the symbol, or below it, and set **File** in the symbol's
+  Properties to the copy. Keep the symbol: the parts on the board are linked
+  to it, not to the file.
+- **A listed page:** remove it from the project and add the copy.
+
+Move or copy the file. For a sheet of another project, open it there and use
+**File ▸ Save As…** into this folder: such a sheet can keep its symbols in its
+project's file, so a plain copy may open read-only with its parts drawn as
+missing bodies, and Save As writes them into the copy. A copy does not bring
+the sheets it places: copy those the same way, into the same folders below it.
+A copy does not follow later changes of the original. A sheet over 64 MiB has
+to be made smaller or split.
+
+**A sheet further down that was not read** does not stop the rooms while it is
+proved to change none of these:
+
+- **How many rooms:** one for each placement directly under a top sheet (the
+  root, or a listed page the root does not reach), `placement.chain().len()` 1
+  in `rooms/read_sheets.rs`. The channels of a repeated sheet come from the
+  symbol in the top sheet.
+- **What a room holds:** the parts whose link on the board starts with the
+  room's placement (`is_under` in `signex-types`, `pcb/room.rs`). The plan
+  (`plan_rooms_from_sheets`) takes the board and those placements and reads no
+  sheet, so a part of a sheet that was not read, placed once or several times,
+  is in its room all the same.
+- **Where the rooms and parts are:** the same function computes them, from the
+  board, the placements in their order and the options.
+
+The rooms are then made, and the sheet is named as not read: in Messages when
+the dialog opens, and in the answer's `unread_sheets`.
+
+What it places is not known, though, and it may place a top sheet. That one is
+then no top sheet any more (`order_roots` in `signex-net`; the root is not
+exempt), so the sheets under it lose their rooms and the others move. So it is
+refused, like a sheet directly under a top sheet, while it may place
+**another** top sheet than the one it is below, and that one places sheets:
+below the root a listed page, below a listed page the root or another listed
+page. Two kinds of top sheet are proved safe and do not refuse:
+
+- **One outside the folder of the sheet that was not read.** A sheet places
+  only files in or below its own folder (`resolve_child_reference` in
+  `signex-net`), and so do the sheets it places. What was not read in `sub/`
+  cannot place a page beside `sub/`. The paths are compared as the volume
+  compares them, letter case included. A link does not change this: a sheet is
+  known by its path, not by the file a link leads to.
+- **One below another top sheet, when nothing places that other one.** It is
+  walked as a sheet of the other, so the sheets it places have no room to
+  lose. Pages that place each other do not count as safe: one of them comes
+  first, and its sheets get rooms.
+
+A sheet placed from outside its parent's folder is refused while another top
+sheet places sheets, in any folder: its own folder is not its parent's.
+
+A sentence names the first 20 such sheets and counts the others. Create runs
+on the sheets read when the dialog opened.
+
 - **Rooms to create**: one row per sheet placed once, then the channels of
   each sheet placed N times, named `<sheet>_CH1`..`<sheet>_CHN`. Each row has
   a checkbox, its colour, its name, its sheet file and its part count.

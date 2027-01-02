@@ -52,6 +52,10 @@ pub struct BlockDiagramEditor {
     pub token: String,
     /// The diagram as the file holds it; `None` for a diagram never saved.
     pub saved: Option<BlockDiagram>,
+    /// What a diagram never saved holds before a person edits it: what it
+    /// was made with, then what Re-sync made of the sheets. `None` once it
+    /// has a file.
+    pub as_made: Option<BlockDiagram>,
     /// The file may hold another version than `saved` (a restore whose
     /// answer was lost): the diagram reads unsaved until a save lands.
     pub is_file_unknown: bool,
@@ -71,7 +75,7 @@ impl BlockDiagramEditor {
     /// diagram reads clean and the next save writes the id.
     pub fn opened(read: ReadBlockDiagram) -> Self {
         let mut editor = Self::created(read.diagram);
-        editor.saved = Some(editor.diagram.clone());
+        editor.saved = editor.as_made.take();
         editor.token = read.token;
         editor
     }
@@ -79,6 +83,7 @@ impl BlockDiagramEditor {
     /// A diagram made in memory, never saved.
     pub fn created(diagram: BlockDiagram) -> Self {
         Self {
+            as_made: Some(diagram.clone()),
             diagram,
             token: signex_types::block_diagram::SNXBLK_FORMAT_V1.to_string(),
             saved: None,
@@ -105,9 +110,25 @@ impl BlockDiagramEditor {
         self.saved.is_none()
     }
 
+    /// Never saved, and no person's edit is in it.
+    pub fn is_untouched(&self) -> bool {
+        self.is_new() && self.as_made.as_ref() == Some(&self.diagram)
+    }
+
+    /// Re-sync made `merged` of the diagram: one undo step kept within
+    /// `depth`, and not a person's edit.
+    pub fn take_resync(&mut self, merged: BlockDiagram, depth: usize) {
+        if self.is_untouched() {
+            self.as_made = Some(merged.clone());
+        }
+        let before = std::mem::replace(&mut self.diagram, merged);
+        self.record(before, depth);
+    }
+
     /// A save of `written` landed: the file holds exactly that.
     pub fn note_saved(&mut self, written: BlockDiagram) {
         self.saved = Some(written);
+        self.as_made = None;
         self.is_file_unknown = false;
     }
 
@@ -124,6 +145,7 @@ impl BlockDiagramEditor {
         let steps = self.undo.iter_mut().chain(self.redo.iter_mut());
         let states = std::iter::once(&mut self.diagram)
             .chain(self.saved.as_mut())
+            .chain(self.as_made.as_mut())
             .chain(steps.map(|step| &mut step.state));
         for state in states {
             state.id = id;
@@ -157,6 +179,15 @@ impl BlockDiagramEditor {
         let before = std::mem::replace(&mut self.diagram, target);
         self.record(before, depth);
         Ok(true)
+    }
+
+    /// Hold a recovery copy in the place of the diagram, as one undo step
+    /// kept within `depth`. The copy's token counts: one a newer Signex wrote
+    /// is read-only here, never saved in an older format.
+    pub fn take_copy(&mut self, copy: ReadBlockDiagram, depth: usize) {
+        self.token = copy.token;
+        let before = std::mem::replace(&mut self.diagram, copy.diagram);
+        self.record(before, depth);
     }
 
     /// Whether there is an undo (or redo) step to take.

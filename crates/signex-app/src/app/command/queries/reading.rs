@@ -398,7 +398,7 @@ fn admitted_read(
     root: Option<&StoreKey>,
     wanted: Wanted,
 ) -> Result<WantedRead, Translatable> {
-    let Some(root) = root else {
+    let Some(root) = root.filter(|_| wanted.has_its_name()) else {
         return Ok(WantedRead {
             wanted,
             issued: None,

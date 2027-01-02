@@ -393,7 +393,8 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     if let Some(kind) = shown
         && let Some(closed) = kind.close_tab(app, idx, park_dirty, keep_session)
     {
-        return closed;
+        // As below: what the close let go of has nothing left to recover.
+        return Task::batch([closed, app.autosave_sweep()]);
     }
     if park_dirty && let Some(tab) = app.document_state.tabs.get(idx) {
         let path = tab.path.clone();

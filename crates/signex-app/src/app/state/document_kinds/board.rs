@@ -16,9 +16,10 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave, not_saved_by_path,
+    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NeverSaved, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
+    not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -90,7 +91,7 @@ impl OpenDocumentKind for BoardKind {
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxpcb"]
+        signex_types::listed_files::BOARD_FILE_EXTENSIONS
     }
 
     fn noun(&self) -> &'static str {
@@ -644,6 +645,10 @@ impl RecoveryCopies for BoardKind {
 
     fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
         docs.holds_pcb(path)
+    }
+
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
     }
 
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {

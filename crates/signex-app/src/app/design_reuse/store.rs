@@ -127,6 +127,8 @@ pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, St
     let board = match &data.pcb_file {
         Some(name) => {
             let path = inside(folder, name)?;
+            signex_types::listed_files::may_read_as_board(&path)
+                .map_err(|why| format!("{} {why}", path.display()))?;
             Some(std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?)
         }
         None => None,

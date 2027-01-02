@@ -91,8 +91,8 @@ impl Signex {
         if picked.is_none() && busy {
             return Task::none();
         }
-        let candidates = match picked {
-            Some(path) => vec![path],
+        let candidates = match &picked {
+            Some(path) => vec![path.clone()],
             None => resolve::candidates(
                 &facts,
                 run_job.as_deref(),
@@ -113,7 +113,8 @@ impl Signex {
         compare.phase = Phase::Running;
         let faces = candidate_faces(&self.document_state, &candidates);
         let edge_rules = Arc::new(EdgeRules::of(&self.document_state, &candidates));
-        let mut to_run = job_of(open, BoardSource::Search(candidates), edge_rules);
+        let source = picked.map_or(BoardSource::Search(candidates), BoardSource::Picked);
+        let mut to_run = job_of(open, source, edge_rules);
         to_run.faces = faces;
         compare_task(job, to_run)
     }
@@ -153,9 +154,9 @@ impl Signex {
         let edge_rules = Arc::new(EdgeRules::of(&self.document_state, paths));
         let mut faces = Vec::new();
         let source = if reread {
-            let candidates = vec![board.path.clone()];
-            faces = candidate_faces(&self.document_state, &candidates);
-            BoardSource::Search(candidates)
+            faces = candidate_faces(&self.document_state, paths);
+            // Read before, so its name was asked then, unless it was picked.
+            BoardSource::Picked(board.path.clone())
         } else {
             BoardSource::Loaded(board)
         };
