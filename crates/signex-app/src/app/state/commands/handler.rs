@@ -26,6 +26,12 @@ impl CoreHandler {
         Self { plan }
     }
 
+    /// Which plan it holds, for a test that compares two handlers.
+    #[cfg(test)]
+    pub(crate) fn address(self) -> usize {
+        self.plan as usize
+    }
+
     /// What to run for `command`, which `right` has to let run here.
     pub(crate) fn plan(
         self,
