@@ -59,6 +59,7 @@ fn truetype() -> BoardTextFace {
         italic: false,
         inverted: true,
         inverted_margin: Some(0.3),
+        inverted_box: None,
     }
 }
 
@@ -189,13 +190,10 @@ fn an_older_build_opens_a_designator_face_read_only() {
     // The board string mirror (#4503) came after it: this build reads the
     // footprint text faces token as its own.
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES));
-    assert_eq!(
-        SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
-    );
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_INVERTED_BOX);
     assert_eq!(
         SNXPCB_VERSION.readable.last(),
-        Some(&super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT)
+        Some(&super::SNXPCB_FORMAT_INVERTED_BOX)
     );
 }
 

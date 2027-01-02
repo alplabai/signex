@@ -1,11 +1,14 @@
 //! #4383: a board string in a TrueType face, or inverted, is written as
 //! regions, the same areas the check and the canvas read; one whose face
-//! was not found is written in the stroke font and named in a note.
+//! was not found is written in the stroke font and named in a note. An
+//! inverted one with a saved box (#4585) is written as that box.
 
 use std::sync::Arc;
 
 use signex_types::pcb::{BoardText, PcbBoard};
-use signex_types::pcb_text_face::{BoardTextFace, DrawnGlyphs, GlyphMiss, GlyphSource};
+use signex_types::pcb_text_face::{
+    BoardTextFace, DrawnGlyphs, GlyphMiss, GlyphSource, InvertedBox,
+};
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
@@ -202,4 +205,98 @@ fn drawn_glyphs_on_copper_are_regions_too() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// `model`, a box on the fixture board, in the fabrication frame (y up
+/// from the board's origin).
+fn in_frame(model: pcb_geom::RectNm) -> pcb_geom::RectNm {
+    let frame = crate::fab::FabFrame::of(&fixture_board());
+    pcb_geom::RectNm::new(frame.point(model.min), frame.point(model.max))
+}
+
+/// The outlines of the legend regions `text` adds to the fixture board's,
+/// in the fabrication frame.
+fn added_regions(text: BoardText) -> Vec<Vec<pcb_geom::PointNm>> {
+    let regions = |board: &PcbBoard| -> Vec<Vec<pcb_geom::PointNm>> {
+        let extras = FabExtras::default();
+        let stack = CopperStack::of(board, collect::used_copper(board, &extras).into_iter());
+        let images = collect::collect(board, &extras, &stack, &mut Tally::default());
+        (images.get(&legend()).into_iter().flatten())
+            .filter_map(|m| match m {
+                Mark::Region { outline, .. } => Some(outline.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut board = fixture_board();
+    let mut before = regions(&board);
+    board.texts.push(text);
+    let mut added = Vec::new();
+    for outline in regions(&board) {
+        match before.iter().position(|kept| *kept == outline) {
+            Some(at) => {
+                before.swap_remove(at);
+            }
+            None => added.push(outline),
+        }
+    }
+    added
+}
+
+/// #4585: an inverted string with a saved box is written as regions that
+/// fill exactly that box less the ink, centred on the ink: 6 mm along the
+/// line and 3 mm across it. Without the box the regions are the ink grown
+/// by the margin, as before, and narrower.
+#[test]
+fn the_gerber_writes_an_inverted_strings_saved_box() {
+    let face = |inverted_box| BoardTextFace {
+        inverted: true,
+        inverted_box,
+        ..Default::default()
+    };
+    let saved = InvertedBox {
+        width: 6.0,
+        height: 3.0,
+    };
+    let boxed = string(99, "TopSilkscreen", face(Some(saved)));
+    let added = added_regions(boxed.clone());
+    let bounds = pcb_geom::RectNm::bounding(added.iter().flatten().copied()).expect("regions");
+    let plain = BoardText {
+        face: BoardTextFace::default(),
+        ..boxed.clone()
+    };
+    let inked = in_frame(pcb_geom::board_text_ink(&plain).unwrap().bounds().unwrap());
+    let mm = pcb_geom::nm_to_mm;
+    // The pen's round ends are cut into steps: a few microns at most.
+    let near = |got: f64, want: f64| (got - want).abs() < 5e-3;
+    assert!(near(mm(bounds.width()), 6.0), "{bounds:?}");
+    assert!(near(mm(bounds.height()), 3.0), "{bounds:?}");
+    let centre = |min: i64, max: i64| mm(min + max) / 2.0;
+    assert!(near(
+        centre(bounds.min.x, bounds.max.x),
+        centre(inked.min.x, inked.max.x)
+    ));
+    assert!(near(
+        centre(bounds.min.y, bounds.max.y),
+        centre(inked.min.y, inked.max.y)
+    ));
+    let Ok(pcb_geom::BoardTextInk::Filled(ink)) = pcb_geom::board_text_ink(&boxed) else {
+        panic!("filled ink");
+    };
+    let net: i128 = ink.iter().map(|area| area.twice_area()).sum();
+    let written: i128 = (added.iter())
+        .map(|outline| pcb_geom::twice_signed_area(outline).abs())
+        .sum();
+    assert!((written - net).abs() <= net / 1000, "{written} {net}");
+    let grown = added_regions(string(99, "TopSilkscreen", face(None)));
+    let grown = pcb_geom::RectNm::bounding(grown.iter().flatten().copied()).expect("regions");
+    let unboxed = string(99, "TopSilkscreen", face(None));
+    let drawn = in_frame(
+        pcb_geom::board_text_ink(&unboxed)
+            .unwrap()
+            .bounds()
+            .unwrap(),
+    );
+    assert_eq!(grown, drawn, "without the box, the ink grown by the margin");
+    assert!(mm(grown.width()) < 6.0 - 0.1, "{grown:?}");
 }

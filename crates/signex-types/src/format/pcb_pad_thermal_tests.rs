@@ -104,10 +104,7 @@ fn a_connect_style_round_trips_and_needs_its_token() {
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_PAD_CONNECT));
     // Later tokens came after it, the board string mirror (#4503) last:
     // this build reads the connect style token as its own.
-    assert_eq!(
-        SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
-    );
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_INVERTED_BOX);
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_PAD_CONNECT));
 }
 

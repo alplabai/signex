@@ -480,8 +480,30 @@ fn needs_footprint_free_text(board: &PcbBoard) -> bool {
         .any(|graphic| !graphic.text_style.is_default())
 }
 
+/// Written while any board text face saves an inverted box size
+/// (`inverted_box`, #4585): a board string's, a footprint designator's or
+/// comment's, or a footprint free text's. A build that knows only an older
+/// token would drop the key on save and draw the knockout as the ink grown
+/// by its margin, so it opens the board read-only. A board without one
+/// keeps its token, byte for byte. 1.35, the next free number after the
+/// footprint free text took 1.34; code and tests name the token only
+/// through this constant.
+pub const SNXPCB_FORMAT_INVERTED_BOX: &str = "snxpcb/1.35";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_INVERTED_BOX`]
+/// carries: a text face with a saved inverted box, as the key is saved.
+fn needs_inverted_box(board: &PcbBoard) -> bool {
+    let saved = |face: &crate::pcb_text_face::BoardTextFace| face.inverted_box.is_some();
+    let footprint_faces = (board.footprints.iter()).any(|footprint| {
+        (footprint.properties.iter()).any(|property| saved(&property.face))
+            || (footprint.graphics.iter()).any(|graphic| saved(&graphic.text_style.face))
+    });
+    board.texts.iter().any(|text| saved(&text.face)) || footprint_faces
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a footprint free text's key needs
+/// first: a text face's saved inverted box needs
+/// [`SNXPCB_FORMAT_INVERTED_BOX`]; a footprint free text's key needs
 /// [`SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT`]; a string's own mirror needs
 /// [`SNXPCB_FORMAT_BOARD_TEXT_MIRROR`];
 /// a designator's or comment's face key needs
@@ -529,7 +551,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_footprint_free_text(board) {
+    if needs_inverted_box(board) {
+        SNXPCB_FORMAT_INVERTED_BOX
+    } else if needs_footprint_free_text(board) {
         SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     } else if needs_board_text_mirror(board) {
         SNXPCB_FORMAT_BOARD_TEXT_MIRROR
@@ -601,7 +625,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT,
+    current: SNXPCB_FORMAT_INVERTED_BOX,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -638,6 +662,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES,
         SNXPCB_FORMAT_BOARD_TEXT_MIRROR,
         SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT,
+        SNXPCB_FORMAT_INVERTED_BOX,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -682,6 +707,9 @@ mod footprint_text_face_token_tests;
 #[cfg(test)]
 #[path = "graphic_fill_tests.rs"]
 mod graphic_fill_tests;
+#[cfg(test)]
+#[path = "inverted_box_token_tests.rs"]
+mod inverted_box_token_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;

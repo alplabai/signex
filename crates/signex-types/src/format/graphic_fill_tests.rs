@@ -94,8 +94,5 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     // Later tokens came after it, the board string mirror (#4503) last:
     // this build reads 1.23 as its own.
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_23));
-    assert_eq!(
-        SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
-    );
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_INVERTED_BOX);
 }

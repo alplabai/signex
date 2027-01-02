@@ -1597,7 +1597,16 @@ TrueType string the box is the ink's own bounds, widened along the line
 over a leading space to the pen's start and over a trailing space to its
 end, then grown by the margin; its height is the ink's alone, so it does
 not reach the rest of the line's advance (#4541). For stroke text the box
-covers the line and the ink, grown by the margin. On a copper layer the
+covers the line and the ink, grown by the margin. A string that saves a
+box size (`inverted_box`, #4585, as an imported board's inverted labels
+do) draws that box instead, whatever its text's length: its width along
+the line and its height across it, centred on the ink's bounds and
+turned and mirrored with the string. The margin is then not used. A
+saved box smaller than the ink is drawn as given, as the source draws
+it: the ink outside the box is not drawn. The String panel shows the
+saved size read-only as Box size; it is not edited. Stroke and TrueType
+strings, footprint designators, comments and free texts all take it,
+and the pick box is the saved box too. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
 the silkscreen checks and their fix measure the same printed ink: the

@@ -19,6 +19,7 @@ use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_stack::StackMode;
+use signex_types::pcb_text_face::InvertedBox;
 use signex_types::pcb_via_protection::ViaProtection;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
 
@@ -623,6 +624,9 @@ pub struct TextFaceFacts {
     pub margin: Option<Option<f64>>,
     /// The default margin they draw with when they follow it, mm.
     pub default_margin: Option<f64>,
+    /// The strings' saved inverted box (#4585): `Some(None)` when none
+    /// saves one.
+    pub inverted_box: Option<Option<InvertedBox>>,
 }
 
 impl TextFacts {

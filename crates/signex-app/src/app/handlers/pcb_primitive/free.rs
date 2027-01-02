@@ -140,6 +140,7 @@ pub(super) fn text_facts(
                 let size = signex_types::pcb_text_face::board_text_size_mm(t.font_size);
                 size * signex_types::pcb_text_face::INVERTED_MARGIN_EM
             })),
+            inverted_box: shared(texts.iter().map(|t| t.face.inverted_box)),
         },
         mirror: shared(texts.iter().map(|t| t.mirrored)),
         common,

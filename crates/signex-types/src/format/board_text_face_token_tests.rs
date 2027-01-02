@@ -37,6 +37,7 @@ fn truetype() -> BoardTextFace {
         italic: true,
         inverted: true,
         inverted_margin: Some(0.25),
+        inverted_box: None,
     }
 }
 
@@ -152,9 +153,6 @@ fn an_older_build_opens_a_1_27_board_read_only() {
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_27).is_err());
     // Later tokens came after it, the board string mirror (#4503) last:
     // this build reads 1.27 as its own.
-    assert_eq!(
-        SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
-    );
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_INVERTED_BOX);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_27));
 }

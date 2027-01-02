@@ -38,6 +38,33 @@ pub struct BoardTextFace {
     /// None: [`INVERTED_MARGIN_EM`] of the text height.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inverted_margin: Option<f64>,
+    /// The inverted box's saved size (#4585): the knockout is this box,
+    /// centred on the ink, whatever the text's length, not the ink grown
+    /// by the margin. None: the ink grown by the margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inverted_box: Option<InvertedBox>,
+}
+
+/// The largest side a saved inverted box may have, mm; a larger one read
+/// from a file draws nothing, as an out-of-bounds margin does.
+pub const MAX_INVERTED_BOX_MM: f64 = 1000.0;
+
+/// A saved knockout box's size, mm, along the string's own axes: `width`
+/// along the line, `height` across it (#4585).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InvertedBox {
+    pub width: f64,
+    pub height: f64,
+}
+
+impl InvertedBox {
+    /// Whether the box can be drawn: both sides finite, above 0 and at most
+    /// [`MAX_INVERTED_BOX_MM`].
+    pub fn is_usable(&self) -> bool {
+        let side = |mm: f64| mm > 0.0 && mm <= MAX_INVERTED_BOX_MM;
+        side(self.width) && side(self.height)
+    }
 }
 
 impl BoardTextFace {
@@ -80,6 +107,24 @@ impl BoardTextFace {
     pub fn has_usable_margin(&self) -> bool {
         self.inverted_margin
             .is_none_or(|margin| (0.0..=MAX_INVERTED_MARGIN_MM).contains(&margin))
+    }
+
+    /// Whether the string's saved box, if it sets one, can be drawn
+    /// ([`InvertedBox::is_usable`]).
+    pub fn has_usable_box(&self) -> bool {
+        self.inverted_box.is_none_or(|saved| saved.is_usable())
+    }
+
+    /// How far an inverted string's knockout may reach past its text on any
+    /// side, mm, for a text `size_mm` high: its margin, or its saved box's
+    /// longer side when it sets one, which bounds the box however the text
+    /// sits in it. 0 for a string not inverted.
+    pub fn knockout_reach_mm(&self, size_mm: f64) -> f64 {
+        if !self.inverted {
+            return 0.0;
+        }
+        let margin = self.inverted_margin_mm(size_mm);
+        (self.inverted_box).map_or(margin, |saved| margin.max(saved.width.max(saved.height)))
     }
 }
 

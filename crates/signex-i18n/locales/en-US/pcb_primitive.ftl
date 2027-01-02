@@ -498,6 +498,10 @@ pcb-prim-string-italic-tip = Draw the string in the family's italic face
 pcb-prim-string-inverted = Inverted
 pcb-prim-string-inverted-tip = Draw a filled box with the text cut out of it
 pcb-prim-string-inverted-margin = Margin
+# An inverted string's saved box size (#4585), read-only: its width along the
+# text, then its height across it.
+pcb-prim-string-inverted-box = Box size
+pcb-prim-string-inverted-box-size = { $width } × { $height } mm
 # A string's own mirror (#4503): By side follows its layer's side (mirrored on
 # the bottom), the other two set it whatever the side.
 pcb-prim-string-mirror = Mirror

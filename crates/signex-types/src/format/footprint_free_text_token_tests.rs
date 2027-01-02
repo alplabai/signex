@@ -73,6 +73,7 @@ fn every_key() -> FreeTextStyle {
             italic: true,
             inverted: true,
             inverted_margin: Some(0.3),
+            inverted_box: None,
         },
         mirrored: Some(true),
         drawn_glyphs: None,
@@ -212,11 +213,10 @@ fn an_older_build_opens_a_free_texts_keys_read_only() {
             "{older_current}"
         );
     }
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT);
-    assert_eq!(
-        SNXPCB_VERSION.readable.last(),
-        Some(&SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT)
-    );
+    // The saved inverted box (#4585) came after it: this build reads the
+    // free text token as its own.
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT));
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_INVERTED_BOX);
 }
 
 /// The keys are part of the drawing's equality; the derived glyphs are

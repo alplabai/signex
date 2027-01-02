@@ -355,6 +355,9 @@ define_ids! {
     PCB_PRIM_STRING_INVERTED = "pcb-prim-string-inverted";
     PCB_PRIM_STRING_INVERTED_TIP = "pcb-prim-string-inverted-tip";
     PCB_PRIM_STRING_INVERTED_MARGIN = "pcb-prim-string-inverted-margin";
+    // An inverted string's saved box size, shown read-only (#4585).
+    PCB_PRIM_STRING_INVERTED_BOX = "pcb-prim-string-inverted-box";
+    PCB_PRIM_STRING_INVERTED_BOX_SIZE = "pcb-prim-string-inverted-box-size";
     // A string's own mirror (#4503).
     PCB_PRIM_STRING_MIRROR = "pcb-prim-string-mirror";
     PCB_PRIM_STRING_MIRROR_TIP = "pcb-prim-string-mirror-tip";

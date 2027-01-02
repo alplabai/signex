@@ -172,11 +172,7 @@ pub(crate) fn ink_may_reach(
     let width = glyphs.map_or(stroked, |glyphs| {
         stroked.max((glyphs.width_mm.abs() + size * 2.0) * 2.0)
     });
-    let margin = if face.inverted {
-        face.inverted_margin_mm(size)
-    } else {
-        0.0
-    };
+    let margin = face.knockout_reach_mm(size);
     let Ok(reach) = mm_to_nm(width + margin, "text.reach") else {
         return true;
     };

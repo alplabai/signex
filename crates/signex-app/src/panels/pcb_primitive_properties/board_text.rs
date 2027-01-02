@@ -171,7 +171,7 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
 }
 
 /// Font, Bold and Italic (live only for a TrueType family), Inverted and,
-/// for an inverted string, its margin (#4383).
+/// for an inverted string, its margin (#4383) and saved box size (#4585).
 fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
     let (common, face) = (&f.common, &f.face);
     let font =
@@ -251,6 +251,24 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
                 with_unit(margin, unit(look, ids::PCB_PRIM_UNIT_MM)),
             ),
         );
+        // A saved box (#4585) is shown, not edited: it is the file's.
+        if let Some(Some(saved)) = face.inverted_box {
+            let size = t!(
+                look.ctx.i18n,
+                ids::PCB_PRIM_STRING_INVERTED_BOX_SIZE,
+                "width" => format_number(saved.width),
+                "height" => format_number(saved.height)
+            );
+            s.push(
+                common,
+                ids::PCB_PRIM_STRING_INVERTED_BOX,
+                labelled(
+                    look,
+                    ids::PCB_PRIM_STRING_INVERTED_BOX,
+                    sunken_value(look, size),
+                ),
+            );
+        }
     }
 }
 
@@ -439,5 +457,38 @@ mod tests {
         string.face.inverted = Some(true);
         string.face.margin = Some(Some(0.25));
         assert!(texts(&string).contains(&margin));
+    }
+
+    /// #4585: an inverted string that saves a box shows its size, width
+    /// then height, read-only; one that saves none shows no such row.
+    #[test]
+    fn the_panel_shows_the_saved_box_size_of_an_inverted_string() {
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let texts = |f: &TextFacts| -> Vec<String> {
+            let section = properties(Look::of(&ctx), f).expect("the section");
+            (lay_out_texts(section, iced::Size::new(300.0, 1600.0)).into_iter())
+                .map(|t| t.text)
+                .collect()
+        };
+        let row = t!(ctx.i18n, ids::PCB_PRIM_STRING_INVERTED_BOX).into_string();
+        let mut string = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
+        string.face.inverted = Some(true);
+        string.face.inverted_box = Some(None);
+        assert!(!texts(&string).contains(&row), "no box saved: no row");
+        string.face.inverted_box = Some(Some(signex_types::pcb_text_face::InvertedBox {
+            width: 1.905,
+            height: 1.27,
+        }));
+        let shown = texts(&string);
+        assert!(shown.contains(&row), "{shown:?}");
+        let size = t!(
+            ctx.i18n,
+            ids::PCB_PRIM_STRING_INVERTED_BOX_SIZE,
+            "width" => format_number(1.905),
+            "height" => format_number(1.27)
+        )
+        .into_string();
+        assert!(shown.contains(&size), "{size}: {shown:?}");
     }
 }
