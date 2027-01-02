@@ -160,27 +160,31 @@ fn string_faces_alone_stay_on_1_27_byte_for_byte() {
     assert_eq!(save(&board), strings_only);
 }
 
-/// A build that knows only 1.27 opens a board with a designator face
+/// A build that knows only 1.27, or only up to 1.31, opens a board with a designator face
 /// read-only and refuses its save, so the keys are never dropped.
 #[test]
-fn a_1_27_build_opens_a_designator_face_read_only() {
+fn an_older_build_opens_a_designator_face_read_only() {
     let text = save(&with(designator(truetype())));
-    let cut = (SNXPCB_VERSION.readable.iter())
-        .position(|token| *token == SNXPCB_FORMAT_V1_27)
-        .expect("1.27 is read");
-    let older = FormatVersion {
-        current: SNXPCB_FORMAT_V1_27,
-        readable: &SNXPCB_VERSION.readable[..=cut],
-        ..SNXPCB_VERSION
-    };
     let token = token_of(&text);
-    assert!(older.read(Some(token)).is_ok());
-    assert!(older.is_newer_minor(token));
-    assert!(
-        older
-            .refuse_save(SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES)
-            .is_err()
-    );
+    // 1.27 (board string faces) and 1.31 (the build just before this one).
+    for older_current in [SNXPCB_FORMAT_V1_27, super::SNXPCB_FORMAT_PAD_CONNECT] {
+        let cut = (SNXPCB_VERSION.readable.iter())
+            .position(|token| *token == older_current)
+            .expect("the older token is read");
+        let older = FormatVersion {
+            current: older_current,
+            readable: &SNXPCB_VERSION.readable[..=cut],
+            ..SNXPCB_VERSION
+        };
+        assert!(older.read(Some(token)).is_ok(), "{older_current}");
+        assert!(older.is_newer_minor(token), "{older_current}");
+        assert!(
+            older
+                .refuse_save(SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES)
+                .is_err(),
+            "{older_current}"
+        );
+    }
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES);
     assert_eq!(
         SNXPCB_VERSION.readable.last(),

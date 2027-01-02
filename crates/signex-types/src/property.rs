@@ -60,15 +60,29 @@ pub struct PcbProperty {
 
 impl PartialEq for PcbProperty {
     fn eq(&self, other: &Self) -> bool {
-        self.key == other.key
-            && self.value == other.value
-            && self.position == other.position
-            && self.rotation == other.rotation
-            && self.layer == other.layer
-            && self.font_size == other.font_size
-            && self.hidden == other.hidden
-            && self.justify == other.justify
-            && self.face == other.face
+        // Destructured so a new field fails to build until it is compared
+        // (or, like the derived glyphs, said to be left out).
+        let PcbProperty {
+            key,
+            value,
+            position,
+            rotation,
+            layer,
+            font_size,
+            hidden,
+            justify,
+            face,
+            drawn_glyphs: _,
+        } = self;
+        *key == other.key
+            && *value == other.value
+            && *position == other.position
+            && *rotation == other.rotation
+            && *layer == other.layer
+            && *font_size == other.font_size
+            && *hidden == other.hidden
+            && *justify == other.justify
+            && *face == other.face
     }
 }
 
