@@ -259,12 +259,14 @@ fab-outputs-note-text-stroke-font = Board string { $id } is written in the strok
     [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is written as a box.
    *[missing] its font { $family } is not in the project's fonts. Add it to the project's fonts.
 }
-# A footprint's designator or comment in a TrueType family that drew no
-# glyphs (#4383): it is written in the stroke font. $designator is the
-# footprint's designator, $field which text, $family the font, $cause and
-# $why as for a board string.
+# A footprint's designator, comment or free text (#4582) in a TrueType
+# family that drew no glyphs (#4383): it is written in the stroke font.
+# $designator is the footprint's designator, $field which text, $number a
+# free text's place among the footprint's drawings, $family the font,
+# $cause and $why as for a board string.
 fab-outputs-note-footprint-text-stroke-font = The { $field ->
     [comment] comment
+    [text] text { $number }
    *[designator] designator
 } of { $designator } is written in the stroke font: { $cause ->
     [unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.

@@ -97,12 +97,23 @@ pub enum FabNote {
         family: String,
         miss: GlyphMiss,
     },
+    /// A footprint's free text in a TrueType family that drew no glyphs
+    /// (#4582): written in the stroke font; `miss` says why.
+    FreeTextInStrokeFont {
+        /// The footprint's designator.
+        designator: String,
+        /// The text's place among the footprint's drawings, from 1, as the
+        /// glyph notes name it.
+        number: usize,
+        family: String,
+        miss: GlyphMiss,
+    },
 }
 
 /// A note for each board string, then each shown footprint designator and
-/// comment, of `board` the glyph pass left without glyphs, with why, in
-/// board order. A text the pass has not reached yet (its budget carried it
-/// over) gives no note.
+/// comment, then each footprint free text (#4582), of `board` the glyph
+/// pass left without glyphs, with why, in board order. A text the pass has
+/// not reached yet (its budget carried it over) gives no note.
 pub fn stroke_font_text_notes(board: &PcbBoard) -> Vec<FabNote> {
     let strings = (board.texts.iter()).filter_map(|text| {
         let miss = text.glyph_miss()?;
@@ -128,7 +139,28 @@ pub fn stroke_font_text_notes(board: &PcbBoard) -> Vec<FabNote> {
             })
         })
     });
-    strings.chain(footprint_texts).collect()
+    strings
+        .chain(footprint_texts)
+        .chain(free_text_notes(board))
+        .collect()
+}
+
+/// The stroke font note of each footprint free text the glyph pass left
+/// without glyphs.
+fn free_text_notes(board: &PcbBoard) -> impl Iterator<Item = FabNote> + '_ {
+    board.footprints.iter().flat_map(|footprint| {
+        let graphics = footprint.graphics.iter().enumerate();
+        graphics.filter_map(move |(index, graphic)| {
+            let text = pcb_geom::footprint_free_text(footprint, graphic).ok()??;
+            let miss = text.glyph_miss()?;
+            Some(FabNote::FreeTextInStrokeFont {
+                designator: footprint.reference.clone(),
+                number: index + 1,
+                family: text.face.family()?.to_owned(),
+                miss: miss.clone(),
+            })
+        })
+    })
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
@@ -295,7 +327,8 @@ impl FabNote {
             | FabNote::StaleStockLand { .. }
             | FabNote::UnknownLayer { .. }
             | FabNote::TextInStrokeFont { .. }
-            | FabNote::FootprintTextInStrokeFont { .. } => 1,
+            | FabNote::FootprintTextInStrokeFont { .. }
+            | FabNote::FreeTextInStrokeFont { .. } => 1,
         }
     }
 }

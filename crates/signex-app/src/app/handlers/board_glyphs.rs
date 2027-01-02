@@ -261,12 +261,17 @@ fn free_text_checks(board: &signex_types::pcb::PcbBoard) -> impl Iterator<Item =
     (board.footprints.iter()).flat_map(|footprint| {
         let graphics = footprint.graphics.iter().enumerate();
         graphics.filter_map(move |(index, graphic)| {
-            let text = pcb_geom::footprint_free_text(footprint, graphic).ok()??;
+            // A text the placement refuses is refused ink too.
+            let refused = match pcb_geom::footprint_free_text(footprint, graphic) {
+                Ok(Some(text)) => pcb_geom::board_text_refusal(&text),
+                Ok(None) => return None,
+                Err(err) => Some(err),
+            };
             Some(InkCheck {
                 key: format!("ink:{}:text{index}", footprint.uuid),
                 id: format!("{} text {}", footprint.reference, index + 1),
                 line: ids::PCB_BOARD_FOOTPRINT_TEXT_INK_REFUSED,
-                refused: pcb_geom::board_text_refusal(&text),
+                refused,
             })
         })
     })

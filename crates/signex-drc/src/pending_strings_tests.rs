@@ -45,6 +45,34 @@ fn a_string_without_glyphs_leaves_the_run_incomplete() {
     }
 }
 
+/// #4582: a footprint's free text in a TrueType family with no glyphs yet
+/// leaves the run incomplete as a board string does.
+#[test]
+fn a_free_text_without_glyphs_leaves_the_run_incomplete() {
+    let mut part = super::tests::footprint(1, vec![]);
+    part.graphics.push(signex_types::pcb::FpGraphic {
+        graphic_type: "text".into(),
+        layer: "TopSilkscreen".into(),
+        width: 0.0,
+        start: None,
+        end: None,
+        center: None,
+        mid: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: "J5".into(),
+        font_size: 1.0,
+        position: Some(signex_types::pcb::Point::new(1.0, 0.0)),
+        rotation: 0.0,
+        fill: String::new(),
+        text_style: Default::default(),
+    });
+    part.graphics[0].text_style.face.font = Some("Roboto".into());
+    let report = run(&board(vec![part], vec![], vec![]), &DrcRules::new(200_000));
+    assert_eq!(report.pending_strings, 1);
+    assert!(!run_is_complete(&report));
+}
+
 #[test]
 fn a_string_said_to_be_in_the_stroke_font_is_checked() {
     let report = checked("TopCopper", Some(GlyphMiss::NotInProject));

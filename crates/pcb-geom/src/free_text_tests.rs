@@ -210,6 +210,10 @@ fn a_truetype_free_text_leaves_the_marks_of_the_same_board_string() {
     put_glyphs(&mut board, work.updates);
     let again = glyph_work(&board, |_| FaceLookup::Ready(&face));
     assert!(again.updates.is_empty(), "{:?}", again.updates);
+    // The free text's glyphs alone tell the boards apart for a cache.
+    let mut without = board.clone();
+    without.footprints[0].graphics[0].text_style.drawn_glyphs = None;
+    assert!(without == board && !without.has_same_drawn_glyphs(&board));
 
     let fp = &board.footprints[0];
     let free = footprint_free_text(fp, &fp.graphics[0])
@@ -247,6 +251,77 @@ fn a_free_text_is_named_by_its_designator_and_place() {
     };
     assert_eq!(target.label(&board), "J5 text 1");
     assert_eq!(target.family(&board), Some("Roboto"));
+}
+
+/// The free text of `fp` and a board string at the place, turn and mirror
+/// `mirrored` it is expected to draw at, with the same face, after one glyph
+/// pass: they leave the same ink and the same copper.
+fn assert_same_marks_as_string(fp: Footprint, mirrored: bool) {
+    let graphic = &fp.graphics[0];
+    let placement = Placement::of_footprint(&fp).expect("placed");
+    let local = PointNm::from_mm(Point::new(1.0, 0.5), "local").expect("local");
+    let at = place_text(&placement, local, graphic.rotation);
+    let string = BoardText {
+        uuid: Uuid::from_u128(2),
+        text: graphic.text.clone(),
+        position: at.anchor.to_mm(),
+        layer: graphic.layer.clone(),
+        font_size: graphic.font_size,
+        rotation: at.rotation_deg,
+        locked: false,
+        face: graphic.text_style.face.clone(),
+        mirrored: Some(mirrored),
+        drawn_glyphs: None,
+    };
+    let mut board = board(vec![fp], vec![string]);
+    let face = face();
+    let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    put_glyphs(&mut board, work.updates);
+
+    let fp = &board.footprints[0];
+    let free = footprint_free_text(fp, &fp.graphics[0])
+        .expect("placed")
+        .expect("a text");
+    let placed = board_text_placement(&free).expect("placed");
+    assert_eq!(placed.mirrored, mirrored);
+    assert_eq!(
+        (placed.anchor, placed.rotation_deg),
+        (at.anchor, at.rotation_deg)
+    );
+    let string = &board.texts[0];
+    let ink = board_text_ink(&free).expect("inked");
+    assert!(matches!(&ink, BoardTextInk::Filled(areas) if !areas.is_empty()));
+    assert_eq!(ink, board_text_ink(string).expect("inked"));
+    assert_eq!(
+        footprint_graphic_copper(fp, &fp.graphics[0]).expect("copper"),
+        board_text_copper(string).expect("copper")
+    );
+}
+
+/// On a bottom-side part turned 30 degrees, a free text turned 10 in a
+/// family draws as the board string at its place: mirrored by the side,
+/// or unmirrored by its own mirror.
+#[test]
+fn a_bottom_truetype_free_text_leaves_the_marks_of_the_same_board_string() {
+    for (own, mirrored) in [(None, true), (Some(false), false)] {
+        let style = FreeTextStyle {
+            face: roboto(),
+            mirrored: own,
+            ..FreeTextStyle::default()
+        };
+        let fp = footprint(30.0, "BottomCopper", free_text("BottomSilkscreen", style));
+        assert_same_marks_as_string(fp, mirrored);
+    }
+}
+
+/// An inverted free text in the stroke font on a bottom-side part draws
+/// the box of the board string at its place.
+#[test]
+fn an_inverted_free_text_leaves_the_marks_of_the_same_board_string() {
+    let mut style = FreeTextStyle::default();
+    style.face.inverted = true;
+    let fp = footprint(30.0, "BottomCopper", free_text("BottomSilkscreen", style));
+    assert_same_marks_as_string(fp, true);
 }
 
 /// A drawing that is not a text is no free text.

@@ -98,6 +98,43 @@ fn copper_drawings_are_conductor_of_the_pad_they_touch() {
     );
 }
 
+/// #4582: an inverted free text on copper over pad 2 is written as regions
+/// of VCC, the net the design rule check and the pour give its ink.
+#[test]
+fn an_inverted_free_text_on_copper_is_of_the_pad_it_touches() {
+    let top = FabLayer::Copper(CopperLayer::Top);
+    let mut text = FpGraphic {
+        text: "X".into(),
+        font_size: 1.0,
+        position: Some(p(1.0, 0.0)),
+        ..drawing("text", "TopCopper", p(0.0, 0.0), p(0.0, 0.0))
+    };
+    text.text_style.face.inverted = true;
+    let region_nets = |board: &PcbBoard| -> Vec<Option<String>> {
+        let extras = FabExtras::default();
+        let stack = CopperStack::of(board, collect::used_copper(board, &extras).into_iter());
+        let mut tally = Tally::default();
+        let images = collect::collect(board, &extras, &stack, &mut tally);
+        assert_eq!(tally.skipped, 0);
+        (images.get(&top).into_iter().flatten())
+            .filter_map(|mark| match mark {
+                Mark::Region { attributes, .. } => Some(attributes.net.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let before = region_nets(&fixture_board());
+    let after = region_nets(&with_r1_drawings(vec![text]));
+    let of = |nets: &[Option<String>], net: Option<&str>| {
+        nets.iter().filter(|n| n.as_deref() == net).count()
+    };
+    assert!(
+        of(&after, Some("VCC")) > of(&before, Some("VCC")),
+        "{after:?}"
+    );
+    assert_eq!(of(&after, None), of(&before, None), "{after:?}");
+}
+
 /// On a legend a footprint drawing stays a drawing.
 #[test]
 fn a_footprint_drawing_on_a_legend_stays_a_drawing() {

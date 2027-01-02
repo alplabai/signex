@@ -152,3 +152,48 @@ fn a_refused_copper_designator_is_named_in_a_note() {
     });
     assert_eq!(named.count(), 1, "{:?}", set.notes);
 }
+
+/// #4582: a footprint's free text whose face was not found is written in
+/// strokes and named in a note by its footprint and its place.
+#[test]
+fn a_free_texts_face_not_found_is_written_in_strokes_and_noted() {
+    let mut board = fixture_board();
+    board.footprints[0].layer = "TopCopper".into();
+    let (regions, strokes) = marks_on(&board, legend());
+    let mut text = signex_types::pcb::FpGraphic {
+        graphic_type: "text".into(),
+        layer: "TopSilkscreen".into(),
+        width: 0.0,
+        start: None,
+        end: None,
+        center: None,
+        mid: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: "OB".into(),
+        font_size: 1.5,
+        position: Some(p(0.0, 2.0)),
+        rotation: 0.0,
+        fill: String::new(),
+        text_style: Default::default(),
+    };
+    text.text_style.face = roboto();
+    let source = GlyphSource::of_free_text(&text).expect("a family");
+    text.text_style.drawn_glyphs = Some(Arc::new(DrawnGlyphs::missed(
+        source,
+        GlyphMiss::NotInProject,
+    )));
+    board.footprints[0].graphics.push(text);
+    let (with_regions, with_strokes) = marks_on(&board, legend());
+    assert_eq!(with_regions, regions);
+    assert!(with_strokes > strokes);
+    assert_eq!(
+        stroke_font_text_notes(&board),
+        vec![FabNote::FreeTextInStrokeFont {
+            designator: board.footprints[0].reference.clone(),
+            number: board.footprints[0].graphics.len(),
+            family: "Roboto".into(),
+            miss: GlyphMiss::NotInProject,
+        }]
+    );
+}

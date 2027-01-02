@@ -295,23 +295,34 @@ fn is_loose(path: &Path, faces: &[(PathBuf, DiskBoardFaces)]) -> bool {
     (faces.iter()).any(|(file, faces)| file == path && matches!(faces, DiskBoardFaces::Loose))
 }
 
-/// Whether a string, or a footprint's shown designator or comment, names a
-/// TrueType family.
+/// Whether a string, a footprint's shown designator or comment, or a
+/// footprint's free text (#4582) names a TrueType family.
 fn names_a_family(board: &PcbBoard) -> bool {
     board.texts.iter().any(|text| text.face.family().is_some())
         || (board.footprints.iter()).any(|footprint| {
             (pcb_geom::footprint_texts(footprint).iter()).any(|text| text.face.family().is_some())
         })
+        || free_texts(board).any(|text| text.face.family().is_some())
 }
 
-/// Whether a TrueType string, or a footprint's shown designator or
-/// comment, still owes its glyphs: what it prints is not known yet.
+/// Whether a TrueType string, a footprint's shown designator or comment,
+/// or a footprint's free text still owes its glyphs: what it prints is not
+/// known yet.
 fn board_glyphs_pending(board: &PcbBoard) -> bool {
     board.texts.iter().any(|text| text.glyphs_pending())
         || (board.footprints.iter()).any(|footprint| {
             (pcb_geom::footprint_texts(footprint).iter())
                 .any(|text| footprint.properties[text.index].glyphs_pending())
         })
+        || free_texts(board).any(|text| text.glyphs_pending())
+}
+
+/// Every footprint free text of `board`, as the board string it draws as.
+fn free_texts(board: &PcbBoard) -> impl Iterator<Item = signex_types::pcb::BoardText> + '_ {
+    (board.footprints.iter()).flat_map(|footprint| {
+        (footprint.graphics.iter())
+            .filter_map(move |graphic| pcb_geom::footprint_free_text(footprint, graphic).ok()?)
+    })
 }
 
 fn read_first(candidates: &BoardFiles) -> Result<LoadedBoard, CompareFailure> {

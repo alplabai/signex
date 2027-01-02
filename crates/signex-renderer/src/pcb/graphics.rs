@@ -117,18 +117,20 @@ pub(super) fn footprint_drawings(
         let Some((layer, dimmed)) = shown_layer(&graphic.layer, view) else {
             continue;
         };
+        // A free text draws as the board string it is (#4582).
+        if graphic.graphic_type == "text" {
+            if shows(view, BoardObject::Texts)
+                && let Ok(Some(text)) = pcb_geom::footprint_free_text(footprint, graphic)
+            {
+                board_string(&text, (layer, dimmed), out);
+            }
+            continue;
+        }
         let Ok(Some(placed)) = pcb_geom::footprint_graphic_placement(footprint, graphic) else {
             continue;
         };
-        match &placed.shape {
-            // A free text draws as the board string it is (#4582).
-            GraphicShape::Text(_) if shows(view, BoardObject::Texts) => {
-                if let Ok(Some(text)) = pcb_geom::footprint_free_text(footprint, graphic) {
-                    board_string(&text, (layer, dimmed), out);
-                }
-            }
-            GraphicShape::Text(_) => {}
-            _ => out.graphics.extend(graphic_input(&placed, layer, dimmed)),
+        if !matches!(placed.shape, GraphicShape::Text(_)) {
+            out.graphics.extend(graphic_input(&placed, layer, dimmed));
         }
     }
 }

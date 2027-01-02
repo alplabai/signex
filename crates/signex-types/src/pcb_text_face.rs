@@ -270,11 +270,13 @@ impl DrawnGlyphs {
 }
 
 impl crate::pcb::PcbBoard {
-    /// Whether the strings and the footprints' designators and comments of
-    /// `other` carry the same derived glyphs, text for text. `==` leaves
-    /// them out ([`crate::pcb::BoardText::drawn_glyphs`],
-    /// [`crate::property::PcbProperty::drawn_glyphs`]), so a cache of what
-    /// was worked out from a board's copper asks this too (#4383).
+    /// Whether the strings, the footprints' designators and comments and
+    /// their free texts (#4582) of `other` carry the same derived glyphs,
+    /// text for text. `==` leaves them out
+    /// ([`crate::pcb::BoardText::drawn_glyphs`],
+    /// [`crate::property::PcbProperty::drawn_glyphs`],
+    /// [`FreeTextStyle::drawn_glyphs`]), so a cache of what was worked out
+    /// from a board's copper asks this too (#4383).
     pub fn has_same_drawn_glyphs(&self, other: &Self) -> bool {
         type Slot = Option<std::sync::Arc<DrawnGlyphs>>;
         fn strings(board: &crate::pcb::PcbBoard) -> impl Iterator<Item = &Slot> {
@@ -284,7 +286,14 @@ impl crate::pcb::PcbBoard {
             (board.footprints.iter())
                 .flat_map(|footprint| footprint.properties.iter().map(|p| &p.drawn_glyphs))
         }
-        strings(self).eq(strings(other)) && properties(self).eq(properties(other))
+        fn free_texts(board: &crate::pcb::PcbBoard) -> impl Iterator<Item = &Slot> {
+            (board.footprints.iter()).flat_map(|footprint| {
+                (footprint.graphics.iter()).map(|graphic| &graphic.text_style.drawn_glyphs)
+            })
+        }
+        strings(self).eq(strings(other))
+            && properties(self).eq(properties(other))
+            && free_texts(self).eq(free_texts(other))
     }
 }
 

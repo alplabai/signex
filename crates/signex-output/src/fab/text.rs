@@ -4,7 +4,8 @@
 //! on the image of its layer, placed as the canvas places it.
 
 use pcb_geom::{GeomError, PointNm, TextPlacement, mm_to_nm};
-use signex_types::pcb::{BoardText, Footprint, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
+use signex_types::pcb::{BoardText, Footprint, PcbBoard};
+use signex_types::pcb_text_face::board_text_size_mm;
 use signex_types::schematic::HAlign;
 
 use super::collect::{Images, board_drawing_function, graphic_function};
@@ -104,7 +105,7 @@ fn write_string(
 ) {
     match pcb_geom::board_text_ink(text) {
         Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
-            put_regions(images, layer, areas, frame);
+            put_regions(images, (layer, net), areas, frame);
             return;
         }
         Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
@@ -118,7 +119,7 @@ fn write_string(
             let line = Line {
                 content: &text.text,
                 at,
-                size_mm: size_or_default(text.font_size),
+                size_mm: board_text_size_mm(text.font_size),
                 justify: HAlign::Center,
                 room_mm: None,
                 conducts: true,
@@ -161,7 +162,7 @@ fn footprint_field_texts(
         match text.ink() {
             Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
                 if let Some(layer) = FabLayer::of(text.layer) {
-                    put_regions(images, layer, areas, frame);
+                    put_regions(images, (layer, None), areas, frame);
                 }
                 continue;
             }
@@ -222,11 +223,11 @@ fn footprint_text_drawings(
 }
 
 /// Put a text's filled `areas` on `layer`'s image as dark regions cut into
-/// hole-free pieces: texts are written last, and a hole is clear polarity,
-/// which would erase whatever ink was drawn under it.
+/// hole-free pieces, conductor of `net`: texts are written last, and a hole
+/// is clear polarity, which would erase whatever ink was drawn under it.
 fn put_regions(
     images: &mut Images,
-    layer: FabLayer,
+    (layer, net): (FabLayer, Option<String>),
     areas: Vec<pcb_geom::Polygon>,
     frame: FabFrame,
 ) {
@@ -234,17 +235,9 @@ fn put_regions(
     let marks = pieces.into_iter().map(|piece| Mark::Region {
         outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
         holes: Vec::new(),
-        attributes: Attributes::default(),
+        attributes: Attributes::net(net.clone()),
     });
     images.entry(layer).or_default().extend(marks);
-}
-
-fn size_or_default(size: f64) -> f64 {
-    if size.is_finite() && size > 0.0 {
-        size
-    } else {
-        PCB_DEFAULT_TEXT_SIZE_MM
-    }
 }
 
 /// Write `line` on `layer`'s image, unless the layer has none or the text

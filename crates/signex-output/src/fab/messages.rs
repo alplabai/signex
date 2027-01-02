@@ -258,6 +258,21 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("cause", cause)
                 .arg("why", why)
         }
+        FabNote::FreeTextInStrokeFont {
+            designator,
+            number,
+            family,
+            miss,
+        } => {
+            let (cause, why) = stroke_font_cause(miss);
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_FOOTPRINT_TEXT_STROKE_FONT)
+                .arg("designator", designator.as_str())
+                .arg("field", "text")
+                .arg("number", number.to_string())
+                .arg("family", family.as_str())
+                .arg("cause", cause)
+                .arg("why", why)
+        }
     }
 }
 
