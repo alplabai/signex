@@ -89,6 +89,7 @@ mod output_jobs;
 pub(crate) mod owed_pictures;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_save;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
@@ -227,8 +228,12 @@ pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
+pub use page_save::PageFile;
+pub(crate) use page_save::{
+    HeldPageWrite, NotebookNotSaved, NotebookSave, NotebookSaveAnswers, PageWrite,
+};
 pub use page_saves::PageExpect;
-pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
+pub(crate) use page_saves::{HeldPage, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 pub(crate) use paste_numbering::numbers_in;

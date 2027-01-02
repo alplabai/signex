@@ -13,7 +13,7 @@
 //! the project's last notebook read found, so a part renamed later, outside
 //! Annotate, is still found under its new name (mockup row 196).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use iced::Task;
@@ -21,10 +21,8 @@ use signex_commands::admission::Subject;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_notebook::NotebookDocument;
 
-use crate::app::handlers::document_files::{
-    PageFile, PageLanded, PageRefused, PageRoute, begin_page_save,
-};
-use crate::app::state::{PagePlan, ProjectId};
+use crate::app::handlers::document_files::{PageRefused, begin_notebook_page};
+use crate::app::state::{DiskCheck, NotebookNotSaved, NotebookSave, ProjectId};
 use crate::app::{Message, Signex};
 use crate::persist::DiskDrift;
 
@@ -35,28 +33,7 @@ pub(super) fn written_text(doc: &NotebookDocument) -> Option<Result<String, Stri
         .map(|written| written.map_err(|error| error.to_string()))
 }
 
-/// A write to start: what the core planned and where it goes.
-struct Write {
-    path: PathBuf,
-    plan: PagePlan,
-}
-
-/// Whether a write first checks the file is still as it was read: every
-/// save does, but the Overwrite the person chose on the File Changed on
-/// Disk card (#3082).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum DiskCheck {
-    Checked,
-    Overwrite,
-}
-
 impl Signex {
-    /// The write of `id`'s notebook as it is now, not begun; why there is
-    /// none.
-    fn notebook_write(&mut self, id: ProjectId, check: DiskCheck) -> Result<Write, String> {
-        notebook_write(self, id, check)
-    }
-
     /// The reason the first Save of `id`'s new notebook refuses a file at
     /// `path`; `None` when the notebook was read from or saved to it.
     fn notebook_appeared_reason(&self, id: ProjectId, path: &Path) -> Option<String> {
@@ -117,65 +94,23 @@ impl Signex {
     }
 }
 
-fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<Write, String> {
-    let path = app
-        .sync_notebook_path(id)
-        .ok_or_else(|| "the project is no longer open".to_string())?;
-    app.refuse_during_branch_switch(&path)
-        .map_err(|why| why.to_string())?;
-    let design = app.notebook_design(id);
-    (app.document_state).store_notebook_reference_ids(id, &design);
-    settle_lost_write(app, id, &path);
-
-    let replaces_shown = check == DiskCheck::Overwrite;
-    let plan = (app.document_state).plan_notebook_save(id, &path, replaces_shown)?;
-    Ok(Write { path, plan })
-}
-
-/// A save whose answer was lost and which the read after it found on disk:
-/// the file holds that text, so the next save expects it.
-fn settle_lost_write(app: &mut Signex, id: ProjectId, path: &Path) {
-    let settled = (app.document_state).settle_lost_notebook_save(
-        id,
-        path,
-        app.ui_state.io.clock.now().into(),
-    );
-    if let Err(error) = settled {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] the saved file reads back with an error: {error}"
-        ));
-    }
-}
-
-/// Begin `write` through the document store for `asked_by`.
-fn begin_write(
+/// Begin the save of `id`'s notebook as it is now, for `asked_by`.
+fn begin_save(
     app: &mut Signex,
     id: ProjectId,
-    write: Write,
+    check: DiskCheck,
     asked_by: Subject,
-) -> anyhow::Result<Task<Message>> {
-    let Write { path, plan } = write;
-    let PagePlan { text, expect } = plan;
-    let file = PageFile {
-        path,
-        bytes: text.clone().into_bytes(),
-        expect,
-    };
-    let landed = PageLanded::Notebook {
+) -> Result<Task<Message>, NotebookNotSaved> {
+    let path = app.sync_notebook_path(id).ok_or_else(|| {
+        NotebookNotSaved::NothingBegun("the project is no longer open".to_string())
+    })?;
+    let request = NotebookSave {
         project_id: id,
-        text,
+        path,
+        check,
+        asked_by,
     };
-    match begin_page_save(app, file, asked_by, landed) {
-        Ok(PageRoute::Begun(task)) => {
-            app.document_state.note_notebook_saving(id);
-            Ok(task)
-        }
-        Ok(PageRoute::Held(task)) => Ok(task),
-        Err(error) => {
-            (app.document_state).note_notebook_not_saved(id, format!("{error:#}"));
-            Err(error)
-        }
-    }
+    begin_notebook_page(app, request)
 }
 
 /// Why a save does not replace a file that changed since it was read.
@@ -197,22 +132,21 @@ fn notebook_appeared_reason(app: &Signex, id: ProjectId, path: &Path) -> Option<
 }
 
 fn start_notebook_save(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Task<Message> {
-    let write = match app.notebook_write(id, check) {
-        Ok(write) => write,
-        Err(why) => {
-            crate::diagnostics::log_warning(format!("[notebook] Save refused: {why}"));
-            return Task::none();
-        }
-    };
     let asked_by = app.window_subject();
-    begin_write(app, id, write, asked_by).unwrap_or_else(|error| {
-        app.report_save_failure("Failed to save the Design Notebook", &error);
-        Task::none()
-    })
+    match begin_save(app, id, check, asked_by) {
+        Ok(task) => return task,
+        Err(NotebookNotSaved::NothingBegun(why)) => {
+            crate::diagnostics::log_warning(format!("[notebook] Save refused: {why}"));
+        }
+        Err(NotebookNotSaved::Refused(error)) => {
+            app.report_save_failure("Failed to save the Design Notebook", &error);
+        }
+    }
+    Task::none()
 }
 
 fn save_notebook(app: &mut Signex, id: ProjectId) -> Task<Message> {
-    app.start_notebook_save(id, DiskCheck::Checked)
+    app.start_notebook_save(id, DiskCheck::Compare)
 }
 
 fn begin_notebook_save_at(
@@ -223,10 +157,10 @@ fn begin_notebook_save_at(
     let id = app
         .notebook_at_path(path)
         .ok_or_else(|| anyhow::anyhow!("no notebook is open at {}", path.display()))?;
-    let write = app
-        .notebook_write(id, DiskCheck::Checked)
-        .map_err(|why| anyhow::anyhow!("{}: {why}", path.display()))?;
-    begin_write(app, id, write, asked_by)
+    begin_save(app, id, DiskCheck::Compare, asked_by).map_err(|refused| match refused {
+        NotebookNotSaved::NothingBegun(why) => anyhow::anyhow!("{}: {why}", path.display()),
+        NotebookNotSaved::Refused(error) => error,
+    })
 }
 
 fn notebook_page_landed(
