@@ -253,6 +253,53 @@ fn a_symlink_to_an_open_board_shows_the_open_board() {
     assert_eq!(boards, 1, "one file is one document");
 }
 
+/// The open asks whether the project is open under another path before it asks
+/// whether a save of the file still runs: an open project is shown though that
+/// save runs, a closed one is not read until it ends.
+#[cfg(unix)]
+#[test]
+fn a_project_being_saved_is_shown_through_a_link_while_open_and_not_read_once_closed() {
+    let (dir, project) = (TempDir::new().expect("tempdir"), "P.snxprj");
+    let (real_dir, link_dir) = (dir.path().join("real"), dir.path().join("link"));
+    fs::create_dir(&real_dir).expect("project folder");
+    std::os::unix::fs::symlink(&real_dir, &link_dir).expect("a link");
+    let (real, link) = (real_dir.join(project), link_dir.join(project));
+    let text = serde_json::json!({
+        "format": "snxprj/1", "name": "P", "dir": "", "sheets": [],
+        "schematic_root": null, "pcb_file": null,
+        "libraries": [], "enable_git": false,
+        "variant_definitions": [], "active_variant": null,
+    });
+    fs::write(&real, text.to_string()).expect("project file");
+    let (mut app, _boot) = Signex::new();
+    open(&mut app, &real);
+    let id = app.document_state.active_project.expect("the project");
+    assert_eq!(app.document_state.projects[0].path, real, "fixture");
+    assert!(app.document_view.error_notice.is_none(), "fixture");
+    // A save of the file is in flight; the guard keeps it so.
+    let _in_flight = (app.document_state.document_saves).begin_work(link.clone());
+
+    open(&mut app, &link);
+
+    assert_eq!(app.document_state.projects.len(), 1, "one project");
+    assert_eq!(app.document_state.projects[0].id, id);
+    assert_eq!(app.document_state.active_project, Some(id));
+    assert!(app.document_view.error_notice.is_none(), "no refusal");
+
+    crate::settle_support::settle(
+        &mut app,
+        Message::Menu(signex_app::menu_bar::MenuMessage::CloseProject),
+    );
+    assert!(app.document_state.projects.is_empty(), "closed");
+    assert!(app.document_state.document_saves.is_saving(&link));
+    open(&mut app, &link);
+
+    assert!(app.document_state.projects.is_empty(), "not read");
+    let notice = app.document_view.error_notice.as_ref().expect("a refusal");
+    let why = notice.detail.render_en_us();
+    assert!(why.contains("is still running"), "{why}");
+}
+
 // ---- #1864: reload keeps edits made during its read ------------------------
 
 #[test]

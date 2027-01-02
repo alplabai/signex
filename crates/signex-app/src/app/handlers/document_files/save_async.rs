@@ -258,6 +258,8 @@ fn handle_document_saved(
         recovery_hold: _recovery_hold,
     } = done;
     let written = WrittenDocument {
+        // `path` stays for the real-path call below, which waits for the file
+        // identity of docs/architecture/write-ledger.md, B1.
         path: path.clone(),
         save_as_from,
         revision,
