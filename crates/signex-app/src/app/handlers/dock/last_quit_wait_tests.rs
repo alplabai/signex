@@ -154,6 +154,32 @@ fn a_quit_called_off_after_discard_all_keeps_the_recovery_copy() {
     assert!(!copy.exists(), "the next start would offer it");
 }
 
+/// A tick already queued when the quit became final writes no copy of the
+/// work just discarded; the next start would offer it.
+#[test]
+fn a_tick_after_the_quit_is_final_writes_no_copy() {
+    let _root = IsolatedConfigRoot::new();
+    let (dir, recovery) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut driver, mut app, path) = booted_with_a_sheet_open(dir.path());
+    (app.document_state.autosave).set_dir(Some(recovery.path().to_path_buf()));
+    app.ui_state.autosave_enabled = true;
+    edit_then_quit(&mut driver, &mut app, &path);
+    driver
+        .send(&mut app, discard_all())
+        .expect("the quit settled");
+    assert!(app.ui_state.quit_end.is_final(), "fixture: final");
+    assert!(
+        app.document_state.is_document_dirty(&path),
+        "fixture: a tick would copy it"
+    );
+
+    // A new driver: the first one runs nothing after the exit.
+    let tick = Message::Autosave(AutosaveMsg::Ticked);
+    (TaskDriver::new().send(&mut app, tick)).expect("the tick settled");
+
+    assert!(!sidecar::sidecar_path(recovery.path(), &path).exists());
+}
+
 /// The folder of the Import Library dialog's preview.
 fn preview_folder(app: &Signex) -> Option<PathBuf> {
     let dialog = app.library.import_dialog.as_deref()?;
