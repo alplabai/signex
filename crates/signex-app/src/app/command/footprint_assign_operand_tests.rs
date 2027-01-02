@@ -258,6 +258,42 @@ fn a_part_whose_row_offers_one_footprint_is_bound_to_it() {
     assert_eq!(j1["resolves"], false, "{j1}");
 }
 
+/// #4077: `place_component` takes the library by its own name, the one
+/// `query_library` reports. `Stock` is no path of the library, whose file
+/// is `Stock.snxlib` in `stock-library/`; a name no library has is refused
+/// with the libraries the request can use.
+#[test]
+fn place_component_takes_a_library_by_its_own_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_resistor(dir.path());
+    let placed = answered(run(
+        &mut app,
+        "place_component",
+        &[
+            "library=Stock",
+            "part=STOCK-Conn_1x05",
+            "at=508,254",
+            "designator=J1",
+        ],
+    ));
+    let j1 = (app.document_state.engines[&sheet].document().symbols.iter())
+        .find(|s| s.reference == "J1")
+        .expect("J1 placed");
+    let library = j1.library_id.map(|id| id.to_string());
+    assert_eq!(library.as_deref(), Some(STOCK), "{placed}");
+
+    let why = refusal(run(
+        &mut app,
+        "place_component",
+        &["library=Stocks", "part=STOCK-Conn_1x05", "at=508,508"],
+    ));
+    assert!(
+        why.contains("no library in scope is named or found at `Stocks`"),
+        "{why}"
+    );
+    assert!(why.contains(&format!("Stock ({STOCK}")), "{why}");
+}
+
 /// #4077: a project sheet that is not loaded, and a board, are refused
 /// with the command, the document and what to do.
 #[test]

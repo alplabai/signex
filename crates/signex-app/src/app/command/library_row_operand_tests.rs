@@ -163,6 +163,66 @@ fn set_row_answers_the_row_after_the_edit_and_it_is_on_disk() {
     assert_eq!(again["rows"][0], *row);
 }
 
+/// #4077: `library_set_row` takes the library by its own name (`parts`),
+/// which no path of it spells, when one open library has it. With a second
+/// library of that name it is refused with both ids and writes nothing; an
+/// id still names each.
+#[test]
+fn set_row_takes_a_library_by_its_own_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, root, id) = mounted(&dir, false);
+    let set = |value: &str| format!("value={value}");
+    let by_name = set("by name");
+    let operands = ["library=parts", "part=R-1", "field=description"];
+    let written = answer(headless(
+        &mut app,
+        "library_set_row",
+        &[operands[0], operands[1], operands[2], &by_name],
+    ));
+    assert_eq!(written["library"]["id"], id.to_string(), "{written}");
+    let row_id = written["rows"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+    assert_eq!(on_disk(&root, "R", &row_id).description, "by name");
+
+    let other = tempfile::tempdir().unwrap();
+    let second = other.path().join("parts.snxlib");
+    let second_id = library_on_disk(&second);
+    app.library
+        .open_library(second.clone())
+        .expect("mount the second");
+    let twice = set("twice");
+    let why = refusal(headless(
+        &mut app,
+        "library_set_row",
+        &[operands[0], operands[1], operands[2], &twice],
+    ));
+    assert!(why.contains("several libraries are named `parts`"), "{why}");
+    assert!(why.contains(&id.to_string()), "{why}");
+    assert!(why.contains(&second_id.to_string()), "{why}");
+    for path in [&root, &second] {
+        let rows = (LocalGitAdapter::open(path).expect("opens"))
+            .read_table("R")
+            .expect("table");
+        assert!(
+            rows.iter().all(|row| row.description != "twice"),
+            "written to {}",
+            path.display()
+        );
+    }
+
+    let library = named(second_id);
+    let by_id = set("by id");
+    let written = answer(headless(
+        &mut app,
+        "library_set_row",
+        &[library.as_str(), operands[1], operands[2], &by_id],
+    ));
+    assert_eq!(written["library"]["id"], second_id.to_string());
+    assert_eq!(on_disk(&root, "R", &row_id).description, "by name");
+}
+
 #[test]
 fn set_row_sets_the_part_number_the_class_and_a_parameter() {
     let dir = tempfile::tempdir().unwrap();
