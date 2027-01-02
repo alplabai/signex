@@ -150,6 +150,9 @@ fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message
     // A pricing walk must not write into a library after quit, and an
     // in-flight save + commit is waited for.
     let next = app.wait_for_pricing_then(next);
+    // Edit locks of rows open from a library server are given up once the
+    // writes below are done (best-effort; an unreleased lock expires).
+    let next = app.release_row_locks_then(next);
     // As must a library edit a worker is still writing (#893).
     let next = app.wait_for_library_writes_then(next);
     // The Import Library dialog's staged preview or dry-run folder
@@ -167,6 +170,14 @@ fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message
     // Profile edits still queued (the machine's rules, a profile edited in
     // Preferences) are written before the process goes.
     let next = app.wait_for_profile_writes_then(next);
+    flush_document_writes_then(app, next)
+}
+
+/// The writes of the open documents and what goes with them, in this order:
+/// the dock layout, the document saves, their recovery copies, the search
+/// boxes and the board views. Nothing here is given up or let go, so the app
+/// may stay open afterwards.
+fn flush_document_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     // The board views changed in the last quiet period (#2480).
     let next = app.flush_pcb_layer_views_then(next);
     let search = app.flush_search_prefs_then(next);
