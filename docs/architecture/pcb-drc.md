@@ -666,11 +666,25 @@ the edges near it, and a point-in-fill test answers copper wholly inside.
 
 `run` and `run_with_bodies` fill the pours of the board as it is
 (`pcb_geom::zone_fills`), once per run: the same fills give `Unconnected`
-its ratsnest (`ratsnest_with_fills`). A fill is never stored (the board
-keeps only a pour's outline and settings), so the check never meets a stale
-fill: every run measures the fill the board gives now, the one the canvas,
-Gerber and the other outputs draw. A correctly filled board is clean by
-construction, and a finding there is a fill fault. The unit tests hand the
+its ratsnest (`ratsnest_with_fills`). A fill made here is never stored
+(the board keeps only a pour's outline and settings), so the check never
+meets a stale fill of its own: every run measures the fill the board gives
+now, the one the canvas, Gerber and the other outputs draw. A correctly
+filled board is clean by construction, and a finding there is a fill
+fault.
+
+The one stored fill is the source file's (#4540): a pour that holds it
+(`Zone::has_source_fill`) takes that copper as it is, and every copper
+check reads it as any fill. Nothing cut it to this board's rules, so the
+check also holds it to the two rules a fill made here keeps by how it is
+cut (#4575, `stored_fills`): inside a keepout that forbids pours or copper
+it is a `Keepout` finding (see "Keepouts"), and over an unplated hole (a
+pad's drill, `PadType::NpThru`, any net, or an unplated mounting hole of
+the board sketch), or nearer to one than the pour's clearance, it is a
+`Clearance` finding: the pour and the pad (a mounting hole names only the
+pour), measured 0 where the copper meets the hole, required the pour's
+clearance. A pour filled here is not tested for either: its fill is cut to
+them. The unit tests hand the
 crate-internal `pours::pour_violations` fills made by hand to show what such
 a fault reports.
 
@@ -796,7 +810,7 @@ copper, not a net.
 | `no_th_pads` | drilled pads on a listed layer (#4355) |
 | `no_drilling` | vias and drilled pads, whatever their layers |
 | `no_components` | a footprint whose body (`footprint_body`) meets the keepout, when the outer copper layer of its side is listed |
-| `no_pours` (or `no_copper`) | a solid copper zone (a Fill, a Solid Region or a teardrop: neither a pour nor a rule area), any net, whose area overlaps the keepout's on a listed layer (#4356): the overlap of the two areas, holes open, below a thousandth of a square micrometre counted as none, so touching is no finding. A pour is not tested: it is cut by the keepout as it fills. |
+| `no_pours` (or `no_copper`) | a solid copper zone (a Fill, a Solid Region or a teardrop: neither a pour nor a rule area), any net, whose area overlaps the keepout's on a listed layer (#4356): the overlap of the two areas, holes open, below a thousandth of a square micrometre counted as none, so touching is no finding. The stored fill of a pour that holds its source file's fill (#4575) is tested in the same way, as nothing cut it. A pour filled here is not tested: it is cut by the keepout as it fills. |
 
 Besides the sketch's, the check reads keepouts drawn on the board (a keepout
 zone's own set, all copper without one) and the keepouts a placed footprint

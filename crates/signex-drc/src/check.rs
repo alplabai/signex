@@ -305,9 +305,12 @@ fn check_parts(
             found.extend(unconnected(&items, &lines));
             (found, pours)
         },
-        || super::keepout::check(board),
+        || super::keepout::check(board, fills),
     );
     violations.extend(of_copper);
+    // Stored source fills against the unplated holes (#4575).
+    let marked = fills.source_fills();
+    violations.extend(super::stored_fills::hole_violations(board, &pours, marked));
     go_on(workers)?;
     // Solid zones (#4155), in full also after an edit: nothing is built on a
     // board without one.

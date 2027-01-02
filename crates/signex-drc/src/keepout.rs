@@ -14,8 +14,10 @@
 //!   (#4355) forbids its own pads too, not its own body.
 //! - `no_pours` and `no_copper` forbid solid copper zones (a Fill, a Solid
 //!   Region, a teardrop) of any net whose area overlaps the keepout's on a
-//!   shared layer (#4356). A pour is not tested: its fill is cut by the
-//!   keepout. A keepout that forbids no kind is listed as not checked.
+//!   shared layer (#4356), and so the stored fill of a pour that holds its
+//!   source file's fill (#4575), which nothing cut. A pour filled here is
+//!   not tested: its fill is cut by the keepout. A keepout that forbids no
+//!   kind is listed as not checked.
 //!
 //! One violation per keepout and item, however many kinds forbid it. A
 //! keepout whose boundary does not convert, and a footprint body a
@@ -30,9 +32,9 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PcbKeepout;
 
 use pcb_geom::{
-    GeomError, ItemRef, PointNm, Polygon, RectNm, Rejected, Shape, Side, checked_body, layer_bit,
-    layer_mask, pad_pieces, pad_removed_layers, pad_shape, shape_meets_area, track_shape,
-    via_pieces, via_removed_layers, via_shape,
+    GeomError, ItemRef, PointNm, Polygon, RectNm, Rejected, Shape, Side, ZoneFills, checked_body,
+    layer_bit, layer_mask, pad_pieces, pad_removed_layers, pad_shape, shape_meets_area,
+    track_shape, via_pieces, via_removed_layers, via_shape,
 };
 
 use super::{KeepoutGap, SkippedKeepout, Violation, ViolationKind};
@@ -47,8 +49,9 @@ pub(super) struct Checked {
     pub(super) keepouts: Vec<SkippedKeepout>,
 }
 
-/// Every keepout violation of `board`, unsorted, and what was not checked.
-pub(super) fn check(board: &PcbBoard) -> Checked {
+/// Every keepout violation of `board` with its pours' `fills`, unsorted,
+/// and what was not checked.
+pub(super) fn check(board: &PcbBoard, fills: &ZoneFills) -> Checked {
     let mut out = Checked::default();
     // Keepouts drawn on the board (#2373) are checked like the sketch's,
     // over the area their zone holds as picking reads it (#4345), one
@@ -57,7 +60,12 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
     let copper = LazyCell::new(|| copper_of(board));
     // The solid copper zones, read once for all keepouts as the solid zone
     // check reads them (#4356); one that does not convert is reported there.
-    let solids = LazyCell::new(|| crate::solid_zones::solids(board).0);
+    // The stored fills (#4575) with them: copper no keepout cut.
+    let solids = LazyCell::new(|| {
+        let mut solids = crate::solid_zones::solids(board).0;
+        solids.extend(crate::stored_fills::solids(board, fills));
+        solids
+    });
     for (keepout, areas) in &keepouts {
         // One with no copper layer forbids nothing this check sees, as
         // before; one on copper that forbids no kind is said (#4355).
@@ -254,9 +262,10 @@ impl<'a> Area<'a> {
     }
 
     /// The solid copper zones (a Fill, a Solid Region or a teardrop: a zone
-    /// that is neither a pour nor a rule area) whose area overlaps the
-    /// keepout's on a layer they share (#4356), any net. Holes in either
-    /// are open. A pour is not tested: its fill is cut by the keepout.
+    /// that is neither a pour nor a rule area) and the stored fills (#4575)
+    /// whose area overlaps the keepout's on a layer they share (#4356), any
+    /// net. Holes in either are open. A pour filled here is not tested: its
+    /// fill is cut by the keepout.
     fn check_solids(&self, solids: &[Solid], out: &mut Checked) {
         // Below a thousandth of a square micrometre an overlap is the
         // boolean op's rounding along a shared edge, not copper: an edge or

@@ -88,3 +88,127 @@ fn the_copper_check_reads_the_stored_copper_as_it_is() {
     let report = report_of(&poured);
     assert!(report.source_fills.is_empty());
 }
+
+/// The marked pour alone, with `sketch` as its board sketch.
+fn with_sketch(sketch: signex_types::pcb_sketch::BoardSketch) -> PcbBoard {
+    let mut b = board(vec![], vec![], vec![]);
+    b.zones = vec![marked_pour()];
+    b.sketch = Some(sketch);
+    b
+}
+
+/// A top copper keepout over `corners` forbidding `forbids`.
+fn keepout_over(
+    corners: Vec<Point>,
+    forbids: signex_types::sketch::attr::KeepoutKinds,
+) -> signex_types::pcb_sketch::BoardSketch {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    signex_types::pcb_sketch::BoardSketch {
+        keepouts: vec![signex_types::pcb_sketch::PcbKeepout {
+            uuid: id(4900),
+            boundary: corners,
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            forbids,
+        }],
+        ..Default::default()
+    }
+}
+
+/// The findings of `kind` that name the marked pour.
+fn of_the_pour(b: &PcbBoard, kind: ViolationKind) -> Vec<Violation> {
+    let names_it = |v: &Violation| {
+        (v.items.iter()).any(|i| matches!(i, ItemRef::Zone { zone, .. } if *zone == id(4001)))
+    };
+    (report_of(b).violations.into_iter())
+        .filter(|v| v.kind == kind && names_it(v))
+        .collect()
+}
+
+/// #4575: stored copper inside a keepout that forbids pours or copper is a
+/// finding; a keepout over the pour's area the stored copper leaves empty
+/// is none, and neither is the pour once it fills here, cut by the keepout.
+#[test]
+fn stored_copper_inside_a_pour_or_copper_keepout_is_a_finding() {
+    use signex_types::sketch::attr::KeepoutKinds;
+    let pours = KeepoutKinds {
+        no_pours: true,
+        ..KeepoutKinds::default()
+    };
+    let copper = KeepoutKinds {
+        no_copper: true,
+        ..KeepoutKinds::default()
+    };
+    for forbids in [pours, copper] {
+        let over = with_sketch(keepout_over(rect(2.0, 1.0, 5.0, 3.0), forbids));
+        let found = of_the_pour(&over, ViolationKind::Keepout);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].keepout, Some(id(4900)));
+        let empty = with_sketch(keepout_over(rect(2.0, 6.0, 5.0, 8.0), forbids));
+        assert!(of_the_pour(&empty, ViolationKind::Keepout).is_empty());
+        let mut poured = over.clone();
+        poured.zones[0].source_fill = None;
+        assert!(of_the_pour(&poured, ViolationKind::Keepout).is_empty());
+    }
+}
+
+/// #4575: stored copper over an unplated pad's drill, or nearer to it than
+/// the pour's clearance, is a clearance finding naming both; a hole beyond
+/// the clearance is none, and so is the pour once it fills here.
+#[test]
+fn stored_copper_over_an_unplated_pad_hole_is_a_finding() {
+    use super::tests::{footprint, pad};
+    use signex_types::pcb::{DrillDef, PadType};
+    let hole_at = |x: f64, y: f64, drill: f64| {
+        let mut p = pad(1, (x, y), 0, PadType::NpThru, "TopCopper");
+        p.layers = Vec::new();
+        p.drill = Some(DrillDef {
+            diameter: drill,
+            shape: String::new(),
+            slot: None,
+        });
+        let mut b = board(vec![footprint(1, vec![p])], vec![], vec![]);
+        b.zones = vec![marked_pour()];
+        b
+    };
+    let over = of_the_pour(&hole_at(5.0, 2.0, 1.0), ViolationKind::Clearance);
+    assert_eq!(over.len(), 1, "{over:?}");
+    assert_eq!(over[0].measured_nm, 0);
+    assert_eq!(over[0].required_nm, 500_000);
+    assert!((over[0].items.iter()).any(|i| matches!(i, ItemRef::Pad { .. })));
+    // A 0.2 mm drill 0.3 mm above the stored copper's edge: 0.2 mm apart.
+    let near = of_the_pour(&hole_at(5.0, 4.3, 0.2), ViolationKind::Clearance);
+    assert_eq!(near.len(), 1, "{near:?}");
+    assert!((near[0].measured_nm - 200_000).abs() < 1_000, "{near:?}");
+    let far = hole_at(5.0, 6.0, 0.2);
+    assert!(of_the_pour(&far, ViolationKind::Clearance).is_empty());
+    let mut poured = hole_at(5.0, 2.0, 1.0);
+    poured.zones[0].source_fill = None;
+    assert!(of_the_pour(&poured, ViolationKind::Clearance).is_empty());
+}
+
+/// #4575: stored copper over an unplated mounting hole of the board sketch
+/// is a finding naming the pour; a plated hole is not tested here.
+#[test]
+fn stored_copper_over_an_unplated_mounting_hole_is_a_finding() {
+    use signex_types::pcb_sketch::{BoardSketch, PcbHole};
+    let hole = |plated: bool| BoardSketch {
+        holes: vec![PcbHole {
+            uuid: id(4901),
+            position: Point::new(5.0, 2.0),
+            drill: 1.0,
+            plated,
+            net: None,
+            unknown_columns: Default::default(),
+        }],
+        ..Default::default()
+    };
+    let found = of_the_pour(&with_sketch(hole(false)), ViolationKind::Clearance);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].items.len(), 1);
+    assert_eq!(found[0].measured_nm, 0);
+    let plated = with_sketch(hole(true));
+    assert!(of_the_pour(&plated, ViolationKind::Clearance).is_empty());
+    let mut poured = with_sketch(hole(false));
+    poured.zones[0].source_fill = None;
+    assert!(of_the_pour(&poured, ViolationKind::Clearance).is_empty());
+}

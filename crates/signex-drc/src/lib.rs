@@ -44,6 +44,7 @@ mod severity;
 mod silk;
 mod solid_zones;
 mod stale_stock_lands;
+mod stored_fills;
 mod unbuildable_openings;
 mod unbuildable_pads;
 mod unknown_layers;
