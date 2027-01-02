@@ -257,7 +257,7 @@ fn handle_document_saved(
         recovery_hold: _recovery_hold,
     } = done;
     let written = WrittenDocument {
-        path,
+        path: path.clone(),
         save_as_from,
         revision,
         saved: CommitBytes {
@@ -284,7 +284,7 @@ fn handle_document_saved(
             pictures,
             picture_root,
         } => {
-            app.record_real_path_of(&written.path);
+            app.record_real_path_of(&path);
             project_write = follow_copy(app, &written, pictures, &picture_root);
             (app.document_state).settle_landed_save(&written.path, &picture_root)
         }
@@ -292,7 +292,6 @@ fn handle_document_saved(
     say_unwritten(unwritten);
     app.refresh_panel_ctx();
     let WrittenDocument {
-        path,
         save_as_from,
         saved,
         ..

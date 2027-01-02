@@ -1,7 +1,6 @@
 //! What an open does with a document that is shown, held, being read or being
 //! saved, and the order it asks in. No file is read here.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use signex_engine::pcb::BoardEngine;
@@ -144,31 +143,26 @@ fn a_project_is_read_only_when_it_is_open_nowhere_and_not_being_saved() {
     let mut docs = app_workspace("/w/foo", &[]).document_state;
     let (held, id) = (docs.projects[0].path.clone(), docs.projects[0].id);
     let other = Path::new("/w/link/ProjectA.snxprj");
-    let none = || None;
 
-    let asked = Cell::new(false);
-    let linked = || {
-        asked.set(true);
-        None
-    };
-    let plan = docs.plan_project_open(&held, linked).unwrap();
+    // The disk is not asked about an open path.
+    let plan = docs.plan_project_open(&held).unwrap();
     assert_eq!(plan, ProjectOpen::Show(id));
-    assert!(!asked.get(), "the disk is not asked about an open path");
 
-    let plan = docs.plan_project_open(other, none).unwrap();
-    assert_eq!(plan, ProjectOpen::Read);
+    let plan = docs.plan_project_open(other).unwrap();
+    assert_eq!(plan, ProjectOpen::AskLinks);
+    docs.check_project_read(other).unwrap();
 
+    // The links are still asked while a save of the file runs, so an open
+    // project is shown; only a read is refused.
     let _writing = docs.document_saves.begin(other.to_path_buf(), Vec::new());
-    let why = docs.plan_project_open(other, none).unwrap_err().to_string();
+    let plan = docs.plan_project_open(other).unwrap();
+    assert_eq!(plan, ProjectOpen::AskLinks);
+    let why = docs.check_project_read(other).unwrap_err().to_string();
     assert!(why.starts_with("A save to that project file is still running"));
     assert!(why.ends_with("ProjectA.snxprj"), "{why}");
 
-    // An open project is shown though that save runs.
-    let plan = docs.plan_project_open(other, || Some(id)).unwrap();
-    assert_eq!(plan, ProjectOpen::ShowLinked(id));
-
     rename(&mut docs, &held);
-    let why = docs.plan_project_open(&held, none).unwrap_err().to_string();
+    let why = docs.plan_project_open(&held).unwrap_err().to_string();
     assert!(why.contains("was not opened"), "open or not: {why}");
 }
 

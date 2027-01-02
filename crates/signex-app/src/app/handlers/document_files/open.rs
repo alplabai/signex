@@ -592,24 +592,24 @@ fn load_or_activate_project(
     app: &mut Signex,
     project_path: &std::path::Path,
 ) -> Result<(crate::app::state::ProjectId, iced::Task<Message>)> {
-    // The same project reached through a symlinked folder or file is one
-    // project (#1827). A few `stat`s, beside the synchronous parse below.
-    let linked = || app.loaded_project_aliasing(project_path);
-    match (app.document_state).plan_project_open(project_path, linked)? {
+    match app.document_state.plan_project_open(project_path)? {
         ProjectOpen::Show(id) => {
             app.document_state.active_project = Some(id);
             return Ok((id, iced::Task::none()));
         }
-        ProjectOpen::ShowLinked(id) => {
-            crate::diagnostics::log_info(format!(
-                "[open] {} is the same project as one already open; showing that one",
-                super::save::file_label(project_path)
-            ));
-            app.document_state.active_project = Some(id);
-            return Ok((id, iced::Task::none()));
-        }
-        ProjectOpen::Read => {}
+        ProjectOpen::AskLinks => {}
     }
+    // The same project reached through a symlinked folder or file is one
+    // project (#1827). A few `stat`s, beside the synchronous parse below.
+    if let Some(id) = app.loaded_project_aliasing(project_path) {
+        crate::diagnostics::log_info(format!(
+            "[open] {} is the same project as one already open; showing that one",
+            super::save::file_label(project_path)
+        ));
+        app.document_state.active_project = Some(id);
+        return Ok((id, iced::Task::none()));
+    }
+    app.document_state.check_project_read(project_path)?;
     // A headless `signex-cli` run is editing it with no window: opening
     // it here would be a second editor of one file (#1924). The claim is
     // the shared lock a window holds while the project is open.

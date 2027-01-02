@@ -48,10 +48,10 @@ pub(crate) enum NoTabOpen {
 pub(crate) enum ProjectOpen {
     /// It is open: it becomes the active project.
     Show(ProjectId),
-    /// It is open under another path that leads to the same file.
-    ShowLinked(ProjectId),
-    /// The shell claims it and reads it.
-    Read,
+    /// It is not open at this path. The shell asks the disk whether an open
+    /// project is the same file under another path and shows that one; else
+    /// it asks [`DocumentState::check_project_read`], claims it and reads it.
+    AskLinks,
 }
 
 /// What the library and the build say about a symbol or footprint to open.
@@ -174,24 +174,19 @@ impl DocumentState {
         }
     }
 
-    /// What opening the project at `path` does. `linked` finds an open
-    /// project whose file is the same one on the disk under another path; it
-    /// is asked only when none is open at `path` itself. A save of the file
-    /// that still runs, for a project closed since, refuses last: reading now
-    /// would load the old bytes as clean.
-    pub(crate) fn plan_project_open(
-        &self,
-        path: &Path,
-        linked: impl FnOnce() -> Option<ProjectId>,
-    ) -> Result<ProjectOpen> {
+    /// What opening the project at `path` does.
+    pub(crate) fn plan_project_open(&self, path: &Path) -> Result<ProjectOpen> {
         // A new library path would mount under a rename that may roll back.
         self.refuse_start_while_path_op(path, "opened")?;
-        if let Some(open) = self.projects.iter().find(|project| project.path == path) {
-            return Ok(ProjectOpen::Show(open.id));
-        }
-        if let Some(id) = linked() {
-            return Ok(ProjectOpen::ShowLinked(id));
-        }
+        let open = self.projects.iter().find(|project| project.path == path);
+        Ok(open.map_or(ProjectOpen::AskLinks, |open| ProjectOpen::Show(open.id)))
+    }
+
+    /// May the project at `path`, open under no path, be read now? Not while
+    /// a save of the file still runs, for a project closed since: that would
+    /// load the old bytes as clean. Asked last, so an open project is shown
+    /// though that save runs.
+    pub(crate) fn check_project_read(&self, path: &Path) -> Result<()> {
         if self.document_saves.is_saving(path) {
             bail!(
                 "A save to that project file is still running, so it was not opened; \
@@ -199,7 +194,7 @@ impl DocumentState {
                 file_label(path)
             );
         }
-        Ok(ProjectOpen::Read)
+        Ok(())
     }
 
     /// What opening the symbol or footprint at `path` does, asked in this
