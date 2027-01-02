@@ -26,8 +26,8 @@ use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::handlers::document_files::{FileContent, FileWrite, run_file_save};
 use crate::app::path_ops::PathOpId;
 use crate::app::state::{
-    AdmittedSave, DiagramOpen, DiagramSaveWrite, DiskCheck, ErrorNotice, FileSaveAnswers,
-    FileSaveRequest, StoreAnswers,
+    AdmittedSave, DiagramOpen, DiagramSaveEnd, DiagramSaveWrite, DiskCheck, ErrorNotice,
+    FileSaveAnswers, FileSaveRequest, StoreAnswers,
 };
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
@@ -271,18 +271,18 @@ fn block_diagram_saved(
     hash: ContentHash,
     result: Result<(), FileFailure>,
 ) -> Task<Message> {
-    let docs = &mut app.document_state;
-    docs.block_diagrams.saving.remove(&path);
-    docs.document_saves.finish(&path);
+    let end = match &result {
+        Ok(()) => DiagramSaveEnd::Written {
+            diagram: written,
+            hash,
+        },
+        Err(FileFailure::Superseded) => DiagramSaveEnd::Superseded,
+        Err(failure) => DiagramSaveEnd::Failed(failure_text(failure, &app.ui_state.i18n)),
+    };
+    app.document_state.land_diagram_save(&path, end);
     let mut cleanup = Task::none();
     match result {
         Ok(()) => {
-            if let Some(editor) = docs.block_diagrams.editors.get_mut(&path) {
-                editor.note_saved(written);
-            }
-            docs.document_saves.set_baseline(path.clone(), hash);
-            docs.document_saves.clear_failure(&path);
-            docs.sync_block_diagram_dirty_flag(&path);
             cleanup = app.drop_copy_of_saved(&path);
             let line = t!(
                 app.ui_state.i18n,
@@ -313,9 +313,6 @@ fn say_save_failed(app: &mut Signex, path: &Path, failure: FileFailure) {
     );
     // Whole: the reason follows the full path (#3491).
     crate::diagnostics::log_worded_warning(line.into_string());
-    app.document_state
-        .document_saves
-        .record_failure(path.to_path_buf(), reason);
     let id = match failure {
         FileFailure::Exists => ids::BLOCK_DIAGRAM_SAVE_EXISTS,
         FileFailure::Changed => ids::BLOCK_DIAGRAM_SAVE_CHANGED,

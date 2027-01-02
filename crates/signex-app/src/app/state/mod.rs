@@ -222,7 +222,7 @@ pub(crate) use close_unsaved::{
     AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose,
 };
 pub(crate) use copy_filing::RefileEnd;
-pub(crate) use diagram_save::DiagramSaveWrite;
+pub(crate) use diagram_save::{DiagramSaveEnd, DiagramSaveWrite};
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_close::{TabClose, TabCloseStep};

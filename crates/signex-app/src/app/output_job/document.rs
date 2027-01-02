@@ -549,13 +549,15 @@ fn output_job_written(
     hash: ContentHash,
     result: Result<SaveOutcome, String>,
 ) -> Task<Message> {
-    app.document_state.finish_document_save(&path);
     let drift = match &result {
         Ok(SaveOutcome::DiskChanged(drift)) => Some(*drift),
         _ => None,
     };
     let result = app.job_save_result(result);
-    let ended = app.document_state.output_job_save_ended(&path);
+    // A draft that goes here was written whole: its queued calls are
+    // answered by this write.
+    let written = result.is_ok().then_some((&saved, hash));
+    let next = app.document_state.land_job_save(&path, written);
     let calls = app
         .output_jobs_mut()
         .save_calls
@@ -576,23 +578,10 @@ fn output_job_written(
         // An earlier refusal's card would offer Overwrite over what
         // this save now knows the file holds.
         app.document_view.drop_disk_cards(&path);
-        app.document_state.set_save_baseline(path.clone(), hash);
         let found_at = app.document_state.read_revision();
         (app.output_jobs_mut().auto).remember(&path, &saved, found_at);
-        let unchanged = app.document_state.output_jobs.get(&path) == Some(&saved);
-        if unchanged {
-            app.document_state.mark_document_clean(&path);
-        }
-        // A clean draft with no tab was loaded for a command only.
-        if unchanged && !app.has_output_job_tab(&path) {
-            app.document_state.output_jobs.remove(&path);
-        }
         cleanup = app.drop_copy_of_saved(&path);
     }
-    // A draft dropped above was written whole: its queued calls are
-    // answered by this write.
-    let is_held = app.document_state.output_jobs.contains_key(&path);
-    let next = ended.next(result.is_ok(), is_held);
     let follows = next.is_some();
     let mut tasks = vec![cleanup, app.answer_job_write(&path, calls.waiting, &result)];
     if let Some(next) = next {
@@ -668,23 +657,20 @@ fn settle_run_record(
     job: PathBuf,
     result: Result<RecordWrite, String>,
 ) -> Task<Message> {
-    app.document_state.output_job_record_ended(&job);
+    let written = (result.as_ref().ok()).map(|write| (write.before, write.after));
+    let next = app.document_state.land_run_record(&job, written);
     if let Some(ui) = app.output_jobs_mut().tabs.get_mut(&job)
         && ui.loading
     {
         ui.record_landed = true;
     }
-    match result {
-        Ok(write) => {
-            app.document_state
-                .advance_save_baseline(&job, write.before, write.after);
-        }
-        Err(why) => crate::diagnostics::log_warning(format!(
+    if let Err(why) = result {
+        crate::diagnostics::log_warning(format!(
             "Export Job {}: the run was not kept in its history: {why}",
             job.display()
-        )),
+        ));
     }
-    let Some(next) = app.document_state.take_save_after_records(&job) else {
+    let Some(next) = next else {
         return Task::none();
     };
     let calls = app.output_jobs_mut().save_calls.remove(&job);
