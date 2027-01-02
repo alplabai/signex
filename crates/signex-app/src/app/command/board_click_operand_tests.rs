@@ -339,7 +339,8 @@ fn a_refused_edit_says_why_and_changes_nothing() {
         (
             pad,
             vec!["at=1,1", "layer=Top"],
-            "`Top` is not a board layer",
+            // #4120: the catalog text, naming every layer of the board.
+            "Top is not a layer of this board; its layers are",
         ),
         (
             pad,
