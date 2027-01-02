@@ -5,9 +5,10 @@
 //! `document` is and replaced by that document's path (#4147). See
 //! `docs/AGENT_SOCKET.md`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_commands::DocumentTarget;
+use signex_i18n::RenderTranslatable;
 
 use super::allow;
 use crate::app::command::{CommandArgs, OperandValue};
@@ -135,6 +136,10 @@ pub(super) fn open_by_resolved_path(
         return Err(format!(
             "`path` {text} holds a `.` or `..` segment: name the file by its plain path"
         ));
+    }
+    // The headless run's rule and text for a library (#4062).
+    if let Some(why) = crate::app::command::library_open_refusal(Path::new(text)) {
+        return Err(why.render_en_us());
     }
     let resolved = open_target(app, text)?;
     let Some(resolved) = resolved.to_str() else {

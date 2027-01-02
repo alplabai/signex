@@ -579,6 +579,34 @@ fn new_pcb_under_another_case_is_another_board_on_a_volume_that_keeps_case() {
     assert_eq!(f.app.document_state.held_pcb_paths(), [upper, lower]);
 }
 
+/// #4064: a failure the path check finds late, after the command ran, is the
+/// answer, for that request only: a file already at the board's path.
+#[test]
+fn a_late_new_pcb_failure_answers_with_its_reason() {
+    let mut f = fixture(ProjectDefaults::default());
+    std::fs::write(f.dir.join("demo.snxpcb"), "in the way").expect("a file in the way");
+
+    let outcome = run(&mut f.app, "new_pcb_document", &[]);
+
+    let CommandOutcome::Disabled { reason } = &outcome else {
+        panic!("refused: {outcome:?}");
+    };
+    let reason = signex_i18n::RenderTranslatable::render_en_us(reason);
+    assert!(reason.contains("made no document: "), "{reason}");
+    assert!(
+        reason.contains("A file named demo.snxpcb is already in the project folder"),
+        "{reason}"
+    );
+    assert!(!reason.contains("gave no reason"), "{reason}");
+    assert!(!f.app.document_state.command_refusal.is_armed());
+    assert!(f.app.document_state.tabs.is_empty(), "no board opened");
+
+    // The next request for a free path is answered, with no old reason.
+    std::fs::remove_file(f.dir.join("demo.snxpcb")).expect("clear the way");
+    let outcome = run(&mut f.app, "new_pcb_document", &[]);
+    assert_answers_board(&outcome, &f.dir.join("demo.snxpcb"));
+}
+
 #[test]
 fn headless_new_pcb_refuses_a_name_that_is_not_a_file_name() {
     let mut f = fixture(ProjectDefaults::default());

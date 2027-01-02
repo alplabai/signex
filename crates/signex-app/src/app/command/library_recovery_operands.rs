@@ -73,14 +73,21 @@ fn answer_missing(app: &mut Signex, library: &Path, action: &str, args: &Command
         // read straight after it (#3275).
         ("locate", Some(located)) => {
             app.library.missing.start_locating(library.to_path_buf());
+            // The open's own reason is the answer, never Messages (#4064).
+            app.document_state
+                .arm_command_refusal(Some(located.clone()));
             let task = send(
                 app,
                 LibraryMessage::RecoveryLibraryMissingLocateResult(Some(located.clone())),
             );
+            let why = app.document_state.take_command_refusal();
             if app.library.library_at(&located).is_none() {
-                let reason = Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_LOCATE_FAILED)
-                    .arg("located", shown(&located));
-                return (CommandOutcome::Disabled { reason }, task);
+                return (
+                    CommandOutcome::Disabled {
+                        reason: locate_failed(&located, why),
+                    },
+                    task,
+                );
             }
             task
         }
@@ -98,6 +105,18 @@ fn answer_missing(app: &mut Signex, library: &Path, action: &str, args: &Command
         CommandOutcome::Answered(answer(library, action, args)),
         task,
     )
+}
+
+/// Why the picked library `located` did not open: the open's reason, or
+/// that it gave none.
+fn locate_failed(located: &Path, why: Option<String>) -> Translatable {
+    match why {
+        Some(why) => Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_LOCATE_FAILED)
+            .arg("located", shown(located))
+            .arg("error", why),
+        None => Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_LOCATE_NO_REASON)
+            .arg("located", shown(located)),
+    }
 }
 
 /// `reinit` or `read_only` on the Git Repository Missing recovery open for

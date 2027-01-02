@@ -795,7 +795,9 @@ sheet or board of an open project (#4147). The gate resolves `path` as it
 resolves a `document` (#2172): a sheet or a board the open project lists or
 holds, so a path with a `.` or `..` segment, a path outside every open
 project, a file the project does not list, a loose sheet and any other kind
-are refused before anything is read, and the open reads the resolved
+are refused before anything is read (a library's `.snxlib` with the reason
+a headless run gives: a library is not a document, #4062), and the open
+reads the resolved
 document's own path, never the client's spelling
 (`app::agent::document_gate`, `open_target`). It creates, saves and
 closes nothing; its catalog capability is `read`, so a permission mode

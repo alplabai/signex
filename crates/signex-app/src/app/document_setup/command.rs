@@ -127,6 +127,8 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
             held.display()
         ));
     }
+    // A late failure of the board at `path` is this request's answer (#4064).
+    app.document_state.bind_command_refusal(&path);
     let task = app.request_new_pcb_at(Some(project), asked, Some(setup.pcb), setup.fab);
     (CommandOutcome::Ran, task)
 }
