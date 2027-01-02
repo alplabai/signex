@@ -44,6 +44,17 @@ pub(crate) enum ProjectWriteEnd {
     Failed(String),
 }
 
+/// What a rewrite of a parent sheet's file means for its next save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ParentRewrite {
+    /// No save of it compares with a file.
+    NotCompared,
+    /// The next save compares with the rewritten file.
+    Followed,
+    /// Another program changed the file first: the next save asks.
+    OfAnotherFile,
+}
+
 impl DocumentState {
     /// The write of the sheet or board at `path` ended with `result`;
     /// `save_as_from` is the document a Save As wrote there.
@@ -101,6 +112,27 @@ impl DocumentState {
         // The write just landed: the file's modified time is now, well
         // within the day `${ModifiedDate}` shows.
         self.times.set_modified(path, now);
+    }
+
+    /// The file of the parent sheet at `path` was rewritten as `bytes`, from
+    /// the file as it `read`, to name a renamed child. A save compares with
+    /// the new bytes only when that was the file the document knew: one
+    /// another program changed first keeps its old version, so the next save
+    /// asks instead of overwriting.
+    pub(crate) fn note_parent_rewritten(
+        &mut self,
+        path: &Path,
+        read: ContentHash,
+        bytes: &[u8],
+    ) -> ParentRewrite {
+        if self.document_saves.baseline(path).is_none() {
+            return ParentRewrite::NotCompared;
+        }
+        if !self.document_saves.knows(path, read) {
+            return ParentRewrite::OfAnotherFile;
+        }
+        (self.document_saves).set_baseline_from_read(path.to_path_buf(), ContentHash::of(bytes));
+        ParentRewrite::Followed
     }
 
     /// The document at `path` landed as it was at `revision`: whether that
@@ -353,3 +385,7 @@ impl DocumentState {
         is_unchanged
     }
 }
+
+#[cfg(test)]
+#[path = "save_landing_tests.rs"]
+mod tests;
