@@ -1,6 +1,6 @@
 //! Document/project save handlers. Split from `handlers/document_files.rs`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use signex_commands::admission::Subject;
@@ -620,44 +620,16 @@ fn retarget_primitive(
     to: &std::path::Path,
     title: Option<String>,
 ) -> Result<Option<String>> {
-    if from != to
-        && (app
-            .held_spelling(to)
-            .is_some_and(|held| held.as_path() != from)
-            || app.document_state.symbol_editors.contains_key(to)
-            || app.document_state.footprint_editors.contains_key(to)
-            || app.document_state.tabs.iter().any(|tab| tab.path == to))
-    {
-        anyhow::bail!("{} is already open in another tab", to.display());
-    }
-    if !app.document_state.rekey_symbol_editor(from, to)
-        && !app.document_state.rekey_footprint_editor(from, to)
-    {
-        anyhow::bail!("no editor at {} — was the tab closed?", from.display());
-    }
+    let previous_title = app.document_state.retarget_primitive(from, to, title)?;
+    follow_moved_primitive(app, from, to);
+    Ok(previous_title)
+}
 
-    let new_title = title.unwrap_or_else(|| {
-        to.file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| to.display().to_string())
-    });
-    let mut previous_title = None;
-    for tab in app.document_state.tabs.iter_mut() {
-        if tab.path == from {
-            previous_title.get_or_insert_with(|| tab.title.clone());
-            tab.path = to.to_path_buf();
-            tab.title = new_title.clone();
-            tab.kind = match tab.kind {
-                TabKind::SymbolEditor(_) => TabKind::SymbolEditor(to.to_path_buf()),
-                TabKind::FootprintEditor(_) => TabKind::FootprintEditor(to.to_path_buf()),
-                _ => tab.kind.clone(),
-            };
-        }
-    }
-    app.document_state.rekey_document_dirty(from, to);
+/// The symbol or footprint at `from` moved to `to`, for a Save As or back
+/// when its write failed: what shows it follows.
+pub(crate) fn follow_moved_primitive(app: &mut Signex, from: &Path, to: &Path) {
     // An undocked window showing the editor follows it, so its
-    // per-window commands still find the document (#1801). The rollback
-    // of a failed Save As runs through here too.
+    // per-window commands still find the document (#1801).
     if from != to {
         app.rekey_undocked_windows(from, to);
         // The person moved the draft: no extension owns what opens at
@@ -666,5 +638,4 @@ fn retarget_primitive(
     }
     // So does a footprint's open Import DXF card (#2818).
     app.rekey_footprint_dxf(from, to);
-    Ok(previous_title)
 }

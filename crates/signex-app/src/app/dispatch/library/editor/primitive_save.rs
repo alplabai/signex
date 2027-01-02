@@ -18,10 +18,10 @@ use super::primitive_write::PrimitiveWrite;
 use super::*;
 use crate::app::core::version_queue::OnMerge;
 use crate::app::handlers::dock::project_navigation::folder_moved_away;
-use crate::app::handlers::document_files::CommitRequest;
+use crate::app::handlers::document_files::{CommitRequest, follow_moved_primitive};
 use crate::app::state::{
-    PrimitiveAsk, PrimitiveNotSaved, PrimitiveRefusal, PrimitiveSaveAnswers, PrimitiveSaveWrite,
-    PrimitiveStart, SaveCause, StoreAnswers,
+    CopyRolledBack, PrimitiveAsk, PrimitiveNotSaved, PrimitiveRefusal, PrimitiveSaveAnswers,
+    PrimitiveSaveWrite, PrimitiveStart, SaveCause, StoreAnswers,
 };
 use crate::app::symbol_repairs::repaired_write_refusal;
 use crate::persist::{PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin};
@@ -796,34 +796,16 @@ fn roll_back_save_as(
     ours: bool,
     reason: String,
 ) -> (Option<std::path::PathBuf>, String) {
-    if !ours {
-        return (
-            None,
-            format!(
-                "save as {}: write failed, and the draft was closed meanwhile: {reason}",
-                to.display()
-            ),
-        );
+    let from = origin.from.clone();
+    let CopyRolledBack {
+        draft,
+        reason,
+        is_back,
+    } = (app.document_state).roll_back_primitive_copy(to, origin, ours, &reason);
+    if is_back {
+        follow_moved_primitive(app, to, &from);
     }
-    match app.retarget_primitive(to, &origin.from, origin.title) {
-        Ok(_) => (
-            Some(origin.from.clone()),
-            format!(
-                "save as {}: write failed, document left at {}: {reason}",
-                to.display(),
-                origin.from.display()
-            ),
-        ),
-        Err(error) => (
-            Some(to.to_path_buf()),
-            format!(
-                "save as {}: write failed: {reason}. The draft stays unsaved in its tab \
-                     at {} because {error:#}",
-                to.display(),
-                to.display()
-            ),
-        ),
-    }
+    (draft, reason)
 }
 
 /// `path` spelled under the mounted library's own folder, when the library

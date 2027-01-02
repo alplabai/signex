@@ -151,7 +151,7 @@ impl DocumentState {
     /// Another spelling of it counts (`lib.snxsch` vs the open `Lib.snxsch`
     /// on a case-insensitive volume): moving onto it would leave two
     /// documents on one file.
-    fn is_held_by_another(&self, path: &Path, own: Option<&Path>) -> bool {
+    pub(super) fn is_held_by_another(&self, path: &Path, own: Option<&Path>) -> bool {
         (self.held_spelling(path)).is_some_and(|held| Some(held.as_path()) != own)
     }
 

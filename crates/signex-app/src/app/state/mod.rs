@@ -118,6 +118,7 @@ pub(crate) mod placement_checks;
 pub(crate) mod pour_report;
 mod preview;
 mod primitive_landing;
+mod primitive_move;
 mod primitive_save;
 mod primitive_saves;
 mod profile_update;
@@ -281,6 +282,7 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
+pub(crate) use primitive_move::CopyRolledBack;
 pub(crate) use primitive_save::{PrimitiveNotSaved, PrimitiveSaveAnswers, PrimitiveSaveWrite};
 pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
