@@ -128,10 +128,11 @@ impl Signex {
         carry_drc_over_waiver_step(self, board, before)
     }
 
-    /// Set what the DRC results show and answer with the rows shown of
-    /// `board`, an open board in view or not (#4119).
+    /// The rows of `board`'s DRC results that `filter` passes, with the
+    /// total; `board` is an open board, in view or not. The DRC panel's own
+    /// filter is left as it is (#4119).
     pub(crate) fn filter_drc_results(
-        &mut self,
+        &self,
         board: &Path,
         filter: DrcFilter,
     ) -> Result<Value, String> {
@@ -492,11 +493,14 @@ fn drc_results_of_open_board(app: &Signex, board: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn filter_drc_results(app: &mut Signex, board: &Path, filter: DrcFilter) -> Result<Value, String> {
+/// A query: `filter` is the call's own, so the panel's filter, the view and
+/// the selection stay as the person left them (#4119, ADR-0006 H4).
+fn filter_drc_results(app: &Signex, board: &Path, filter: DrcFilter) -> Result<Value, String> {
     drc_results_of_open_board(app, board)?;
-    app.interaction_state.pcb_drc_filter = filter;
-    app.refresh_panel_ctx();
-    Ok(drc_results_json_for(app, board))
+    let pcb = (app.document_state.pcb_board(board)).ok_or("the board is not open")?;
+    let mut panel = app.pcb_drc_panel_all_for(board, pcb);
+    panel.filter = filter;
+    Ok(results_json(app, board, &panel))
 }
 
 #[cfg(test)]
@@ -504,14 +508,6 @@ fn drc_results_json(app: &Signex) -> Value {
     match (app.active_tab_path(), app.pcb_drc_panel_all()) {
         (Some(path), Some(panel)) => results_json(app, &path, &panel),
         _ => json!({ "ran": false }),
-    }
-}
-
-/// The DRC results of the open board at `board`, in view or not, filtered.
-fn drc_results_json_for(app: &Signex, board: &Path) -> Value {
-    match app.document_state.pcb_board(board) {
-        Some(pcb) => results_json(app, board, &app.pcb_drc_panel_all_for(board, pcb)),
-        None => json!({ "ran": false }),
     }
 }
 
