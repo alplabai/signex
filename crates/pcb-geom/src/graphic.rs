@@ -84,21 +84,17 @@ pub fn footprint_graphic_placement(
     footprint: &Footprint,
     graphic: &FpGraphic,
 ) -> Result<Option<PlacedGraphic>, GeomError> {
-    let placement = Placement::of_footprint(footprint)?;
     if graphic.graphic_type == "text" {
-        let Some(position) = graphic.position else {
+        let Some(text) = footprint_free_text(footprint, graphic)? else {
             return Ok(None);
         };
-        if !graphic.rotation.is_finite() {
-            return Err(GeomError::Unrepresentable("graphic.rotation"));
-        }
-        let local = PointNm::from_mm(position, "graphic.position")?;
         return Ok(Some(PlacedGraphic {
-            shape: GraphicShape::Text(place_text(&placement, local, graphic.rotation)),
+            shape: GraphicShape::Text(board_text_placement(&text)?),
             width: 0,
             filled: false,
         }));
     }
+    let placement = Placement::of_footprint(footprint)?;
     let source = Source {
         kind: &graphic.graphic_type,
         start: graphic.start,
@@ -114,6 +110,46 @@ pub fn footprint_graphic_placement(
         graphic.width,
         graphic.fill == SOLID_FILL,
     )
+}
+
+/// A footprint's free text (#4582), a text drawing of its own that is not
+/// its designator or comment, as the board string it draws as: placed by
+/// its footprint as a designator is, on its own layer, with its face and
+/// inversion, and mirrored by its own mirror or else by its footprint's
+/// side. Every drawer reads it through the board string's placement and
+/// ink ([`board_text_placement`], `board_text_ink`), so a free text and a
+/// board string of the same text, face and place leave the same marks.
+/// The string takes its footprint's id; it is not on the board. `Ok(None)`
+/// for another drawing or a text with no position.
+pub fn footprint_free_text(
+    footprint: &Footprint,
+    graphic: &FpGraphic,
+) -> Result<Option<BoardText>, GeomError> {
+    if graphic.graphic_type != "text" {
+        return Ok(None);
+    }
+    let placement = Placement::of_footprint(footprint)?;
+    let Some(position) = graphic.position else {
+        return Ok(None);
+    };
+    if !graphic.rotation.is_finite() {
+        return Err(GeomError::Unrepresentable("graphic.rotation"));
+    }
+    let local = PointNm::from_mm(position, "graphic.position")?;
+    let placed = place_text(&placement, local, graphic.rotation);
+    let style = &graphic.text_style;
+    Ok(Some(BoardText {
+        uuid: footprint.uuid,
+        text: graphic.text.clone(),
+        position: placed.anchor.to_mm(),
+        layer: graphic.layer.clone(),
+        font_size: graphic.font_size,
+        rotation: placed.rotation_deg,
+        locked: false,
+        face: style.face.clone(),
+        mirrored: Some(style.mirrored.unwrap_or(placed.mirrored)),
+        drawn_glyphs: style.drawn_glyphs.clone(),
+    }))
 }
 
 /// Where the board drawing `graphic` lands: where it is saved, filled when
@@ -134,7 +170,8 @@ pub fn board_graphic_placement(graphic: &BoardGraphic) -> Result<Option<PlacedGr
 /// Where the board text `text` lands: at its position, turned by its
 /// rotation, mirrored when it says so (#4503) and otherwise on a
 /// bottom-side layer, which is read from below. The one mirror rule of a
-/// board string: the canvas, the renderer, DRC and fab output read it here.
+/// board string and of a footprint's free text ([`footprint_free_text`]):
+/// the canvas, the renderer, DRC and fab output read it here.
 pub fn board_text_placement(text: &BoardText) -> Result<TextPlacement, GeomError> {
     if !text.rotation.is_finite() {
         return Err(GeomError::Unrepresentable("text.rotation"));
@@ -303,6 +340,9 @@ fn radius_of(center: Point, saved: f64, rim: Option<Point>) -> Result<i64, GeomE
     }
 }
 
+#[cfg(test)]
+#[path = "free_text_tests.rs"]
+mod free_text_tests;
 #[cfg(test)]
 #[path = "graphic_tests.rs"]
 mod tests;

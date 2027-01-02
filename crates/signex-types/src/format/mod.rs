@@ -265,19 +265,9 @@ pub use pcb_row_columns::vias_covered_without_tenting_cell;
 pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };
-pub use pcb_token::{
-    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_BOARD_TEXT_MIRROR,
-    SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT, SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES,
-    SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_LEGEND_CLIP,
-    SNXPCB_FORMAT_PAD_CONNECT, SNXPCB_FORMAT_POCKETS, SNXPCB_FORMAT_POUR_NECKS,
-    SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_SOURCE_FILLS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8,
-    SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12,
-    SNXPCB_FORMAT_V1_13, SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17,
-    SNXPCB_FORMAT_V1_18, SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21,
-    SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24, SNXPCB_FORMAT_V1_26,
-    SNXPCB_FORMAT_V1_27, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
-};
+// Every public item of `pcb_token` (the SNXPCB_FORMAT_* tokens, the version
+// and its read/save rules), so a new token does not grow this file.
+pub use pcb_token::*;
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BODY_TEXT_FAMILY, SNXSCH_FORMAT_BUS_STYLE,

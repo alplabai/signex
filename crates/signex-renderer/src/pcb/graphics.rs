@@ -8,15 +8,15 @@
 //! This module was written without reference to GPL-licensed software.
 //! Sources: IPC-2612-1, wgpu/WGSL public docs.
 
-use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, TextPlacement, nm_to_mm};
+use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, nm_to_mm};
 use signex_gfx::primitive::circle::Circle;
 use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::scene::Scene;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{
-    BoardGraphic, BoardText, Footprint, FpGraphic, PCB_DEFAULT_GRAPHIC_WIDTH_MM,
-    PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard,
+    BoardGraphic, BoardText, Footprint, PCB_DEFAULT_GRAPHIC_WIDTH_MM, PCB_DEFAULT_TEXT_SIZE_MM,
+    PcbBoard,
 };
 use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
@@ -121,8 +121,11 @@ pub(super) fn footprint_drawings(
             continue;
         };
         match &placed.shape {
-            GraphicShape::Text(at) if shows(view, BoardObject::Texts) => {
-                out.texts.extend(text_graphic(graphic, at, layer));
+            // A free text draws as the board string it is (#4582).
+            GraphicShape::Text(_) if shows(view, BoardObject::Texts) => {
+                if let Ok(Some(text)) = pcb_geom::footprint_free_text(footprint, graphic) {
+                    board_string(&text, (layer, dimmed), out);
+                }
             }
             GraphicShape::Text(_) => {}
             _ => out.graphics.extend(graphic_input(&placed, layer, dimmed)),
@@ -154,20 +157,22 @@ pub(super) fn board_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out:
         out.texts.extend(frame_lines(graphic, layer));
     }
     for text in board.texts.iter().filter(|_| texts) {
-        let Some((layer, dimmed)) = shown_layer(&text.layer, view) else {
-            continue;
-        };
-        // TrueType glyphs and an inverted box are areas, the ones the
-        // Gerber writes (#4383).
-        if let Some(areas) = text_areas(text, layer, dimmed) {
-            out.graphics.extend(areas);
-            continue;
-        }
-        if let Some(input) = board_text(text, layer) {
-            out.texts.push(input);
+        if let Some(shown) = shown_layer(&text.layer, view) {
+            board_string(text, shown, out);
         }
     }
     free_drawings(board, view, out);
+}
+
+/// A board string's marks on its shown layer, or a footprint's free
+/// text's (#4582). TrueType glyphs and an inverted box are areas, the ones
+/// the Gerber writes (#4383); stroke text goes to the text layer.
+fn board_string(text: &BoardText, (layer, dimmed): (PcbLayer, bool), out: &mut Drawings) {
+    if let Some(areas) = text_areas(text, layer, dimmed) {
+        out.graphics.extend(areas);
+        return;
+    }
+    out.texts.extend(board_text(text, layer));
 }
 
 /// The free arcs off copper and the dimensions (#2373); a copper arc is
@@ -354,28 +359,6 @@ fn text_size_mm(size: f64) -> f32 {
     } else {
         PCB_DEFAULT_TEXT_SIZE_MM as f32
     }
-}
-
-/// A footprint's text drawing, drawn as its designator is (#2368).
-fn text_graphic(
-    graphic: &FpGraphic,
-    at: &TextPlacement,
-    layer: PcbLayer,
-) -> Option<FootprintTextInput> {
-    if graphic.text.trim().is_empty() {
-        return None;
-    }
-    Some(FootprintTextInput {
-        content: graphic.text.clone(),
-        position: xy(at.anchor),
-        rotation_deg: at.rotation_deg as f32,
-        size_mm: text_size_mm(graphic.font_size),
-        mirrored: at.mirrored,
-        layer,
-        justify: HAlign::Center,
-        designator: false,
-        face: TextFace::PLAIN,
-    })
 }
 
 /// A text frame's lines (#2424), each drawn as a board text is; none for

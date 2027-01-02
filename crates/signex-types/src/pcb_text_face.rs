@@ -153,6 +153,13 @@ impl GlyphSource {
         Self::of_parts(&property.value, &property.face, size_mm)
     }
 
+    /// What a footprint's free text `graphic` is drawn from (#4582): the
+    /// same as the board string it draws as; None for stroke text.
+    pub fn of_free_text(graphic: &crate::pcb::FpGraphic) -> Option<Self> {
+        let size_mm = board_text_size_mm(graphic.font_size);
+        Self::of_parts(&graphic.text, &graphic.text_style.face, size_mm)
+    }
+
     fn of_parts(content: &str, face: &BoardTextFace, size_mm: f64) -> Option<Self> {
         let family = face.family()?;
         Some(Self {

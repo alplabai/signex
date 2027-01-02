@@ -231,8 +231,9 @@ fn say_refused_ink(app: &mut Signex, path: &Path) {
     }
 }
 
-/// The cheap refusal checks of every board string and every shown
-/// footprint designator and comment of `board`.
+/// The cheap refusal checks of every board string, every shown footprint
+/// designator and comment, and every footprint free text (#4582) of
+/// `board`.
 fn ink_checks(board: &signex_types::pcb::PcbBoard) -> Vec<InkCheck> {
     let strings = (board.texts.iter()).map(|text| InkCheck {
         key: format!("ink:{}", text.uuid),
@@ -248,7 +249,27 @@ fn ink_checks(board: &signex_types::pcb::PcbBoard) -> Vec<InkCheck> {
             refused: text.refusal(),
         })
     });
-    strings.chain(footprints).collect()
+    strings
+        .chain(footprints)
+        .chain(free_text_checks(board))
+        .collect()
+}
+
+/// The refusal check of each footprint free text, named as its glyph
+/// notes name it (`J5 text 3`).
+fn free_text_checks(board: &signex_types::pcb::PcbBoard) -> impl Iterator<Item = InkCheck> + '_ {
+    (board.footprints.iter()).flat_map(|footprint| {
+        let graphics = footprint.graphics.iter().enumerate();
+        graphics.filter_map(move |(index, graphic)| {
+            let text = pcb_geom::footprint_free_text(footprint, graphic).ok()??;
+            Some(InkCheck {
+                key: format!("ink:{}:text{index}", footprint.uuid),
+                id: format!("{} text {}", footprint.reference, index + 1),
+                line: ids::PCB_BOARD_FOOTPRINT_TEXT_INK_REFUSED,
+                refused: pcb_geom::board_text_refusal(&text),
+            })
+        })
+    })
 }
 
 fn say_missing(app: &mut Signex, board: &Path, family: &str) {

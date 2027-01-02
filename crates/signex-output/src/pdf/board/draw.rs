@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, Polygon, ZoneFills, nm_to_mm};
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, PcbBoard};
+use signex_types::pcb::{BoardText, Footprint, PcbBoard};
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::schematic::greyed_ink;
@@ -242,9 +242,15 @@ fn draw_set(
     for fp in &board.footprints {
         let drawing_ink = footprint_ink(fp);
         for graphic in fp.graphics.iter().filter(|g| on_set(set, &g.layer)) {
+            // A free text draws as the board string it is (#4582).
+            if graphic.graphic_type == "text" {
+                if let Ok(Some(text)) = pcb_geom::footprint_free_text(fp, graphic) {
+                    draw_string(s, frame, &text, drawing_ink);
+                }
+                continue;
+            }
             if let Ok(Some(placed)) = pcb_geom::footprint_graphic_placement(fp, graphic) {
-                let text = (graphic.text.as_str(), graphic.font_size);
-                draw_graphic(s, frame, &placed, drawing_ink, text);
+                draw_graphic(s, frame, &placed, drawing_ink);
             }
         }
         // The designator and comment (#2368), placed as the board draws them.
@@ -279,7 +285,7 @@ fn draw_set(
                 let width = frame.length_pt(nm_to_mm(width));
                 stroke_capped(s, &[mm(a), mm(b)], width, rgb, cap);
             }
-            Ok(Some(placed)) => draw_graphic(s, frame, &placed, rgb, ("", 0.0)),
+            Ok(Some(placed)) => draw_graphic(s, frame, &placed, rgb),
             _ => {}
         }
         // A text frame's lines (#2424), placed as the board draws them.
@@ -299,32 +305,36 @@ fn draw_set(
         }
     }
     for text in board.texts.iter().filter(|t| on_set(set, &t.layer)) {
-        // TrueType glyphs and an inverted box are drawn as filled paths, the
-        // same areas the Gerber writes; no font is embedded (#4383).
-        // A string the geometry refuses draws nothing, never stroke text
-        // in place of its face.
-        match pcb_geom::board_text_ink(text) {
-            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
-                for area in &areas {
-                    fill(s, &polygon_rings(frame, area), rgb);
-                }
-                continue;
+        draw_string(s, frame, text, rgb);
+    }
+}
+
+/// A board string, or a footprint's free text (#4582). TrueType glyphs
+/// and an inverted box are drawn as filled paths, the same areas the
+/// Gerber writes; no font is embedded (#4383). A string the geometry
+/// refuses draws nothing, never stroke text in place of its face.
+fn draw_string(s: &mut PdfSurface<'_>, frame: &PageFrame, text: &BoardText, rgb: Rgb) {
+    match pcb_geom::board_text_ink(text) {
+        Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+            for area in &areas {
+                fill(s, &polygon_rings(frame, area), rgb);
             }
-            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
-            Err(_) => continue,
+            return;
         }
-        if let Ok(placement) = pcb_geom::board_text_placement(text) {
-            let at = placement.anchor;
-            label(
-                s,
-                frame,
-                (nm_to_mm(at.x), nm_to_mm(at.y)),
-                placement.rotation_deg,
-                &text.text,
-                text.font_size,
-                rgb,
-            );
-        }
+        Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+        Err(_) => return,
+    }
+    if let Ok(placement) = pcb_geom::board_text_placement(text) {
+        let at = placement.anchor;
+        label(
+            s,
+            frame,
+            (nm_to_mm(at.x), nm_to_mm(at.y)),
+            placement.rotation_deg,
+            &text.text,
+            text.font_size,
+            rgb,
+        );
     }
 }
 
@@ -396,14 +406,8 @@ fn polygon_rings(frame: &PageFrame, polygon: &Polygon) -> Vec<Vec<Pt>> {
         .collect()
 }
 
-/// One placed drawing; `text` is a text drawing's string and size in mm.
-fn draw_graphic(
-    s: &mut PdfSurface<'_>,
-    frame: &PageFrame,
-    placed: &PlacedGraphic,
-    rgb: Rgb,
-    text: (&str, f64),
-) {
+/// One placed drawing.
+fn draw_graphic(s: &mut PdfSurface<'_>, frame: &PageFrame, placed: &PlacedGraphic, rgb: Rgb) {
     let mm = |p: PointNm| frame.to_pt(nm_to_mm(p.x), nm_to_mm(p.y));
     let width = frame.length_pt(nm_to_mm(placed.width));
     match &placed.shape {
@@ -437,19 +441,8 @@ fn draw_graphic(
                 stroke(s, &points, true, width, rgb);
             }
         }
-        GraphicShape::Text(placement) => {
-            let at = placement.anchor;
-            let (string, size) = text;
-            label(
-                s,
-                frame,
-                (nm_to_mm(at.x), nm_to_mm(at.y)),
-                placement.rotation_deg,
-                string,
-                size,
-                rgb,
-            );
-        }
+        // A free text is drawn by `draw_string`.
+        GraphicShape::Text(_) => {}
     }
 }
 

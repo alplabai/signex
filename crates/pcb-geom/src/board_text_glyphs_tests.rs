@@ -83,6 +83,10 @@ fn apply(board: &mut PcbBoard, work: &GlyphWork) {
                 .iter()
                 .find(|f| f.uuid == footprint)
                 .is_some_and(|f| crate::text::property_index(f, field).is_some()),
+            GlyphTarget::FreeText { footprint, graphic } => (board.footprints.iter())
+                .find(|f| f.uuid == footprint)
+                .and_then(|f| f.graphics.get(graphic))
+                .is_some_and(|g| g.graphic_type == "text"),
         };
         assert!(
             held,

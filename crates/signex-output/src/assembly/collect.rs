@@ -3,7 +3,7 @@
 
 use pcb_geom::{GraphicShape, PlacedGraphic, PointNm, nm_to_mm};
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard, Point};
+use signex_types::pcb::{BoardText, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard, Point};
 use signex_types::pcb_layer::{BoardSide, PcbLayer, TechnicalLayer};
 use signex_types::property::PcbProperty;
 
@@ -49,9 +49,15 @@ fn footprint_drawings(
 ) {
     for fp in &board.footprints {
         for graphic in fp.graphics.iter().filter(|g| wanted(&g.layer)) {
+            // A free text marks as the board string it is (#4582).
+            if graphic.graphic_type == "text" {
+                if let Ok(Some(text)) = pcb_geom::footprint_free_text(fp, graphic) {
+                    string_marks(&text, ink, out);
+                }
+                continue;
+            }
             if let Ok(Some(placed)) = pcb_geom::footprint_graphic_placement(fp, graphic) {
-                let text = (graphic.text.as_str(), text_size(graphic.font_size));
-                placed_marks(&placed, ink, text, out);
+                placed_marks(&placed, ink, out);
             }
         }
     }
@@ -66,7 +72,7 @@ fn board_drawings(
 ) {
     for graphic in board.graphics.iter().filter(|g| wanted(&g.layer)) {
         if let Ok(Some(placed)) = pcb_geom::board_graphic_placement(graphic) {
-            placed_marks(&placed, ink, ("", 0.0), out);
+            placed_marks(&placed, ink, out);
         }
         let size = pcb_geom::text_frame_size_mm(graphic);
         for line in pcb_geom::text_frame_lines(graphic).unwrap_or_default() {
@@ -80,33 +86,37 @@ fn board_drawings(
         }
     }
     for text in board.texts.iter().filter(|t| wanted(&t.layer)) {
-        // TrueType glyphs and an inverted box are filled areas (#4383).
-        let drawn = match pcb_geom::board_text_ink(text) {
-            Ok(drawn) => drawn,
-            // Refused: nothing drawn, never stroke text in its place.
-            Err(_) => continue,
-        };
-        if let pcb_geom::BoardTextInk::Filled(areas) = drawn {
-            for area in areas {
-                let ring = |points: Vec<pcb_geom::PointNm>| -> Vec<Point> {
-                    points.into_iter().map(|p| p.to_mm()).collect()
-                };
-                let rings = std::iter::once(ring(area.outer))
-                    .chain(area.holes.into_iter().map(ring))
-                    .collect();
-                out.push(AssemblyMark::Fill { rings, ink });
-            }
-            continue;
+        string_marks(text, ink, out);
+    }
+}
+
+/// A board string's marks, or a footprint's free text's (#4582). TrueType
+/// glyphs and an inverted box are filled areas (#4383); a refused string
+/// draws nothing, never stroke text in its place.
+fn string_marks(text: &BoardText, ink: AssemblyInk, out: &mut Vec<AssemblyMark>) {
+    let Ok(drawn) = pcb_geom::board_text_ink(text) else {
+        return;
+    };
+    if let pcb_geom::BoardTextInk::Filled(areas) = drawn {
+        for area in areas {
+            let ring = |points: Vec<pcb_geom::PointNm>| -> Vec<Point> {
+                points.into_iter().map(|p| p.to_mm()).collect()
+            };
+            let rings = std::iter::once(ring(area.outer))
+                .chain(area.holes.into_iter().map(ring))
+                .collect();
+            out.push(AssemblyMark::Fill { rings, ink });
         }
-        if let Ok(placement) = pcb_geom::board_text_placement(text) {
-            out.push(AssemblyMark::Text {
-                at: placement.anchor.to_mm(),
-                rotation_deg: placement.rotation_deg,
-                size_mm: text_size(text.font_size),
-                text: text.text.clone(),
-                ink,
-            });
-        }
+        return;
+    }
+    if let Ok(placement) = pcb_geom::board_text_placement(text) {
+        out.push(AssemblyMark::Text {
+            at: placement.anchor.to_mm(),
+            rotation_deg: placement.rotation_deg,
+            size_mm: text_size(text.font_size),
+            text: text.text.clone(),
+            ink,
+        });
     }
 }
 
@@ -229,14 +239,8 @@ pub(super) fn outline(board: &PcbBoard, side: BoardSide, out: &mut Vec<AssemblyM
     board_drawings(board, AssemblyInk::Outline, &wanted, out);
 }
 
-/// The marks of one placed drawing; `text` is a text drawing's string and
-/// size in mm.
-fn placed_marks(
-    placed: &PlacedGraphic,
-    ink: AssemblyInk,
-    text: (&str, f64),
-    out: &mut Vec<AssemblyMark>,
-) {
+/// The marks of one placed drawing.
+fn placed_marks(placed: &PlacedGraphic, ink: AssemblyInk, out: &mut Vec<AssemblyMark>) {
     let mm = |p: &PointNm| p.to_mm();
     let width_mm = nm_to_mm(placed.width);
     let outline = |points: Vec<Point>, closed: bool| AssemblyMark::Stroke {
@@ -264,13 +268,7 @@ fn placed_marks(
             width_mm,
             ink,
         ),
-        GraphicShape::Text(placement) if !text.0.trim().is_empty() => AssemblyMark::Text {
-            at: placement.anchor.to_mm(),
-            rotation_deg: placement.rotation_deg,
-            size_mm: text.1,
-            text: text.0.to_string(),
-            ink,
-        },
+        // A free text is marked by `string_marks`.
         GraphicShape::Text(_) => return,
     };
     out.push(mark);

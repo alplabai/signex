@@ -126,6 +126,25 @@ fn a_free_texts_keys_round_trip_on_their_token() {
     );
 }
 
+/// The drawing's table as a build before the keys wrote it, pinned so a
+/// change to how the drawing is written cannot slip past the byte check.
+const PLAIN_TEXT_TABLE: &str = "\
+[[extras.footprints.00000000-0000-0000-0000-000000004582.graphics]]
+graphic_type = \"text\"
+layer = \"TopSilkscreen\"
+width = 0.0
+radius = 0.0
+points = []
+text = \"1\"
+font_size = 1.524
+rotation = 90.0
+fill = \"\"
+
+[extras.footprints.00000000-0000-0000-0000-000000004582.graphics.position]
+x = -1.0
+y = 0.5
+";
+
 /// A free text that sets nothing writes no key and keeps the lower token;
 /// setting a key and clearing it gives back the same bytes, and a file
 /// written before the keys reads the text as stroke text by its side.
@@ -138,6 +157,7 @@ fn a_free_text_with_no_key_keeps_its_bytes_and_token() {
         SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT,
         "{before}"
     );
+    assert!(before.contains(PLAIN_TEXT_TABLE), "{before}");
     for key in ["font", "bold", "italic", "inverted", "mirrored"] {
         assert!(!before.contains(&format!("{key} =")), "{key}: {before}");
     }

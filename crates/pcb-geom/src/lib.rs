@@ -137,7 +137,7 @@ pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_
 pub use glyph_parts::{glyph_cost_within_bounds, glyph_within_bounds, outline_glyph_within_bounds};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
-    footprint_graphic_placement, is_polygon_token, solid_area,
+    footprint_free_text, footprint_graphic_placement, is_polygon_token, solid_area,
 };
 pub use graphic_index::graphic_strokes;
 pub use index::{

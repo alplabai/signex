@@ -3,8 +3,8 @@
 //! lines, each written in the board stroke font (`pcb_geom::text_strokes`)
 //! on the image of its layer, placed as the canvas places it.
 
-use pcb_geom::{GeomError, GraphicShape, PointNm, TextPlacement, mm_to_nm};
-use signex_types::pcb::{Footprint, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
+use pcb_geom::{GeomError, PointNm, TextPlacement, mm_to_nm};
+use signex_types::pcb::{BoardText, Footprint, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
 use signex_types::schematic::HAlign;
 
 use super::collect::{Images, board_drawing_function, graphic_function};
@@ -86,36 +86,47 @@ pub(crate) fn texts(
             tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
         }
-        // TrueType glyphs and an inverted box are regions (#4383); stroke
-        // text is written as before. The regions go out dark and with no
-        // holes: texts are written last, and a hole is clear polarity,
-        // which would erase whatever ink was drawn under it.
-        match pcb_geom::board_text_ink(text) {
-            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
-                put_regions(images, layer, areas, frame);
-                continue;
-            }
-            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
-            Err(_) => {
-                tally.skipped += 1;
-                continue;
-            }
+        write_string(images, (text, None), layer, frame, tally);
+    }
+}
+
+/// A board string on `layer`'s image, or a footprint's free text's
+/// (#4582), its conductor on `net`. TrueType glyphs and an inverted box are
+/// regions (#4383); stroke text is written as before. The regions go out
+/// dark and with no holes: texts are written last, and a hole is clear
+/// polarity, which would erase whatever ink was drawn under it.
+fn write_string(
+    images: &mut Images,
+    (text, net): (&BoardText, Option<String>),
+    layer: FabLayer,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
+    match pcb_geom::board_text_ink(text) {
+        Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+            put_regions(images, layer, areas, frame);
+            return;
         }
-        match pcb_geom::board_text_placement(text) {
-            Ok(at) => {
-                let line = Line {
-                    content: &text.text,
-                    at,
-                    size_mm: size_or_default(text.font_size),
-                    justify: HAlign::Center,
-                    room_mm: None,
-                    conducts: true,
-                    net: None,
-                };
-                write(images, Some(layer), &line, frame, tally);
-            }
-            Err(_) => tally.skipped += 1,
+        Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+        Err(_) => {
+            tally.skipped += 1;
+            return;
         }
+    }
+    match pcb_geom::board_text_placement(text) {
+        Ok(at) => {
+            let line = Line {
+                content: &text.text,
+                at,
+                size_mm: size_or_default(text.font_size),
+                justify: HAlign::Center,
+                room_mm: None,
+                conducts: true,
+                net,
+            };
+            write(images, Some(layer), &line, frame, tally);
+        }
+        Err(_) => tally.skipped += 1,
     }
 }
 
@@ -201,21 +212,9 @@ fn footprint_text_drawings(
             },
             _ => None,
         };
-        match pcb_geom::footprint_graphic_placement(footprint, graphic) {
-            Ok(Some(placed)) => {
-                if let GraphicShape::Text(at) = placed.shape {
-                    let line = Line {
-                        content: &graphic.text,
-                        at,
-                        size_mm: size_or_default(graphic.font_size),
-                        justify: HAlign::Center,
-                        room_mm: None,
-                        conducts: true,
-                        net,
-                    };
-                    write(images, Some(layer), &line, frame, tally);
-                }
-            }
+        // A free text is written as the board string it is (#4582).
+        match pcb_geom::footprint_free_text(footprint, graphic) {
+            Ok(Some(text)) => write_string(images, (&text, net), layer, frame, tally),
             Ok(None) => {}
             Err(_) => tally.skipped += 1,
         }

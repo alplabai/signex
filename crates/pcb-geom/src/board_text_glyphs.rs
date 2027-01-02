@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
 use ttf_parser::Face;
 use uuid::Uuid;
@@ -128,14 +128,19 @@ pub enum FaceLookup<'a> {
     Unknown,
 }
 
-/// A text whose glyphs the board owes: a board string, or a footprint's
-/// designator or comment.
+/// A text whose glyphs the board owes: a board string, a footprint's
+/// designator or comment, or a footprint's free text (#4582).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GlyphTarget {
     Text(Uuid),
     Footprint {
         footprint: Uuid,
         field: BoardTextField,
+    },
+    /// The text drawing at `graphic` in the footprint's `graphics`.
+    FreeText {
+        footprint: Uuid,
+        graphic: usize,
     },
 }
 
@@ -149,19 +154,29 @@ impl GlyphTarget {
                 let fp = board.footprints.iter().find(|f| f.uuid == footprint)?;
                 fp.properties[property_index(fp, field)?].face.family()
             }
+            GlyphTarget::FreeText { footprint, graphic } => {
+                let fp = board.footprints.iter().find(|f| f.uuid == footprint)?;
+                fp.graphics.get(graphic)?.text_style.face.family()
+            }
         }
     }
 
-    /// How a note names this text: a string's id, or a footprint's
-    /// designator and the field (`R1 designator`).
+    /// How a note names this text: a string's id, a footprint's designator
+    /// and the field (`R1 designator`), or the footprint's designator and
+    /// the free text's place among its drawings (`J5 text 3`).
     pub fn label(self, board: &PcbBoard) -> String {
+        let reference = |footprint: Uuid| {
+            (board.footprints.iter())
+                .find(|f| f.uuid == footprint)
+                .map_or_else(|| footprint.to_string(), |f| f.reference.clone())
+        };
         match self {
             GlyphTarget::Text(id) => id.to_string(),
             GlyphTarget::Footprint { footprint, field } => {
-                let reference = (board.footprints.iter())
-                    .find(|f| f.uuid == footprint)
-                    .map_or_else(|| footprint.to_string(), |f| f.reference.clone());
-                format!("{reference} {}", field.id())
+                format!("{} {}", reference(footprint), field.id())
+            }
+            GlyphTarget::FreeText { footprint, graphic } => {
+                format!("{} text {}", reference(footprint), graphic + 1)
             }
         }
     }
@@ -266,8 +281,28 @@ fn glyph_work_parsing<'a>(
             };
             pass.visit(target, owed, &face);
         }
+        for (target, owed) in free_text_owed(footprint) {
+            pass.visit(target, owed, &face);
+        }
     }
     pass.work
+}
+
+/// What each free text of `footprint` holds of its glyphs (#4582), as a
+/// board string does.
+fn free_text_owed(footprint: &Footprint) -> impl Iterator<Item = (GlyphTarget, Owed<'_>)> {
+    let texts = (footprint.graphics.iter().enumerate()).filter(|(_, g)| g.graphic_type == "text");
+    texts.map(move |(graphic, text)| {
+        let target = GlyphTarget::FreeText {
+            footprint: footprint.uuid,
+            graphic,
+        };
+        let owed = Owed {
+            source: GlyphSource::of_free_text(text),
+            drawn: text.text_style.drawn_glyphs.as_ref(),
+        };
+        (target, owed)
+    })
 }
 
 /// What one text holds of its glyphs.
@@ -490,6 +525,11 @@ fn glyph_slot(board: &mut PcbBoard, target: GlyphTarget) -> Option<&mut Option<A
             let fp = board.footprints.iter_mut().find(|f| f.uuid == footprint)?;
             let index = property_index(fp, field)?;
             Some(&mut fp.properties[index].drawn_glyphs)
+        }
+        GlyphTarget::FreeText { footprint, graphic } => {
+            let fp = board.footprints.iter_mut().find(|f| f.uuid == footprint)?;
+            let text = fp.graphics.get_mut(graphic)?;
+            (text.graphic_type == "text").then_some(&mut text.text_style.drawn_glyphs)
         }
     }
 }

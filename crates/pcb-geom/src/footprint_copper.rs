@@ -6,17 +6,17 @@
 //! router and the Gerber all read this one derivation. Rules:
 //! `docs/architecture/pcb-drc.md`, "Footprint copper drawings".
 
-use signex_types::pcb::{Footprint, FpGraphic, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
-use signex_types::schematic::HAlign;
+use signex_types::pcb::{Footprint, FpGraphic, PcbBoard};
 use uuid::Uuid;
 
 use crate::copper::{CopperItem, layer_mask, pad_layers, pad_pieces};
-use crate::drawn_copper::{DrawnCopperFault, pen_strokes};
-use crate::graphic::{GraphicShape, footprint_graphic_placement, is_polygon_token, solid_area};
+use crate::drawn_copper::{DrawnCopperFault, board_text_copper};
+use crate::graphic::{
+    footprint_free_text, footprint_graphic_placement, is_polygon_token, solid_area,
+};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
 use crate::shape::Shape;
-use crate::stroke_font::text_strokes;
 
 /// The `graphic_type` tokens a footprint drawing on copper can be, besides
 /// the polygon tokens.
@@ -153,17 +153,12 @@ pub fn footprint_graphic_copper(
     if !KINDS.contains(&kind) && !is_polygon_token(kind) {
         return Err(DrawnCopperFault::UnknownKind);
     }
+    // A free text is copper as a board string is (#4582).
+    if let Some(text) = footprint_free_text(footprint, graphic)? {
+        return board_text_copper(&text);
+    }
     let placed =
         footprint_graphic_placement(footprint, graphic)?.ok_or(DrawnCopperFault::MissingPoints)?;
-    if let GraphicShape::Text(at) = &placed.shape {
-        let size = if graphic.font_size.is_finite() && graphic.font_size > 0.0 {
-            graphic.font_size
-        } else {
-            PCB_DEFAULT_TEXT_SIZE_MM
-        };
-        let strokes = text_strokes(&graphic.text, at, size, HAlign::Center)?;
-        return Ok(pen_strokes(strokes, size)?);
-    }
     let mut shapes = copper_graphic_strokes(&placed);
     shapes.extend(solid_area(&placed));
     Ok(shapes)
