@@ -482,7 +482,7 @@ fn pcb_drc_panel_limited(
                     signex_drc::WaiverState::Waived(w) => Some(w.note.clone()),
                     _ => None,
                 },
-                courtyard: courtyard_parts(pcb, v, &mm),
+                courtyard: courtyard_parts(pcb, v, mm),
             }
         })
         .collect();
