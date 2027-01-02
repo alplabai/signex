@@ -67,7 +67,7 @@ pub(crate) mod enable_section;
 pub use board_net_classes::{
     BoardNetClassDraft, BoardNetClassField, BoardNetClassMsg, BoardNetClassView,
 };
-pub use drc::{DrcPanel, DrcRow, MAX_ROWS as DRC_MAX_ROWS};
+pub use drc::{CourtyardParts, DrcPanel, DrcRow, MAX_ROWS as DRC_MAX_ROWS};
 // The DRC popover of the status bar words its rows as the panel does (#2460).
 pub(crate) use drc::row_text as drc_row_text;
 mod drc_idle;

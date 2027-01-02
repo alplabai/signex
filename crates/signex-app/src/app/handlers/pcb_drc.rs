@@ -482,10 +482,39 @@ fn pcb_drc_panel_limited(
                     signex_drc::WaiverState::Waived(w) => Some(w.note.clone()),
                     _ => None,
                 },
+                courtyard: courtyard_parts(pcb, v, &mm),
             }
         })
         .collect();
     panel
+}
+
+/// A courtyard finding's two parts and overlap for its row (#4116), as
+/// signex-drc measures them for Messages and `check_drc`; `None` for any
+/// other finding, or one that does not name two parts on `pcb`. The depth
+/// is read from `pcb` as it is now, so on a stale report (flagged as such)
+/// it can differ from the Messages line logged at the run.
+fn courtyard_parts(
+    pcb: &signex_types::pcb::PcbBoard,
+    v: &signex_drc::Violation,
+    mm: impl Fn(i64) -> String,
+) -> Option<crate::panels::CourtyardParts> {
+    let pair = signex_drc::courtyard_pair(pcb, v)?;
+    let [a, b] = pair.parts.as_slice() else {
+        return None;
+    };
+    // Under 1 µm, three decimals read 0: give the depth as Messages does.
+    let overlap_mm = if (1..1000).contains(&pair.overlap_nm) {
+        signex_drc::findings::mm(pair.overlap_nm).to_string()
+    } else {
+        mm(pair.overlap_nm)
+    };
+    Some(crate::panels::CourtyardParts {
+        a: a.clone(),
+        b: b.clone(),
+        overlap_mm,
+        overlaps: pair.overlap_nm > 0,
+    })
 }
 
 fn handle_pcb_drc_violation_picked(app: &mut Signex, index: usize) {
