@@ -756,6 +756,8 @@ impl Engine {
                         .patch_pair
                         .is_none_or(|pair| pair.document.intersects(DocumentPatch::ELECTRICAL))
             }
+            // A turn refused on its result put the sheet back whole (#4028).
+            Err(EngineError::TransformOutOfRange) => false,
             Err(_) => true,
         };
         if touches {

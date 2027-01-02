@@ -187,6 +187,16 @@ fn a_transform_past_the_storable_range_is_refused_whole() {
     assert!(engine.can_undo());
 }
 
+/// A turn refused on its result put the sheet back whole, so connectivity
+/// did not change: its revision stays, and no net or ERC recompute follows.
+#[test]
+fn a_refused_transform_leaves_the_connectivity_revision() {
+    let mut engine = engine();
+    let connectivity = engine.connectivity_revision();
+    assert_turn_refused_whole(&mut engine, mirror_about(Point::new(1e13, 0.0)));
+    assert_eq!(engine.connectivity_revision(), connectivity);
+}
+
 /// A harness wire standing at x = 9e12 mm, 1e12 mm long: a quarter turn
 /// about its middle lays it from 8.5e12 to 9.5e12 mm, past the range.
 #[test]

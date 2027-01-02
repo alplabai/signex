@@ -88,8 +88,7 @@ fn largest_magnitude(values: impl IntoIterator<Item = f64>) -> Option<Option<f64
 }
 
 /// Every coordinate of the sheet a move can carry: the copy list
-/// (`placement::sheet_coordinates`) plus the child sheets' corners and the
-/// harness connectors and wires.
+/// (`placement::sheet_coordinates`) plus the child sheets' corners.
 fn sheet_extent_coordinates(sheet: &SchematicSheet) -> Vec<f64> {
     let mut out = crate::placement::sheet_coordinates(sheet);
     for child in &sheet.child_sheets {
@@ -99,12 +98,6 @@ fn sheet_extent_coordinates(sheet: &SchematicSheet) -> Vec<f64> {
             child.position.x + child.size.0,
             child.position.y + child.size.1,
         ]);
-    }
-    for connector in &sheet.harness.connectors {
-        out.extend([connector.position.x, connector.position.y]);
-    }
-    for wire in &sheet.harness.wires {
-        out.extend([wire.start.x, wire.start.y, wire.end.x, wire.end.y]);
     }
     out
 }
