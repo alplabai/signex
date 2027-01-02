@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::document_kinds;
 use crate::app::SheetReadOnly;
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
 
@@ -18,6 +19,10 @@ pub(crate) struct DocumentStatus {
     /// extension's lease one: it is a hold on the document, asked of the
     /// extension.
     pub(crate) read_only: Option<ReadOnly>,
+    /// Why a save to its own place will be refused, by the function that save
+    /// asks. `None` promises no save. A library's refusal is not in it: the
+    /// mounts are not in [`DocumentState`], so the shell asks for that.
+    pub(crate) save_refused: Option<SaveRefusal>,
 }
 
 /// What makes a held document read-only.
@@ -72,11 +77,13 @@ impl DocumentStatus {
         key: &DocumentKey,
         path: &Path,
         read_only: Option<ReadOnly>,
+        save_refused: Option<SaveRefusal>,
     ) -> Self {
         Self {
             is_unsaved: docs.is_held_dirty(key),
             save: SaveStatus::recorded(docs, path),
             read_only,
+            save_refused,
         }
     }
 }

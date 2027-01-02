@@ -96,8 +96,15 @@ impl OpenDocumentKind for SymbolKind {
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let is_repaired = docs.symbol_editors.get(path)?.draft.is_read_only();
         let read_only = is_repaired.then_some(ReadOnly::Repaired);
+        let save_refused = docs.symbol_save_refusal(path);
         let key = DocumentKey::Symbol(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, read_only))
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     /// The Pin table tab is a page of its symbol.
@@ -559,13 +566,13 @@ impl OpenDocumentKind for FootprintKind {
         matches!(key, Some(DocumentKey::Footprint(_)))
     }
 
-    /// How a footprint was read never makes it read-only. A library mounted
-    /// read-only refuses its save; the mounts are not in `docs`, so that is not
-    /// said here.
+    /// How a footprint was read never makes it read-only nor refuses its save.
+    /// Its library can: the mounts are not in `docs`, so the shell asks for
+    /// that (`library_save_refusal`).
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         docs.footprint_editors.get(path)?;
         let key = DocumentKey::Footprint(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, None))
+        Some(DocumentStatus::of_held(docs, &key, path, None, None))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {

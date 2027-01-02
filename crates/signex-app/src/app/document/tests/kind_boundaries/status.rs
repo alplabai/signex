@@ -7,6 +7,7 @@ use signex_i18n::RenderTranslatable;
 
 use super::{ALL, Doc, World};
 use crate::app::contracts::{SaveAllNext, SaveAllSettle};
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document_ids::DocumentKind;
 use crate::app::state::document_kinds::{
     DocumentStatus, ReadOnly, SaveStatus, document_kinds, document_status, in_reverse_order,
@@ -144,6 +145,18 @@ pub(super) fn read_only_cause(doc: Doc) -> Option<ReadOnly> {
     }
 }
 
+/// What refuses the save of `doc` after [`make_read_only`].
+fn save_refusal(doc: Doc) -> Option<SaveRefusal> {
+    if doc == Doc::Project {
+        return Some(SaveRefusal::NewerFormat("snxprj/1.99".into()));
+    }
+    read_only_cause(doc).map(|cause| match cause {
+        ReadOnly::NewerFormat(token) => SaveRefusal::NewerFormat(token),
+        ReadOnly::Repaired => SaveRefusal::Repaired,
+        ReadOnly::LibraryDevice(_) | ReadOnly::BodiesPending => unreachable!("not made here"),
+    })
+}
+
 #[test]
 fn the_document_list_calls_every_read_only_document_read_only() {
     let mut world = World::new();
@@ -249,6 +262,7 @@ fn one_kind_says_how_each_document_stands() {
                 last_failure: None,
             },
             read_only: read_only_cause(doc),
+            save_refused: save_refusal(doc),
         });
         assert_eq!(status, want, "{doc:?}");
     }

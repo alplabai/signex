@@ -4951,11 +4951,18 @@ sheet, board or block diagram written by a newer format, with its
 that waits for its symbol bodies, or a symbol file that was repaired as it
 opened and is not saved yet) and a `reason` that says why. `list_documents`
 answers `read_only: true` for the documents with a `newer_format` or
-`read_only` holder; a lease does not set it. Both speak of edits: neither
-says yet that a document takes edits but cannot be saved where it is. A
+`read_only` holder; a lease does not set it. A
 document that is not loaded answers `loaded: false`, and only a lease can
 hold it. It changes nothing and logs nothing. The rules are in
 [EXTENSION_API.md](EXTENSION_API.md), "Document holders".
+
+`editable` and `read_only` speak of edits. Whether a save will be refused is
+in `save_refused`, which both queries answer for a document: `null`, or an
+object with a `cause` and a `reason`. It is about a save to the place the
+document is at, not about Save As. `null` means that no reason is known. It
+does not promise that a save will succeed: the disk can still refuse it, or
+another operation on the document. The causes, and what is not among them,
+are in [EXTENSION_API.md](EXTENSION_API.md), "Whether a save will be refused".
 
 ## Board reports and PDF
 

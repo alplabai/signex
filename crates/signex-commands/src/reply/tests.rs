@@ -75,9 +75,38 @@ fn the_schema_of_list_documents_requires_every_key_of_a_document() {
         listed(&schema["required"]),
         BTreeSet::from(["count", "documents"])
     );
-    let row = &schema["$defs"]["DocumentRow"];
+    let row = &schema["$defs"]["ListedDocument"];
     assert_eq!(listed(&row["required"]), names(&row["properties"]));
     assert_eq!(row["properties"]["id"]["type"], json!(["string", "null"]));
+}
+
+/// The field is added beside the ones a document had, and `describe` says
+/// that a `null` promises nothing.
+#[test]
+fn the_schema_of_list_documents_adds_why_a_save_is_refused() {
+    let schema = output_schema("list_documents").expect("typed");
+    let row = &schema["$defs"]["ListedDocument"];
+    let keys = BTreeSet::from([
+        "id",
+        "kind",
+        "path",
+        "name",
+        "project",
+        "loaded",
+        "dirty",
+        "read_only",
+        "saving",
+        "open_in_window",
+        "save_refused",
+    ]);
+    assert_eq!(names(&row["properties"]), keys);
+    let said = row["properties"]["save_refused"]["description"].as_str();
+    let said = said.expect("a description");
+    assert!(said.contains("not a promise"), "{said}");
+    let refused = &schema["$defs"]["SaveRefused"];
+    let keys = BTreeSet::from(["cause", "reason"]);
+    assert_eq!(listed(&refused["required"]), keys);
+    assert_eq!(names(&refused["properties"]), keys);
 }
 
 /// #4426: a job edit names its fault only for a draft, so `fault` alone may

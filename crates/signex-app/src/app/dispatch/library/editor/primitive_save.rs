@@ -19,7 +19,6 @@ use super::*;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::version_queue::OnMerge;
 use crate::app::handlers::document_files::CommitRequest;
-use crate::library::server_gate::ServerFeature;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
 };
@@ -543,18 +542,11 @@ fn prepare_primitive_save(
     // A checkout still running would be raced by the write.
     app.refuse_during_branch_switch(path)?;
     // The editors write the container file themselves, bypassing the
-    // adapter, so the read-only mount is enforced here (#329).
-    if let Some(error) = app.read_only_write_error(path) {
-        return Err(error);
-    }
-    // A library on a server keeps no container files: a save aimed into
-    // its folder would write a file the library never reads.
-    if let Some(server) = app
-        .library
-        .server_library_owning(path, app.identity_fold_for(path))
-    {
-        let root = server.root.clone();
-        anyhow::bail!(app.server_refusal_line(&root, ServerFeature::PrimitiveFiles));
+    // adapter, so the read-only mount is enforced here (#329). A library on
+    // a server keeps no container files: a save aimed into its folder would
+    // write a file the library never reads.
+    if let Some(refusal) = app.library_save_refusal(path) {
+        return Err(app.library_refusal_error(refusal));
     }
     // A file that opened repaired is written only by the person's Save.
     if cause != SaveCause::Explicit

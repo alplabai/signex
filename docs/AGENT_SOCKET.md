@@ -799,8 +799,9 @@ selection, the text being typed and focus stay as they are. A document
 with a tab already is left where it is. `behind=false` brings it to the
 front. The request answers `ran` once the read has started. Rules:
 [EXTENSION_API.md](EXTENSION_API.md), "Opening a document from a command
-client". `query_document_holders` says whether a document is editable and
-what holds it ([EXTENSION_API.md](EXTENSION_API.md), "Document holders").
+client". `query_document_holders` says whether a document is editable,
+what holds it, and whether its save will be refused
+([EXTENSION_API.md](EXTENSION_API.md), "Document holders").
 
 ## Security
 

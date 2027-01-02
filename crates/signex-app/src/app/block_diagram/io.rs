@@ -189,7 +189,7 @@ fn savable_editor<'a>(
     let Some(editor) = docs.block_diagrams.editors.get(path) else {
         return Err(Refusal::NotOpen { file });
     };
-    if editor.is_read_only() {
+    if editor.save_refusal().is_some() {
         let token = editor.token.clone();
         return Err(Refusal::ReadOnly { file, token });
     }

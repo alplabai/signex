@@ -43,6 +43,7 @@ impl OpenDocumentKind for OutputJobKind {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
             read_only: None,
+            save_refused: None,
         })
     }
 

@@ -43,6 +43,7 @@ pub(crate) mod recovery_names;
 pub(crate) mod resolved_placement;
 pub(crate) mod rule_state;
 pub(crate) mod rules_history;
+pub(crate) mod save_refusal;
 pub(crate) mod schematic;
 pub(crate) mod settings;
 pub(crate) mod sheet_target;

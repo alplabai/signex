@@ -1942,7 +1942,8 @@ them, and changes nothing: no Messages line, no lease note.
 ```json
 {"id": "…", "name": "power", "kind": "schematic", "loaded": true,
  "editable": false,
- "holders": [{"kind": "lease", "by": "acme_pdm", "reason": "Not changed: …"}]}
+ "holders": [{"kind": "lease", "by": "acme_pdm", "reason": "Not changed: …"}],
+ "save_refused": null}
 ```
 
 | `kind` | Source | Fields |
@@ -1957,16 +1958,55 @@ them, and changes nothing: no Messages line, no lease note.
 refused with: a block diagram has words of its own there. A lease is a hold
 from outside: it never sets `read_only` in the list.
 
-Both answers speak of edits, not of the save. A document that takes edits but
-cannot be saved where it is answers `editable: true` and `read_only: false`,
-and neither query says yet that its save will be refused. This is open for a
-project written by a newer format, which takes most edits of its settings, and
-for a symbol or footprint whose library is open read-only or is on a server.
-No footprint is ever reported as `read_only`.
-
 A document that is not loaded is listed with `loaded: false`; its format is
 not read until it opens, so only a lease can hold it then. From a command
 client the document must belong to an open project, as for any request.
+
+### Whether a save will be refused
+
+`editable` and `read_only` speak of edits, not of the save. The save has a
+field of its own, `save_refused`, in `query_document_holders` and in every
+document of `list_documents`:
+
+```json
+"save_refused": {"cause": "newer_format", "reason": "amp.snxprj was written by …"}
+```
+
+It says that a save of the document to the place it is at will be refused,
+for a reason that lasts. The save asks the same functions. It does not speak
+of Save As. **`null` means that no reason is known, not that a save will
+succeed.** `cause` is a stable word and more can be added; `reason` is for a
+person. A `reason` holds no path and nothing an extension said.
+
+| `cause` | What it is |
+|---|---|
+| `newer_format` | A project, sheet, board or block diagram written by a newer format |
+| `repaired` | A symbol file that was repaired as it opened: only a person's own Save writes the repair |
+| `stale_content` | Its file changed and was not read again, so what is open is out of date: a board after a History restore, a project after a branch switch |
+| `library_read_only` | A symbol, footprint or component row of a library that is open read-only |
+| `library_history_missing` | The same, when the library is read-only because its Git history is missing |
+| `library_on_server` | A symbol or footprint in the folder of a library that is on a server, which keeps no such files |
+
+The three facts are independent:
+
+| Document | `read_only` | `editable` | `save_refused` |
+|---|---|---|---|
+| Nothing is wrong with it | `false` | `true` | `null` |
+| Held by a lease alone | `false` | `false` | `null` |
+| Takes edits, cannot be saved where it is (a project of a newer format; a symbol or footprint of a read-only or server library) | `false` | `true` | set |
+| Takes neither edits nor a save (a sheet, board or block diagram of a newer format; a repaired symbol) | `true` | `false` | set |
+
+Two kinds of sheet refuse edits and still take a save, which writes back what
+was read: a library device sheet, and a sheet whose symbol bodies wait for its
+project. They answer `read_only: true` and `save_refused: null`.
+
+Not told, because it passes or is decided outside the document: a rename,
+delete, restore or branch switch that is running, a file or folder without
+write permission, a save refused because the project's folder cannot be
+verified, a file changed on disk since it was read, a row another user holds,
+and a save the caller may not make. A document that is not loaded answers
+`null`, with one exception: a board that could not be read again after a
+History restore answers `loaded: false` and `stale_content`.
 
 ## Opening a document from a command client
 

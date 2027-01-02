@@ -92,6 +92,7 @@ fn list_documents_answers_with_every_key_of_a_document_of_a_project() {
                 "read_only": false,
                 "saving": false,
                 "open_in_window": false,
+                "save_refused": null,
             }],
         })
     );
@@ -116,6 +117,7 @@ fn list_documents_answers_null_for_a_project_that_is_not_there() {
                 "read_only": false,
                 "saving": false,
                 "open_in_window": false,
+                "save_refused": null,
             }],
         })
     );

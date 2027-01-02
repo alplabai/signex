@@ -73,6 +73,7 @@ impl OpenDocumentKind for BlockDiagramKind {
             is_unsaved: editor.is_dirty(),
             save,
             read_only,
+            save_refused: editor.save_refusal(),
         })
     }
 

@@ -60,7 +60,14 @@ impl OpenDocumentKind for ProjectKind {
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let project = docs.projects.iter().find(|held| held.path == path)?;
         let key = DocumentKey::Project(project.id);
-        Some(DocumentStatus::of_held(docs, &key, path, None))
+        let save_refused = docs.project_save_refusal(project.id);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            None,
+            save_refused,
+        ))
     }
 
     /// The project tab and every page that edits the project file.

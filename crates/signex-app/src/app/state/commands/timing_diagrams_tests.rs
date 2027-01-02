@@ -1,5 +1,6 @@
 //! What `place_timing_diagram` plans.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -26,6 +27,7 @@ fn a_new_diagram_takes_its_id_from_the_call() {
         person_busy: None,
         ids: CallIds::new(SequentialIds::default()),
         catalog: Arc::clone(app.commands.catalog()),
+        library_refusals: HashMap::new(),
     };
     let at = ("at".to_string(), OperandValue::Point(50.8, 50.8));
     let operands = OperandValues::from([at]);

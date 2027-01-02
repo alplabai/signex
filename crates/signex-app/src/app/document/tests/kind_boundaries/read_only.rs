@@ -17,7 +17,7 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::read_only_project::ReadOnlyProjectSave;
 
 /// The documents the list shows and that have a file.
-const WITH_FILE: [Doc; 6] = [
+pub(super) const WITH_FILE: [Doc; 6] = [
     Doc::Sheet,
     Doc::Board,
     Doc::Symbol,
@@ -35,14 +35,14 @@ fn listed_read_only(world: &World, doc: Doc) -> bool {
     found.next().expect("the document is listed").read_only
 }
 
-fn holders(world: &mut World, doc: Doc) -> Value {
+pub(super) fn holders(world: &mut World, doc: Doc) -> Value {
     let operand = format!("document={}", world.path(doc).display());
     answer(&mut world.app, "query_document_holders", &[&operand])
 }
 
 /// Does `doc` refuse an edit because it is read-only? A refused save is no
 /// answer to this: a document can take edits and refuse its save.
-fn refuses_edit(world: &mut World, doc: Doc) -> bool {
+pub(super) fn refuses_edit(world: &mut World, doc: Doc) -> bool {
     let path = world.path(doc);
     let app = &mut world.app;
     match doc {

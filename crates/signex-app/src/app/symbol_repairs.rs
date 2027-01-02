@@ -41,10 +41,7 @@ impl Signex {
     /// refused: its editor opened it repaired and the repair is not on disk
     /// yet. `None` when no such editor holds it.
     pub(crate) fn repaired_symbol_write_refusal(&self, path: &Path) -> Option<String> {
-        let editor = self.document_state.symbol_editors.get(path)?;
-        if !editor.draft.is_read_only() {
-            return None;
-        }
+        self.document_state.symbol_save_refusal(path)?;
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let line = t!(
             &self.ui_state.i18n,

@@ -179,6 +179,10 @@ define_ids! {
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
     NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";
+    NOTICE_SAVE_REFUSED_LIBRARY_READ_ONLY = "notice-save-refused-library-read-only";
+    NOTICE_SAVE_REFUSED_NEWER_FORMAT = "notice-save-refused-newer-format";
+    NOTICE_SAVE_REFUSED_REPAIRED = "notice-save-refused-repaired";
+    NOTICE_SAVE_REFUSED_STALE = "notice-save-refused-stale";
     NOTICE_PROJECT_READ_ONLY_SAVE = "notice-project-read-only-save";
     NOTICE_PROJECT_READ_ONLY_RENAME = "notice-project-read-only-rename";
     NOTICE_PROJECT_READ_ONLY_ADD = "notice-project-read-only-add";

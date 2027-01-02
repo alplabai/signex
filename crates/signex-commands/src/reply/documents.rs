@@ -9,7 +9,29 @@ use serde::Serialize;
 pub struct DocumentList {
     /// How many `documents` there are.
     pub count: usize,
-    pub documents: Vec<DocumentRow>,
+    pub documents: Vec<ListedDocument>,
+}
+
+/// One document of the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ListedDocument {
+    #[serde(flatten)]
+    pub document: DocumentRow,
+    /// Why a save of the document to the place it is at will be refused.
+    /// `null` when no reason is known, which is not a promise that a save
+    /// will succeed. It says nothing of Save As, nor of edits: `read_only`
+    /// is about those.
+    pub save_refused: Option<SaveRefused>,
+}
+
+/// Why a save will be refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct SaveRefused {
+    /// `newer_format`, `repaired`, `stale_content`, `library_read_only`,
+    /// `library_history_missing` or `library_on_server`. More can follow.
+    pub cause: &'static str,
+    /// The cause in words, for a person.
+    pub reason: String,
 }
 
 /// One document.

@@ -180,7 +180,10 @@ pub(crate) fn run_core_query(
     query: CoreQuery,
     args: &CommandArgs,
 ) -> (CommandOutcome, Task<Message>) {
-    let call = app.call_context(());
+    let mut call = app.call_context(());
+    if query.asks_libraries {
+        call.library_refusals = app.library_refusals();
+    }
     let answer = (query.answer)(&app.document_state, &call, &args.operands.values);
     if matches!(answer, Err(QueryRefusal::DiagramNotOpen(_)))
         && let Some(waiting) = app.open_diagram_first(command.as_str(), args)

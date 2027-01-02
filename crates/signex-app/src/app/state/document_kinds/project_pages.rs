@@ -15,6 +15,7 @@ use super::{
     SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
     TrackedStates, WaitingSave, not_saved_by_path,
 };
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -49,7 +50,8 @@ impl OpenDocumentKind for NotebookKind {
         let recorded = SaveStatus::recorded(docs, path);
         let own_failure = || notebook.save_error.clone();
         let newer = notebook.file.as_ref().filter(|file| file.is_read_only());
-        let read_only = newer.map(|file| ReadOnly::NewerFormat(file.token().to_owned()));
+        let token = newer.map(|file| file.token().to_owned());
+        let read_only = token.clone().map(ReadOnly::NewerFormat);
         Some(DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus {
@@ -57,6 +59,7 @@ impl OpenDocumentKind for NotebookKind {
                 last_failure: recorded.last_failure.or_else(own_failure),
             },
             read_only,
+            save_refused: token.map(SaveRefusal::NewerFormat),
         })
     }
 
@@ -354,6 +357,7 @@ impl OpenDocumentKind for DesignReportKind {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
             read_only: None,
+            save_refused: None,
         })
     }
 

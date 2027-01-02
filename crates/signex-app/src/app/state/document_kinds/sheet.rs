@@ -96,7 +96,14 @@ impl OpenDocumentKind for SheetKind {
         docs.engines.get(path)?;
         let key = DocumentKey::Schematic(path.to_path_buf());
         let read_only = docs.sheet_read_only_at(path).map(ReadOnly::of_sheet);
-        Some(DocumentStatus::of_held(docs, &key, path, read_only))
+        let save_refused = docs.sheet_save_refusal(path);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {

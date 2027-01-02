@@ -1,9 +1,9 @@
 //! `list_documents`: which documents exist, and the filter `find_items`
 //! shares with it.
 
-use signex_commands::reply::{DocumentList, DocumentRow, reply_data};
+use signex_commands::reply::{DocumentList, ListedDocument, SaveRefused, reply_data};
 
-use super::{CallContext, DocumentState, OperandValues, QueryAnswer, flag, text};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer, QueryData, flag, text};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
 /// Which documents a listing keeps: every filter given must hold.
@@ -56,15 +56,29 @@ pub(super) fn list_documents(
     operands: &OperandValues,
 ) -> QueryAnswer {
     let filter = DocumentFilter::from_operands(operands)?;
-    let documents: Vec<DocumentRow> = docs
-        .document_entries(call)
-        .iter()
-        .filter(|entry| filter.matches(entry))
-        .map(DocumentEntry::row)
-        .collect();
-    let listed = DocumentList {
+    let mut documents = Vec::new();
+    let mut texts = Vec::new();
+    for entry in docs.document_entries(call) {
+        if !filter.matches(&entry) {
+            continue;
+        }
+        let library = (entry.key.as_ref()).and_then(|key| call.library_refusals.get(key));
+        let refusal = entry.save_refusal(library.cloned());
+        if let Some(refusal) = &refusal {
+            let slot = format!("/documents/{}/save_refused/reason", documents.len());
+            texts.push((slot, entry.save_refusal_reason(refusal)));
+        }
+        documents.push(ListedDocument {
+            document: entry.row(),
+            save_refused: refusal.map(|refusal| SaveRefused {
+                cause: refusal.cause(),
+                reason: String::new(),
+            }),
+        });
+    }
+    let data = reply_data(&DocumentList {
         count: documents.len(),
         documents,
-    };
-    Ok(reply_data(&listed)?.into())
+    })?;
+    Ok(QueryData { data, texts })
 }

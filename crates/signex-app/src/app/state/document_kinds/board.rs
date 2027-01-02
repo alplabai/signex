@@ -70,7 +70,14 @@ impl OpenDocumentKind for BoardKind {
         let board = docs.pcb_board(path);
         let token = board.and_then(|board| board.unknown.newer_minor_source.clone());
         let read_only = token.map(ReadOnly::NewerFormat);
-        Some(DocumentStatus::of_held(docs, &key, path, read_only))
+        let save_refused = docs.board_save_refusal(path);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     /// The Layer Stack, Polygon Manager and Length Matching tabs are pages
