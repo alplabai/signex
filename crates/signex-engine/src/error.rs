@@ -106,6 +106,12 @@ pub enum EngineError {
         "move refused, the offset would take the selection outside the range a sheet can store (about ±9.2e12 mm); nothing was moved"
     )]
     CoordinateOutOfRange,
+    /// A rotate, mirror or transform whose result a sheet could not store
+    /// (#4028): checked after the turn is computed; the sheet is put back.
+    #[error(
+        "rotate / mirror refused, it would take the selection outside the range a sheet can store (about ±9.2e12 mm); nothing was changed"
+    )]
+    TransformOutOfRange,
     #[error("a wire width must be a finite number of at least 0 mm, got {0}")]
     InvalidWireWidth(f64),
     #[error("a bus width must be a finite number of at least 0 mm, got {0}")]

@@ -1022,7 +1022,10 @@ impl Engine {
             self.notices.push(notice);
         }
         self.note_command_result(&result);
-        if result.as_ref().is_ok_and(|done| !done.changed) {
+        // A turn refused on its result put the sheet back (#4028).
+        if result.as_ref().is_ok_and(|done| !done.changed)
+            || matches!(result, Err(EngineError::TransformOutOfRange))
+        {
             self.restore_revision(mark);
         }
         result
