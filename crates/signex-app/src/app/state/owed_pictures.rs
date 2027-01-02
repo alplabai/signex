@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
-use super::{DocumentState, LoadedProject, SaveAsListing, StepLease};
+use super::{AskLease, DocumentState, LoadedProject, SaveAsListing, StepLease};
 
 /// `(file, hash)` of a picture a library body names: its copy keeps its path.
 pub(crate) type BodyPictures = HashSet<(String, String)>;
@@ -139,6 +139,21 @@ impl DocumentState {
             .flat_map(|engine| engine.document().body_images())
             .map(|image| (image.file.clone(), image.hash.clone()))
             .collect()
+    }
+
+    /// The copies a save of the sheet at `source` to `target` makes, into the
+    /// folder of [`Self::image_root_of_save`]; `lease` is asked about the
+    /// project file that would point at `target`.
+    pub(crate) fn image_copies_of_save(
+        &self,
+        source: &Path,
+        target: &Path,
+        lease: AskLease<'_>,
+    ) -> Vec<PendingImageCopy> {
+        let lease = (self.project_followed_by_save(source, target))
+            .map_or(StepLease::Granted, |project| lease(self, &project.path));
+        let root = self.image_root_of_save(source, target, lease);
+        self.image_copies_into(source, &root)
     }
 
     /// The copies a save of the sheet at `source` makes into `root`: every

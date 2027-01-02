@@ -156,10 +156,9 @@ mod save_as_project_tests;
 #[cfg(test)]
 mod save_as_rekey_tests;
 mod save_async;
-pub(crate) use save_async::{
-    SaveRequest, apply_sheet_saved_as, begin_board_save_as, begin_schematic_save_checked,
-    is_pcb_path,
-};
+pub(crate) use save_async::{apply_sheet_saved_as, begin_board_save_as, is_pcb_path};
+mod sheet_save;
+pub(crate) use sheet_save::begin_sheet_save;
 mod save_port;
 #[cfg(test)]
 pub(crate) use save_port::begin_again;

@@ -2,9 +2,10 @@
 //! [`DocumentState`]: whether it leaves its library symbol bodies in its
 //! project's table, and whether it makes a copy with an id of its own. Also
 //! the writes to that table: holding an open sheet's bodies, noting the
-//! bodies a project save wrote, and adopting an updated body. The app side,
-//! which asks the lease hook and says what happened, is
-//! `crate::app::project_bodies`. Format and rules:
+//! bodies a project save wrote, and adopting an updated body. A save goes
+//! through `sheet_save.rs`. The app side, which answers for the lease hook
+//! and says what happened, is `crate::app::project_bodies` and
+//! `handlers/document_files/sheet_save.rs`. Format and rules:
 //! `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 
 use std::path::{Component, Path, PathBuf};
@@ -17,7 +18,7 @@ use signex_types::schematic::{BodyRefCollision, LibSymbol, SchematicSheet, TextP
 use uuid::Uuid;
 
 use super::sheet_refs::file_label;
-use super::{DocumentState, ProjectId, StepLease};
+use super::{AskLease, DocumentState, ProjectId, StepLease};
 
 /// The project whose table may hold the bodies of a sheet being saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +126,22 @@ impl DocumentState {
             project_file: project.path.clone(),
             pointer,
         })
+    }
+
+    /// Before a save of the open sheet at `path`: whether it may write refs
+    /// only ([`Self::hold_sheet_bodies`]); `lease` is asked about the project
+    /// file, and only when the save would change its table.
+    pub(crate) fn bodies_of_sheet_save(
+        &mut self,
+        path: &Path,
+        is_save_as: bool,
+        lease: AskLease<'_>,
+    ) -> Result<Option<RefsOnlySave>, HoistCollision> {
+        let Some(owner) = self.sheet_bodies_owner(path, is_save_as) else {
+            return Ok(None);
+        };
+        let lease = lease(self, &owner.project_file);
+        self.hold_sheet_bodies(path, owner, lease)
     }
 
     /// Before a save of the open sheet at `path`: hold its bodies in the

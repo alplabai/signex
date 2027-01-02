@@ -139,7 +139,9 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         ("app/dispatch/library/updates.rs", "apply_reads"),
         ("app/dispatch/library/updates/project.rs", "adopt_across_project"),
     ])),
-    (BODIES, "hoist_sheet_bodies", Asked(&[(ON_BODIES, "prepare_project_bodies")])),
+    (BODIES, "hoist_sheet_bodies", Asked(&[(
+        "app/handlers/document_files/sheet_save.rs", "plan_sheet_save",
+    )])),
     (BODIES, "note_project_bodies_on_disk", SAVE),
     ("app/state/project_case.rs", "apply_case_probe",
         Exempt("the volume's case rule, which is not saved")),

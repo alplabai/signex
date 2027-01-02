@@ -13,8 +13,8 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::Signex;
 use crate::app::file_extension::has_extension;
+use crate::app::state::StepLease;
 use crate::app::state::sheet_refs::file_label;
-use crate::app::state::{RefsOnlySave, StepLease};
 use crate::app::unread_sheets::UnreadReason;
 use crate::app::untrusted_file::UntrustedRead;
 use crate::io_ports::{LocalRegularFiles, RegularFileRead};
@@ -126,36 +126,20 @@ pub(crate) fn read_bodies(path: &Path) -> Result<Option<ProjectLibSymbols>, Unre
     Ok(data.gives_bodies().then_some(data.lib_symbols))
 }
 
-impl Signex {
-    /// Before a save of the open sheet at `path`: whether it may write refs
-    /// only ([`crate::app::DocumentState::hold_sheet_bodies`]), with the
-    /// lease hook asked about the project file and a collision said in
-    /// Messages.
-    pub(crate) fn prepare_project_bodies(
-        &mut self,
-        path: &Path,
-        is_save_as: bool,
-    ) -> Option<RefsOnlySave> {
-        let owner = (self.document_state).sheet_bodies_owner(path, is_save_as)?;
-        let edit = crate::extension::EditKind::Edit;
-        let lease = self.lease_refusal_line(&owner.project_file, edit);
-        let lease = StepLease::of(lease.is_none());
-        match (self.document_state).hold_sheet_bodies(path, owner, lease) {
-            Ok(refs_only) => refs_only,
-            Err(collision) => {
-                let text = t!(
-                    self.ui_state.i18n,
-                    ids::PROJECT_BODIES_COLLISION,
-                    "sheet" => file_label(path),
-                    "ref" => collision.body_ref
-                )
-                .into_string();
-                crate::diagnostics::log_warning(text);
-                None
-            }
-        }
-    }
+/// Say in Messages that the project's table holds another body under
+/// `body_ref`, so `sheet` keeps its bodies in its own file.
+pub(crate) fn say_bodies_collision(app: &Signex, sheet: &Path, body_ref: String) {
+    let text = t!(
+        app.ui_state.i18n,
+        ids::PROJECT_BODIES_COLLISION,
+        "sheet" => file_label(sheet),
+        "ref" => body_ref
+    )
+    .into_string();
+    crate::diagnostics::log_warning(text);
+}
 
+impl Signex {
     /// Give a `snxsch/1.6` sheet about to open at the active path the bodies
     /// of the open project that owns it, when its own `body_table` did not
     /// lead to them (the sheet or the project moved). Without such a project
@@ -229,14 +213,7 @@ impl Signex {
         let edit = crate::extension::EditKind::Edit;
         let lease = StepLease::of(self.refuse_if_project_leased(id, edit).is_none());
         if let Err(collision) = (self.document_state).take_updated_body(id, body, lease) {
-            let text = t!(
-                self.ui_state.i18n,
-                ids::PROJECT_BODIES_COLLISION,
-                "sheet" => file_label(sheet),
-                "ref" => collision.body_ref
-            )
-            .into_string();
-            crate::diagnostics::log_warning(text);
+            say_bodies_collision(self, sheet, collision.body_ref);
         }
     }
 }

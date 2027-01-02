@@ -12,8 +12,7 @@ use signex_types::image_asset::PendingImageCopy;
 use super::saves::{of_claiming_kind, of_holding_kind};
 use super::{kinds_claiming, sheet};
 use crate::app::document::DocumentKey;
-use crate::app::handlers::document_files::SaveRequest;
-use crate::app::state::{CommitBytes, DocumentState};
+use crate::app::state::{CommitBytes, DocumentState, SaveRequest};
 use crate::app::{Message, Signex, TabKind};
 
 /// Ask where the document of a tab, at a path, is saved as.

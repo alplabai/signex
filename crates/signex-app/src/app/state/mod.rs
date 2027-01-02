@@ -154,6 +154,7 @@ mod sheet_in_view_tests;
 pub(crate) mod sheet_prefixes;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+mod sheet_save;
 pub(crate) mod sheet_stamp;
 mod sheet_steps;
 mod sheet_symbol_files;
@@ -268,10 +269,13 @@ pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SaveP
 pub(crate) use save_start::{Check, SaveStart, save_order};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
+pub(crate) use sheet_save::{
+    PlannedSheetSave, SaveAnswers, SaveRequest, SaveTurn, SheetSaveStep, SheetSaveWrite,
+};
 pub(crate) use sheet_steps::typed_value_was_the_step;
 pub use signex_types::path_key::CaseFold;
-pub(crate) use spelling_save::{SpellingGuard, WaitedSave, waited_save};
-pub(crate) use step_lease::StepLease;
+pub(crate) use spelling_save::{WaitedSave, names_own_file, waited_save};
+pub(crate) use step_lease::{AskLease, StepLease};
 pub use tab_placements::{TabPlacements, default_placement};
 pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};

@@ -7,12 +7,13 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use super::save_start::may_save_start;
+use super::sheet_save::begin_sheet_save;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
 use crate::app::state::library_entry::is_inside_project;
-use crate::app::state::{FileListing, SaveCause, save_order};
+use crate::app::state::{FileListing, SaveCause, SaveRequest, SaveTurn, save_order};
 
 /// Messages trims an entry to this many bytes.
 const MESSAGES_ENTRY_BYTES: usize = 160;
@@ -423,12 +424,7 @@ fn save_sheet_pcb_and_project(
     if let Some(path) = plan.sheet {
         // Another spelling of this file held open must not be overwritten
         // by this write (#1447).
-        match app.guard_spelling_save(&path, asked_by.clone())? {
-            super::dir_case::SaveGuard::Clear => {
-                saves.push(app.begin_schematic_save_asked(path, asked_by.clone())?);
-            }
-            super::dir_case::SaveGuard::Waiting(probe) => saves.push(probe),
-        }
+        saves.push(begin_sheet_path_save(app, &path, asked_by.clone())?);
     }
     if let Some(path) = plan.board {
         match app.begin_pcb_save_asked(path, asked_by.clone()) {
@@ -525,12 +521,8 @@ pub(crate) fn begin_sheet_path_save(
     path: &std::path::Path,
     asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
-    match app.guard_spelling_save(path, asked_by.clone())? {
-        super::dir_case::SaveGuard::Clear => {
-            app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
-        }
-        super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
-    }
+    let request = SaveRequest::plain(path.to_path_buf(), asked_by, SaveTurn::Guarded);
+    begin_sheet_save(app, request)
 }
 
 fn save_active_document_as(

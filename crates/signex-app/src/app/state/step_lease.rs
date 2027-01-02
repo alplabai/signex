@@ -34,6 +34,10 @@ impl StepLease {
     }
 }
 
+/// Asks the lease hook about the edit of one document, for an operation that
+/// knows only on its way which document it changes.
+pub(crate) type AskLease<'a> = &'a dyn Fn(&DocumentState, &Path) -> StepLease;
+
 impl DocumentState {
     /// The documents a step of `group` is asked for: `in_view`, the sheet
     /// the person looks at, then every member the group names.

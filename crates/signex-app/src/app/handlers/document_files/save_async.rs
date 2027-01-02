@@ -9,40 +9,18 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::save_port::{SaveRoute, SheetSave};
 use super::save_start::may_save_start;
-use crate::app::engine_ids::app_ids;
-use crate::app::images::reencode::Reencode;
+use super::sheet_save::begin_sheet_save;
 use crate::app::path_ops::PathOpId;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
-use crate::app::state::{DiskCheck, SaveEnd, save_order};
+use crate::app::state::{SaveEnd, SaveRequest, SaveTurn, save_order};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
-
-/// One save of a sheet or a board as it was asked.
-pub(crate) struct SaveRequest {
-    target: PathBuf,
-    /// The sheet's own path, under a Save As.
-    save_as_from: Option<PathBuf>,
-    check: DiskCheck,
-    asked_by: Subject,
-    /// Path operations registered from this mark on wait for the save
-    /// (write-ledger M1).
-    queued_before: Option<PathOpId>,
-}
-
-/// A sheet encoded for one save.
-struct EncodedSheet {
-    bytes: Vec<u8>,
-    revision: u64,
-    /// Names a picture copy that took a free name; `None` when no copy is
-    /// owed.
-    reencode: Option<Reencode>,
-}
 
 impl Signex {
     /// Snapshot the engine behind `save_as_from` (or `target` for a plain
@@ -90,19 +68,6 @@ impl Signex {
         begin_sheet_save_as(self, from, target, asked_by)
     }
 
-    /// [`Self::begin_schematic_save_asked`] of a save that was queued behind
-    /// a store write while path operation ids below `queued_before` were
-    /// pending: an operation registered after it waits for it instead of
-    /// refusing it (write-ledger M1).
-    pub(crate) fn begin_schematic_save_queued(
-        &mut self,
-        target: PathBuf,
-        asked_by: Subject,
-        queued_before: PathOpId,
-    ) -> Result<Task<Message>> {
-        begin_schematic_save_queued(self, target, asked_by, queued_before)
-    }
-
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
     /// when its dirty tab closed) and return the task that writes it
     /// atomically to its `.snxpcb`. `Ok(None)` means there is nothing to
@@ -124,7 +89,10 @@ impl Signex {
         self.begin_pcb_save_asked(path, self.window_subject())
     }
 
-    /// The PCB twin of [`Self::begin_schematic_save_queued`].
+    /// [`Self::begin_pcb_save_asked`] of a save that was queued behind a
+    /// store write while path operation ids below `queued_before` were
+    /// pending: an operation registered after it waits for it instead of
+    /// refusing it (write-ledger M1).
     pub(crate) fn begin_pcb_save_queued(
         &mut self,
         path: PathBuf,
@@ -248,17 +216,14 @@ fn begin_schematic_save(
 ) -> Result<Task<Message>> {
     let request = SaveRequest {
         save_as_from,
-        ..SaveRequest::plain(target, app.window_subject())
+        ..SaveRequest::plain(target, app.window_subject(), SaveTurn::Direct)
     };
-    begin_schematic_save_checked(app, request)
+    begin_sheet_save(app, request)
 }
 
 fn begin_schematic_save_unchecked(app: &mut Signex, target: PathBuf) -> Result<Task<Message>> {
-    let request = SaveRequest {
-        check: DiskCheck::Overwrite,
-        ..SaveRequest::plain(target, app.window_subject())
-    };
-    begin_schematic_save_checked(app, request)
+    let person = app.window_subject();
+    begin_sheet_save(app, SaveRequest::overwriting(target, person))
 }
 
 fn begin_schematic_save_asked(
@@ -266,20 +231,8 @@ fn begin_schematic_save_asked(
     target: PathBuf,
     asked_by: Subject,
 ) -> Result<Task<Message>> {
-    begin_schematic_save_checked(app, SaveRequest::plain(target, asked_by))
-}
-
-fn begin_schematic_save_queued(
-    app: &mut Signex,
-    target: PathBuf,
-    asked_by: Subject,
-    queued_before: PathOpId,
-) -> Result<Task<Message>> {
-    let request = SaveRequest {
-        queued_before: Some(queued_before),
-        ..SaveRequest::plain(target, asked_by)
-    };
-    begin_schematic_save_checked(app, request)
+    let request = SaveRequest::plain(target, asked_by, SaveTurn::Direct);
+    begin_sheet_save(app, request)
 }
 
 fn begin_sheet_save_as(
@@ -288,16 +241,7 @@ fn begin_sheet_save_as(
     target: PathBuf,
     asked_by: Subject,
 ) -> Result<Task<Message>> {
-    let is_own_file = app.is_save_as_onto_own_file(&from, &target);
-    let request = SaveRequest {
-        check: if is_own_file {
-            DiskCheck::CompareWritingMissing
-        } else {
-            DiskCheck::Compare
-        },
-        save_as_from: (from != target).then_some(from),
-        ..SaveRequest::plain(target, asked_by)
-    };
+    let request = SaveRequest::save_as(from, target, asked_by);
     (save_as_of(&request.target)?.begin)(app, request)
 }
 
@@ -307,60 +251,7 @@ pub(crate) fn begin_board_save_as(app: &mut Signex, request: SaveRequest) -> Res
     Ok(begun.unwrap_or_else(Task::none))
 }
 
-impl SaveRequest {
-    /// A plain save of the sheet at `target`, as Ctrl+S asks it.
-    fn plain(target: PathBuf, asked_by: Subject) -> Self {
-        Self {
-            target,
-            save_as_from: None,
-            check: DiskCheck::Compare,
-            asked_by,
-            queued_before: None,
-        }
-    }
-}
-
-/// Write a sheet, or the copy a Save As of one makes, as `request` asks.
-pub(crate) fn begin_schematic_save_checked(
-    app: &mut Signex,
-    request: SaveRequest,
-) -> Result<Task<Message>> {
-    let SaveRequest {
-        target,
-        save_as_from,
-        check,
-        asked_by,
-        queued_before,
-    } = request;
-    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
-    refuse_while_files_move(app, &source, &target, queued_before)?;
-    let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
-        SaveRoute::Store(store) => *store,
-        SaveRoute::Held(task) => return Ok(task),
-    };
-    let sheet = encode_sheet(app, &source, &target, save_as_from.is_some())?;
-    let renamed = sheet.reencode.as_ref().map(Reencode::renamed);
-    let docs = &app.document_state;
-    let expect = docs.save_expectation(check, &target, save_as_from.is_some());
-    let recorded = docs.recorded_version(expect, &source);
-    let image_copies = app.begin_image_copies(&source, &target);
-    let save = SheetSave {
-        target,
-        save_as_from,
-        bytes: sheet.bytes,
-        reencode: sheet.reencode,
-        revision: sheet.revision,
-        expect,
-        recorded,
-    };
-    // The write's token is taken here, before its picture copies run, so
-    // the quit waits for both, and its completion keeps the sheet unsaved
-    // while a copy is still owed (#3249).
-    let write = app.begin_store_write(store, save);
-    Ok(Signex::noting_renamed_copies(image_copies, renamed).chain(write))
-}
-
-/// Refuse a save while something moves either of its files: a rename or
+/// Refuse a board's save while something moves either of its files: a rename or
 /// delete that would recreate one or lose these bytes (#859), a project
 /// folder's move, or a checkout the write would race.
 fn refuse_while_files_move(
@@ -375,42 +266,12 @@ fn refuse_while_files_move(
     Ok(())
 }
 
-/// The bytes the sheet at `source` is saved to `target` as.
-fn encode_sheet(
-    app: &mut Signex,
-    source: &std::path::Path,
-    target: &std::path::Path,
-    is_save_as: bool,
-) -> Result<EncodedSheet> {
-    let refs_only = app.prepare_project_bodies(source, is_save_as);
-    let docs = &app.document_state;
-    let engine = (docs.engines.get(source))
-        .with_context(|| format!("no open schematic at {}", source.display()))?;
-    let measure = crate::schematic_runtime::text_width::live_extent_measure();
-    let form = docs.sheet_form((source, target), is_save_as, refs_only, &mut app_ids());
-    let bytes = (docs.encode_sheet(engine, &form, measure))
-        .with_context(|| format!("encode schematic {}", source.display()))?
-        .into_bytes();
-    // Picked images the sheet places are copied into the target's
-    // project before the write (#1116). The copies say which were renamed;
-    // the write encodes the sheet again so it names them, or is refused
-    // when it cannot (#3275).
-    let copies_owed = !app.image_copies_for_save(source, target).is_empty();
-    let reencode = copies_owed
-        .then(|| app.reencode_for(engine, form.is_copy(), &bytes, form.refs_only(), target));
-    Ok(EncodedSheet {
-        revision: engine.revision(),
-        bytes,
-        reencode,
-    })
-}
-
 fn begin_pcb_save_asked(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,
 ) -> Result<Option<Task<Message>>> {
-    begin_pcb_save_checked(app, SaveRequest::plain(path, asked_by))
+    begin_pcb_save_checked(app, SaveRequest::plain(path, asked_by, SaveTurn::Direct))
 }
 
 fn begin_pcb_save_queued(
@@ -419,19 +280,13 @@ fn begin_pcb_save_queued(
     asked_by: Subject,
     queued_before: PathOpId,
 ) -> Result<Option<Task<Message>>> {
-    let request = SaveRequest {
-        queued_before: Some(queued_before),
-        ..SaveRequest::plain(path, asked_by)
-    };
+    let request = SaveRequest::plain(path, asked_by, SaveTurn::Queued(queued_before));
     begin_pcb_save_checked(app, request)
 }
 
 fn begin_pcb_save_unchecked(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
-    let request = SaveRequest {
-        check: DiskCheck::Overwrite,
-        ..SaveRequest::plain(path, app.window_subject())
-    };
-    begin_pcb_save_checked(app, request)
+    let person = app.window_subject();
+    begin_pcb_save_checked(app, SaveRequest::overwriting(path, person))
 }
 
 fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Option<Task<Message>>> {
@@ -440,11 +295,11 @@ fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Opti
         save_as_from,
         check,
         asked_by,
-        queued_before,
+        turn,
     } = request;
     let is_save_as = save_as_from.is_some();
     let source = save_as_from.clone().unwrap_or_else(|| target.clone());
-    refuse_while_files_move(app, &source, &target, queued_before)?;
+    refuse_while_files_move(app, &source, &target, turn.queued_before())?;
     if !app.document_state.holds_pcb(&source) {
         anyhow::bail!("no open PCB at {}", source.display());
     }

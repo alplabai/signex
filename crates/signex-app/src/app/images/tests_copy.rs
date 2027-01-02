@@ -582,6 +582,21 @@ fn the_picture_is_copied_before_the_sheet_write_lands() {
     assert!(!is_dirty(&app, &sheet));
 }
 
+/// The write's token is taken when the save begins, before its copies run.
+#[test]
+fn the_save_holds_its_file_before_a_picture_is_copied() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        file,
+        ..
+    } = picked_into(project.path());
+    let _not_run = app.begin_schematic_save(sheet.clone(), None).unwrap();
+    assert!(app.document_state.document_saves.is_store_writing(&sheet));
+    assert!(!project.path().join(&file).exists(), "no copy ran yet");
+}
+
 /// Fails a barrier that never opens; never decides a pass.
 const WAIT_ENDS: std::time::Duration = std::time::Duration::from_secs(10);
 

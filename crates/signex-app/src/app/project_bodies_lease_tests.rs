@@ -10,9 +10,12 @@ use std::sync::{Arc, Mutex};
 use signex_types::project::write_project;
 use signex_types::schematic::{LibSymbol, SchematicSheet, Symbol};
 
-use crate::app::Signex;
+use crate::app::document_lease::LeaseHook;
 use crate::app::document_lease::tests::{LeaseBook, hold, holder_host, release};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::state::{RefsOnlySave, StepLease};
+use crate::app::{DocumentState, Signex};
+use crate::extension::EditKind;
 
 struct Rig {
     app: Signex,
@@ -91,6 +94,17 @@ fn asked_about_project(app: &Signex, book: &Arc<Mutex<LeaseBook>>) -> usize {
         .count()
 }
 
+/// What a save of `sheet` leaves to its project, the app's own hook asked.
+fn bodies_of_save(app: &mut Signex, sheet: &Path) -> Option<RefsOnlySave> {
+    let hook = LeaseHook::new(&app.extensions, &app.library, &app.ui_state.i18n);
+    let lease = |docs: &DocumentState, path: &Path| {
+        StepLease::of((hook.lease_refusal_line(docs, path, EditKind::Edit)).is_none())
+    };
+    (app.document_state
+        .bodies_of_sheet_save(sheet, false, &lease))
+    .expect("no collision")
+}
+
 #[test]
 fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     let Rig {
@@ -103,7 +117,7 @@ fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     let before = on_disk(&project_path(&app));
     let asked = asked_about_project(&app, &book);
     assert!(
-        app.prepare_project_bodies(&sheet, false).is_none(),
+        bodies_of_save(&mut app, &sheet).is_none(),
         "the sheet embeds"
     );
     assert_eq!(
@@ -116,7 +130,7 @@ fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     assert_eq!(on_disk(&project_path(&app)), before);
 
     release(&book);
-    app.prepare_project_bodies(&sheet, false);
+    bodies_of_save(&mut app, &sheet);
     assert_eq!(table_refs(&app), 1, "released, the save holds the body");
     // The table is what the hoist makes of the sheet: hoisting it again
     // changes nothing, and the file on disk does not hold it yet.

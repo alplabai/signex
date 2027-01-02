@@ -27,7 +27,7 @@ use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
-    apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
+    apply_sheet_saved_as, begin_sheet_path_save, begin_sheet_save, drop_unread_sheet,
     install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at,
     save_sheet_and_project,
 };
@@ -36,7 +36,7 @@ use crate::app::path_ops::PathOpId;
 use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveRequest, SaveTurn};
 use crate::app::undo_groups::step_group_sheets;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -61,7 +61,7 @@ pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     dialog_filter: ids::FILE_FILTER_SCHEMATIC,
     key: DocumentKey::Schematic,
     sets_active_path: true,
-    begin: begin_schematic_save_checked,
+    begin: begin_sheet_save,
     landed: apply_sheet_saved_as,
 };
 
@@ -713,13 +713,8 @@ pub(super) fn begin_waiting_save(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> anyhow::Result<Task<Message>> {
-    let target = path.to_path_buf();
-    match queued_before {
-        // Closed, and saved by the write it waited for: nothing to write.
-        Some(_) if !app.document_state.engines.contains_key(path) => Ok(Task::none()),
-        Some(before) => app.begin_schematic_save_queued(target, asked_by, before),
-        None => app.begin_schematic_save_asked(target, asked_by),
-    }
+    let turn = queued_before.map_or(SaveTurn::Direct, SaveTurn::Queued);
+    begin_sheet_save(app, SaveRequest::plain(path.to_path_buf(), asked_by, turn))
 }
 
 /// The sheet in `bytes`, a file's or a recovery copy's.
