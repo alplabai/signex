@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::{Footprint, FootprintFile};
+use signex_library::{Footprint, FootprintFile, FpGrid};
 use signex_types::pcb_options::MARK_COLORS;
 
 use crate::app::{FootprintDocument, Signex, TabInfo, TabKind};
@@ -55,6 +55,83 @@ fn app_with_four_grids(path: &Path) -> Signex {
         send(&mut app, FpGridMsg::Added);
     }
     app
+}
+
+/// An app on a footprint whose file is saved in `dir`, and that file.
+fn app_on_a_saved_footprint(dir: &Path) -> (Signex, PathBuf) {
+    let path = dir.join("saved.snxfpt");
+    let app = app_on_a_footprint(&path);
+    write(&path, &editor(&app, &path).draft.file);
+    (app, path)
+}
+
+fn write(path: &Path, file: &FootprintFile) {
+    std::fs::write(path, file.to_toml_string().expect("serialise")).expect("written");
+}
+
+fn on_disk(path: &Path) -> FootprintFile {
+    FootprintFile::from_bytes(&std::fs::read(path).expect("the file")).expect("it reads")
+}
+
+/// The file at `path` as another window saves it with a grid of its own.
+fn saved_by_another_window(path: &Path) -> FootprintFile {
+    let mut theirs = on_disk(path);
+    let mut grid = FpGrid::base();
+    grid.name = "Theirs".into();
+    theirs.grids = vec![grid, FpGrid::base()];
+    write(path, &theirs);
+    theirs
+}
+
+/// #4576: nothing but the grids changed, and the save writes them.
+#[test]
+fn a_grid_change_alone_is_saved() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_on_a_saved_footprint(dir.path());
+    send(&mut app, FpGridMsg::Added);
+    let ours = editor(&app, &path).draft.file.grids.clone();
+    assert_eq!(ours.len(), 2);
+    assert!(app.document_state.is_document_dirty(&path));
+
+    app.save_primitive_tab_blocking(&path).expect("saved");
+
+    assert_eq!(on_disk(&path).grids, ours);
+    assert!(!app.document_state.is_document_dirty(&path));
+}
+
+/// This editor left the grids alone: another window's stay.
+#[test]
+fn a_save_keeps_the_grids_another_window_saved() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_on_a_saved_footprint(dir.path());
+    let theirs = saved_by_another_window(&path);
+    let open = app.document_state.footprint_editors.get_mut(&path);
+    let open = open.expect("the editor");
+    open.draft.file.footprints[0].description = "edited here".into();
+    open.mark_dirty();
+
+    app.save_primitive_tab_blocking(&path).expect("saved");
+
+    let saved = on_disk(&path);
+    assert_eq!(saved.grids, theirs.grids);
+    assert_eq!(saved.footprints[0].description, "edited here");
+}
+
+/// Both changed the grids: the save stops and says so, as for a footprint.
+#[test]
+fn grids_changed_in_two_windows_are_a_conflict() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_on_a_saved_footprint(dir.path());
+    let theirs = saved_by_another_window(&path);
+    send(&mut app, FpGridMsg::Added);
+
+    let refused = app.save_primitive_tab_blocking(&path).unwrap_err();
+
+    let said = format!("{refused:#}");
+    let why = "Snap grids in saved.snxfpt changed on disk";
+    assert!(said.contains(why), "{said}");
+    assert_eq!(on_disk(&path).grids, theirs.grids);
+    assert!(app.document_state.is_document_dirty(&path));
 }
 
 #[test]

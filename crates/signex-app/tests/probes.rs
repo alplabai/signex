@@ -11,6 +11,7 @@ mod headless_entry;
 mod headless_fonts;
 mod headless_new_project;
 mod headless_pour_shape;
+mod headless_refusal_log_level;
 mod headless_session;
 mod headless_undo_group;
 mod window_boot_stack;

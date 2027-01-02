@@ -15,6 +15,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::{
     DiskCheck, DocumentState, FileSaveAnswers, FileSaveRequest, SaveExpect, SaveStep, StoreAnswers,
 };
+use crate::app::{TabInfo, TabKind};
 use crate::persist::ContentHash;
 
 /// A bound project with the job `fab.snxout` read from its file and changed
@@ -237,4 +238,111 @@ fn a_recovered_job_is_written_when_asked_and_never_run() {
     let ended = s.docs.output_job_save_ended(&job);
     assert_eq!(ended.next(true, true), None);
     assert!(!s.docs.has_output_job_save(&job));
+}
+
+impl Scene {
+    fn show_tab(&mut self) {
+        self.docs.tabs.push(TabInfo {
+            title: String::new(),
+            path: self.job.clone(),
+            project_id: None,
+            kind: TabKind::OutputJob,
+        });
+    }
+}
+
+/// Without its tab the draft was read for a command alone, and goes.
+#[test]
+fn a_written_job_matches_its_file_and_is_held_for_its_tab_alone() {
+    for has_tab in [true, false] {
+        let mut s = scene();
+        if has_tab {
+            s.show_tab();
+        }
+        let write = s.write(DiskCheck::Compare);
+        let next = s.docs.land_job_save(&s.job, Some((&write.job, write.hash)));
+        assert_eq!(next, None);
+        assert!(!s.docs.has_output_job_save(&s.job));
+        assert!(!s.docs.is_document_dirty(&s.job));
+        assert_eq!(s.docs.output_jobs.contains_key(&s.job), has_tab);
+        let baseline = s.docs.document_saves.baseline(&s.job);
+        assert_eq!(baseline, Some(write.hash));
+    }
+}
+
+#[test]
+fn a_job_changed_while_it_was_written_is_held_unsaved_and_written_again() {
+    let mut s = scene();
+    let write = s.write(DiskCheck::Compare);
+    s.held().folder = "later".into();
+    let queued = s.save(DiskCheck::Compare, &Answers::default());
+    assert!(matches!(queued, Ok(JobSaveStep::BehindOwnWrite)));
+
+    let next = s.docs.land_job_save(&s.job, Some((&write.job, write.hash)));
+    assert_eq!(next.expect("it goes on").asked_by, s.asked_by);
+    assert!(s.docs.is_document_dirty(&s.job));
+    assert_eq!(s.held().folder, "later");
+}
+
+/// The change that asked to be saved meanwhile was taken back: the file holds
+/// the draft, which goes with no tab to show it, and nothing is left to write.
+#[test]
+fn a_job_let_go_as_it_lands_is_not_written_again() {
+    let mut s = scene();
+    let write = s.write(DiskCheck::Compare);
+    let queued = s.save(DiskCheck::Compare, &Answers::default());
+    assert!(matches!(queued, Ok(JobSaveStep::BehindOwnWrite)));
+    let next = s.docs.land_job_save(&s.job, Some((&write.job, write.hash)));
+    assert_eq!(next, None);
+    assert!(!s.docs.output_jobs.contains_key(&s.job));
+}
+
+#[test]
+fn a_job_that_was_not_written_stays_unsaved_and_drops_the_save_behind_it() {
+    let mut s = scene();
+    let read = s.docs.document_saves.baseline(&s.job);
+    assert!(read.is_some(), "as it was read");
+    s.write(DiskCheck::Compare);
+    let queued = s.save(DiskCheck::Compare, &Answers::default());
+    assert!(matches!(queued, Ok(JobSaveStep::BehindOwnWrite)));
+
+    assert_eq!(s.docs.land_job_save(&s.job, None), None);
+    assert!(!s.docs.has_output_job_save(&s.job), "it can be saved again");
+    assert!(s.docs.is_document_dirty(&s.job));
+    assert_eq!(s.held().folder, "out");
+    assert_eq!(s.docs.document_saves.baseline(&s.job), read);
+}
+
+/// The record is the app's own write only over the file the draft was read
+/// from; over any other the next save still refuses.
+#[test]
+fn a_run_record_moves_the_baseline_only_from_the_file_that_was_read() {
+    let after = ContentHash::of(b"with the run");
+    for is_as_read in [true, false] {
+        let mut s = scene();
+        let read = s.docs.document_saves.baseline(&s.job).expect("read");
+        let other = ContentHash::of(b"another tool's");
+        let before = if is_as_read { read } else { other };
+        s.docs.output_job_record_begun(&s.job);
+        assert!(s.docs.is_output_job_recording(&s.job));
+        let next = s.docs.land_run_record(&s.job, Some((before, after)));
+        assert_eq!(next, None);
+        assert!(!s.docs.is_output_job_recording(&s.job));
+        let expected = if is_as_read { after } else { read };
+        let baseline = s.docs.document_saves.baseline(&s.job);
+        assert_eq!(baseline, Some(expected));
+    }
+}
+
+/// A record that failed lets the save go on all the same.
+#[test]
+fn a_save_waits_for_the_last_run_record() {
+    let mut s = scene();
+    s.docs.output_job_record_begun(&s.job);
+    s.docs.output_job_record_begun(&s.job);
+    let queued = s.save(DiskCheck::Compare, &Answers::default());
+    assert!(matches!(queued, Ok(JobSaveStep::BehindOwnWrite)));
+    assert_eq!(s.docs.land_run_record(&s.job, None), None, "one still runs");
+    let next = s.docs.land_run_record(&s.job, None);
+    assert_eq!(next.expect("it goes on").asked_by, s.asked_by);
 }

@@ -8,11 +8,13 @@
 //! is found by id, and a project that is gone is reported instead of guessed.
 
 use super::*;
+use crate::app::parent_reference_disk::ParentDiskOutcomes;
 use crate::app::path_ops::{
-    FileRenameDone, FileRenameKind, FileRenameRequest, ParentSheets, ReferencePlan, RenameIoError,
+    FileRenameDone, FileRenameKind, FileRenameRequest, ParentSheets, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::RenamedFile;
+use crate::app::state::file_rename::{ParentsFollow, RenameLanded};
 
 impl Signex {
     pub(crate) fn handle_file_renamed(&mut self, done: FileRenameDone) -> iced::Task<Message> {
@@ -32,92 +34,10 @@ impl Signex {
         report_file_rename_failure(self, request, error)
     }
 
-    fn owner_index(&self, request: &FileRenameRequest) -> Option<usize> {
-        owner_index(self, request)
-    }
-
     /// The file moved but its project was closed meanwhile, so the project
     /// record and the parent-sheet references cannot be updated.
     fn warn_project_closed_during_rename(&self, request: &FileRenameRequest) {
         warn_project_closed_during_rename(self, request)
-    }
-
-    fn apply_document_rename(
-        &mut self,
-        request: &FileRenameRequest,
-        plan: &ReferencePlan,
-        parents: ParentSheets,
-        parent_disk: &crate::app::parent_reference_disk::ParentDiskOutcomes,
-        patch: EntryPatch,
-    ) {
-        let owner_idx = self.owner_index(request);
-        if request.owner.is_some() && owner_idx.is_none() {
-            self.warn_project_closed_during_rename(request);
-        }
-        // Update in-memory project data (page list + schematic root);
-        // parent-sheet references are re-pointed through the engine
-        // below. The worker already re-pointed the saved `.snxprj` entry
-        // (#1821), so the move and the project commit together; only when
-        // the saved project had nothing to patch is the in-memory change
-        // left dirty for the user to save.
-        // Mutate the *owning* project's data, not the active project:
-        // renaming a sheet of project B while project A is active should
-        // still touch B. (#54)
-        if let Some(id) = request.owner
-            && let Some(renamed) =
-                (self.document_state).follow_renamed_file(id, &request.from, &request.to, &patch)
-        {
-            self.report_entry_patch(request, &renamed, patch);
-            if renamed.moved_prefix {
-                crate::diagnostics::log_info(format!(
-                    "The sheet prefix of {} now follows its new name; save the project to keep it.",
-                    request.to.display()
-                ));
-            }
-        }
-
-        // Update any open tabs + engine-map keys that pointed at the
-        // old path. Do this before `refresh_panel_ctx` so the tree
-        // rebuild sees the new filenames.
-        self.rekey_document(&request.from, &request.to);
-
-        self.commit_written_parents(
-            parent_disk,
-            &format!(
-                "Re-point sheet reference to {}",
-                request
-                    .to
-                    .file_name()
-                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-            ),
-            &request.asked_by,
-        );
-        if owner_idx.is_none() {
-            // The project closed meanwhile, but the saved parents already name
-            // the new file and a sheet another open project reaches may still
-            // hold an engine with the old name: follow on disk's side so
-            // memory equals disk and a later save cannot write the old name back.
-            let written = ReferencePlan {
-                rewrites: plan
-                    .rewrites
-                    .iter()
-                    .filter(|r| parent_disk.get(&r.parent).is_some_and(|d| d.is_written()))
-                    .cloned()
-                    .collect(),
-                ..Default::default()
-            };
-            self.apply_reference_rewrites(&written, parents, parent_disk);
-            return;
-        }
-        let outcome = self.apply_reference_rewrites(plan, parents, parent_disk);
-        if !outcome.is_clean() {
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename(
-                super::sheet_references::rename_incomplete_detail(
-                    &outcome.failed,
-                    &outcome.unchecked,
-                ),
-            ));
-        }
     }
 
     /// Tell the user what the rename wrote, or what a save of the project
@@ -160,26 +80,71 @@ fn handle_file_renamed(app: &mut Signex, done: FileRenameDone) -> iced::Task<Mes
         parents,
         parent_disk,
     } = done;
-    app.document_state.pending_path_ops.finish(request.id);
-    let patch = match result {
-        Ok(patch) => patch,
+    let landed = match (app.document_state).rename_landed(&request, result, &parent_disk) {
+        Ok(landed) => landed,
         Err(error) => {
             app.report_file_rename_failure(&request, &error);
             return iced::Task::none();
         }
     };
-    // The file moved on disk: a background read of it is out of date.
-    app.document_state.note_document_written_behind_engines();
-    match &request.kind {
-        FileRenameKind::Document(plan) => {
-            app.apply_document_rename(&request, plan, parents, &parent_disk, patch)
-        }
-    }
+    follow_document_rename(app, &request, landed, parents, &parent_disk);
     if app.dialog_targets(&request.from) {
         app.ui_state.rename_dialog = None;
     }
     app.refresh_panel_ctx();
     app.autosave_flush_moves()
+}
+
+/// The project lists the new name: say so, then move the open documents and
+/// the sheets that place the file to it.
+fn follow_document_rename(
+    app: &mut Signex,
+    request: &FileRenameRequest,
+    landed: RenameLanded,
+    parents: ParentSheets,
+    parent_disk: &ParentDiskOutcomes,
+) {
+    let was_closed = matches!(
+        landed.parents,
+        ParentsFollow::Written {
+            was_closed: true,
+            ..
+        }
+    );
+    if was_closed {
+        app.warn_project_closed_during_rename(request);
+    }
+    if let Some(renamed) = landed.renamed {
+        app.report_entry_patch(request, &renamed, landed.patch);
+        if renamed.moved_prefix {
+            crate::diagnostics::log_info(format!(
+                "The sheet prefix of {} now follows its new name; save the project to keep it.",
+                request.to.display()
+            ));
+        }
+    }
+    // Before `refresh_panel_ctx`, so the tree rebuild sees the new names.
+    app.rekey_document(&request.from, &request.to);
+    let new_name =
+        (request.to.file_name()).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    app.commit_written_parents(
+        parent_disk,
+        &format!("Re-point sheet reference to {new_name}"),
+        &request.asked_by,
+    );
+    let plan = match landed.parents {
+        ParentsFollow::All(plan) => plan,
+        ParentsFollow::Written { plan, .. } => {
+            app.apply_reference_rewrites(&plan, parents, parent_disk);
+            return;
+        }
+    };
+    let outcome = app.apply_reference_rewrites(&plan, parents, parent_disk);
+    if !outcome.is_clean() {
+        let detail =
+            super::sheet_references::rename_incomplete_detail(&outcome.failed, &outcome.unchecked);
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename(detail));
+    }
 }
 
 fn dialog_targets(app: &Signex, path: &std::path::Path) -> bool {
@@ -230,11 +195,6 @@ fn report_file_rename_failure(
             crate::app::state::untranslated(shown),
         ));
     }
-}
-
-fn owner_index(app: &Signex, request: &FileRenameRequest) -> Option<usize> {
-    let id = request.owner?;
-    app.document_state.projects.iter().position(|p| p.id == id)
 }
 
 fn warn_project_closed_during_rename(_app: &Signex, request: &FileRenameRequest) {

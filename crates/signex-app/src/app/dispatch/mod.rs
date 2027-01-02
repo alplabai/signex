@@ -260,6 +260,11 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 app.ui_state.main_window_opened = false;
                 return app.exit_once_exports_ended();
             }
+            // The quit closes every window: what this one showed stays as it
+            // was, and so does the saved layout (#4567).
+            if app.ui_state.quit_end.is_final() {
+                return Task::none();
+            }
             app.ui_state.forget_window_os_scale(id);
             app.forget_window_geometry(id);
             app.ui_state.forget_undocked_window_size(id);

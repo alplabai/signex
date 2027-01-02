@@ -488,6 +488,34 @@ mod closed_sheet {
         settle_task(&mut s.app, refused);
         assert!(caught.said_whole(&gone, "ERC quick fix not applied: sheet did not open (",));
     }
+
+    /// While a Save As writes `a.snxsch`, its old content is not opened from a
+    /// finding: a later save of that tab would replace the result (#4564).
+    #[test]
+    fn a_finding_does_not_open_its_sheet_while_a_save_writes_it() {
+        for press in [PanelMsg::FocusErcViolation(0), PanelMsg::ErcQuickFix(0)] {
+            let mut s = scene();
+            s.app.interaction_state.canvas.pending_fit.set(None);
+            let saves = &mut s.app.document_state.document_saves;
+            let _job = saves.begin(s.a.clone(), Vec::new());
+
+            let pressed = s.press(press);
+            settle_task(&mut s.app, pressed);
+
+            assert!(!s.has_tab(&s.a));
+            assert_eq!(s.app.document_state.active_path.as_ref(), Some(&s.top));
+            let top = s.app.document_state.engines[&s.top].document();
+            assert!(top.no_connects.is_empty());
+            let canvas = s.app.interaction_state.active_canvas();
+            assert!(canvas.selected.is_empty(), "nothing of a is selected");
+            assert!(canvas.pending_fit.get().is_none(), "the view stays");
+
+            s.app.document_state.document_saves.finish(&s.a);
+            let clicked = s.press(PanelMsg::FocusErcViolation(0));
+            settle_task(&mut s.app, clicked);
+            s.assert_shows(&s.a, s.part_of_a, AT_A);
+        }
+    }
 }
 
 // ---- net-level findings (#1364) ----

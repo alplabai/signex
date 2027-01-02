@@ -14,10 +14,11 @@ pub(crate) fn segment(editor: &FootprintDocument, unit: Unit, i18n: &I18n) -> Ac
     Activity::note(summary(editor, unit, i18n))
 }
 
-/// `mm` in `unit`; position (`signed`) keeps one more digit and its sign.
+/// `mm` in `unit`, with the main status bar's decimals (#4038); a position
+/// (`signed`) keeps its sign.
 fn length(mm: f64, unit: Unit, signed: bool) -> String {
     let (value, digits) = match unit {
-        Unit::Mm => (mm, if signed { 3 } else { 2 }),
+        Unit::Mm => (mm, 3),
         Unit::Mil => (mm / 0.0254, 1),
         Unit::Inch => (mm / 25.4, 4),
         Unit::Micrometer => (mm * 1000.0, 0),
@@ -29,7 +30,7 @@ fn length(mm: f64, unit: Unit, signed: bool) -> String {
     }
 }
 
-/// "Pad 1 — 1.55 × 0.60 mm @ (-2.700, +1.905)" for the primary selected
+/// "Pad 1 — 1.550 × 0.600 mm @ (-2.700, +1.905)" for the primary selected
 /// pad, else "8 pads". The bar names state only, no key hints (#2262).
 fn summary(editor: &FootprintDocument, unit: Unit, i18n: &I18n) -> String {
     let state = &editor.gui.state;
@@ -95,9 +96,17 @@ mod tests {
         let mut editor = editor_with_pads(2);
         editor.gui.state.selected_pad = Some(0);
         let shown = segment(&editor, Unit::Mm, &i18n()).text;
-        for part in ["1", "1.55", "0.60", "-2.700", "+1.905"] {
+        for part in ["1", "1.550", "0.600", "-2.700", "+1.905"] {
             assert!(shown.contains(part), "{part} missing from {shown}");
         }
+    }
+
+    #[test]
+    fn a_pad_size_in_mm_has_the_main_status_bars_three_decimals() {
+        // #4038: sizes read with the same 3 decimals as the X / Y beside them.
+        assert_eq!(length(1.55, Unit::Mm, false), "1.550");
+        assert_eq!(length(0.6, Unit::Mm, false), "0.600");
+        assert_eq!(length(-2.7, Unit::Mm, true), "-2.700");
     }
 
     #[test]

@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::Subject;
 use signex_types::block_diagram::parse_block_diagram;
 
-use super::{FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart};
+use super::{FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, plan_file_edit};
 use crate::app::Signex;
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::{CaseFold, FileSaveAnswers, ProjectId, SaveCause, StoreAnswers};
+use crate::app::state::{
+    CaseFold, FileSaveAnswers, ProjectId, SaveCause, SaveExpect, StoreAnswers,
+};
 use crate::app::{DocumentState, SymbolDocument};
 use crate::persist::ContentHash;
 
@@ -168,6 +170,122 @@ fn a_commands_write_is_refused_where_another_write_would_wait() {
     let why = said(docs.admit_command_write(&path, &asked_by, FREE));
     assert!(why.contains("run the command again"), "{why}");
     assert!(docs.take_waiting_file_writes().is_empty(), "it never waits");
+}
+
+fn store(has_store: bool, is_binding: &fn(ProjectId) -> bool) -> StoreAnswers<'_> {
+    StoreAnswers {
+        has_store,
+        is_binding,
+    }
+}
+
+/// Without a store nothing is asked; then the admission's own refusal
+/// stands, and only an unbound folder whose bind runs is told to wait.
+#[test]
+fn a_read_before_an_edit_names_the_store_then_a_bind_that_still_runs() {
+    let (docs, asked_by, path) = unbound();
+    let read = |has_store, binds: fn(ProjectId) -> bool| {
+        said(docs.admit_file_read(&path, &asked_by, store(has_store, &binds)))
+    };
+    let why = read(false, BINDING);
+    assert!(why.contains("no document store is installed"), "{why}");
+    let why = read(true, BINDING);
+    assert!(why.contains("has not finished; run the command"), "{why}");
+    let why = read(true, FREE);
+    assert!(why.contains("is not bound for writing"), "{why}");
+
+    let dir = tempfile::tempdir().expect("dir");
+    let (app, asked_by, path) = bound(dir.path());
+    let docs = &app.document_state;
+    let admitted = docs.admit_file_read(&path, &asked_by, store(true, &FREE));
+    assert!(admitted.is_ok());
+    // Bound already, its opening not over yet.
+    let why = said(docs.admit_file_read(&path, &asked_by, store(true, &BINDING)));
+    assert!(why.contains("has not finished; run the command"), "{why}");
+}
+
+#[test]
+fn an_edit_is_written_only_over_the_version_it_was_made_from() {
+    let path = Path::new("/w/foo/a.snxblk");
+    let edit = |mut bytes: Vec<u8>| {
+        bytes.push(b'!');
+        Ok(bytes)
+    };
+    let planned = plan_file_edit(path, Some(b"mine".to_vec()), edit).expect("planned");
+    let before = ContentHash::of(b"mine");
+    assert_eq!(planned.bytes, b"mine!");
+    assert_eq!(planned.expect, SaveExpect::Seen(Some(before)));
+    assert_eq!(planned.versions, (before, ContentHash::of(b"mine!")));
+
+    let gone = plan_file_edit(path, None, |_| panic!("there is nothing to edit"));
+    assert_eq!(gone, Err("/w/foo/a.snxblk is not there".into()));
+    let refused = plan_file_edit(path, Some(Vec::new()), |_| Err("no row".into()));
+    assert_eq!(refused, Err("no row".into()));
+}
+
+#[test]
+fn an_operation_names_its_project_then_the_store_then_the_bind_then_the_folder() {
+    let (docs, asked_by, _) = unbound();
+    let id = docs.projects[0].id;
+    let outside = Path::new("/elsewhere/a.snxsch");
+    let plan = |id, has_store, binds: fn(ProjectId) -> bool| {
+        said(docs.plan_path_op(id, outside, asked_by.clone(), store(has_store, &binds)))
+    };
+    let why = plan(ProjectId::test_id(99), false, BINDING);
+    assert!(why.contains("is not open any more"), "{why}");
+    let why = plan(id, false, BINDING);
+    assert!(why.contains("no document store is installed"), "{why}");
+    let why = plan(id, true, BINDING);
+    assert!(why.contains("is still being bound"), "{why}");
+    let why = plan(id, true, FREE);
+    assert!(why.contains("is not bound for writing"), "{why}");
+
+    let dir = tempfile::tempdir().expect("dir");
+    let (app, asked_by, path) = bound(dir.path());
+    let docs = &app.document_state;
+    let id = docs.projects[0].id;
+    let why = said(docs.plan_path_op(id, outside, asked_by.clone(), store(true, &FREE)));
+    assert!(why.contains("outside the project folder"), "{why}");
+    let planned = docs.plan_path_op(id, &path, asked_by, store(true, &FREE));
+    assert_eq!(planned.expect("planned").folder, docs.projects[0].dir());
+}
+
+/// What undoes an operation runs in the folder it began in, also for a
+/// project that is closed by now.
+#[test]
+fn an_undo_does_not_ask_whether_its_project_is_open() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, asked_by, path) = bound(dir.path());
+    let docs = &mut app.document_state;
+    let id = docs.projects[0].id;
+    let folder = docs.projects[0].dir().to_path_buf();
+    docs.projects.clear();
+    let undo = docs.plan_path_op_in(id, folder, &path, asked_by.clone(), store(true, &FREE));
+    assert!(undo.is_ok());
+    let again = said(docs.plan_path_op(id, &path, asked_by, store(true, &FREE)));
+    assert!(again.contains("is not open any more"), "{again}");
+}
+
+#[test]
+fn a_delete_needs_its_own_grant_beside_the_folders() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (app, person, _) = bound(dir.path());
+    let docs = &app.document_state;
+    let id = docs.projects[0].id;
+    let (folder, _grant) = docs
+        .plan_path_delete(id, &person, store(true, &FREE))
+        .expect("planned");
+    assert_eq!(folder.folder, docs.projects[0].dir());
+
+    let agent = app.agent_subject();
+    let file = docs.projects[0].path.clone();
+    let rename = docs.plan_path_op(id, &file, agent.clone(), store(true, &FREE));
+    assert!(rename.is_ok(), "an agent renames");
+    let why = said(docs.plan_path_delete(id, &agent, store(true, &FREE)));
+    assert!(why.contains("it was not admitted"), "{why}");
+
+    let why = said(docs.plan_path_delete(id, &person, store(true, &BINDING)));
+    assert!(why.contains("is still being bound"), "{why}");
 }
 
 #[test]

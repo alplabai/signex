@@ -142,6 +142,10 @@ impl Signex {
                     .flatten()
             })
             .ok_or(AssignRefusal::NoSchematic)?;
+        // Nothing refuses any more, and the sheets are copied next.
+        self.apply_text_edit();
+        let ds = &self.document_state;
+        let owner = project.and_then(|id| ds.project_by_id(id));
         // Only this project's open sheets are copied for the worker (another
         // project's are never read), and a loose sheet's own.
         let open_paths: Vec<PathBuf> = ds
@@ -160,7 +164,6 @@ impl Signex {
             active: ds.active_path.clone(),
             fold: crate::app::state::project_case::fold_of(owner),
         };
-        self.interaction_state.editing_text = None;
         self.interaction_state.context_menu = None;
         self.ui_state.assign_footprints_reads += 1;
         let generation = self.ui_state.assign_footprints_reads;

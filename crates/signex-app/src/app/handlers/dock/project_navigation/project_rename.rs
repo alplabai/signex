@@ -259,6 +259,9 @@ impl Signex {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
         }
+        // Held by project: its next recovery copy is named by the new path,
+        // as the one that moved above.
+        self.document_state.follow_notebook_folder(job.project_id);
         let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
         self.document_state
             .follow_moved_file(&renamed_in_old_dir, &job.new_project_file());
@@ -320,6 +323,7 @@ fn handle_project_rename_submit(
     // A rename or delete still running under the project's folder (or of
     // the project file) would be moved from under its worker (#859).
     if let Err(refusal) = app
+        .document_state
         .refuse_rename_overlap(&state.target_path, &new_prj)
         .and_then(|()| {
             app.refuse_start_while_path_op(&dir, "renamed")

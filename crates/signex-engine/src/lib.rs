@@ -74,6 +74,7 @@ mod timing_frames;
 mod transform;
 
 mod dxf_plane;
+mod dxf_units;
 mod exec;
 mod find;
 mod find_similar;
@@ -756,6 +757,8 @@ impl Engine {
                         .patch_pair
                         .is_none_or(|pair| pair.document.intersects(DocumentPatch::ELECTRICAL))
             }
+            // A turn refused on its result put the sheet back whole (#4028).
+            Err(EngineError::TransformOutOfRange) => false,
             Err(_) => true,
         };
         if touches {
@@ -1022,7 +1025,10 @@ impl Engine {
             self.notices.push(notice);
         }
         self.note_command_result(&result);
-        if result.as_ref().is_ok_and(|done| !done.changed) {
+        // A turn refused on its result put the sheet back (#4028).
+        if result.as_ref().is_ok_and(|done| !done.changed)
+            || matches!(result, Err(EngineError::TransformOutOfRange))
+        {
             self.restore_revision(mark);
         }
         result

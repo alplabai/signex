@@ -10,7 +10,7 @@ use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
 use crate::app::engine_ids::app_ids;
 use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
-use crate::app::state::{FileOpen, NoTabOpen, ProjectOpen, companion_project, held_by_run};
+use crate::app::state::{CompanionOpen, FileOpen, NoTabOpen, ProjectOpen, held_by_run};
 use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
@@ -179,13 +179,6 @@ impl Signex {
         finish_open_without_read(self, path)
     }
 
-    /// Is the companion `.snxprj` being moved or rewritten? Then this sheet
-    /// opens without its project, and the Messages panel says why instead of
-    /// blaming a parse failure.
-    fn companion_project_is_busy(&self, companion: &std::path::Path) -> bool {
-        companion_project_is_busy(self, companion)
-    }
-
     /// Activate the tab that owns `path`, if any. Returns whether one exists.
     pub(crate) fn activate_tab_for_path(&mut self, path: &std::path::Path) -> bool {
         activate_tab_for_path(self, path)
@@ -228,7 +221,6 @@ fn handle_document_file_opened(app: &mut Signex, path: Option<PathBuf>) -> iced:
 }
 
 fn open_path_reported(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>, String> {
-    app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
 
     app.open_document_path(path.clone()).map_err(|error| {
@@ -261,7 +253,6 @@ fn start_new_project(
     path: PathBuf,
     plan: NewProjectPlan,
 ) -> Result<iced::Task<Message>, String> {
-    app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
     // A create command names its path here, not in an operand (#4064).
     app.document_state.bind_command_refusal(&path);
@@ -725,32 +716,30 @@ fn is_open_result_superseded<T, E>(
     true
 }
 
+/// Why the sheet or board at `path` was not opened while a save of it runs.
+pub(crate) fn still_saving(path: &std::path::Path) -> String {
+    format!(
+        "A save to that file (or a case variant of its name) is still running, \
+         so it was not opened; try again once it finishes: {}",
+        super::save::file_label(path)
+    )
+}
+
+/// Say [`still_saving`] in Messages.
+pub(crate) fn say_still_saving(path: &std::path::Path) {
+    crate::diagnostics::log_warning(format!("[open] {}", still_saving(path)));
+}
+
 fn finish_open_without_read(app: &mut Signex, path: &std::path::Path) -> Result<bool> {
     match app.document_state.plan_file_open(path)? {
         FileOpen::ShowTab => {
             app.activate_tab_for_path(path);
         }
-        FileOpen::BeingSaved => crate::diagnostics::log_warning(format!(
-            "[open] A save to that file (or a case variant of its name) is still running, \
-                 so it was not opened; try again once it finishes: {}",
-            super::save::file_label(path)
-        )),
+        FileOpen::BeingSaved => say_still_saving(path),
         FileOpen::AlreadyReading => {}
         FileOpen::WithItsProject => return Ok(false),
     }
     Ok(true)
-}
-
-fn companion_project_is_busy(app: &Signex, companion: &std::path::Path) -> bool {
-    match app.refuse_start_while_path_op(companion, "opened") {
-        Ok(()) => false,
-        Err(refusal) => {
-            crate::diagnostics::log_warning(format!(
-                "{refusal} The sheet opens without its project."
-            ));
-            true
-        }
-    }
 }
 
 fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
@@ -770,16 +759,18 @@ fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
 /// unparseable project file does not keep the document shut. The task holds
 /// its cold `.snxlib` mounts (#99 part 2c).
 fn open_companion_project(app: &mut Signex, path: &std::path::Path) -> iced::Task<Message> {
-    let Some(companion) = companion_project(path) else {
-        return iced::Task::none();
-    };
-    if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
-        match app.load_or_activate_project(&companion) {
+    match (app.document_state).plan_companion_open(path, is_nothing_at) {
+        CompanionOpen::NoProject => {}
+        // Said here, so that a parse failure is not blamed.
+        CompanionOpen::Busy(refusal) => crate::diagnostics::log_warning(format!(
+            "{refusal} The sheet opens without its project."
+        )),
+        CompanionOpen::Load(companion) => match app.load_or_activate_project(&companion) {
             Ok((_, mount_task)) => return mount_task,
             Err(error) => {
                 crate::diagnostics::log_error("Failed to load companion project", &error);
             }
-        }
+        },
     }
     iced::Task::none()
 }

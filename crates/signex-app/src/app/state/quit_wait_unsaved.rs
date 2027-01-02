@@ -6,10 +6,11 @@
 //! that changed, or a newly kept shortcuts draft. What was already unsaved
 //! and unchanged was answered (Discard All) or there was nothing to answer,
 //! so the quit does not ask about it again. The Exit confirm keeps the same
-//! mark of what it shows, for its Discard All (#3996).
+//! mark of what it shows, for its Discard All (#3996), and the Close Project
+//! and Close Library prompts one of what they list (#4561).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_library::{ComponentRow, SimModel};
 use signex_sketch::SketchData;
@@ -58,10 +59,24 @@ impl QuitWaitUnsaved {
     /// sketch other than its own, or a kept shortcuts draft it did not have.
     /// Work that went (saved, or discarded) is no change.
     pub(crate) fn changed_by(&self, now: &QuitWaitUnsaved) -> bool {
-        let file_changed = (now.files.iter()).any(|(path, rev)| self.files.get(path) != Some(rev));
+        let file_changed = (now.files.keys()).any(|path| self.file_changed_by(now, path));
         let row_changed = (now.rows.iter()).any(|(at, work)| self.rows.get(at) != Some(work));
         let sketch_changed = now.owed_sketch.is_some() && now.owed_sketch != self.owed_sketch;
         file_changed || row_changed || sketch_changed || (now.keymap_draft && !self.keymap_draft)
+    }
+
+    /// [`Self::changed_by`] for the file at `path` alone. A file this mark
+    /// does not have counts as changed.
+    pub(crate) fn file_changed_by(&self, now: &QuitWaitUnsaved, path: &Path) -> bool {
+        (now.files.get(path)).is_some_and(|revision| self.files.get(path) != Some(revision))
+    }
+
+    /// Whether a prompt's Discard '<project>' asks again: one of the `files`
+    /// it drops was edited since the prompt was marked (#4561). With no mark
+    /// nothing says they are as shown, so it asks.
+    pub(crate) fn is_any_edited_behind(mark: Option<Self>, now: &Self, files: &[PathBuf]) -> bool {
+        let mark = mark.unwrap_or_default();
+        files.iter().any(|path| mark.file_changed_by(now, path))
     }
 
     /// Whether anything is unsaved.
@@ -140,6 +155,21 @@ mod tests {
     fn a_moved_revision_is_a_change() {
         let mark = files(&[("a.snxsch", Some(3))]);
         assert!(mark.changed_by(&files(&[("a.snxsch", Some(9))])));
+    }
+
+    /// Discard '<project>' looks only at the files it drops, and asks with no
+    /// mark (#4561).
+    #[test]
+    fn a_discard_of_some_files_asks_only_for_an_edit_of_those() {
+        let mark = files(&[("p.snxprj", Some(3)), ("a.snxsch", Some(4))]);
+        let now = files(&[("p.snxprj", Some(3)), ("a.snxsch", Some(9))]);
+        let asks = |mark: Option<&QuitWaitUnsaved>, path: &str| {
+            QuitWaitUnsaved::is_any_edited_behind(mark.cloned(), &now, &[PathBuf::from(path)])
+        };
+        assert!(!asks(Some(&mark), "p.snxprj"));
+        assert!(asks(Some(&mark), "a.snxsch"));
+        assert!(asks(None, "p.snxprj"));
+        assert!(!asks(Some(&mark), "saved.snxprj"));
     }
 
     #[test]

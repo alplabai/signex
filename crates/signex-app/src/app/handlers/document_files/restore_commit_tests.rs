@@ -24,9 +24,33 @@ pub(super) fn commit_revision(dir: &Path, path: &Path, text: &str) -> String {
         .to_string()
 }
 
+/// The editor of the file at `path`, as opening it in a tab of `kind` leaves
+/// it. A file of another kind, or one that does not parse, opens none.
+pub(super) fn open_editor(app: &mut Signex, path: &Path, kind: &TabKind) {
+    use signex_library::{FootprintFile, SymbolFile};
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let key = path.to_path_buf();
+    match kind {
+        TabKind::FootprintEditor(_) => {
+            if let Ok(file) = FootprintFile::from_bytes(&bytes) {
+                let editor = crate::app::FootprintDocument::new(key.clone(), file);
+                app.document_state.footprint_editors.insert(key, editor);
+            }
+        }
+        TabKind::SymbolEditor(_) => {
+            if let Ok(file) = SymbolFile::from_bytes(&bytes) {
+                let editor = crate::app::SymbolDocument::new(key.clone(), file);
+                app.document_state.symbol_editors.insert(key, editor);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn open_tab(dir: &Path, path: &Path, kind: TabKind) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.document_state.projects[0].data.enable_git = true;
+    open_editor(&mut app, path, &kind);
     app.document_state.tabs.push(TabInfo {
         title: "part".into(),
         path: path.to_path_buf(),
@@ -293,72 +317,69 @@ fn a_repaired_footprint_restore_stays_dirty_and_the_later_save_is_committed_too(
     );
 }
 
-fn assert_failed_reload_blocks_save(
-    app: &mut Signex,
-    dir: &Path,
-    path: &Path,
-    restored: &str,
-    log_before: usize,
-) {
-    let card = app
-        .document_view
-        .error_notice
-        .as_ref()
-        .expect("restore card");
-    let card = format!("{card:?}");
-    assert!(card.contains("not committed to version control"), "{card}");
-    assert!(card.contains("restore a different revision"), "{card}");
-    assert!(!app.document_state.footprint_editors.contains_key(path));
-    assert!(!app.document_state.symbol_editors.contains_key(path));
-    assert!(!app.document_state.engines.contains_key(path));
-    assert!(app.document_state.version_queue.queued().is_empty());
-    assert!(app.document_state.version_queue.files().next().is_none());
-    assert!(!app.document_state.is_document_dirty(path));
-    assert!(
-        !app.document_state
-            .is_document_dirty(&app.document_state.tabs[0].path)
-    );
+/// A version that does not parse changes neither the file nor the open
+/// editor, nothing is committed, and a later save writes nothing of it.
+fn assert_version_refused(app: &mut Signex, dir: &Path, path: &Path, held: &str, before: usize) {
+    let card = restore_card(app);
+    assert!(card.contains("could not be parsed"), "{card}");
+    assert!(card.contains("the file was left as it is"), "{card}");
+    let docs = &app.document_state;
+    let is_open =
+        docs.footprint_editors.contains_key(path) || docs.symbol_editors.contains_key(path);
+    assert!(is_open, "the editor stays");
+    assert!(!docs.is_document_dirty(path));
+    assert!(docs.version_queue.files().next().is_none());
+    assert_eq!(std::fs::read_to_string(path).expect("read"), held);
     // Ctrl+S, then the write task as the iced runtime runs it.
     let save = app.update(Message::File(FileMsg::Save));
     run_task(app, save);
-    assert_eq!(std::fs::read_to_string(path).expect("read"), restored);
-    assert!(app.document_state.version_queue.queued().is_empty());
-    assert_eq!(log_len(dir), log_before, "no restore commit");
+    assert_eq!(std::fs::read_to_string(path).expect("read"), held);
+    assert_eq!(log_len(dir), before, "no restore commit");
 }
 
 #[test]
-fn a_footprint_restore_that_fails_to_reload_keeps_the_restored_bytes() {
+fn a_footprint_version_that_does_not_parse_is_not_restored() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("part.snxfpt");
     let sha = commit_revision(dir.path(), &path, "not a footprint");
-    commit_revision(dir.path(), &path, &footprint_text("new"));
+    let held = footprint_text("new");
+    commit_revision(dir.path(), &path, &held);
     let mut app = open_tab(dir.path(), &path, TabKind::FootprintEditor(path.clone()));
-    let file =
-        signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("new"));
-    app.document_state.footprint_editors.insert(
-        path.clone(),
-        crate::app::FootprintDocument::new(path.clone(), file),
-    );
     let before = log_len(dir.path());
     restore(&mut app, &sha);
-    assert_failed_reload_blocks_save(&mut app, dir.path(), &path, "not a footprint", before);
+    assert_version_refused(&mut app, dir.path(), &path, &held, before);
 }
 
 #[test]
-fn a_symbol_restore_that_fails_to_reload_keeps_the_restored_bytes() {
+fn a_symbol_version_that_does_not_parse_is_not_restored() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("part.snxsym");
     let sha = commit_revision(dir.path(), &path, "not a symbol");
-    commit_revision(dir.path(), &path, &symbol_text("new"));
+    let held = symbol_text("new");
+    commit_revision(dir.path(), &path, &held);
     let mut app = open_tab(dir.path(), &path, TabKind::SymbolEditor(path.clone()));
-    let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("new"));
-    app.document_state.symbol_editors.insert(
-        path.clone(),
-        crate::app::SymbolDocument::new(path.clone(), file),
-    );
     let before = log_len(dir.path());
     restore(&mut app, &sha);
-    assert_failed_reload_blocks_save(&mut app, dir.path(), &path, "not a symbol", before);
+    assert_version_refused(&mut app, dir.path(), &path, &held, before);
+}
+
+/// What this app saved into a file is known to it, the version the save gave
+/// the footprint included: a restore right after the save is not refused.
+#[test]
+fn a_footprint_saved_here_is_restored_over() {
+    let (_dir, path, sha, mut app) = footprint_fixture();
+    edit_description(&mut app, "saved here");
+    let save = app.update(Message::File(FileMsg::Save));
+    run_task(&mut app, save);
+    let saved = std::fs::read_to_string(&path).expect("read");
+    assert!(saved.contains("saved here"), "{saved}");
+    assert!(!app.document_state.is_document_dirty(&path));
+
+    restore(&mut app, &sha);
+
+    assert!(app.document_view.error_notice.is_none());
+    let restored = std::fs::read_to_string(&path).expect("read");
+    assert!(restored.contains("name = \"old\""), "{restored}");
 }
 
 #[test]
@@ -607,13 +628,18 @@ pub(super) fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
+/// An editor of the file at `path` that shows a footprint called `name`
+/// instead, and knows what the file holds.
 pub(super) fn marker_editor(app: &mut Signex, path: &Path, name: &str) {
-    let file =
-        signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty(name));
-    app.document_state.footprint_editors.insert(
-        path.to_path_buf(),
-        crate::app::FootprintDocument::new(path.to_path_buf(), file),
-    );
+    use signex_library::{Footprint, FootprintFile};
+    let file = FootprintFile::from_footprint(Footprint::empty(name));
+    let mut editor = crate::app::FootprintDocument::new(path.to_path_buf(), file);
+    let held = std::fs::read(path).ok();
+    if let Some(held) = held.and_then(|bytes| FootprintFile::from_bytes(&bytes).ok()) {
+        editor.draft.baseline = held;
+    }
+    let editors = &mut app.document_state.footprint_editors;
+    editors.insert(path.to_path_buf(), editor);
 }
 
 pub(super) fn editor_name(app: &Signex, path: &Path) -> String {

@@ -1,6 +1,6 @@
 //! Document/project save handlers. Split from `handlers/document_files.rs`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use signex_commands::admission::Subject;
@@ -8,12 +8,14 @@ use signex_commands::admission::Subject;
 use super::super::super::*;
 use super::save_start::may_save_start;
 use super::sheet_save::begin_sheet_save;
-use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
 use crate::app::state::library_entry::is_inside_project;
-use crate::app::state::{FileListing, SaveCause, SaveRequest, SaveTurn, save_order};
+use crate::app::state::{
+    CopyAsked, CopyName, DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed,
+    SaveRequest, SaveTurn, TabInView, TabSaveStep, copy_name, plan_draft_save, save_order,
+};
 
 /// Messages trims an entry to this many bytes.
 const MESSAGES_ENTRY_BYTES: usize = 160;
@@ -64,6 +66,17 @@ pub(super) fn log_extension_appended(resolved: &std::path::Path) {
         "[save-as] No file extension given; saving as {}",
         resolved.display()
     ));
+}
+
+/// Say what became of the name picked for a Save As to `to`; whether the save
+/// goes on.
+fn goes_on_as_named(name: CopyName, to: &Path) -> bool {
+    match name {
+        CopyName::AsPicked => {}
+        CopyName::Completed => log_extension_appended(to),
+        CopyName::Taken => log_appended_extension_refused(to),
+    }
+    name != CopyName::Taken
 }
 
 /// A save refused for too many foreign TSV columns gets one Messages
@@ -120,40 +133,8 @@ impl Signex {
         &mut self,
         path: PathBuf,
         asked_by: Subject,
-    ) -> iced::Task<Message> {
-        save_primitive_document(self, path, asked_by)
-    }
-
-    /// Ctrl+S on a sheet, a PCB or any tab with no file of its own: write
-    /// the active sheet and the PCB at `board`, then the dirty project.
-    fn save_sheet_pcb_and_project(
-        &mut self,
-        board: Option<PathBuf>,
-        asked_by: Subject,
     ) -> Result<iced::Task<Message>> {
-        save_sheet_pcb_and_project(self, board, asked_by)
-    }
-
-    /// Save the active project's `.snxprj` when it is dirty, off the UI
-    /// thread. No-op if no project is active or the file isn't dirty.
-    ///
-    /// Pending libraries (registered via the New Library flow) are created
-    /// by the same worker job, before the file that lists them
-    /// (`begin_project_save`). A failure is reported and the project stays
-    /// dirty so the user can fix the cause and save again; it never blocks
-    /// the document save this runs beside.
-    fn save_active_project_if_dirty(&mut self, asked_by: Subject) -> iced::Task<Message> {
-        save_active_project_if_dirty(self, asked_by)
-    }
-
-    /// Save project `project_id`'s `.snxprj` when it is dirty; a failure is
-    /// reported, never blocking the document save beside it.
-    fn save_project_if_dirty(
-        &mut self,
-        project_id: crate::app::state::ProjectId,
-        asked_by: Subject,
-    ) -> iced::Task<Message> {
-        save_project_if_dirty(self, project_id, asked_by)
+        save_primitive_document(self, path, asked_by)
     }
 
     /// A save failed: log it and raise the Save Failed card. A log line
@@ -209,14 +190,6 @@ impl Signex {
         path: PathBuf,
     ) -> Result<iced::Task<Message>> {
         save_sheet_as(self, from_path, path)
-    }
-
-    /// Whether `path` is hosted by another open tab or parked engine, or
-    /// its open is still in flight: re-keying onto it would replace that
-    /// engine and discard its unsaved edits, or let the late open result
-    /// replace the re-keyed engine (#1089).
-    pub(super) fn save_as_target_is_other_open_document(&self, path: &std::path::Path) -> bool {
-        save_as_target_is_other_open_document(self, path)
     }
 
     /// Resolve `Message::File(FileMsg::SavePrimitiveAs { from_path, to_path })` —
@@ -340,20 +313,21 @@ impl Signex {
 }
 
 fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
-    if let Some(path) = app.document_state.active_path.clone() {
+    let docs = &app.document_state;
+    let SavePressed { typed_values, tab } =
+        docs.save_pressed(docs.active_path.as_deref(), docs.active_tab);
+    if let Some(path) = typed_values {
         app.commit_title_block_drafts_where(|sheet| sheet == path);
         // Part fields that do not evaluate are named in Messages (#1986).
         app.report_part_field_issues(&path);
     }
     let asked_by = app.command_subject();
-    let shown = (app.document_state.tabs)
-        .get(app.document_state.active_tab)
-        .map(|tab| (tab.kind.clone(), tab.path.clone()));
-    let Some((tab, path)) = shown else {
-        return app.save_sheet_pcb_and_project(None, asked_by);
+    let Some((tab, path)) = tab else {
+        let steps = (app.document_state).plan_tab_save(None, in_view(&app.document_state));
+        return save_steps(app, steps, &asked_by);
     };
     let Some(kind) = document_kind_shown(&tab) else {
-        return save_sheet_and_project(app, &path, None, asked_by);
+        return save_on_tab(app, &tab, &path, asked_by);
     };
     // A refusal holds the save; its notice card says why.
     if kind.settle(app, &path, SettleFor::Save).is_err() {
@@ -369,73 +343,61 @@ pub(crate) fn refuse_tab_save(app: &Signex, path: &std::path::Path) -> Result<()
     may_save_start(app, path, save_order::ASKED, None)
 }
 
-/// Ctrl+S on the tab at `path` of a kind with no save of its own: the active
-/// sheet, the PCB at `board` and the dirty project.
-pub(crate) fn save_sheet_and_project(
+/// The sheet and the project the person looks at now.
+fn in_view(docs: &DocumentState) -> InView<'_> {
+    InView {
+        sheet: docs.active_path.as_deref(),
+        project: docs.active_project,
+    }
+}
+
+/// Ctrl+S on `tab`, at `path`, which has no save of its own.
+pub(crate) fn save_on_tab(
     app: &mut Signex,
+    tab: &TabKind,
     path: &std::path::Path,
-    board: Option<PathBuf>,
     asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
     refuse_tab_save(app, path)?;
-    app.save_sheet_pcb_and_project(board, asked_by)
+    let docs = &app.document_state;
+    let steps = docs.plan_tab_save(Some((tab, path)), in_view(docs));
+    save_steps(app, steps, &asked_by)
 }
 
 fn save_primitive_document(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,
-) -> iced::Task<Message> {
+) -> Result<iced::Task<Message>> {
+    let mut file = DraftFile::OnDisk;
     if crate::io_ports::is_nothing_at(&path) {
-        return super::spawn_save_as_for_primitive(
+        file = DraftFile::Missing;
+    }
+    match plan_draft_save(path, file, app.document_state.active_project) {
+        DraftSave::AskName(path) => Ok(super::spawn_save_as_for_primitive(
             app.ui_state.io.picker.clone(),
             &app.ui_state.i18n,
             path,
-        );
+        )),
+        DraftSave::Write(steps) => save_steps(app, steps, &asked_by),
     }
-    // The write runs off the UI thread; the completion logs it, clears
-    // the dirty marker and queues the git commit.
-    // The person's Save: the one write of a file that opened repaired.
-    let task = match app.save_primitive_tab_for(&path, SaveCause::Explicit, &asked_by) {
-        Ok(task) => task,
-        Err(e) => {
-            app.report_save_failure("Save failed", &e);
-            iced::Task::none()
-        }
-    };
-    // Adding a primitive to `Project::libraries` marks the `.snxprj`
-    // dirty apart from the primitive; saving it here drops the
-    // project-root red dot with the primitive's own.
-    let project_save = app.save_active_project_if_dirty(asked_by);
-    app.refresh_panel_ctx();
-    iced::Task::batch([task, project_save])
 }
 
-fn save_sheet_pcb_and_project(
+/// Start the writes of a Ctrl+S in their order. Each runs off the UI thread;
+/// the git auto-commit and the dirty-marker clear follow its completion.
+fn save_steps(
     app: &mut Signex,
-    board: Option<PathBuf>,
-    asked_by: Subject,
+    steps: Vec<TabSaveStep>,
+    asked_by: &Subject,
 ) -> Result<iced::Task<Message>> {
-    // The write runs off the UI thread; the git auto-commit and the
-    // dirty-marker clear follow its completion (`handle_document_saved`).
-    let docs = &app.document_state;
-    let plan = docs.plan_tab_save(docs.active_path.as_deref(), board);
     let mut saves = Vec::new();
-    if let Some(path) = plan.sheet {
-        // Another spelling of this file held open must not be overwritten
-        // by this write (#1447).
-        saves.push(begin_sheet_path_save(app, &path, asked_by.clone())?);
-    }
-    if let Some(path) = plan.board {
-        match app.begin_pcb_save_asked(path, asked_by.clone()) {
-            Ok(task) => saves.extend(task),
-            Err(e) => app.report_save_failure("Failed to save PCB", &e),
+    for step in steps {
+        let ends_the_save = step.refusal_ends_the_save();
+        match begin_save_step(app, step, asked_by) {
+            Ok(task) => saves.push(task),
+            Err(refused) if ends_the_save => return Err(refused.error),
+            Err(refused) => app.report_save_failure(refused.label, &refused.error),
         }
-    }
-    // Best-effort: a failure saving the project file is logged but does
-    // not block the document save.
-    for project in plan.projects {
-        saves.push(app.save_project_if_dirty(project, asked_by.clone()));
     }
     // The project tree's red dirty dot reads the panel context, so it
     // must be refreshed to see the cleared dirty mark.
@@ -443,25 +405,43 @@ fn save_sheet_pcb_and_project(
     Ok(iced::Task::batch(saves))
 }
 
-fn save_active_project_if_dirty(app: &mut Signex, asked_by: Subject) -> iced::Task<Message> {
-    let Some(project_id) = app.document_state.active_project else {
-        return iced::Task::none();
-    };
-    app.save_project_if_dirty(project_id, asked_by)
+/// A write of a Ctrl+S that did not start, with the log label it is told
+/// under.
+struct StepRefused {
+    label: &'static str,
+    error: anyhow::Error,
 }
 
-fn save_project_if_dirty(
+fn begin_save_step(
     app: &mut Signex,
-    project_id: crate::app::state::ProjectId,
-    asked_by: Subject,
-) -> iced::Task<Message> {
-    match app.begin_project_save_asked(project_id, asked_by) {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save project file", &error);
-            iced::Task::none()
+    step: TabSaveStep,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>, StepRefused> {
+    let (label, started) = match step {
+        // The person's Save: the one write of a file that opened repaired.
+        TabSaveStep::Draft(path) => (
+            "Save failed",
+            app.save_primitive_tab_for(&path, SaveCause::Explicit, asked_by),
+        ),
+        // Another spelling of this file held open must not be overwritten
+        // by this write (#1447).
+        TabSaveStep::Sheet(path) => (
+            "Save failed",
+            begin_sheet_path_save(app, &path, asked_by.clone()),
+        ),
+        TabSaveStep::Board(path) => {
+            let started = app.begin_pcb_save_asked(path, asked_by.clone());
+            let started = started.map(|task| task.unwrap_or_else(iced::Task::none));
+            ("Failed to save PCB", started)
         }
-    }
+        // Pending libraries (registered via the New Library flow) are created
+        // by the same worker job, before the file that lists them.
+        TabSaveStep::Project(id) => (
+            "Failed to save project file",
+            app.begin_project_save_asked(id, asked_by.clone()),
+        ),
+    };
+    started.map_err(|error| StepRefused { label, error })
 }
 
 fn report_save_failure(app: &mut Signex, context: &str, error: &anyhow::Error) {
@@ -548,88 +528,41 @@ fn save_sheet_as(
     // asked about overwriting it, so nothing is written.
     let picked = path;
     let path = super::with_primitive_extension(picked.clone(), extension);
-    if path != picked {
+    let on_disk = || {
         if path.exists() {
-            log_appended_extension_refused(&path);
-            return Ok(iced::Task::none());
+            return DraftFile::OnDisk;
         }
-        log_extension_appended(&path);
+        DraftFile::Missing
+    };
+    if !goes_on_as_named(copy_name(&picked, &path, on_disk), &path) {
+        return Ok(iced::Task::none());
     }
-    // The target may be a document whose restore is still running (even
-    // one cancelled): the restore would overwrite what this writes.
-    app.refuse_save_while_restoring(&path)?;
-    app.refuse_save_as_target(&path, extension)?;
-    match app.document_state.tabs.get(app.document_state.active_tab) {
-        Some(tab) if DocumentKey::of(tab).as_ref() == Some(&from_key) => {}
-        _ => anyhow::bail!(
-            "save as {}: the active tab is no longer the {} {} (it was \
-                 switched or closed while the dialog was open) — nothing was written",
-            path.display(),
-            kind.noun,
-            from_path.display()
-        ),
-    }
-    // The document's own tab holds its path, which `active_path` may not name.
-    let is_own_tab = !kind.sets_active_path && app.is_save_as_onto_own_file(from_path, &path);
-    if !is_own_tab && app.save_as_target_is_other_open_document(&path) {
-        // Reason first and the bare file name: the Messages panel keeps
-        // ~157 bytes, which a full path alone can use up.
-        anyhow::bail!(
-            "that file is open, still opening, or holds unsaved edits; nothing was \
-                 written: {}",
-            file_label(&path)
-        );
-    }
-    if app.document_state.document_saves.is_saving(&path) {
-        anyhow::bail!(
-            "a write to that file (or a case variant of its name) is still running; try \
-                 again once it finishes: {}",
-            file_label(&path)
-        );
-    }
+    let asked = CopyAsked {
+        from: from_path,
+        to: &path,
+        key: &from_key,
+        noun: kind.noun,
+        extension,
+        is_sheet_in_view: kind.sets_active_path,
+    };
+    let docs = &app.document_state;
+    docs.check_save_as(&asked, tab_in_view(docs))?;
     // Onto its own file, in any spelling (#2677; Caner, 2026-11-29), it
     // is a plain save: no new document, so the id stays (#2172). It is
     // compared with disk like Ctrl+S, so a file another program changed
     // raises the card instead of being replaced; a file deleted or moved
     // away is written, as before; a gone folder raises Folder Missing on
-    // Disk.
+    // Disk. The tab keeps its old path and title until the write succeeds.
     let asked_by = app.command_subject();
-    if app.is_save_as_onto_own_file(from_path, &path) {
-        return app.begin_sheet_save_as(from, path, asked_by);
-    }
-    // A copy embeds its bodies (DECISIONS 2026-11-27, #2212); a sheet
-    // still waiting for its project's has none to embed (#3301). The
-    // bare file name keeps the reason inside the Messages line.
-    let waiting = app
-        .document_state
-        .engines
-        .get(from_path)
-        .is_some_and(|engine| engine.document().unknown.bodies_pending);
-    if waiting {
-        return Err(
-            anyhow::Error::new(signex_types::format::FormatError::BodiesNotLoaded)
-                .context(file_label(from_path)),
-        );
-    }
-    // The tab keeps its old path and title until the write succeeds.
     app.begin_sheet_save_as(from, path, asked_by)
 }
 
-fn save_as_target_is_other_open_document(app: &Signex, path: &std::path::Path) -> bool {
-    let active = app.document_state.active_path.as_deref();
-    // Another spelling of the same file counts (`lib.snxsch` vs the open
-    // `Lib.snxsch` on a case-insensitive volume): re-keying onto it would
-    // leave two documents on one file.
-    if app
-        .held_spelling(path)
-        .is_some_and(|held| Some(held.as_path()) != active)
-    {
-        return true;
+/// The tab in front and the sheet in view now.
+pub(super) fn tab_in_view(docs: &DocumentState) -> TabInView<'_> {
+    TabInView {
+        tab: docs.active_tab,
+        sheet: docs.active_path.as_deref(),
     }
-    active != Some(path)
-        && (app.document_state.engines.contains_key(path)
-            || app.document_state.tabs.iter().any(|tab| tab.path == path)
-            || app.document_state.pending_opens.contains(path))
 }
 
 fn handle_save_primitive_as(
@@ -637,27 +570,19 @@ fn handle_save_primitive_as(
     from_path: &std::path::Path,
     picked_path: &std::path::Path,
 ) -> Result<iced::Task<Message>> {
-    app.refuse_while_path_op(from_path, "saved")?;
-    app.refuse_while_path_op(picked_path, "saved")?;
-    // The OS dialog only confirmed overwriting the name the user
-    // typed. When we append the extension the target is a different
-    // file the user was never asked about, so refuse if it exists.
-    let resolved = super::with_primitive_extension(
-        picked_path.to_path_buf(),
-        super::primitive_extension(from_path),
-    );
+    let extension = super::primitive_extension(from_path);
+    let resolved = super::with_primitive_extension(picked_path.to_path_buf(), extension);
     let to_path = resolved.as_path();
-    // Re-keying onto a file whose restore is still running (even a
-    // cancelled one) would let the restore overwrite this save; say so
-    // before the generic "already open" refusal can.
-    app.refuse_save_while_restoring(to_path)?;
-    app.refuse_save_as_target(to_path, super::primitive_extension(from_path))?;
-    if to_path != picked_path {
+    let on_disk = || {
         if to_path.exists() {
-            log_appended_extension_refused(to_path);
-            return Ok(iced::Task::none());
+            return DraftFile::OnDisk;
         }
-        log_extension_appended(to_path);
+        DraftFile::Missing
+    };
+    let docs = &app.document_state;
+    let plan = docs.plan_primitive_save_as(from_path, picked_path, to_path, extension, on_disk)?;
+    if !goes_on_as_named(plan.name, to_path) {
+        return Ok(iced::Task::none());
     }
     // Onto its own file, in any spelling (#2676; Caner, 2026-11-29), it
     // is the person's Ctrl+S, with no re-key: merged into what is on disk,
@@ -666,7 +591,7 @@ fn handle_save_primitive_as(
     // of being replaced (#3197).
     // A name spelled another way is not written, so Messages says which
     // file was saved instead (#3320).
-    if app.is_save_as_onto_own_file(from_path, to_path) {
+    if plan.is_own_file {
         let task = app.save_primitive_tab_explicitly(from_path)?;
         if from_path != to_path {
             crate::diagnostics::log_info(spelling_merged_line(to_path, from_path));
@@ -708,44 +633,16 @@ fn retarget_primitive(
     to: &std::path::Path,
     title: Option<String>,
 ) -> Result<Option<String>> {
-    if from != to
-        && (app
-            .held_spelling(to)
-            .is_some_and(|held| held.as_path() != from)
-            || app.document_state.symbol_editors.contains_key(to)
-            || app.document_state.footprint_editors.contains_key(to)
-            || app.document_state.tabs.iter().any(|tab| tab.path == to))
-    {
-        anyhow::bail!("{} is already open in another tab", to.display());
-    }
-    if !app.document_state.rekey_symbol_editor(from, to)
-        && !app.document_state.rekey_footprint_editor(from, to)
-    {
-        anyhow::bail!("no editor at {} — was the tab closed?", from.display());
-    }
+    let previous_title = app.document_state.retarget_primitive(from, to, title)?;
+    follow_moved_primitive(app, from, to);
+    Ok(previous_title)
+}
 
-    let new_title = title.unwrap_or_else(|| {
-        to.file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| to.display().to_string())
-    });
-    let mut previous_title = None;
-    for tab in app.document_state.tabs.iter_mut() {
-        if tab.path == from {
-            previous_title.get_or_insert_with(|| tab.title.clone());
-            tab.path = to.to_path_buf();
-            tab.title = new_title.clone();
-            tab.kind = match tab.kind {
-                TabKind::SymbolEditor(_) => TabKind::SymbolEditor(to.to_path_buf()),
-                TabKind::FootprintEditor(_) => TabKind::FootprintEditor(to.to_path_buf()),
-                _ => tab.kind.clone(),
-            };
-        }
-    }
-    app.document_state.rekey_document_dirty(from, to);
+/// The symbol or footprint at `from` moved to `to`, for a Save As or back
+/// when its write failed: what shows it follows.
+pub(crate) fn follow_moved_primitive(app: &mut Signex, from: &Path, to: &Path) {
     // An undocked window showing the editor follows it, so its
-    // per-window commands still find the document (#1801). The rollback
-    // of a failed Save As runs through here too.
+    // per-window commands still find the document (#1801).
     if from != to {
         app.rekey_undocked_windows(from, to);
         // The person moved the draft: no extension owns what opens at
@@ -754,5 +651,4 @@ fn retarget_primitive(
     }
     // So does a footprint's open Import DXF card (#2818).
     app.rekey_footprint_dxf(from, to);
-    Ok(previous_title)
 }

@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{I18n, Localized, Translatable, ids, t};
 use signex_types::format_version::FormatVersionError;
 
-use super::state::{ErrorNotice, NoticeAction, ProjectId};
+use super::state::{
+    ErrorNotice, FileListHold, NoticeAction, OfferedAnswer, ProjectId, ReadOnlyOffer, RefusedAnswer,
+};
 use super::{
     AppQuitConfirmState, Message, ProjectCloseChoice, ProjectCloseConfirmState, Signex,
     agreed_discards,
@@ -91,17 +93,6 @@ pub(crate) fn save_failure_detail(context: &str, error: &anyhow::Error) -> Trans
     )
 }
 
-/// What the close and quit prompts offer while read-only projects have
-/// unsaved settings: the discard names those projects and drops only their
-/// settings, and Save All is offered while anything else can be saved.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ReadOnlyOffer {
-    /// The read-only projects with unsaved settings, in project order.
-    pub projects: Vec<String>,
-    /// Some other file or row of the prompt is unsaved, so Save All saves it.
-    pub saveable: bool,
-}
-
 /// A change of a read-only project's file list, refused before any file is
 /// written, copied, moved or deleted.
 pub(crate) enum FileListChange<'a> {
@@ -132,14 +123,7 @@ impl Signex {
     /// What a close or quit prompt listing `dirty` files and `rows` rows
     /// offers for its read-only projects; `None` when it lists none.
     pub(crate) fn read_only_offer(&self, dirty: &[PathBuf], rows: usize) -> Option<ReadOnlyOffer> {
-        let discard = self.document_state.read_only_discard(dirty, rows);
-        if discard.files.is_empty() {
-            return None;
-        }
-        Some(ReadOnlyOffer {
-            projects: self.read_only_dirty_projects(dirty),
-            saveable: !discard.is_everything,
-        })
+        self.document_state.read_only_offer(dirty, rows)
     }
 
     /// Whether the prompt listing `dirty` and `rows` offers Save All: not
@@ -187,7 +171,7 @@ impl Signex {
         &self,
         project_idx: Option<usize>,
     ) -> Option<String> {
-        let id = self.document_state.projects.get(project_idx?)?.id;
+        let id = self.document_state.project_at_row(project_idx?)?;
         let refusal = self.read_only_project_save(id)?;
         let text = t!(
             self.ui_state.i18n.as_ref(),
@@ -218,10 +202,8 @@ impl Signex {
         state: &crate::app::RemoveDialogState,
         delete: bool,
     ) -> bool {
-        let project = state.project_id.or_else(|| {
-            let idx = *state.tree_path.first()?;
-            self.document_state.projects.get(idx).map(|p| p.id)
-        });
+        let project = (state.project_id)
+            .or_else(|| (self.document_state).project_at_row(*state.tree_path.first()?));
         let Some(project) = project else {
             return false;
         };
@@ -239,18 +221,22 @@ impl Signex {
         change: FileListChange<'_>,
     ) -> bool {
         let edit = crate::extension::EditKind::Edit;
-        if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
-            let notice: fn(Translatable) -> ErrorNotice = match change {
-                FileListChange::AddNew(_) | FileListChange::AddExisting(_) => ErrorNotice::create,
-                FileListChange::Remove { delete: true, .. } => ErrorNotice::delete,
-                FileListChange::Remove { delete: false, .. } => ErrorNotice::exclude_refused,
-            };
-            let detail = crate::app::state::untranslated(line);
-            self.document_view.error_notice = Some(notice(detail));
-            return true;
-        }
-        let Some(refusal) = self.read_only_project_save(project_id) else {
-            return false;
+        let leased = self.refuse_if_project_leased(project_id, edit);
+        let refusal = match self.document_state.file_list_hold(project_id, leased) {
+            None => return false,
+            Some(FileListHold::Leased(line)) => {
+                let notice: fn(Translatable) -> ErrorNotice = match change {
+                    FileListChange::AddNew(_) | FileListChange::AddExisting(_) => {
+                        ErrorNotice::create
+                    }
+                    FileListChange::Remove { delete: true, .. } => ErrorNotice::delete,
+                    FileListChange::Remove { delete: false, .. } => ErrorNotice::exclude_refused,
+                };
+                let detail = crate::app::state::untranslated(line);
+                self.document_view.error_notice = Some(notice(detail));
+                return true;
+            }
+            Some(FileListHold::ReadOnly(refusal)) => refusal,
         };
         type Notice = fn(Translatable) -> ErrorNotice;
         // The Messages ring clips a line: the file names go first.
@@ -312,8 +298,8 @@ impl Signex {
         let Some(state) = &self.ui_state.project_close_confirm else {
             return self.handle_project_close_confirm(choice);
         };
-        let offer = self.read_only_offer(&state.dirty_paths, state.dirty_rows.len());
-        if let Some(refused) = refused_choice(choice, offer.as_ref()) {
+        let refused = refused_choice(self, choice, &state.dirty_paths, state.dirty_rows.len());
+        if let Some(refused) = refused {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': {refused}",
                 state.project_name
@@ -338,14 +324,10 @@ impl Signex {
         &mut self,
         choice: ProjectCloseChoice,
     ) -> iced::Task<Message> {
-        let offer = self
-            .ui_state
-            .app_quit_confirm
-            .as_ref()
-            .and_then(|state| self.read_only_offer(&state.dirty_paths, state.dirty_rows.len()));
-        if self.ui_state.app_quit_confirm.is_some()
-            && let Some(refused) = refused_choice(choice, offer.as_ref())
-        {
+        let refused = (self.ui_state.app_quit_confirm.as_ref()).and_then(|state| {
+            refused_choice(self, choice, &state.dirty_paths, state.dirty_rows.len())
+        });
+        if let Some(refused) = refused {
             crate::diagnostics::log_warning(format!("Exit: {refused}"));
             return iced::Task::none();
         }
@@ -403,31 +385,54 @@ impl Signex {
     }
 }
 
-/// Why `choice` is refused while `offer` stands; `None` when it goes ahead.
-fn refused_choice(choice: ProjectCloseChoice, offer: Option<&ReadOnlyOffer>) -> Option<String> {
-    let Some(offer) = offer else {
-        // Nothing read-only to discard or copy: the prompt stays as it is.
-        return match choice {
-            ProjectCloseChoice::DiscardReadOnly => {
-                Some("nothing read-only is unsaved, so nothing was discarded".to_string())
-            }
-            ProjectCloseChoice::SaveProjectAs => {
-                Some("nothing read-only is unsaved, so Save Project As was not opened".to_string())
-            }
-            _ => None,
-        };
-    };
-    let names = quoted(&offer.projects);
+/// Why `choice` is refused at a prompt listing `dirty` files and `rows` rows;
+/// `None` when it goes ahead.
+fn refused_choice(
+    app: &Signex,
+    choice: ProjectCloseChoice,
+    dirty: &[PathBuf],
+    rows: usize,
+) -> Option<String> {
+    let refused = (app.document_state).refused_answer(offered_answer(choice)?, dirty, rows)?;
+    Some(refusal_line(&refused))
+}
+
+/// The answer `choice` gives; `None` for one that every prompt offers.
+fn offered_answer(choice: ProjectCloseChoice) -> Option<OfferedAnswer> {
     match choice {
-        ProjectCloseChoice::DiscardAll => Some(format!(
-            "Discard All refused: {names} opens read-only; Discard {names} drops only its \
-             settings. Nothing was discarded"
-        )),
-        ProjectCloseChoice::SaveAll if !offer.saveable => Some(format!(
-            "Save All refused: {names} opens read-only, so its settings cannot be saved, and \
-             nothing else is unsaved. Discard {names} or Cancel"
-        )),
-        _ => None,
+        ProjectCloseChoice::SaveAll => Some(OfferedAnswer::SaveAll),
+        ProjectCloseChoice::DiscardAll => Some(OfferedAnswer::DiscardAll),
+        ProjectCloseChoice::DiscardReadOnly => Some(OfferedAnswer::DiscardReadOnly),
+        ProjectCloseChoice::SaveProjectAs => Some(OfferedAnswer::SaveProjectAs),
+        ProjectCloseChoice::Cancel
+        | ProjectCloseChoice::Review
+        | ProjectCloseChoice::CloseAnyway => None,
+    }
+}
+
+/// The Messages wording of `refused`.
+fn refusal_line(refused: &RefusedAnswer) -> String {
+    match refused {
+        RefusedAnswer::NothingToDiscard => {
+            "nothing read-only is unsaved, so nothing was discarded".to_string()
+        }
+        RefusedAnswer::NothingToSaveAs => {
+            "nothing read-only is unsaved, so Save Project As was not opened".to_string()
+        }
+        RefusedAnswer::DiscardsMore(projects) => {
+            let names = quoted(projects);
+            format!(
+                "Discard All refused: {names} opens read-only; Discard {names} drops only its \
+                 settings. Nothing was discarded"
+            )
+        }
+        RefusedAnswer::NothingSaves(projects) => {
+            let names = quoted(projects);
+            format!(
+                "Save All refused: {names} opens read-only, so its settings cannot be saved, and \
+                 nothing else is unsaved. Discard {names} or Cancel"
+            )
+        }
     }
 }
 

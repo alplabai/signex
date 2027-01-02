@@ -161,6 +161,23 @@ fn job() -> Sample {
     }
 }
 
+/// The name of a notebook's sample.
+const NOTEBOOK: &str = "n.snxnbk";
+
+fn notebook() -> Sample {
+    use signex_notebook::NotebookFile;
+    Sample {
+        name: NOTEBOOK,
+        word: "notebook",
+        copy: b"= Ripple\n".to_vec(),
+        is_read: |read| matches!(read, RestoredDocument::Notebook(text) if text == "= Ripple\n"),
+        parser_words: |_, bytes| match std::str::from_utf8(bytes) {
+            Ok(text) => NotebookFile::parse(text).expect_err("refused").to_string(),
+            Err(error) => error.to_string(),
+        },
+    }
+}
+
 /// Every document a copy is kept for, by each spelling of its file. No kind
 /// claims `.txt`: the copy of a held sheet is a sheet's under any name.
 fn samples() -> Vec<Sample> {
@@ -176,6 +193,7 @@ fn samples() -> Vec<Sample> {
         row(),
         diagram(),
         job(),
+        notebook(),
     ]
 }
 
@@ -193,11 +211,16 @@ fn a_recovery_copy_is_read_as_the_kind_of_its_document() {
 }
 
 /// The reason is the parser's own, then what the copy is not and where it is.
-/// The copy is still there, byte for byte.
+/// The copy is still there, byte for byte. Any text is a notebook's, but for
+/// a header that does not end.
 #[test]
 fn a_copy_that_cannot_be_read_says_why_and_stays() {
     for sample in samples() {
-        for bytes in [b"not a document".as_slice(), &[0xff, 0xfe, 0x00]] {
+        let no_document = match sample.name {
+            NOTEBOOK => b"+++\nno header end".as_slice(),
+            _ => b"not a document".as_slice(),
+        };
+        for bytes in [no_document, &[0xff, 0xfe, 0x00]] {
             let dir = tempfile::tempdir().expect("tempdir");
             let recovery = dir.path().join("recovery");
             let path = sample.path(dir.path());

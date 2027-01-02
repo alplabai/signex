@@ -26,7 +26,6 @@ mod update;
 
 pub(crate) use command::update_pcb_from_schematic;
 pub(crate) use design::DesignSnapshot;
-pub(crate) use new_pcb::{board_holding, new_board_path};
 pub use state::UpdatePcbState;
 pub(crate) use state::{BoardStatus, Phase, UpdatePcbCore, UpdatePcbRun, file_name};
 pub use table::{RowAction, RowFilter, TableGroup};

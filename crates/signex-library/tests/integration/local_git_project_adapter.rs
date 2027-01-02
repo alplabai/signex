@@ -665,6 +665,44 @@ fn restore_at_waits_for_the_write_lock_of_the_library_holding_the_file() {
     );
 }
 
+/// #4566: a conditional write is asked about what the file holds once the
+/// library's write lock is taken, so a save that finished while it waited is
+/// seen and not written over.
+#[test]
+fn a_locked_rewrite_is_asked_about_what_a_save_before_it_left() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let (library, file) = (root.join("Lib/Lib.snxlib"), root.join("Lib/x.snxsym"));
+    write_file(&root, "Lib/Lib.snxlib", "");
+    write_file(&root, "Lib/x.snxsym", "the known version");
+
+    let lock = signex_library::write_lock_path(&library);
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let held = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .unwrap();
+    held.lock().unwrap();
+    let other = file.clone();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        fs::write(&other, "saved by another process").unwrap();
+        drop(held);
+    });
+
+    let written = signex_library::rewrite_file_under_library_lock(&library, &file, &mut |now| {
+        let is_known = now == Some(b"the known version".as_slice());
+        Ok(is_known.then(|| b"restored".to_vec()))
+    })
+    .unwrap();
+    release.join().unwrap();
+
+    assert!(!written);
+    assert_eq!(read_file(&root, "Lib/x.snxsym"), "saved by another process");
+}
+
 #[cfg(unix)]
 #[test]
 fn write_gitattributes_refuses_a_symlink_and_leaves_its_target_alone() {

@@ -12,7 +12,7 @@ use crate::app::handlers::document_files::save_async_tests::empty_board;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::handlers::menu::export::write::settle as run_to_end;
 use crate::app::runtime::sheet_tree_tests::{settle, write_sheet};
-use crate::panels::PanelMsg;
+use crate::panels::{PanelKind, PanelMsg};
 
 /// How the person opens a row.
 #[derive(Debug, Clone, Copy)]
@@ -121,6 +121,67 @@ fn a_row_opens_its_document_whatever_the_letter_case_of_its_extension() {
             open_row(&mut app, name, way);
             assert!(open_tabs(&app).contains(&name.to_string()), "{way:?}");
         }
+    }
+}
+
+/// A Save As writes the sheet or board, which no tab shows: its row opens no
+/// tab with the old content (#4564), and opens the file once the write ended.
+#[test]
+fn a_row_of_a_file_being_written_opens_nothing_until_the_write_ended() {
+    for name in ["Main.snxsch", "Main.snxpcb"] {
+        for way in WAYS {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            write_sheet(tmp.path(), "Main.snxsch", &[]);
+            write_board(&tmp.path().join("Main.snxpcb"));
+            let mut app = project_app(tmp.path(), &["Main.snxsch"], Some("Main.snxpcb"), &[]);
+            let file = tmp.path().join(name);
+            let writing = (app.document_state.document_saves).begin(file.clone(), Vec::new());
+            let caught = crate::test_scope::OwnLines::begin();
+
+            open_row(&mut app, name, way);
+            assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
+            assert!(caught.said("is still running, so it was not opened"));
+
+            drop(writing);
+            app.document_state.document_saves.finish(&file);
+            // By the menu: a third click is not a new double click.
+            open_row(&mut app, name, Way::MenuOpen);
+            assert_eq!(open_tabs(&app), [name], "{way:?}");
+        }
+    }
+}
+
+/// Show History opens the file first, so it waits for the save as well: the
+/// panel stays closed and nothing is left that a later open would show it by.
+#[test]
+fn show_history_of_a_file_being_written_leaves_the_panel_until_the_write_ended() {
+    for name in ["Main.snxsch", "Main.snxpcb"] {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        write_sheet(tmp.path(), "Main.snxsch", &[]);
+        write_board(&tmp.path().join("Main.snxpcb"));
+        let mut app = project_app(tmp.path(), &["Main.snxsch"], Some("Main.snxpcb"), &[]);
+        let _ = app.document_view.dock.close_panel(PanelKind::History);
+        assert!(!app.is_panel_open(PanelKind::History));
+        let file = tmp.path().join(name);
+        let _writing = (app.document_state.document_saves).begin(file.clone(), Vec::new());
+        let caught = crate::test_scope::OwnLines::begin();
+
+        let (key, _) = row(&app, name);
+        let task = app.handle_project_tree_action(ProjectTreeAction::ShowHistory(key));
+        run_to_end(&mut app, task);
+
+        assert!(caught.said("is still running, so it was not opened"));
+        assert!(open_tabs(&app).is_empty(), "{name}");
+        assert!(!app.is_panel_open(PanelKind::History), "{name}");
+        assert!(!app.document_view.history.ui.filter.this_file_only);
+        assert!(app.ui_state.pending_tree_history.is_none(), "{name}");
+
+        app.document_state.document_saves.finish(&file);
+        let (key, _) = row(&app, name);
+        let task = app.handle_project_tree_action(ProjectTreeAction::ShowHistory(key));
+        run_to_end(&mut app, task);
+        assert_eq!(open_tabs(&app), [name]);
+        assert!(app.is_panel_open(PanelKind::History), "{name}");
     }
 }
 

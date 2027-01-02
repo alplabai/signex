@@ -8,8 +8,8 @@ use iced::widget::operation;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::super::super::*;
-use crate::app::command::RunShown;
-use crate::app::handlers::dock::row_edit::{refuse_early, row_batch};
+use super::typed_text::{gone_from, is_through_another_placement, land_typed_text};
+use crate::app::handlers::dock::row_edit::refuse_early;
 
 /// The editor's placeholder, which names the field being edited; none for
 /// a label or a text note.
@@ -148,7 +148,8 @@ impl Signex {
     }
 
     /// Close the editor when the document under it changed (undo, redo, a
-    /// placement switch), saying so when typed text is dropped.
+    /// placement switch), saying so when typed text is dropped. Text typed
+    /// on a sheet that is not the one in view stays.
     pub(crate) fn close_text_edit(&mut self, why: &str) {
         close_text_edit(self, why)
     }
@@ -162,6 +163,14 @@ fn focus_text_edit() -> Task<Message> {
 }
 
 fn begin_text_edit(app: &mut Signex, item: SelectedItem) -> bool {
+    // There is one editor: text typed on another sheet is applied there
+    // first, and refused text keeps it.
+    if app.has_text_typed_elsewhere() {
+        app.apply_text_edit();
+        if app.has_text_typed_elsewhere() {
+            return false;
+        }
+    }
     let Some(engine) = app.document_state.active_engine() else {
         return false;
     };
@@ -281,6 +290,10 @@ fn request_text_edit(app: &mut Signex, target: TextEditTarget) -> Task<Message> 
     if let Some(open) = app.interaction_state.editing_text.take() {
         app.commit_text_edit(open);
     }
+    // Refused on another sheet, which Messages says: one editor at a time.
+    if app.has_text_typed_elsewhere() {
+        return Task::none();
+    }
     // A rich text note opens its own editor (#1114, mockup row 203).
     if let Some(item) = app.text_edit_item(target)
         && let Some(task) = app.open_rich_note_editor_on(item)
@@ -355,39 +368,20 @@ fn commit_text_edit(app: &mut Signex, state: TextEditState) {
     if state.text == state.original_text {
         return;
     }
+    if state.sheet.is_some() && state.sheet.as_deref() != app.sheet_in_view() {
+        app.interaction_state.editing_text = Some(state);
+        app.apply_text_edit();
+        return;
+    }
     if let Some(why) = app.stale_text_edit(&state) {
         crate::diagnostics::log_warning(format!("In-place edit discarded: {why}"));
         return;
     }
-    let uuid = state.uuid;
-    let text_command = |target| signex_engine::Command::UpdateText {
-        target,
-        value: state.text.clone(),
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
+        return;
     };
-    let commands = match state.kind {
-        SelectedKind::Label => vec![text_command(signex_engine::TextTarget::Label(uuid))],
-        SelectedKind::TextNote => vec![text_command(signex_engine::TextTarget::TextNote(uuid))],
-        // A refusal is already in Messages; nothing to apply.
-        SelectedKind::SymbolRefField => app
-            .designator_edit_commands(uuid, state.text.clone())
-            .unwrap_or_default(),
-        SelectedKind::SymbolValField => {
-            // A power port's value is its rail's name (mockup row 45).
-            let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
-            let rail = sheet.and_then(|path| app.rail_rename_on(&path, uuid, &state.text));
-            if let Some(rename) = rail {
-                app.rename_rail(rename);
-                return;
-            }
-            vec![text_command(signex_engine::TextTarget::SymbolValue(uuid))]
-        }
-        SelectedKind::Symbol => vec![signex_engine::Command::UpdateSymbolFootprint {
-            symbol_id: uuid,
-            footprint: state.text.clone(),
-        }],
-        _ => return,
-    };
-    row_batch(app, RunShown::COMMAND, commands);
+    // A refusal is already in Messages.
+    let _closed_either_way = land_typed_text(app, &state, &sheet);
 }
 
 fn stale_text_edit(app: &Signex, state: &TextEditState) -> Option<&'static str> {
@@ -395,21 +389,21 @@ fn stale_text_edit(app: &Signex, state: &TextEditState) -> Option<&'static str> 
     if state.sheet.as_deref() != active {
         return Some("another sheet is in view now");
     }
-    if state.kind == SelectedKind::SymbolRefField
-        && active.and_then(|p| app.shown_placement(p)) != state.placement
-    {
+    let sheet = active?;
+    if is_through_another_placement(app, state, sheet) {
         return Some("the sheet is shown through another placement now");
     }
-    let sheet = app.document_state.active_engine()?.document();
-    let exists = match state.kind {
-        SelectedKind::Label => sheet.labels.iter().any(|l| l.uuid == state.uuid),
-        SelectedKind::TextNote => sheet.text_notes.iter().any(|t| t.uuid == state.uuid),
-        _ => sheet.symbols.iter().any(|s| s.uuid == state.uuid),
-    };
-    (!exists).then_some("the object no longer exists")
+    gone_from(app, state, sheet)
 }
 
 fn close_text_edit(app: &mut Signex, why: &str) {
+    if !app.has_text_typed_elsewhere() {
+        drop_text_edit(app, why);
+    }
+}
+
+/// Close the editor whatever its sheet, saying so when typed text is dropped.
+pub(super) fn drop_text_edit(app: &mut Signex, why: &str) {
     if let Some(state) = app.interaction_state.editing_text.take()
         && state.text != state.original_text
     {

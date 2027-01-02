@@ -5,7 +5,7 @@
 //! `notebook/generated/design-report.snxnbk`, replacing the report made
 //! before (Regenerate). Discard drops it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -23,42 +23,17 @@ pub(crate) fn generated_report_landed(
     result: Result<(), String>,
 ) -> Task<Message> {
     let failed = result.as_ref().err().cloned();
-    if let (Some(why), Some(path)) = (&failed, app.generated_report_path(id)) {
-        app.document_state.note_report_not_saved(&path, why);
+    if let Some(why) = &failed {
+        app.document_state.note_report_not_saved(id, why);
     }
     app.generated_report_saved(id, text, result);
     app.report_tab_saved(id, failed)
 }
 
 impl Signex {
-    /// Where `id`'s held report is written.
-    fn generated_report_path(&self, id: ProjectId) -> Option<PathBuf> {
-        self.document_state.generated_report_path(id)
-    }
-
     /// The project whose held report is written at `path`.
     pub(crate) fn generated_report_at(&self, path: &Path) -> Option<ProjectId> {
         self.document_state.generated_report_at(path)
-    }
-
-    /// Hold `report` for the project at `project`, unsaved: its path joins
-    /// the dirty set. The project it is held for, if it is open.
-    pub(super) fn hold_generated_report(
-        &mut self,
-        project: &Path,
-        report: signex_notebook::generate::GeneratedNotebook,
-    ) -> Option<ProjectId> {
-        let id = self
-            .document_state
-            .projects
-            .iter()
-            .find(|loaded| loaded.path == project)
-            .map(|loaded| loaded.id)?;
-        self.document_state.generated_reports.insert(id, report);
-        if let Some(path) = self.generated_report_path(id) {
-            self.document_state.mark_document_dirty(&path);
-        }
-        Some(id)
     }
 
     /// The tab's Save, Save All and the close and quit prompts: write the
@@ -72,30 +47,18 @@ impl Signex {
         begin_report_page(self, path, asked_by)
     }
 
-    /// A report write landed: written, it is no longer held, unless a newer
-    /// run replaced it meanwhile.
+    /// A report write landed: a failure is logged.
     pub(super) fn generated_report_saved(
         &mut self,
         id: ProjectId,
         text: &str,
         result: Result<(), String>,
     ) {
-        if let Err(why) = result {
-            crate::diagnostics::log_warning(format!("[notebook] the design report: {why}"));
-            return;
-        }
-        let Some(path) = self.generated_report_path(id) else {
-            return;
-        };
-        let same = self
-            .document_state
-            .generated_reports
-            .get(&id)
-            .is_some_and(|held| held.text == text);
-        if same {
-            self.document_state.generated_reports.remove(&id);
-            // A save that landed: no change (ADR-0008 D7).
-            self.document_state.clear_saved_document_dirty(&path);
+        match result {
+            Ok(()) => self.document_state.report_written(id, text),
+            Err(why) => {
+                crate::diagnostics::log_warning(format!("[notebook] the design report: {why}"));
+            }
         }
     }
 }

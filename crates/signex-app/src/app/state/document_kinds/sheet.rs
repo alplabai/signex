@@ -28,12 +28,10 @@ use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_sheet_path_save, begin_sheet_save, drop_unread_sheet,
-    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at,
-    save_sheet_and_project,
+    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at, save_on_tab,
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
-use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveRequest, SaveTurn};
@@ -144,7 +142,7 @@ impl OpenDocumentKind for SheetKind {
 
     /// A clean sheet without a tab is dropped: the next open reads its file.
     fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-        drop_parked_sheet(app, path).then(Task::none)
+        (app.document_state.drop_parked_sheet(path)).then(Task::none)
     }
 
     fn grants_loose_folder(&self, tab: &TabKind) -> bool {
@@ -164,11 +162,15 @@ impl OpenDocumentKind for SheetKind {
     }
 
     /// The person's own close takes this sheet's typed drafts, so it parks
-    /// dirty like any other edit; another sheet's stay pending. A save takes
+    /// dirty like any other edit; another sheet's stay pending. Text typed in
+    /// place that the sheet refuses keeps the tab open (#4571). A save takes
     /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
     /// save writes the sheet as it is (#2172).
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
         if why.lands_typed_values() {
+            if !app.settle_text_edit_on(path) {
+                return Err(app.typed_text_held_reason(path));
+            }
             app.commit_title_block_drafts_where(|sheet| sheet == path);
         }
         Ok(())
@@ -181,8 +183,16 @@ impl OpenDocumentKind for SheetKind {
         }
     }
 
-    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
-        true
+    /// The in-place text editor holds its text apart from its sheet, and so
+    /// does a rail's new name from it until the rename is done (#4571). The
+    /// sheets of a project are the ones its typed drafts land on
+    /// ([`DocumentState::sheet_may_close_with`]).
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
+        let mut typed = app.sheets_awaiting_typed_text();
+        if let SettleScope::Project(id) = scope {
+            typed = app.document_state.typed_sheets_of_project(typed, id);
+        }
+        (typed.iter()).all(|sheet| app.settle_text_edit_on(sheet))
     }
 
     fn begin_save(
@@ -207,11 +217,11 @@ impl OpenDocumentKind for SheetKind {
     fn begin_tab_save(
         &self,
         app: &mut Signex,
-        _tab: &TabKind,
+        tab: &TabKind,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None, asked_by)
+        save_on_tab(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -369,6 +379,7 @@ impl OpenDocumentKind for SheetKind {
         app.rekey_zone_drafts(old, new);
         app.rekey_note_drafts(old, new);
         app.rekey_timing_drafts(old, new);
+        app.interaction_state.rekey_text_edit(old, new);
         // So does a drawing value still being typed: left at the old path, it
         // would not be committed on the sheet (#3320).
         if let Some(live) = app.document_view.live_drawing_edit.as_mut()

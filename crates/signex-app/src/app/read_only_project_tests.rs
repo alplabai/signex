@@ -27,6 +27,7 @@ fn close_prompt(app: &mut Signex, project_id: ProjectId, dirty: Vec<PathBuf>) {
         project_id,
         project_name: "ProjectA".into(),
         dirty_paths: dirty,
+        shown_work: Default::default(),
         dirty_rows: Vec::new(),
         kept_paths: Vec::new(),
         sheet_refs: Default::default(),
@@ -207,11 +208,9 @@ fn the_exit_discard_drops_only_the_read_only_projects_settings() {
     let (mut app, _, path) = read_only_workspace();
     let sheet = PathBuf::from("/ro/a.snxsch");
     app.document_state.mark_document_dirty(&sheet);
-    app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
-        dirty_paths: vec![path.clone(), sheet.clone()],
-        dirty_rows: Vec::new(),
-        keymap_draft: false,
-    });
+    let _ = app.handle_app_quit_requested();
+    let prompt = app.ui_state.app_quit_confirm.as_ref().expect("asked");
+    assert!(prompt.dirty_paths.contains(&path) && prompt.dirty_paths.contains(&sheet));
 
     let _ = app.handle_app_quit_choice(ProjectCloseChoice::DiscardReadOnly);
 

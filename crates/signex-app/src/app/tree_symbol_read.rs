@@ -18,7 +18,8 @@ use crate::app::core::ports::admission::{Action, Admitted, EffectTarget};
 use crate::app::core::ports::effect::{
     Effect, EffectResult, InstalledPorts, NotPerformed, Performer,
 };
-use crate::app::document_read::{LoadedDocument, OpenFailure, parse_symbol, tree_file_missing};
+use crate::app::document_read::{LoadedDocument, OpenFailure};
+use crate::app::state::read_document::{parse_symbol, tree_file_missing};
 use crate::app::{Message, Signex};
 
 use super::root_binding::folder_key;

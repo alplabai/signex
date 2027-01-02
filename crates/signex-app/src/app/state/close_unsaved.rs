@@ -5,13 +5,13 @@
 //! be saved. The prompts and what the library panel holds are the app's; it
 //! says what they showed and hands over the rows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::scope::{CaseFold, ReachSets, owning_libraries, path_key_with};
 use super::sheet_refs::{CloseScan, SheetRefs, StaleRefs};
 use super::unsaved_work::UnsavedDocuments;
-use super::{DocumentState, LoadedProject};
+use super::{DocumentState, LoadedProject, ProjectId, QuitWaitUnsaved};
 use crate::library::state::EditorAddress;
 
 /// What the app says of the open libraries.
@@ -53,6 +53,44 @@ pub(crate) struct ShownClose<'a> {
     pub(crate) files: &'a [PathBuf],
     pub(crate) rows: &'a [EditorAddress],
     pub(crate) kept: &'a [PathBuf],
+    /// The listed work as it was when the prompt was shown (#4561).
+    pub(crate) work: &'a QuitWaitUnsaved,
+    /// The same work as it is now.
+    pub(crate) work_now: &'a QuitWaitUnsaved,
+}
+
+impl ShownClose<'_> {
+    /// Whether work `answer` would discard was edited behind the prompt. A
+    /// save writes the edit too, and work no mark holds counts as edited.
+    fn is_edited_behind(&self, answer: CloseAnswer, docs: &DocumentState) -> bool {
+        match answer {
+            CloseAnswer::SavesAll => false,
+            CloseAnswer::Discards => self.work.changed_by(self.work_now),
+            CloseAnswer::DiscardsReadOnly => (docs.read_only_unsaved(self.files).iter())
+                .any(|project| self.work.file_changed_by(self.work_now, &project.path)),
+        }
+    }
+}
+
+/// What a Close Library prompt showed.
+pub(crate) struct ShownLibraryClose<'a> {
+    pub(crate) files: &'a [PathBuf],
+    pub(crate) rows: &'a [EditorAddress],
+    /// The listed work as it was when the prompt was shown (#4561).
+    pub(crate) work: &'a QuitWaitUnsaved,
+}
+
+impl ShownLibraryClose<'_> {
+    /// Whether Discard All asks again: `unsaved`, the library's work now,
+    /// holds what was not shown, or `work_now`, its mark, says that what was
+    /// shown was edited since. Work that was saved since is no reason.
+    pub(crate) fn asks_again(
+        &self,
+        unsaved: &UnsavedDocuments,
+        work_now: &QuitWaitUnsaved,
+    ) -> bool {
+        unsaved.has_unseen(self.files, self.rows) || self.work.changed_by(work_now)
+    }
 }
 
 /// What an answered Close Project prompt comes to.
@@ -81,6 +119,56 @@ pub(crate) struct ReadOnlyDiscard {
     pub(crate) files: Vec<PathBuf>,
     /// The prompt listed nothing else.
     pub(crate) is_everything: bool,
+}
+
+/// What the close and quit prompts offer while read-only projects have
+/// unsaved settings: the discard names those projects and drops only their
+/// settings, and Save All is offered while anything else can be saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReadOnlyOffer {
+    /// The read-only projects with unsaved settings, in project order.
+    pub projects: Vec<String>,
+    /// Some other file or row of the prompt is unsaved, so Save All saves it.
+    pub saveable: bool,
+}
+
+/// An answer that not every close or quit prompt offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OfferedAnswer {
+    SaveAll,
+    DiscardAll,
+    /// Discard only the settings of the read-only projects.
+    DiscardReadOnly,
+    /// Copy the first read-only project instead.
+    SaveProjectAs,
+}
+
+/// Why an answer is refused: the prompt did not offer it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum RefusedAnswer {
+    /// No read-only project's settings are listed to discard.
+    NothingToDiscard,
+    /// No read-only project's settings are listed to copy.
+    NothingToSaveAs,
+    /// Discard All, while the settings of these projects are listed: they
+    /// have their own discard.
+    DiscardsMore(Vec<String>),
+    /// Save All, while only the settings of these projects are listed, which
+    /// are never written.
+    NothingSaves(Vec<String>),
+}
+
+/// What a Close Project comes to once its Save All ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SavedClose {
+    /// Nothing of the project is unsaved and it keeps open what was shown.
+    Closes,
+    /// The person is asked again.
+    AsksAgain {
+        /// The project's own settings are still unsaved: it opens read-only,
+        /// and no save writes them (#2904).
+        are_settings_left: bool,
+    },
 }
 
 impl CloseScan {
@@ -187,7 +275,8 @@ impl DocumentState {
     /// this order: a project opened since the references were read has
     /// children nobody resolved, so they are read again; an edit since the
     /// prompt can move a document between what is saved and what is kept, so
-    /// other lists than the `shown` ones are asked about again; and a discard
+    /// other lists than the `shown` ones are asked about again, and so is
+    /// shown work a discard would drop that was edited since; and a discard
     /// needs every sheet read.
     pub(crate) fn confirmed_close(
         &self,
@@ -205,7 +294,9 @@ impl DocumentState {
             return ConfirmedClose::ReadsAgain(stale);
         }
         let now = self.project_close_asks(closing, sheet_refs, &reach, library, agreed);
-        if now.mine != shown.files || now.kept != shown.kept || now.mine_rows != shown.rows {
+        let is_listed =
+            now.mine == shown.files && now.kept == shown.kept && now.mine_rows == shown.rows;
+        if !is_listed || shown.is_edited_behind(answer, self) {
             return ConfirmedClose::AsksAgain;
         }
         match sheet_refs.discard_blocked_reason() {
@@ -214,6 +305,39 @@ impl DocumentState {
             }
             _ => ConfirmedClose::GoesOn,
         }
+    }
+
+    /// Whether the project `closing` closes now that the Save All of its
+    /// prompt ended, which said it keeps `shown_kept` open. Not with stale
+    /// references, with work of its own still unsaved or edited meanwhile, or
+    /// when it is no longer open. The kept files are compared without their
+    /// order, unlike in [`Self::confirmed_close`].
+    pub(crate) fn saved_close(
+        &self,
+        closing: ProjectId,
+        sheet_refs: &SheetRefs,
+        shown_kept: &[PathBuf],
+        library: &LibraryAnswers,
+        agreed: &[AgreedDiscard],
+    ) -> SavedClose {
+        // One walk serves the staleness check and the scan.
+        let reach = self.reach_sets(sheet_refs);
+        let position = self.projects.iter().position(|p| p.id == closing);
+        let closes = self.stale_causes_with(sheet_refs, &reach).is_empty()
+            && position.is_some_and(|idx| {
+                let now = self.project_close_asks(idx, sheet_refs, &reach, library, agreed);
+                !now.asks() && are_same_paths(&now.kept, shown_kept)
+            });
+        if closes {
+            return SavedClose::Closes;
+        }
+        let are_settings_left = self.project_by_id(closing).is_some_and(|project| {
+            let path = &project.path;
+            project.data.is_from_newer_minor()
+                && self.is_document_dirty(path)
+                && !self.still_asked(vec![path.clone()], agreed).is_empty()
+        });
+        SavedClose::AsksAgain { are_settings_left }
     }
 
     /// The unsaved work of the library at `root`: its rows, and the drafts it
@@ -284,6 +408,49 @@ impl DocumentState {
             files: dropped,
         }
     }
+
+    /// What a prompt that lists `files` and as many `rows` offers for its
+    /// read-only projects; `None` when it lists none.
+    pub(crate) fn read_only_offer(&self, files: &[PathBuf], rows: usize) -> Option<ReadOnlyOffer> {
+        let discard = self.read_only_discard(files, rows);
+        if discard.files.is_empty() {
+            return None;
+        }
+        Some(ReadOnlyOffer {
+            projects: self.saveable_of(files).skipped,
+            saveable: !discard.is_everything,
+        })
+    }
+
+    /// Why `answer` to a prompt that lists `files` and as many `rows` is
+    /// refused; `None` when it goes ahead.
+    pub(crate) fn refused_answer(
+        &self,
+        answer: OfferedAnswer,
+        files: &[PathBuf],
+        rows: usize,
+    ) -> Option<RefusedAnswer> {
+        let Some(offer) = self.read_only_offer(files, rows) else {
+            // Nothing read-only to discard or copy.
+            return match answer {
+                OfferedAnswer::DiscardReadOnly => Some(RefusedAnswer::NothingToDiscard),
+                OfferedAnswer::SaveProjectAs => Some(RefusedAnswer::NothingToSaveAs),
+                OfferedAnswer::SaveAll | OfferedAnswer::DiscardAll => None,
+            };
+        };
+        match answer {
+            OfferedAnswer::DiscardAll => Some(RefusedAnswer::DiscardsMore(offer.projects)),
+            OfferedAnswer::SaveAll if !offer.saveable => {
+                Some(RefusedAnswer::NothingSaves(offer.projects))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Whether two path lists hold the same paths, whatever their order.
+fn are_same_paths(a: &[PathBuf], b: &[PathBuf]) -> bool {
+    a.iter().collect::<HashSet<_>>() == b.iter().collect::<HashSet<_>>()
 }
 
 #[cfg(test)]

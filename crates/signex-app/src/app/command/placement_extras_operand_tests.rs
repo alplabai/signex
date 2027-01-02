@@ -264,6 +264,69 @@ fn import_graphics_of_a_file_with_only_text_names_the_file() {
     assert!(doc(&app).drawings.is_empty());
 }
 
+/// A DXF file with one line and the `$INSUNITS` value line `units`.
+fn dxf_with_units(dir: &Path, units: &str) -> PathBuf {
+    let dxf = dir.join("u.dxf");
+    std::fs::write(
+        &dxf,
+        format!(
+            "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n{units}\n0\nENDSEC\n\
+             0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n10.16\n21\n0\n\
+             0\nENDSEC\n0\nEOF\n"
+        ),
+    )
+    .expect("dxf written");
+    dxf
+}
+
+/// A stated `$INSUNITS` Import Graphics cannot read is the command's refusal
+/// and adds no drawing (#4024).
+#[test]
+fn import_graphics_with_unreadable_units_is_refused_and_places_nothing() {
+    for units in ["abc", "3"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dxf = dxf_with_units(dir.path(), units);
+        let mut app = app_in(dir.path(), empty_sheet());
+        let operands = [format!("path={}", dxf.display()), "at=50.8,50.8".into()];
+
+        let reason = refusal(run(&mut app, "import_graphics", &operands));
+
+        assert_eq!(
+            reason,
+            format!(
+                "{}: the drawing units ({units}) are not supported",
+                dxf.display()
+            )
+        );
+        assert!(doc(&app).drawings.is_empty(), "units {units}");
+    }
+}
+
+/// From the file dialog, the same refusal reaches Messages once and nothing
+/// goes on the cursor or the sheet (#4024).
+#[test]
+fn import_graphics_picked_with_unreadable_units_says_so_in_messages() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dxf = dxf_with_units(dir.path(), "abc");
+    let mut app = app_in(dir.path(), empty_sheet());
+    let caught = OwnLines::begin();
+
+    crate::app::path_ops::settle(
+        &mut app,
+        Message::Edit(EditMsg::Extras(PlacementExtrasMsg::ImportGraphicsPicked(
+            Some(dxf.clone()),
+        ))),
+    );
+
+    let line = crate::diagnostics::compact_message(&format!(
+        "Import graphics: {}: the drawing units (abc) are not supported",
+        dxf.display()
+    ));
+    assert_eq!(caught.count(&line), 1, "{:?}", caught.messages());
+    assert!(app.interaction_state.placement.is_none());
+    assert!(doc(&app).drawings.is_empty());
+}
+
 fn field(x: f64, y: f64) -> TextProp {
     TextProp {
         position: Point::new(x, y),

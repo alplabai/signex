@@ -69,10 +69,10 @@ impl Signex {
         sheets_with_typed_drafts(self, refused_too)
     }
 
-    /// Whether a typed draft waits on an open sheet: unsaved work that
-    /// File ▸ Save All commits and writes (#3222). A timing source its sheet
-    /// refused is left out: Save All cannot write it, and the quit asks
-    /// about it instead (#3579).
+    /// Whether a typed draft or text typed in place (#4571) waits on an open
+    /// sheet: unsaved work that File ▸ Save All commits and writes (#3222). A
+    /// timing source its sheet refused is left out: Save All cannot write it,
+    /// and the quit asks about it instead (#3579).
     pub(crate) fn has_typed_sheet_draft(&self) -> bool {
         has_typed_sheet_draft(self)
     }
@@ -229,6 +229,7 @@ fn sheets_with_typed_drafts(app: &Signex, refused_too: bool) -> Vec<std::path::P
 
 fn has_typed_sheet_draft(app: &Signex) -> bool {
     (app.sheets_with_typed_drafts(false).iter())
+        .chain(&app.sheet_of_typed_text())
         .any(|sheet| app.document_state.takes_typed_values(sheet))
 }
 

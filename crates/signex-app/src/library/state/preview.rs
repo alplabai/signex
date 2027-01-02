@@ -54,6 +54,10 @@ pub struct CloseLibraryConfirmState {
     pub dirty_editors: Vec<EditorAddress>,
     /// Symbol / footprint drafts of this library with unsaved edits.
     pub dirty_paths: Vec<PathBuf>,
+    /// The listed drafts and rows as they were when the prompt was shown:
+    /// Discard All asks again for one edited since (#4561). Left empty,
+    /// every listed one counts as edited. Boxed: the size budget (#2412).
+    pub shown_work: Box<crate::app::QuitWaitUnsaved>,
 }
 
 // ─────────────────────────────────────────────────────────────────────

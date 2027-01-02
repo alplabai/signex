@@ -296,6 +296,28 @@ fn a_locate_whose_file_does_not_open_is_refused_not_answered() {
     assert!(app.library.library_at(&nowhere).is_none());
 }
 
+/// #4064: the refusal carries the open's own reason, not a pointer to its
+/// card or recovery, and the refusal slot is empty afterwards.
+#[test]
+fn a_locate_whose_file_does_not_open_answers_with_the_opens_reason() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, gone) = app_missing(dir.path());
+    let nowhere = dir.path().join("nowhere").join("nowhere.snxlib");
+    let reason = refusal(headless(
+        &mut app,
+        &[
+            &arg("path", &gone),
+            "action=locate",
+            &arg("located", &nowhere),
+        ],
+    ));
+    assert!(reason.contains("did not open as a library: "), "{reason}");
+    assert!(reason.contains("no .snxlib file at"), "{reason}");
+    assert!(!reason.contains("says why"), "{reason}");
+    assert!(!app.document_state.command_refusal.is_armed());
+    assert!(app.library.library_at(&nowhere).is_none());
+}
+
 /// Re-init on Git Repository Missing: the command presses the dialog's
 /// button, `git init` and the first commit run off the UI thread under the
 /// test Git identity, and both paths leave the library with its history.

@@ -8,6 +8,8 @@ use super::project_rename_tests::{
 };
 use signex_i18n::RenderTranslatable;
 
+use crate::app::{Message, WindowMsg};
+use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
 fn rename_foo_to_bar(fx: &mut Fixture) -> iced::Task<crate::app::Message> {
@@ -625,6 +627,92 @@ fn a_close_and_a_quit_during_the_move_say_that_the_rename_is_not_committed() {
         run_task(&mut fx.app, moving);
         assert!(root.path().join("Bar").is_dir(), "the move is not held");
     }
+}
+
+/// Foo renamed to Bar, its move not run yet, a sheet saved meanwhile, and a
+/// quit with the main window open run up to the close of that window: the
+/// move, and the quit's messages from there.
+fn quit_to_the_close_during_a_move(
+    fx: &mut Fixture,
+    driver: &mut TaskDriver,
+) -> (iced::Task<Message>, Vec<Message>) {
+    std::fs::write(&fx.sheet, b"edited").expect("edit");
+    let moving = rename_foo_to_bar(fx);
+    let sheet = fx.sheet.clone();
+    fx.app.commit_save_to_project_git(&sheet, "Save main");
+    fx.app.document_state.clear_document_dirty(&sheet);
+    let main = iced::window::Id::unique();
+    fx.app.ui_state.main_window_opened = true;
+    fx.app.ui_state.main_window_id = Some(main);
+
+    let mut step = fx.app.update(Message::Window(WindowMsg::QuitRequested));
+    loop {
+        let messages = driver.outputs(step).expect("the quit goes on");
+        assert!(!messages.is_empty(), "the quit stopped");
+        if messages.iter().any(|message| {
+            matches!(message, Message::Window(WindowMsg::SecondaryWindowClosed(id)) if *id == main)
+        }) {
+            return (moving, messages);
+        }
+        step = iced::Task::batch(messages.into_iter().map(|message| fx.app.update(message)));
+    }
+}
+
+/// The rename and the sheet saved meanwhile are each named once, as maybe
+/// not committed, and in no other line of the old folder.
+fn assert_named_once_as_maybe(caught: &OwnLines, folder: &std::path::Path) {
+    let folder = folder.display();
+    for what in ["The rename of Foo.snxprj", "main.snxsch"] {
+        let named = format!("[git] {what} in {folder} ");
+        assert_eq!(caught.count(&named), 1, "{named}");
+        let maybe = format!("{named}may not be committed: ");
+        assert_eq!(caught.count(&maybe), 1, "{maybe}");
+    }
+}
+
+/// The folder still moves when the app exits (#4567).
+#[test]
+fn a_quit_with_a_window_during_the_move_names_its_commits_once_before_the_close() {
+    let caught = OwnLines::begin();
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = git_fixture(root.path(), "Foo");
+    let mut driver = TaskDriver::new();
+
+    let (_never_ends, closed) = quit_to_the_close_during_a_move(&mut fx, &mut driver);
+
+    assert_named_once_as_maybe(&caught, &fx.folder);
+    let flush = iced::Task::batch(closed.into_iter().map(|message| fx.app.update(message)));
+    driver.settle(&mut fx.app, flush).expect("the quit settled");
+    assert!(driver.has_exited(), "the quit exits");
+    assert_named_once_as_maybe(&caught, &fx.folder);
+}
+
+/// The folder arrives during the flush: its commits are made, so Messages
+/// must not have said that they are not (#4567).
+#[test]
+fn a_move_that_lands_in_the_quits_flush_still_gets_its_commits() {
+    let caught = OwnLines::begin();
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = git_fixture(root.path(), "Foo");
+    let mut driver = TaskDriver::new();
+    let (moving, closed) = quit_to_the_close_during_a_move(&mut fx, &mut driver);
+
+    let flush = iced::Task::batch(closed.into_iter().map(|message| fx.app.update(message)));
+    run_task(&mut fx.app, moving);
+    driver.settle(&mut fx.app, flush).expect("the quit settled");
+
+    assert!(driver.has_exited(), "the quit exits");
+    assert_named_once_as_maybe(&caught, &fx.folder);
+    assert_eq!(caught.count("was not committed"), 0, "both were made");
+    let repo = git2::Repository::open(root.path().join("Bar")).expect("repo");
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    let subject = head.message().expect("utf-8").lines().next();
+    assert_eq!(subject, Some("Save main"));
+    let before = head.parent(0).expect("the rename's commit");
+    assert_ne!(
+        before.message().expect("utf-8").lines().next(),
+        Some("init")
+    );
 }
 
 #[test]

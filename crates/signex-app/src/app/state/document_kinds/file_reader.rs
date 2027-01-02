@@ -7,7 +7,7 @@ use std::path::Path;
 use iced::Task;
 
 use super::document_kinds;
-use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, KnownContent, RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
 use crate::persist::ContentHash;
@@ -46,6 +46,14 @@ pub(crate) trait FileReader: Sync {
     /// marks are left out, a save is no edit. `None` when this kind holds
     /// nothing there a read could replace: no edit is lost then.
     fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp>;
+
+    /// What the open document at `path` was read from or last saved as, for a
+    /// restore the document store does not write to compare the file with.
+    /// `None` when nothing is open there, and for a kind the store writes:
+    /// the store compares with the recorded baseline.
+    fn known_content(&self, _docs: &DocumentState, _path: &Path) -> Option<KnownContent> {
+        None
+    }
 }
 
 /// Where a document read back goes.

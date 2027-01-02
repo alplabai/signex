@@ -13,6 +13,12 @@ impl LibraryFile {
         Self::parse_with(text, &|_, _| None)
     }
 
+    /// [`Self::parse`] as a library is opened: a component row an older build
+    /// wrote too short is repaired.
+    pub fn parse_as_opened(text: &str) -> Result<Self, LibraryFileError> {
+        Self::parse_with(text, &crate::tables::repair_short_component_row)
+    }
+
     /// [`Self::parse`], where `repair` may fix a row whose cell count does
     /// not match its table header: given the header and the row's cells it
     /// returns the full set of cells, or `None` to keep the row an error.

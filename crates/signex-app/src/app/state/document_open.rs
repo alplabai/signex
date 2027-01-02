@@ -3,13 +3,15 @@
 //! held without a tab, copy a stock part, read the file, or refuse. The shell
 //! reads, shows the tab and says the refusal; its side is
 //! `handlers/document_files/open.rs`, `open_document.rs` of the project tree,
-//! `dispatch/library/editor.rs` and `block_diagram/io.rs`.
+//! `handlers/canvas/sheet_open.rs`, `dispatch/library/editor.rs` and
+//! `block_diagram/io.rs`.
 //!
 //! Which spelling of a path is meant was settled before these are asked.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow, bail};
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 
 use super::sheet_refs::file_label;
 use super::{DocumentState, ProjectId};
@@ -29,7 +31,7 @@ pub(crate) enum FileOpen {
     /// Its read runs already and lands in front; a second one would give two
     /// tabs for one document.
     AlreadyReading,
-    /// Its project first ([`companion_project`]), then what the kind's
+    /// Its project first ([`DocumentState::plan_companion_open`]), then what the kind's
     /// `plan_..._without_tab` says.
     WithItsProject,
 }
@@ -41,6 +43,44 @@ pub(crate) enum NoTabOpen {
     /// the file would drop its edits.
     ShowHeld,
     Read,
+}
+
+/// What opening a row of the project tree does.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TreeOpen {
+    /// A library whose folder is gone: its browser says so, and Remove from
+    /// Project is there.
+    MissingLibrary,
+    /// The tab at this place holds it.
+    ShowTab(usize),
+    /// A save of the sheet or board still runs, so it is not opened, as
+    /// [`FileOpen::BeingSaved`] says.
+    BeingSaved,
+    /// What the kind that claims the name does, else the library browser,
+    /// else the refusal of the name.
+    ByItsKind,
+}
+
+/// What opening a sheet that no tab shows does first, when it is opened by a
+/// link, a jump or a step to it and not by File > Open.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SheetStart {
+    /// A save of it still runs, so it is not opened, as
+    /// [`FileOpen::BeingSaved`] says.
+    BeingSaved,
+    Read,
+}
+
+/// What becomes of the project beside a sheet or board being opened. The
+/// document opens whatever this says, and also when the project cannot be
+/// loaded.
+#[derive(Debug)]
+pub(crate) enum CompanionOpen {
+    /// There is none.
+    NoProject,
+    /// It is being moved or rewritten: the document opens without it.
+    Busy(anyhow::Error),
+    Load(PathBuf),
 }
 
 /// What opening a project file does.
@@ -91,9 +131,47 @@ pub(crate) enum DiagramOpen {
     Read,
 }
 
+/// The ways of opening that put another document in the main slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DocumentSwitch {
+    /// The tab of a symbol or footprint that is not in front.
+    PrimitiveTab,
+    /// The unsaved symbol or footprint held from a closed tab.
+    HeldPrimitive,
+    /// Any file that is read first.
+    Read,
+    /// A sheet that is held already.
+    HeldSheet,
+    /// The sheet of an ERC finding.
+    ErcSheet,
+    /// A component row, with a tab or without.
+    Row,
+    LibraryBrowser,
+}
+
+/// Whether `switch` may be done. While an action runs inside an undocked
+/// window, that window's canvas is in the main slot, so a switch would load
+/// another document into it while the window keeps its own path. Only some
+/// ways of opening are refused for that.
+pub(crate) fn may_switch_document(switch: DocumentSwitch, in_undocked_window: bool) -> Result<()> {
+    let what = match switch {
+        DocumentSwitch::PrimitiveTab => "Opening a symbol or footprint",
+        DocumentSwitch::Read => "Opening a document",
+        DocumentSwitch::HeldSheet => "Switching to a sheet",
+        DocumentSwitch::ErcSheet => "Showing a sheet",
+        DocumentSwitch::HeldPrimitive | DocumentSwitch::Row | DocumentSwitch::LibraryBrowser => {
+            return Ok(());
+        }
+    };
+    if in_undocked_window {
+        bail!("{what} was not done from inside an undocked window; do it in the main window.");
+    }
+    Ok(())
+}
+
 /// The project opened with the sheet or board at `path`: the project file of
 /// the same name beside it, if there is one.
-pub(crate) fn companion_project(path: &Path) -> Option<PathBuf> {
+fn companion_project(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
     let stem = path
         .file_stem()
@@ -129,6 +207,27 @@ impl DocumentState {
         }
     }
 
+    /// Whether a sheet or board at `path`, which no tab shows, waits for a
+    /// running save of it ([`FileOpen::BeingSaved`]) when it is opened by
+    /// another way than File > Open. A History restore writes under a save's
+    /// claim too, but gives the restored version to a tab reopened meanwhile
+    /// without edits (#859), so these ways do not wait for it.
+    fn waits_for_save(&self, path: &Path) -> bool {
+        self.document_saves.is_saving(path) && !self.pending_restores.contains(path)
+    }
+
+    /// What opening the sheet at `path` by a link, a jump or a step to it does
+    /// first, once no tab was found to show it: a rename or delete of the file
+    /// is asked about before a running save of it. A running read is found
+    /// when the shell claims the read.
+    pub(crate) fn plan_sheet_start(&self, path: &Path) -> Result<SheetStart> {
+        self.refuse_start_while_path_op(path, "opened")?;
+        if self.waits_for_save(path) {
+            return Ok(SheetStart::BeingSaved);
+        }
+        Ok(SheetStart::Read)
+    }
+
     /// What File > Open of the sheet or board at `path` does first, asked in
     /// this order: a rename or delete of the file, its tab, a running save of
     /// it, a running read of it.
@@ -147,6 +246,58 @@ impl DocumentState {
             return Ok(FileOpen::AlreadyReading);
         }
         Ok(FileOpen::WithItsProject)
+    }
+
+    /// What a double click on the project tree's row of the file at `path`
+    /// does, asked in this order: a rename or delete of the file, a library
+    /// whose folder is gone, its tab, a running save of a sheet or board,
+    /// then its kind. `is_missing_library` looks at the disk, after the
+    /// refusal.
+    ///
+    /// A sheet or board whose file would be read is refused during its save, as
+    /// [`Self::plan_file_open`] refuses it, but not during its History restore.
+    /// One held unsaved gets its tab back, as nothing is read. A running read
+    /// is found when the shell claims the read.
+    pub(crate) fn plan_tree_open(
+        &self,
+        path: &Path,
+        is_missing_library: impl FnOnce(&Path) -> bool,
+    ) -> Result<TreeOpen> {
+        self.refuse_start_while_path_op(path, "opened")?;
+        if is_missing_library(path) {
+            return Ok(TreeOpen::MissingLibrary);
+        }
+        if let Some(tab) = self.tab_holding(path) {
+            return Ok(TreeOpen::ShowTab(tab));
+        }
+        let reads_sheet =
+            may_read_as_sheet(path).is_ok() && self.plan_sheet_without_tab(path) == NoTabOpen::Read;
+        let reads_board =
+            may_read_as_board(path).is_ok() && self.plan_board_without_tab(path) == NoTabOpen::Read;
+        if (reads_sheet || reads_board) && self.waits_for_save(path) {
+            return Ok(TreeOpen::BeingSaved);
+        }
+        Ok(TreeOpen::ByItsKind)
+    }
+
+    /// What becomes of the project of the sheet or board at `path`, which is
+    /// being opened. `is_nothing_at` looks at the disk; a rename or delete of
+    /// the project is asked about only when its file is there.
+    pub(crate) fn plan_companion_open(
+        &self,
+        path: &Path,
+        is_nothing_at: impl FnOnce(&Path) -> bool,
+    ) -> CompanionOpen {
+        let Some(companion) = companion_project(path) else {
+            return CompanionOpen::NoProject;
+        };
+        if is_nothing_at(&companion) {
+            return CompanionOpen::NoProject;
+        }
+        match self.refuse_start_while_path_op(&companion, "opened") {
+            Ok(()) => CompanionOpen::Load(companion),
+            Err(refusal) => CompanionOpen::Busy(refusal),
+        }
     }
 
     /// The tab that holds the document at `path`.
@@ -260,6 +411,12 @@ impl DocumentState {
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default();
+        self.show_in_new_tab(path, title, kind);
+    }
+
+    /// Show the document at `path` in a new active tab of `kind`, which is
+    /// not a sheet's: no sheet stays in view behind it.
+    pub(super) fn show_in_new_tab(&mut self, path: PathBuf, title: String, kind: TabKind) {
         let project_id = self.project_for_path(&path).map(|project| project.id);
         self.tabs.push(TabInfo {
             title,

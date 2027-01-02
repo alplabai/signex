@@ -320,6 +320,11 @@ fn wait_for_autosave_then(app: &mut Signex, next: Task<Message>) -> Task<Message
 }
 
 fn autosave_tick(app: &mut Signex) -> Task<Message> {
+    // The copies went with the work the quit discards (#4567): none may be
+    // written again before the process ends.
+    if app.ui_state.quit_end.is_final() {
+        return Task::none();
+    }
     let sweep = Task::batch([app.autosave_flush_moves(), app.autosave_sweep()]);
     // Re-checked here, not only in the subscription: a tick queued
     // just before the toggle went off must not write.

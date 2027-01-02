@@ -418,12 +418,13 @@ agent channel answers a closed sheet's read with `"revision": null`.
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. When no document results, the refusal gives the reason
 the open or create failed for that path (a read or parse error, a folder that
-refuses the project); only a failure that gave no reason still answers
-"Messages says why". `open_document` of a library (`.snxlib`) is refused
+refuses the project, a board file already in the project folder); a failure
+that gave no reason says so. `open_document` of a library (`.snxlib`) is refused
 before anything opens: a library is not a document, it opens with its
 project. Read it with `query_library`; `document_info` lists a project's
-libraries. File ▸ Open in the window still opens a library in the Library
-Browser. A wire or bus run from operands also answers (see "Wire intent").
+libraries. The agent channel refuses it with the same reason (#4062). File ▸
+Open in the window still opens a library in the Library Browser. A wire or
+bus run from operands also answers (see "Wire intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
 applies them to one sheet as one undo step, and `revert` takes that step back
@@ -883,10 +884,13 @@ netlist's own connectivity and by the bus analysis (`signex_net::placement_inten
   caller's own T.
 
 There is no `dry_run` for these commands, and they answer `ran`.
-`place_junction` on a point that already has a junction also answers `ran`
-and adds nothing: its Messages line names the junction that is there, no
-undo step is made and the sheet is not marked changed, so an `apply_edits`
-list applies its other items (#4059). The
+`place_junction` on a point that already has a junction adds nothing and
+answers the junction that is there, `{"id": "<uuid>", "kind": "junction",
+"added": false, "changed": false}`, alone and as its item of an
+`apply_edits` list's `results`; a junction it adds answers `ran` (`null` in
+`results`), so a caller tells the two apart. Its Messages line names the
+junction too, no undo step is made and the sheet is not marked changed, so
+an `apply_edits` list applies its other items (#4059). The
 other refusals of `place_junction` stay. The
 pin-reference placements that are join-checked are the wire, the label, the
 power port, the junction and the no-connect.
@@ -1351,8 +1355,18 @@ together by name, such as one of two `GND` ports), the edit is refused unless
 {GND}; pass allow_merge=true ...". With `allow_merge=true` it runs and the
 answer adds `"regrouped": {"joined": [[names], ...], "split": [{"net":
 [names], "into": [[names], ...]}]}`. A rename to a name no other net has
-runs without it. The check reads the edited sheet only, not the nets other
-sheets join to it. The Object List's cell edit is a person's: it is applied,
+runs without it. When the renamed net can reach another sheet of the project
+(a power port always can; a label that is global, hierarchical, or on a net
+with a sheet entry, a port or a power port), the rename is also judged on the
+whole project by its component pins, as a rail rename is: a join or a split
+through another sheet is refused the same way, "renaming the power port to
+GND would join the nets {GND} and {VCC} of the project, on the sheets
+a.snxsch, b.snxsch; pass allow_merge=true ...", and with `allow_merge=true`
+the answer's `"regrouped"` names each net by its netlist name and adds
+`"sheets"`, the file names of the sheets those nets sit on. A project that
+cannot be read completely is refused with what is missing, unless
+`allow_merge=true`, as a placement is. The Object List's cell edit is a
+person's: it is applied,
 and Messages warns with the same nets. To rename a whole rail, rename the
 power port in Properties or on the canvas, which renames every member of the
 rail ([NET_NAMING.md](NET_NAMING.md), "Renaming a rail") (#4068).
@@ -1601,7 +1615,7 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   open; a library already open is answered at once, and one whose open is
   still preparing is refused (run it again once that has finished).
   `locate` is answered once the picked library is open and the entries
-  repointed, or refused when it did not open. `remove` and `skip` are
+  repointed, or refused with why it did not open (#4064). `remove` and `skip` are
   answered when done. It needs `save`, as Re-init writes the library's Git
   history.
 - `new_library` is the New Library dialog's Create Library (row 133). The
@@ -1830,8 +1844,9 @@ import_graphics path=<drawing .dxf> at=x,y [document=..]
 - `import_graphics` places the LINE, CIRCLE, ARC, LWPOLYLINE and POLYLINE
   entities of the ASCII DXF file `path` as sheet drawings in the project's
   shape line width, scaled from the file's `$INSUNITS` to mm (no units: mm;
-  a stated value that is not a number, or is empty, is refused as the board
-  DXF import refuses it), Y turned down. It answers `{"placed", "skipped"}`;
+  a stated value that is not a number, or is empty, or a code it does not
+  read, microinches included, is refused in the words the board DXF import
+  uses), Y turned down. It answers `{"placed", "skipped"}`;
   `skipped` counts the entities it does not read (text, blocks, hatches, splines). A polyline's
   bulges are read as straight segments. A circle, arc or polyline whose
   plane faces down Z (extrusion `0,0,-1`) is mirrored back in X. A file over

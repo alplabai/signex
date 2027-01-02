@@ -17,7 +17,7 @@ use super::{DocumentSetupMsg, SheetChoice, TemplateSheetAsked};
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::handlers::dock::project_navigation::add_io::{new_project_sheet, on_blocking_pool};
 use crate::app::state::reads::{ProjectReads, WholeRead};
-use crate::app::state::{MadeSheetPlan, ProjectId};
+use crate::app::state::{MadeSheetPlan, ProjectId, listed_sheet_names};
 use crate::app::{Message, Signex};
 
 /// The made sheet and where it goes, or why it was not made.
@@ -93,8 +93,7 @@ fn make_sheet(app: &Signex, asked: TemplateSheetAsked) -> Task<Message> {
         return Task::none();
     };
     let dir = loaded.dir().to_path_buf();
-    let sheets = loaded.data.sheets.iter();
-    let listed: Vec<String> = sheets.map(|s| s.filename.to_lowercase()).collect();
+    let listed = listed_sheet_names(loaded);
     let numbers = (choice.template.as_ref()).and_then(|_| app.project_designators(*project));
     let choice = choice.clone();
     let made = on_blocking_pool(move || {

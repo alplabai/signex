@@ -244,6 +244,8 @@ define_ids! {
     DIALOG_NETLIST_OMITTED_NEWER_FORMAT = "dialog-netlist-omitted-newer-format";
     DIALOG_NETLIST_OMITTED_NOT_A_SHEET = "dialog-netlist-omitted-not-a-sheet";
     DIALOG_NETLIST_OMITTED_REFUSED = "dialog-netlist-omitted-refused";
+    DIALOG_NETLIST_OMITTED_REFUSED_OUTSIDE = "dialog-netlist-omitted-refused-outside";
+    DIALOG_NETLIST_OMITTED_REFUSED_OVER_LIMIT = "dialog-netlist-omitted-refused-over-limit";
     DIALOG_NETLIST_OMITTED_SHEET_CYCLE = "dialog-netlist-omitted-sheet-cycle";
     DIALOG_NETLIST_OMITTED_KEY_COLLISION = "dialog-netlist-omitted-key-collision";
     // Generate design notebook (#2945, mockup row 201).

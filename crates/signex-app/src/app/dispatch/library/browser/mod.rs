@@ -24,6 +24,7 @@ mod tables;
 mod trace_level_tests;
 
 use super::*;
+use crate::app::state::{DocumentSwitch, RowLibrary, RowOpen};
 use crate::library::state::HeldAction;
 use crate::library::writes::AfterRowCreated;
 
@@ -253,12 +254,16 @@ fn finish_open_library_browser(app: &mut Signex, path: std::path::PathBuf) -> Ta
 
     // 3. Activate an existing tab if one is already open for this
     //    path; otherwise push a fresh tab.
-    if let Some(idx) = app.document_state.tabs.iter().position(|t| t.path == path) {
-        if idx != app.document_state.active_tab {
-            app.park_active_schematic_session();
-            app.document_state.active_tab = idx;
-            app.sync_active_tab();
-        }
+    let open = app.document_state.tab_holding(&path);
+    if open == Some(app.document_state.active_tab)
+        || app.sheet_switch_refused_in_window(DocumentSwitch::LibraryBrowser)
+    {
+        return Task::none();
+    }
+    if let Some(idx) = open {
+        app.park_active_schematic_session();
+        app.document_state.active_tab = idx;
+        app.sync_active_tab();
         return Task::none();
     }
 
@@ -689,46 +694,56 @@ fn handle_open_component_row(
     table: String,
     row_id: RowId,
 ) -> Task<Message> {
-    let address = EditorAddress::new(library_path.clone(), table.clone(), row_id);
+    let address = EditorAddress::new(library_path, table, row_id);
     // A dangling symbol or footprint asks first; Skip for now opens the tab.
     if app.hold_for_broken_binding(&address, HeldAction::Open(address.clone())) {
         return Task::none();
     }
-    let synthetic_path = address.synthetic_tab_path();
-
-    if let Some(idx) = app
-        .document_state
-        .tabs
-        .iter()
-        .position(|t| t.path == synthetic_path)
-    {
-        if idx != app.document_state.active_tab {
-            app.park_active_schematic_session();
-            app.document_state.active_tab = idx;
-            app.sync_active_tab();
-        }
-        return app.resolve_open_preview_tab(&address);
+    let open_library = app.library.library_at(&address.library_path);
+    let library = match open_library.map(|library| library.library_id) {
+        None => RowLibrary::NotOpen,
+        Some(id) if app.library.mounts.is_on_server(id) => RowLibrary::OnServer,
+        Some(_) => RowLibrary::Local,
+    };
+    let plan = app.document_state.plan_row_open(&address, library);
+    let is_in_front = plan == RowOpen::ShowTab(app.document_state.active_tab);
+    if !is_in_front && app.sheet_switch_refused_in_window(DocumentSwitch::Row) {
+        return Task::none();
     }
-
-    // Pre-load the row from the adapter via `read_row`; if it
-    // fails we surface and bail without leaving an empty tab
-    // behind.
-    let library_id = match app.library.library_at(&library_path) {
-        Some(lib) => lib.library_id,
-        None => {
+    match plan {
+        RowOpen::ShowTab(idx) => {
+            if !is_in_front {
+                app.park_active_schematic_session();
+                app.document_state.active_tab = idx;
+                app.sync_active_tab();
+            }
+            app.resolve_open_preview_tab(&address)
+        }
+        RowOpen::LibraryNotOpen => {
             tracing::warn!(
                 target: "signex::library",
-                path = %library_path.display(),
+                path = %address.library_path.display(),
                 "open component row: library not open"
             );
-            return Task::none();
+            Task::none()
         }
-    };
-    // A library server answers over the network: take the row's lock and
-    // read it on the blocking pool, and open the tab when that lands.
-    if app.library.mounts.is_on_server(library_id) {
-        return app.open_locked_row(address);
+        // A library server answers over the network: the row's lock is taken
+        // and the row read on the blocking pool, and the tab opens when that
+        // lands.
+        RowOpen::LockAndRead => app.open_locked_row(address),
+        RowOpen::Read => open_local_row(app, address),
     }
+}
+
+/// Read the row at `address` from its local library and open its tab. A
+/// failed read leaves no empty tab behind; an unsaved draft of the row is
+/// shown instead (#4573).
+fn open_local_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
+    let EditorAddress {
+        library_path,
+        table,
+        row_id,
+    } = address.clone();
     let row_result = app
         .library
         .access_to(&library_path, &asker_of(app))
@@ -736,11 +751,13 @@ fn handle_open_component_row(
     let row = match row_result {
         Ok(r) => r,
         Err(e) => {
+            if let Some(title) = row_locks::unread_row_draft(app, &address, &e.to_string()) {
+                return row_locks::show_row_tab(app, &address, title);
+            }
             tracing::warn!(target: "signex::library", error = %e, "open component row: read_row failed");
             return Task::none();
         }
     };
-
     app.finish_open_component_row(address, row)
 }
 

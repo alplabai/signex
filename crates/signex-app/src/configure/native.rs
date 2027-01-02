@@ -19,7 +19,9 @@ use signex_io_native::{
 };
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::distributors::keyring::KeyringError;
-use signex_library::ports::{CredentialName, CredentialVault, DistributorService, MountAccess};
+use signex_library::ports::{
+    CredentialName, CredentialVault, DistributorService, LibraryStore, MountAccess,
+};
 use signex_library::{LibraryError, SnxlibManifest};
 
 use super::PortSet;
@@ -241,7 +243,12 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_store_roots(Box::new(NativeRoots::new(held)))
         .with_distributors(distributors(browser))
         .with_credential_vault(credential_vault())
-        .with_library_store(Box::new(NativeLibraryStore::new(Box::new(AppLibraries))))
+        .with_library_store(library_store())
+}
+
+/// The store the app's libraries are opened through.
+pub(crate) fn library_store() -> Box<dyn LibraryStore> {
+    Box::new(NativeLibraryStore::new(Box::new(AppLibraries)))
 }
 
 /// The artifact sink over `held`, whose granted folder listings say the

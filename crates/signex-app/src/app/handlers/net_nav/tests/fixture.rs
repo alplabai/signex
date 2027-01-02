@@ -209,6 +209,29 @@ impl Project {
         assert!(self.app.open_or_focus_sheet_path(path.to_path_buf()));
     }
 
+    /// Close the tab of `mid`, behind the one in front, and start a save of
+    /// its file, as a Save As over it does. It ends with [`Self::end_save`].
+    pub fn save_closed_mid(&mut self) {
+        let front = self.app.document_state.tabs[self.app.document_state.active_tab]
+            .path
+            .clone();
+        assert_ne!(front, self.mid);
+        let mid = self.mid.clone();
+        self.app.document_state.tabs.retain(|t| t.path != mid);
+        self.app.document_state.engines.remove(&mid);
+        let at = (self.app.document_state.tabs.iter()).position(|t| t.path == front);
+        self.app.document_state.active_tab = at.expect("the tab in front");
+        let _job = (self.app.document_state.document_saves).begin(mid, Vec::new());
+    }
+
+    pub fn end_save(&mut self) {
+        self.app.document_state.document_saves.finish(&self.mid);
+    }
+
+    pub fn has_tab(&self, path: &std::path::Path) -> bool {
+        self.app.document_state.tabs.iter().any(|t| t.path == path)
+    }
+
     pub fn select_uuid(&mut self, uuid: Uuid, kind: SelectedKind) {
         self.app.interaction_state.active_canvas_mut().selected =
             vec![SelectedItem::new(uuid, kind)];

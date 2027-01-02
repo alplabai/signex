@@ -236,6 +236,27 @@ pub(super) fn job() -> Case {
     }
 }
 
+/// A saved notebook, and a copy with other text.
+pub(super) fn notebook() -> Case {
+    let mut app = fx::app_workspace("/w/restore-lease", &["top.snxsch"]);
+    let id = app.document_state.projects[0].id;
+    let path = app.notebook_path_of(id).expect("a loaded project");
+    let mut doc = signex_notebook::NotebookDocument::reading(path.clone());
+    doc.open_text("= Held\n").expect("a notebook");
+    app.document_state.notebooks.insert(id, doc);
+    app.ui_state.notebook_tabs.entry(id).or_default();
+    push_tab(&mut app, &path, TabKind::Notebook(id));
+    Case {
+        app,
+        held: path.clone(),
+        path,
+        copy: RestoredDocument::Notebook("= Copy\n".into()),
+        unchanged: Box::new(move |app| {
+            app.document_state.notebooks[&id].body.as_deref() == Some("= Held\n")
+        }),
+    }
+}
+
 /// A held document that was also edited meanwhile: the edits are the reason
 /// given, and the extension that holds it is not asked.
 #[test]
@@ -288,6 +309,7 @@ fn a_copy_is_not_restored_into_a_held_document_of_any_kind() {
         ("row", row),
         ("diagram", diagram),
         ("job", job),
+        ("notebook", notebook),
     ] {
         let Case {
             app,

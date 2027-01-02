@@ -6,18 +6,20 @@ use std::path::{Path, PathBuf};
 
 use signex_types::path_key::CaseFold;
 
-use super::restore_commit_tests::{commit_revision, footprint_text, run_task};
+use super::restore_commit_tests::{commit_revision, footprint_text, open_editor, run_task};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::PanelMsg;
 
 fn open_footprint_tab(app: &mut Signex, path: &Path) {
+    let kind = TabKind::FootprintEditor(path.to_path_buf());
+    open_editor(app, path, &kind);
     app.document_state.tabs.push(TabInfo {
         title: "part".into(),
         path: path.to_path_buf(),
         project_id: None,
-        kind: TabKind::FootprintEditor(path.to_path_buf()),
+        kind,
     });
     app.document_state.active_tab = 0;
     // The History panel shows this file's list, as a finished load leaves it.

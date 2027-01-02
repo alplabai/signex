@@ -23,6 +23,7 @@ use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, not_stepped_by_command, step_histories,
 };
 use crate::app::state::reads::WholeRead;
+use crate::app::state::{HeldSave, NamedSave, named_save};
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -99,14 +100,17 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(entry) => entry,
         Err(reason) => return refused(reason),
     };
-    if let (DocumentKind::BlockDiagram, Some(path)) = (entry.kind, entry.path.as_deref()) {
-        return crate::app::block_diagram::save_by_command(app, path);
-    }
-    let (Some(key), Some(path)) = (entry.key.clone(), entry.path.clone()) else {
-        return refused(format!(
-            "{} is not loaded, so there is nothing to save",
-            entry.name
-        ));
+    let (path, by) = match named_save(&entry) {
+        NamedSave::Diagram(path) => {
+            return crate::app::block_diagram::save_by_command(app, &path);
+        }
+        NamedSave::NotLoaded => {
+            return refused(format!(
+                "{} is not loaded, so there is nothing to save",
+                entry.name
+            ));
+        }
+        NamedSave::Held { path, by } => (path, by),
     };
     // As Ctrl+S does; a refusal holds the save with the same notice (#2543).
     if let Some(kind) = document_kind_at(app, &path)
@@ -114,21 +118,22 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
     {
         return refused(reason);
     }
-    let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
-    let started = match key {
-        DocumentKey::Pcb(_) => {
+    let started = match by {
+        HeldSave::Board => {
             let asked_by = app.command_subject();
             app.begin_pcb_save_asked(path.clone(), asked_by)
                 .map(|task| task.unwrap_or_else(Task::none))
         }
-        DocumentKey::Row(_) => {
+        HeldSave::Row => {
             return refused("a component row is saved from its library table");
         }
-        _ => app.begin_document_path_save(&path),
+        HeldSave::Primitive | HeldSave::AtPath => app.begin_document_path_save(&path),
     };
     match started {
         // A socket request is answered once the write settled (#4035).
-        Ok(task) if primitive => app.answer_primitive_save_when_settled(args, &path, task),
+        Ok(task) if by == HeldSave::Primitive => {
+            app.answer_primitive_save_when_settled(args, &path, task)
+        }
         Ok(task) => ran(task),
         Err(error) => {
             let reason = format!("{error:#}");
@@ -205,9 +210,10 @@ fn sheets_waited_for(app: &Signex, args: &CommandArgs) -> Option<WholeRead> {
 /// close button does. Closing another tab leaves the active one as it was;
 /// closing the active one moves the active tab to a neighbour, as that button
 /// does (a headless run opens a document and closes it by name). A close the
-/// tab survives (a refused board sketch bake) is refused with the reason, and
-/// so is an agent's close of a sheet holding the person's title-block,
-/// page-settings or timing source draft.
+/// tab survives (a refused board sketch bake or text typed in place) is
+/// refused with the reason, and so is an agent's close of a sheet holding the
+/// person's title-block, page-settings or timing source draft, or text typed
+/// in place.
 pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
     let entry = match named(app, args) {
         Ok(entry) => entry,
@@ -262,13 +268,30 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
                 entry.name
             ));
         }
+        // So is text typed in place on it (#4571).
+        if app.sheet_of_typed_text().as_ref() == Some(&tab_path) {
+            return refused(format!(
+                "{} holds text the person typed in place; it stays open until they enter or drop it",
+                entry.name
+            ));
+        }
+        // Or a rail's new name from there that is still being applied.
+        if app.sheets_awaiting_typed_text().contains(&tab_path) {
+            return refused(app.typed_text_held_reason(&tab_path));
+        }
         app.close_background_tab_parking_dirty(index)
     } else {
         app.close_tab_parking_dirty(index)
     };
-    // A refused board sketch bake keeps the tab open (#2234).
+    // A refused board sketch bake (#2234) or refused typed text (#4571)
+    // keeps the tab open.
     if tab_of(app).is_some() {
-        return refused(app.board_sketch_held_reason(&tab_path));
+        let is_sheet = matches!(key, DocumentKey::Schematic(_));
+        return refused(if is_sheet {
+            app.typed_text_held_reason(&tab_path)
+        } else {
+            app.board_sketch_held_reason(&tab_path)
+        });
     }
     ran(task)
 }

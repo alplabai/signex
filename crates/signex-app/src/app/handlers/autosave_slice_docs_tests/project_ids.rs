@@ -37,9 +37,7 @@ impl Bench {
 
     /// Where the original's document of the same name is.
     fn file_of_original(&self) -> PathBuf {
-        let name = self.file();
-        let folder = self.root.path().join("original");
-        folder.join(name.file_name().expect("a name"))
+        self.file_in(&self.root.path().join("original"))
     }
 }
 
@@ -511,10 +509,12 @@ fn a_new_document_that_takes_a_file_from_disk_is_filed_by_path() {
         run.edit();
         run.tick();
         bench.write_outside();
-        // A job has a reload of its own, which the card's Reload asks first.
+        // A job and a notebook have a reload of their own, which the card's
+        // Reload asks first.
         let reload = match kind {
             Kind::Diagram => run.app.start_disk_reload(bench.file()),
             Kind::Job => (run.app.reload_output_job_at(&bench.file())).expect("the job is held"),
+            Kind::Notebook => (run.app.reload_notebook_at(&bench.file())).expect("it is held"),
         };
         settle_task(&mut run.app, reload);
 
@@ -538,13 +538,22 @@ fn the_copy_of_a_new_document_follows_its_renamed_folder() {
         run.new_document();
         run.edit();
         run.tick();
-        let (old, copy) = (bench.new_copy(Some(id)), bench.file());
+        let old = bench.new_copy(Some(id));
         let left = bytes(&old);
 
         let folder = bench.root.path().join("renamed");
         std::fs::rename(bench.project(), &folder).expect("renamed");
-        let moved = folder.join(copy.file_name().expect("a name"));
-        run.app.rekey_document(&bench.file(), &moved);
+        let moved = bench.file_in(&folder);
+        let project = &run.app.document_state.projects[0];
+        let job = crate::app::ProjectRenameJob {
+            project_id: project.id,
+            recent_key: project.path.clone(),
+            old_dir: bench.project(),
+            new_dir: folder,
+            old_stem: "ProjectA".into(),
+            new_stem: "ProjectA".into(),
+        };
+        run.app.rekey_project_folder(0, &job);
         let moves = run.app.autosave_flush_moves();
         settle_task(&mut run.app, moves);
 

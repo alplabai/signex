@@ -107,7 +107,7 @@ fn run_job(
 
     // The project itself, from the one assembler the export and the cached
     // canvas netlist also use (#406).
-    let sheet_guard = |path: &Path| may_read(path).map_err(|why| format!("is not read: {why}"));
+    let sheet_guard = |path: &Path| project_sheets::confined_guard(confine, path);
     let project_set = match &inputs.root {
         Some(root) if logged => project_sheets::assemble_project_sheets_from(
             &inputs.open,

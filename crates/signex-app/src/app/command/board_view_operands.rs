@@ -4,11 +4,12 @@
 //! as the panel's control does: never the board, no undo step. A layer's
 //! colour is board data (`state/commands/board_layer_colors.rs`).
 
+use iced::Task;
 use signex_renderer::pcb::BoardObject;
 
 use super::board_layers::board_layer;
 use super::layer_strip_operands::{layer_operand, named_board, on_named_board, text_operand};
-use super::{CommandArgs, OperandValue};
+use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{PcbViewMsg, Signex};
 
 use super::Ran;
@@ -37,12 +38,14 @@ pub(super) fn set_layer_visible(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `set_active_layer layer=.. document=..`: a click on a layer's name, or
 /// the Active Layer dropdown. Only a layer the board has is taken; another
-/// name is refused with the board's layers (#4120).
+/// name is refused with the board's layers, in the catalog text the board
+/// commands share (#4120).
 pub(super) fn set_active_layer(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = named_board(app, args).ok();
     let board = path.and_then(|path| app.document_state.pcb_board(&path));
-    let event = match board {
-        Some(board) => board_layer(board, text_operand(args, "layer")),
+    let event = match board.map(|board| board_layer(board, text_operand(args, "layer"))) {
+        Some(Ok(layer)) => Ok(layer),
+        Some(Err(reason)) => return (CommandOutcome::Disabled { reason }, Task::none()),
         // No board: `on_named_board` refuses with why.
         None => layer_operand(args),
     };

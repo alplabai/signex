@@ -110,6 +110,52 @@ fn unreadable_units_are_refused_alike_on_the_board_path() {
     }
 }
 
+/// Every code of the one `$INSUNITS` table scales a line alike on Import
+/// Graphics and the board import; microinches are read by the board import
+/// only (#4024, #4001).
+#[test]
+fn every_units_code_scales_alike_on_both_paths() {
+    use crate::dxf_units::{DXF_UNITS_MM, MICROINCH};
+    for (code, mm) in DXF_UNITS_MM {
+        let text = dxf(Some(code), LINE);
+        let (_, to_mm) = crate::pcb::dxf::parse_dxf_raw(&text).expect("the board import reads it");
+        assert_eq!(to_mm, mm, "code {code}");
+        let graphics = drawings_from_dxf(&text, 0.0, &mut SequentialIds::default());
+        if code == MICROINCH {
+            assert_eq!(
+                graphics,
+                Err(GraphicsImportError::UnsupportedUnits(MICROINCH))
+            );
+            continue;
+        }
+        let imported = graphics.unwrap_or_else(|e| panic!("code {code}: {e}"));
+        let SchDrawing::Line { start, .. } = &imported.drawings[0] else {
+            panic!("code {code}");
+        };
+        assert!(close(*start, (mm, -2.0 * mm)), "code {code}: {start:?}");
+    }
+}
+
+/// A stated code that is a number but not in the table is refused by both
+/// paths with the same words.
+#[test]
+fn an_unsupported_number_is_refused_alike_on_the_board_path() {
+    for value in ["3", "99", "-1", "7"] {
+        let text = dxf_with_units_text(value);
+        let graphics = drawings_from_dxf(&text, 0.0, &mut SequentialIds::default())
+            .expect_err("Import Graphics must refuse")
+            .to_string();
+        let board = crate::pcb::dxf::parse_dxf_raw(&text)
+            .expect_err("the board import must refuse")
+            .to_string();
+        assert_eq!(graphics, board, "value {value:?}");
+        assert_eq!(
+            graphics,
+            format!("the drawing units ({value}) are not supported")
+        );
+    }
+}
+
 #[test]
 fn a_quarter_arc_keeps_its_middle_on_the_arc() {
     let arc = "0\nARC\n10\n0\n20\n0\n40\n10\n50\n0\n51\n90\n";

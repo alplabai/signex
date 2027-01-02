@@ -57,8 +57,11 @@ fn hold_report(docs: &mut DocumentState, id: ProjectId) -> PathBuf {
             failed_on: Vec::new(),
         },
     };
-    docs.generated_reports.insert(id, report);
-    docs.generated_report_path(id).expect("its path")
+    let project = docs.project_by_id(id).expect("open").path.clone();
+    assert_eq!(docs.hold_generated_report(&project, report), Some(id));
+    let path = docs.generated_report_path(id).expect("its path");
+    assert!(docs.is_document_dirty(&path), "held unsaved");
+    path
 }
 
 /// A design holding one part, `R7`.
@@ -222,6 +225,35 @@ fn a_report_tab_saves_what_is_held_and_leaves_it_held_when_it_closes() {
 
     docs.projects.clear();
     assert_eq!(docs.report_tab_save(id), None, "the project is closed");
+}
+
+#[test]
+fn a_written_report_goes_unless_a_newer_run_replaced_it() {
+    let (mut docs, id, _) = with_notebook();
+    let path = hold_report(&mut docs, id);
+    docs.report_written(id, "the run before");
+    assert!(docs.is_report_unsaved(id));
+    assert!(docs.is_document_dirty(&path));
+
+    docs.report_written(id, TEXT);
+    assert!(!docs.is_report_unsaved(id));
+    assert!(!docs.is_document_dirty(&path));
+}
+
+#[test]
+fn a_report_that_was_not_saved_is_named_while_it_is_held() {
+    let (mut docs, id, _) = with_notebook();
+    let path = hold_report(&mut docs, id);
+    docs.note_report_not_saved(id, "disk full");
+    assert_eq!(docs.document_saves.failure(&path), Some("disk full"));
+    assert!(docs.is_report_unsaved(id));
+
+    let (mut docs, id, _) = with_notebook();
+    let path = hold_report(&mut docs, id);
+    docs.discard_generated_report(&path);
+    assert!(!docs.is_report_unsaved(id));
+    docs.note_report_not_saved(id, "disk full");
+    assert_eq!(docs.document_saves.failure(&path), None);
 }
 
 #[test]

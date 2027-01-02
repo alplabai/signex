@@ -52,7 +52,9 @@ pub(crate) fn wait_before_quit_within(app: &mut Signex, limit: Duration) -> Opti
         return None;
     }
     if writes_of(app).waiting {
-        // A second quit request while the wait runs starts no other.
+        // A second quit request while the wait runs starts no other. What is
+        // unsaved now was answered, so the wait's end compares with it.
+        app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
         return Some(Task::none());
     }
     let dir = crate::rule_profiles::profiles_dir()?;
@@ -129,6 +131,11 @@ pub(crate) fn handle_waited(app: &mut Signex, run: &ProfileQuitRun) -> Task<Mess
         app.ui_state.quit_wait_unsaved = None;
         return Task::none();
     }
+    // The quit was called off (#4567): a write that did not save stays
+    // listed, and the next quit runs it again and asks.
+    if app.ui_state.quit_end.is_superseded() && app.ui_state.app_quit_confirm.is_none() {
+        return Task::none();
+    }
     let state = writes_of(app);
     if state.rows.is_empty() {
         return app.resume_quit_after_wait();
@@ -157,8 +164,7 @@ pub(crate) fn is_asking(app: &Signex) -> bool {
 /// writes are waited for again.
 pub(crate) fn start_quit(app: &mut Signex) {
     if let Some(state) = app.ui_state.quit_profile_writes.as_deref_mut() {
-        state.discarded.clear();
-        state.waited.clear();
+        state.start_quit();
     }
 }
 
@@ -172,20 +178,26 @@ pub(crate) fn stop_asking(app: &mut Signex) {
     }
 }
 
-/// Discard All: the listed writes are given up on, and this quit does not
+/// Discard All: the listed writes are agreed to go, and this quit does not
 /// wait for them again. A write made behind the prompt is still waited for.
-pub(crate) fn discard(app: &mut Signex) {
-    let rows = std::mem::take(&mut writes_of(app).rows);
-    for (write, _) in rows {
+pub(crate) fn agree_to_discard(app: &mut Signex) {
+    writes_of(app).agree_to_discard();
+}
+
+/// The quit can no longer be called off: give up the writes its Discard All
+/// was answered for (#4567).
+pub(crate) fn drop_agreed(app: &mut Signex) {
+    let Some(state) = app.ui_state.quit_profile_writes.as_deref_mut() else {
+        return;
+    };
+    for (write, _) in std::mem::take(&mut state.agreed) {
         let line = Translatable::new(ids::DIALOG_QUIT_PROFILE_WRITE_DISCARDED_LOG)
             .arg("profile", log_name(&write).to_string())
             .render_en_us();
         crate::diagnostics::log_info(line);
         // A missing change given up here leaves the page's list too (#4220).
         app.document_state.drop_missing_profile_change(write.seq);
-        writes_of(app).discarded.push(write.seq);
     }
-    writes_of(app).asking = false;
 }
 
 /// Log the failure of `write`, met at quit, unless a runner logged it

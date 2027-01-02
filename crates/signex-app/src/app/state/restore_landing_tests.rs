@@ -10,7 +10,7 @@ use crate::app::document_read::Finished;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::restore_job::{EditStamp, RestoreFailure};
 use crate::app::state::DocumentState;
-use crate::persist::DiskDrift;
+use crate::persist::{ContentHash, DiskDrift};
 
 const SHEET: &str = "/w/foo/a.snxsch";
 type Read = Result<&'static str, RestoreFailure>;
@@ -93,6 +93,16 @@ fn a_restore_that_wrote_nothing_leaves_the_document_as_it_is() {
         (
             RestoreFailure::DiskChanged(DiskDrift::Changed),
             RestoreEnd::DiskChanged(DiskDrift::Changed),
+        ),
+        (
+            RestoreFailure::Unreadable {
+                held: ContentHash::of(b"<<<<<<<"),
+                why: "merge markers".into(),
+            },
+            RestoreEnd::Unreadable {
+                held: ContentHash::of(b"<<<<<<<"),
+                why: "merge markers".into(),
+            },
         ),
     ] {
         let mut docs = docs();

@@ -144,6 +144,24 @@ fn set_shown_channel(app: &mut Signex, sheet: PathBuf, channel: Option<u32>) {
     app.document_state.show_channel(sheet, channel);
 }
 
+/// Show the sheet at `sheet` on channel `channel`, or on Editor for `None`,
+/// and open it. An open that is refused leaves the sheet on the channel it
+/// had: another window may show it.
+pub(crate) fn open_on_channel(
+    app: &mut Signex,
+    sheet: PathBuf,
+    channel: Option<u32>,
+    open: SheetOpen,
+) -> Task<Message> {
+    let before = app.document_state.compiled_design.shown_channel(&sheet);
+    app.set_shown_channel(sheet.clone(), channel);
+    let (task, refused) = app.open_sheet_outcome(sheet.clone(), open);
+    if refused {
+        app.set_shown_channel(sheet, before);
+    }
+    task
+}
+
 fn pick_channel(app: &mut Signex, sheet: PathBuf, channel: Option<u32>) {
     app.ui_state.compiled_design.refusal_noted = None;
     app.set_shown_channel(sheet, channel);
@@ -169,12 +187,11 @@ fn open_compiled_row(app: &mut Signex, row: usize, on_editor: bool) -> Task<Mess
         .filter(|_| !on_editor);
     let placement = (sheet.channel.is_none()).then(|| sheet.path.clone());
     app.ui_state.compiled_design.selected = Some(row);
-    app.set_shown_channel(path.clone(), channel);
     let open = match placement {
         Some(placement) => SheetOpen::at(Some(placement)),
         None => SheetOpen::plain(),
     };
-    app.open_sheet(path, open)
+    open_on_channel(app, path, channel, open)
 }
 
 fn open_compiled_target(app: &mut Signex, target: &signex_net::CompiledTarget) -> Task<Message> {
@@ -195,7 +212,6 @@ fn open_compiled_target(app: &mut Signex, target: &signex_net::CompiledTarget) -
         .and_then(|r| result.design.sheets[r].channel.as_ref())
         .map(|c| c.index);
     app.ui_state.compiled_design.selected = row;
-    app.set_shown_channel(path.clone(), channel);
     let item = Some(SelectedItem::new(target.id, target.kind));
     let then = match target.at {
         Some(at) => AfterOpen::FocusAt {
@@ -209,7 +225,7 @@ fn open_compiled_target(app: &mut Signex, target: &signex_net::CompiledTarget) -
         Some(_) => SheetOpen::plain(),
         None => SheetOpen::at(Some(target.occurrence.clone())),
     };
-    app.open_sheet(path, open.then(then))
+    open_on_channel(app, path, channel, open.then(then))
 }
 
 fn refuse_if_channel_view(app: &mut Signex) -> Option<String> {

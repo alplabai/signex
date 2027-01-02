@@ -539,6 +539,8 @@ dialog-netlist-omitted-read-failed = unreadable (could not be read)
 dialog-netlist-omitted-newer-format = unreadable (newer format)
 dialog-netlist-omitted-not-a-sheet = unreadable (not a sheet file)
 dialog-netlist-omitted-refused = not read (refused)
+dialog-netlist-omitted-refused-outside = not read (outside the project folder)
+dialog-netlist-omitted-refused-over-limit = not read (over the size limit)
 # $parent is the sheet that places this one again: its chain of sheet-symbol names from the root (U_power/U_loop), or the root sheet's path.
 dialog-netlist-omitted-sheet-cycle = sheet cycle · re-entered from { $parent }
 # $kept is the whole path of the file this one cannot be told from; only it is in the netlist.

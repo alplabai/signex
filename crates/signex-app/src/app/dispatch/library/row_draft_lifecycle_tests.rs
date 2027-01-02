@@ -17,6 +17,7 @@ use super::*;
 use crate::app::document::{Document, DocumentKey, UndoTarget};
 use crate::library::messages::{CloseLibraryChoice, EditorMsg};
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 /// The numeric parameter the typed-text tests type into.
 pub(super) const PARAM: &str = "tcr";
@@ -479,6 +480,81 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
     assert_eq!(editor.draft.row.description, "WRITTEN-ELSEWHERE");
     assert_eq!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &reopened), CLEAN);
+}
+
+/// Delete row 0 in the library behind the app, then ask to open it from a
+/// browser that has not refreshed yet.
+fn open_after_the_stored_row_went(f: &mut Fixture) {
+    LocalGitAdapter::open(&f.file)
+        .expect("open library")
+        .delete_row(TABLE, f.rows[0], None, "outside delete")
+        .expect("outside delete");
+    let open = LibraryMessage::OpenComponentRow {
+        library_path: f.file.clone(),
+        table: TABLE.into(),
+        row_id: f.rows[0],
+    };
+    send(f, open);
+}
+
+/// #4573: the quit prompt lists the edits, so the row must open to show them.
+#[test]
+fn a_parked_edited_draft_opens_and_says_so_when_its_stored_row_is_gone() {
+    let caught = OwnLines::begin();
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    edit(&mut f, &address, EditorMsg::CloseEditor);
+    assert!(!tab_open(&f.app, &address));
+
+    open_after_the_stored_row_went(&mut f);
+
+    assert!(tab_open(&f.app, &address), "the edits can be reached");
+    assert_eq!(seen(&mut f.app, &address), EDITED);
+    let draft = &f.app.document_state.row_drafts[&address];
+    assert_eq!(draft.row.primary_mpn.mpn, EDITED_MPN);
+    assert_eq!(caught.count("Its unsaved edits are shown."), 1);
+}
+
+/// #4573: the edits can be seen and copied, but Save does not bring back a row
+/// that was deleted.
+#[test]
+fn saving_the_edits_of_a_deleted_row_is_refused_and_keeps_them() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    edit(&mut f, &address, EditorMsg::CloseEditor);
+    open_after_the_stored_row_went(&mut f);
+    assert!(tab_open(&f.app, &address));
+    assert!(f.app.document_view.error_notice.is_none());
+
+    save(&mut f, &address);
+
+    assert!(
+        f.app.document_view.error_notice.is_some(),
+        "the refusal is shown"
+    );
+    let stored = LocalGitAdapter::open(&f.file)
+        .expect("open library")
+        .read_table(TABLE)
+        .expect("table stored");
+    assert!(stored.iter().all(|row| row.row_id != f.rows[0].as_uuid()));
+    assert_eq!(seen(&mut f.app, &address), EDITED);
+    let draft = &f.app.document_state.row_drafts[&address];
+    assert_eq!(draft.row.primary_mpn.mpn, EDITED_MPN);
+}
+
+#[test]
+fn a_clean_parked_draft_does_not_open_when_its_stored_row_is_gone() {
+    let caught = OwnLines::begin();
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit(&mut f, &address, EditorMsg::CloseEditor);
+
+    open_after_the_stored_row_went(&mut f);
+
+    assert!(!tab_open(&f.app, &address), "there is nothing to show");
+    assert!(!caught.said("Its unsaved edits are shown."));
 }
 
 // ── Close library ───────────────────────────────────────────────────────

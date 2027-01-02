@@ -212,6 +212,27 @@ fn link_item_4(app: &mut Signex, id: ProjectId, file: &str) {
     let _ = send(app, id, picked);
 }
 
+/// #4564: the answer says why, as Messages does.
+#[test]
+fn a_link_to_a_sheet_being_saved_is_refused_with_the_reason() {
+    let (mut app, id, _path, _dir) = linked_app();
+    let sheet = list_sheet(&mut app, "b.snxsch", true);
+    link_item_4(&mut app, id, "b.snxsch");
+    let _writing = (app.document_state.document_saves).begin(sheet.clone(), Vec::new());
+
+    let reason = refusal(&mut app, "project_open_checklist_link", &["item=4"]);
+    assert!(
+        reason.contains("is still running, so it was not opened"),
+        "{reason}"
+    );
+    assert!(!app.has_tab_for(&sheet));
+
+    app.document_state.document_saves.finish(&sheet);
+    let value = answer(&mut app, "project_open_checklist_link", &["item=4"]);
+    assert_eq!(value["opens"], "sheet");
+    assert!(app.has_tab_for(&sheet));
+}
+
 /// #3250 review: a sheet read that lands but is not installed (its claim
 /// was dropped while it ran, so the read is stale) is refused, not answered
 /// as opened.

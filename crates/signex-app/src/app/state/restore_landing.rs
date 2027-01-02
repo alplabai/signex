@@ -9,7 +9,7 @@ use std::path::Path;
 use super::DocumentState;
 use crate::app::document_read::Finished;
 use crate::app::restore_job::{EditStamp, RestoreFailure};
-use crate::persist::DiskDrift;
+use crate::persist::{ContentHash, DiskDrift};
 
 /// A restore whose worker reported.
 pub(crate) struct EndedRestore<T> {
@@ -33,6 +33,8 @@ pub(crate) enum RestoreEnd<T> {
     },
     /// Nothing was written: the file holds something else.
     DiskChanged(DiskDrift),
+    /// Nothing was written: what the file `held` cannot be read.
+    Unreadable { held: ContentHash, why: String },
     /// Nothing was written, for this reason.
     NotRestored(String),
     /// Whether the file was restored is not known; the document is unsaved.
@@ -80,6 +82,9 @@ impl DocumentState {
         };
         match result {
             Err(RestoreFailure::DiskChanged(drift)) => return RestoreEnd::DiskChanged(drift),
+            Err(RestoreFailure::Unreadable { held, why }) => {
+                return RestoreEnd::Unreadable { held, why };
+            }
             Err(RestoreFailure::NotRestored(why)) => return RestoreEnd::NotRestored(why),
             Err(RestoreFailure::Unanswered(why)) => {
                 self.keep_unsaved_beside_restore(path);

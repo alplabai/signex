@@ -15,7 +15,7 @@ use signex_i18n::Translatable;
 use super::autosave_filing::file_copy_to;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
-use crate::app::state::{CheckEnd, CopyPlace, CopyRead, ErrorNotice, RecoveryAnswer};
+use crate::app::state::{CheckEnd, CopyNotTaken, CopyPlace, CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
@@ -115,7 +115,9 @@ impl Signex {
     /// The copy was read: load it into the open document as unsaved edits.
     /// Nothing is written to the real file.
     pub(super) fn restore_loaded(&mut self, loaded: RestoreLoaded) -> Task<Message> {
-        let (path, offer, mut restored) = match self.document_state.recovery_copy_read(loaded) {
+        let owed_sketch = self.board_sketch_owed();
+        let read = (self.document_state).recovery_copy_read(loaded, owed_sketch.as_deref());
+        let (path, offer, mut restored) = match read {
             CopyRead::Fits {
                 path,
                 offer,
@@ -148,13 +150,21 @@ impl Signex {
         // Reads the open document, so before the copy is installed.
         self.document_state
             .keep_live_document_id(&path, &mut restored);
+        let mut shown = Task::none();
         match kind.install_copy(self, &path, restored) {
             Ok(InstalledCopy::Done) => {}
+            Ok(InstalledCopy::NotebookText(id)) => shown = self.show_restored_notebook(id),
             Ok(InstalledCopy::SheetInView(sheet)) => {
                 // The selection, a move pick and inline text point into the
                 // replaced engine, as on a History restore (#2667).
                 self.discard_state_of_replaced_engine();
-                self.apply_loaded_schematic(Some(*sheet), true, false, true);
+                if !self.apply_loaded_schematic(Some(*sheet), true, false, true) {
+                    // The sheet already open was kept; Messages says why.
+                    let why = CopyNotTaken::NotLoaded;
+                    let text = self.document_state.copy_not_taken(&path, offer, why);
+                    self.report_recovery_failure(text);
+                    return Task::none();
+                }
                 // Undocked windows on this sheet select into the old engine too.
                 self.refresh_slots_from_engine(
                     &path,
@@ -164,16 +174,21 @@ impl Signex {
                 );
                 self.mark_active_document_dirty();
             }
-            Err(_) => {
-                let text = self.document_state.copy_not_taken(&path, offer);
+            Err(copy) => {
+                let why = CopyNotTaken::of(&copy);
+                let text = self.document_state.copy_not_taken(&path, offer, why);
                 self.report_recovery_failure(text);
                 return Task::none();
             }
         }
-        match self.document_state.copy_taken(&path) {
+        let left_behind = self.document_state.copy_taken(&path);
+        let settled = match left_behind {
+            // It brought no unsaved edits back, so it is removed now.
+            _ if !self.holds_recoverable_edits(&path) => self.autosave_sweep(),
             Some((from, to)) => file_copy_to(self, path, from, to),
             None => Task::none(),
-        }
+        };
+        Task::batch([shown, settled])
     }
 }
 

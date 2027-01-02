@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use iced::widget::tooltip::Position as TooltipPosition;
 use iced::widget::{Row, column, pick_list};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
@@ -20,7 +21,7 @@ use super::*;
 use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::kit::{
     HeaderStyle, RowFace, TableCell, TableColumn, TableEmpty, TableHeader, TableRow, TableSpec,
-    table_with,
+    table_with, tooltip,
 };
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Spacing, TypeScale, chip_style};
@@ -511,6 +512,48 @@ fn document_text<'a>(
         .boxed()
 }
 
+/// A Document or Source cell with its whole value on hover: in a narrow
+/// dock the column shares the width with Message and can cut the value
+/// (#4108). Whether it is cut is known only at layout, so the hint is
+/// always there.
+fn hinted_cell<'a>(
+    tokens: &ThemeTokens,
+    content: Element<'a, PanelMsg>,
+    full: impl Into<signex_widgets::Label<'a>>,
+) -> Element<'a, PanelMsg> {
+    tooltip(cell(content), full, tokens, TooltipPosition::Bottom)
+}
+
+/// The Document cell; a row that names a sheet shows its name on hover.
+fn document_cell<'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    entry: &DiagnosticEntry,
+    look: CellLook,
+) -> Element<'a, PanelMsg> {
+    let content = document_text(i18n, entry, look);
+    match entry.document.as_deref() {
+        Some(document) => hinted_cell(tokens, content, UserText::new(document_name(document))),
+        None => cell(content),
+    }
+}
+
+/// The Source cell, its name on hover.
+fn source_cell<'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    entry: &DiagnosticEntry,
+    look: CellLook,
+) -> Element<'a, PanelMsg> {
+    let source = MessageSource::of_code(&entry.code).id();
+    let content = text(t!(i18n, source))
+        .size(TS.body)
+        .color(look.source_ink)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .boxed();
+    hinted_cell(tokens, content, t!(i18n, source))
+}
+
 /// What a row's Show sends: the sheet it names and the object on it.
 fn show_message(entry: &DiagnosticEntry) -> Option<MessagesPanelMsg> {
     Some(MessagesPanelMsg::ShowPressed {
@@ -673,7 +716,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     // and Message takes the rest (mockup row 86). In a dock too narrow for
     // that, Document, Source and Message share what Class and Time leave,
     // so the row never runs past the pane's content edge; a Document or
-    // Source value that does not fit is clipped.
+    // Source value that does not fit is clipped and shows whole on hover.
     let [class_w, document_px, source_px, time_w] = column_widths(i18n, &rows);
     let document_w = Length::FillPortion(DOCUMENT_PORTION).max(document_px);
     let source_w = Length::FillPortion(SOURCE_PORTION).max(source_px);
@@ -707,14 +750,8 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .map(|entry| {
             let cells = vec![
                 TableCell::Element(cell(level_pill(tokens, i18n, entry.level))),
-                TableCell::Element(cell(document_text(i18n, entry, look))),
-                TableCell::Element(cell(
-                    text(t!(i18n, MessageSource::of_code(&entry.code).id()))
-                        .size(TS.body)
-                        .color(look.source_ink)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                        .boxed(),
-                )),
+                TableCell::Element(document_cell(tokens, i18n, entry, look)),
+                TableCell::Element(source_cell(tokens, i18n, entry, look)),
                 TableCell::Element(cell(message_text(tokens, i18n, entry, ink, ctx.text_scale))),
                 TableCell::Element(cell(
                     text(UserText::new(clock_time(entry.at)))

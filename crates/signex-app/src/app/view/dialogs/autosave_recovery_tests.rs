@@ -118,19 +118,29 @@ fn the_notes_follow_which_version_is_newer() {
     assert!(has(&newer_file, "autosaved 2 days ago · "));
 }
 
-/// The prompt for a new diagram or job with no file (#4512): the date and
-/// time of the copy, the document's name and its path in the project, and no
-/// word about a saved file there is none of.
+/// The prompt for a new diagram, job or notebook with no file (#4512, #2326):
+/// the date and time of the copy, the document's name and its path in the
+/// project, and no word about a saved file there is none of. Every notebook
+/// has the same file name, so only the path says whose it is.
 #[test]
 fn a_document_never_saved_is_named_with_its_path_and_the_date_of_its_copy() {
-    for file in ["power.snxblk", "fab.snxout"] {
-        let path = std::path::PathBuf::from("/w/p").join(file);
+    for (folder, file) in [
+        ("/w/p", "power.snxblk"),
+        ("/w/p", "fab.snxout"),
+        ("/w/p/notebook", "design.snxnbk"),
+    ] {
+        let path = std::path::PathBuf::from(folder).join(file);
         let (mut app, _boot) = Signex::new();
         let docs = &mut app.document_state;
         if file.ends_with(".snxblk") {
             let diagram = signex_types::block_diagram::BlockDiagram::new();
             let editor = crate::app::block_diagram::BlockDiagramEditor::created(diagram);
             docs.block_diagrams.editors.insert(path.clone(), editor);
+        } else if file.ends_with(".snxnbk") {
+            let mut notebook = signex_notebook::NotebookDocument::reading(path.clone());
+            notebook.load = signex_notebook::NotebookLoad::Missing;
+            let id = docs.mint_project_id();
+            docs.notebooks.insert(id, notebook);
         } else {
             docs.start_output_job_draft(&path);
         }

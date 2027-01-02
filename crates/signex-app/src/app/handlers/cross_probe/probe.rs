@@ -8,6 +8,7 @@ use pcb_geom::ItemRef;
 use signex_i18n::ids;
 use signex_types::schematic::{InstancePath, SelectedItem};
 
+use crate::app::handlers::canvas::SheetOpen;
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::state::LoadedProject;
 use crate::app::state::cross_select::PendingProbe;
@@ -145,7 +146,12 @@ impl Signex {
             return Task::none();
         };
         // An open sheet is focused at once and recorded at the placement.
-        let task = self.open_sheet_with_placement(sheet.clone(), Some(placement));
+        let open = SheetOpen::at(Some(placement));
+        let (task, refused) = self.open_sheet_outcome(sheet.clone(), open);
+        if refused {
+            // The open said why in Messages and on its card.
+            return task;
+        }
         if let Some(shown) = self.show_probe_on_sheet(&pending) {
             return Task::batch([task, shown]);
         }

@@ -8,7 +8,7 @@
 
 use iced::Task;
 
-use crate::app::state::WindowKind;
+use crate::app::state::{DocumentSwitch, WindowKind, may_switch_document};
 use crate::app::{Message, Signex};
 
 /// Whether a dock message runs in the document of the undocked window it
@@ -283,8 +283,8 @@ impl Signex {
     /// another sheet into it while the window keeps its own path. Such a call
     /// is refused with a Messages line; a descent through a sheet symbol is
     /// queued to the main window instead (`ProjectMsg::DescendRequested`).
-    pub(crate) fn sheet_switch_refused_in_window(&self, what: &str) -> bool {
-        sheet_switch_refused_in_window(self, what)
+    pub(crate) fn sheet_switch_refused_in_window(&self, switch: DocumentSwitch) -> bool {
+        sheet_switch_refused_in_window(self, switch)
     }
 
     /// Whether `window` is an undocked tab window with a canvas of its own,
@@ -323,13 +323,12 @@ impl Signex {
     }
 }
 
-fn sheet_switch_refused_in_window(app: &Signex, what: &str) -> bool {
-    if app.interaction_state.acting_window.is_none() {
+fn sheet_switch_refused_in_window(app: &Signex, switch: DocumentSwitch) -> bool {
+    let in_undocked_window = app.interaction_state.acting_window.is_some();
+    let Err(why) = may_switch_document(switch, in_undocked_window) else {
         return false;
-    }
-    crate::diagnostics::log_warning(format!(
-        "{what} was not done from inside an undocked window; do it in the main window."
-    ));
+    };
+    crate::diagnostics::log_warning(why.to_string());
     true
 }
 

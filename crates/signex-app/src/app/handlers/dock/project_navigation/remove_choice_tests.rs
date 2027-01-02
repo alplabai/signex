@@ -284,6 +284,7 @@ fn enter_in_the_close_project_confirm_saves_all() {
         project_id,
         project_name: "P".into(),
         dirty_paths: vec!["/p/a.snxsch".into()],
+        shown_work: Default::default(),
         dirty_rows: Vec::new(),
         kept_paths: Vec::new(),
         sheet_refs: Default::default(),

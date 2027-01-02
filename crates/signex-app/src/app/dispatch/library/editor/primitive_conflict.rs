@@ -66,7 +66,7 @@ fn stop_primitive_save_for_conflict(
     save_as: Option<SaveAsOrigin>,
     conflict: PrimitiveConflict,
 ) {
-    let ours = app.primitive_save_generation(path) == Some(generation);
+    let ours = (app.document_state).is_primitive_saved_from(path, generation);
     // A Save As to another file replaces it whole and never stops here;
     // a re-key is put back all the same.
     let draft = match save_as {
@@ -75,17 +75,10 @@ fn stop_primitive_save_for_conflict(
     };
     let reason = refusal(path, &conflict);
     crate::diagnostics::log_warning(format!("[save] {reason}"));
-    // A queued follow-up would only stop at the same conflict.
-    app.document_state.document_saves.discard_follow_up(path);
+    (app.document_state).primitive_save_stopped(path, draft.as_deref(), reason);
     let Some(draft) = draft else {
         return;
     };
-    // The snapshot's save point names content that never reached disk.
-    app.forget_draft_save_point(&draft);
-    app.document_state.mark_document_dirty(&draft);
-    app.document_state
-        .document_saves
-        .record_failure(draft.clone(), reason);
     // One card at a time, as for sheets, never ahead of a re-check.
     if app.document_view.card_slot_free() {
         app.document_view.error_notice = Some(crate::app::state::ErrorNotice::primitive_changed(

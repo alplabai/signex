@@ -256,12 +256,13 @@ impl Signex {
                 );
             }
             let changed = file.changed_since(&editor.draft.baseline);
+            let is_changed = file.is_changed_since(&editor.draft.baseline);
             for footprint in &mut file.footprints {
                 if changed.contains(&footprint.uuid) {
                     footprint.updated = now;
                 }
             }
-            if !changed.is_empty() {
+            if is_changed {
                 file.updated = now;
             }
             let text = file.to_toml_string().map_err(|e| failed(&e))?;

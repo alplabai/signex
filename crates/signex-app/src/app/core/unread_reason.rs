@@ -70,6 +70,8 @@ impl UnreadReason {
             Some(UnreadableCause::NewerFormat) => Self::NewerFormat,
             Some(UnreadableCause::NotASheet) => Self::NotASheet,
             Some(UnreadableCause::Refused) => Self::Refused,
+            Some(UnreadableCause::RefusedOutside) => Self::RefusedOutside,
+            Some(UnreadableCause::RefusedOverLimit { bytes }) => Self::OverLimit { bytes },
             Some(UnreadableCause::ReadFailed) | None => Self::ReadFailed,
         }
     }

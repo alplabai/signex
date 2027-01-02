@@ -15,13 +15,12 @@ use super::save_port::{
 use super::store_write::StoreWrite;
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::state::ProjectSaveWrite;
+use crate::app::state::{ProjectSaveWrite, ended_before_libraries};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::io_ports::TimeLimit;
 use crate::persist::{
-    ContentHash, DocumentSaveJob, ProjectSaveDone, ProjectWritePlan, SaveOutcome, SeenVersion,
-    run_project_write,
+    ContentHash, DocumentSaveJob, ProjectSaveDone, ProjectWritePlan, SeenVersion, run_project_write,
 };
 
 /// How a project file's store save ended.
@@ -92,23 +91,16 @@ fn write_project(
     job: DocumentSaveJob,
     recorded: Option<ContentHash>,
 ) -> ProjectSaveEnd {
-    if !plan.pending.is_empty() {
-        let (result, seen) = match store.drift_now(recorded) {
-            Ok(None) => (None, None),
-            Ok(Some((drift, seen))) => (Some(Ok(SaveOutcome::DiskChanged(drift))), Some(seen)),
-            Err(why) => (Some(Err(why)), None),
+    if let Some(ended) = ended_before_libraries(&plan, || store.drift_now(recorded)) {
+        let done = ProjectSaveDone {
+            result: ended.result,
+            ..no_answer(&plan, &job)
         };
-        if let Some(result) = result {
-            let done = ProjectSaveDone {
-                result,
-                ..no_answer(&plan, &job)
-            };
-            return ProjectSaveEnd {
-                done,
-                lost: None,
-                seen,
-            };
-        }
+        return ProjectSaveEnd {
+            done,
+            lost: None,
+            seen: ended.seen,
+        };
     }
     let (mut lost, mut seen) = (None, None);
     let done = run_project_write(plan, job, |job| {

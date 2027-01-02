@@ -7,8 +7,10 @@ use signex_commands::admission::Subject;
 
 use crate::app::document_read::ReadJob;
 use crate::app::file_extension::has_extension;
-use crate::app::state::NoTabOpen;
+use crate::app::handlers::document_files::say_still_saving;
 use crate::app::state::document_kinds::kinds_claiming;
+use crate::app::state::{NoTabOpen, TreeOpen};
+use crate::io_ports::is_nothing_at;
 
 /// Does `name` name a component library, in any letter case?
 fn is_library_name(name: &str) -> bool {
@@ -172,25 +174,28 @@ fn open_project_tree_document(
 
     // A rename or delete still moving this file would leave the new tab
     // on a path that is about to vanish (#859).
-    app.refuse_start_while_path_op(&file_path, "opened")?;
-
-    // F23 — orphan `.snxlib` entries (registered on the project but
-    // missing on disk) still flow through to the Library Browser
-    // tab so the user sees a "Library not mounted" message and
-    // can pick Remove from Project to clean up. Other extensions
-    // are checked for existence by their read job (#859) because
-    // they have no recovery surface.
-    if filename.ends_with(".snxlib") && !file_path.exists() {
-        return Ok(app.handle_open_library_browser(file_path));
-    }
-
-    if let Some(index) = app.document_state.tab_holding(&file_path) {
-        if index != app.document_state.active_tab {
-            app.park_active_schematic_session();
-            app.document_state.active_tab = index;
-            app.sync_active_tab();
+    //
+    // Only a library's folder is looked up here: any other file is checked
+    // by its read job (#859), as it has no browser to open without one.
+    let is_missing_library =
+        |path: &std::path::Path| filename.ends_with(".snxlib") && is_nothing_at(path);
+    match (app.document_state).plan_tree_open(&file_path, is_missing_library)? {
+        TreeOpen::MissingLibrary => {
+            return Ok(app.handle_open_library_browser(file_path));
         }
-        return Ok(Task::none());
+        TreeOpen::ShowTab(index) => {
+            if index != app.document_state.active_tab {
+                app.park_active_schematic_session();
+                app.document_state.active_tab = index;
+                app.sync_active_tab();
+            }
+            return Ok(Task::none());
+        }
+        TreeOpen::BeingSaved => {
+            say_still_saving(&file_path);
+            return Ok(Task::none());
+        }
+        TreeOpen::ByItsKind => {}
     }
 
     // By the name's extension in any letter case, as File > Open does. The

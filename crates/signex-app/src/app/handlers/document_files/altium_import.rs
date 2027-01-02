@@ -17,7 +17,6 @@ impl Signex {
         let Some(input) = path else {
             return iced::Task::none();
         };
-        self.interaction_state.editing_text = None;
         self.interaction_state.context_menu = None;
         if let Some(running) = &self.document_state.altium_import_running {
             let message = Translatable::new(ids::NOTICE_IMPORT_RUNNING)

@@ -769,9 +769,16 @@ mod grid_tests;
 mod guide_tests;
 
 #[cfg(test)]
+#[path = "board_sketch_unlisted_board_tests.rs"]
+mod unlisted_board_tests;
+
+#[cfg(test)]
 #[path = "board_sketch_guide_canvas_tests.rs"]
 mod guide_canvas_tests;
 
+#[cfg(test)]
+#[path = "board_sketch_close_project_tests.rs"]
+mod close_project_tests;
 #[cfg(test)]
 #[path = "board_sketch_delete_tests.rs"]
 mod delete_tests;
@@ -784,3 +791,6 @@ mod refusal_draw_tests;
 #[cfg(test)]
 #[path = "board_sketch_refusal_tests.rs"]
 mod refusal_tests;
+#[cfg(test)]
+#[path = "board_sketch_restore_tests.rs"]
+mod restore_tests;

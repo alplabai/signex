@@ -24,6 +24,7 @@ pub(crate) mod net_color_click;
 mod sheet_open;
 #[cfg(test)]
 pub(crate) mod sheet_open_tests;
+pub(crate) use sheet_open::sheet_start_refusal;
 pub use sheet_open::{AfterOpen, PendingSheetOpen, SheetOpen};
 mod double_clicked;
 #[cfg(test)]
@@ -47,6 +48,7 @@ mod place_harness_preview_tests;
 mod region_grip_tests;
 #[cfg(test)]
 mod shape_grip_tests;
+mod typed_text;
 pub(crate) use crate::app::state::commands::directives::{
     blanket_directive, compile_mask_directive, parse_value,
 };
@@ -559,7 +561,7 @@ fn resolve_child_sheet_path(app: &Signex, child_filename: &str) -> Option<std::p
 }
 
 fn focus_open_sheet(app: &mut Signex, path: &std::path::Path) -> bool {
-    if app.sheet_switch_refused_in_window("Switching to a sheet") {
+    if app.sheet_switch_refused_in_window(crate::app::state::DocumentSwitch::HeldSheet) {
         return false;
     }
     if let Some(index) = app

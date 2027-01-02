@@ -17,6 +17,7 @@ use crate::app::images::reencode::Reencode;
 use crate::app::project_bodies::say_bodies_collision;
 use crate::app::state::{
     PlannedSheetSave, SaveAnswers, SaveRequest, SheetSaveWrite, StepLease, StoreAnswers,
+    copies_then_write,
 };
 use crate::app::{DocumentState, Message, Signex};
 use crate::extension::EditKind;
@@ -60,6 +61,7 @@ fn plan_sheet_save(app: &mut Signex, request: SaveRequest) -> PlannedSheetSave {
 /// refused when it cannot (#3275).
 fn write_sheet(app: &mut Signex, write: SheetSaveWrite) -> Result<Task<Message>> {
     let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+    let encodes_again = write.encodes_again();
     let SheetSaveWrite {
         save,
         source,
@@ -73,14 +75,13 @@ fn write_sheet(app: &mut Signex, write: SheetSaveWrite) -> Result<Task<Message>>
         copies,
     } = write;
     let reencode = (app.document_state.engines.get(&source))
-        .filter(|_| !copies.is_empty())
+        .filter(|_| encodes_again)
         .map(|engine| app.reencode_for(engine, form.is_copy(), &bytes, form.refs_only(), &target));
     let renamed = reencode.as_ref().map(Reencode::renamed);
     let copies_for = CopiesFor {
         source,
         target: target.clone(),
     };
-    let image_copies = app.begin_image_copies(copies_for, copies);
     let sheet = SheetSave {
         target,
         save_as_from,
@@ -90,9 +91,10 @@ fn write_sheet(app: &mut Signex, write: SheetSaveWrite) -> Result<Task<Message>>
         expect,
         recorded,
     };
-    // The write's token is taken here, before its picture copies run, so
-    // the quit waits for both, and its completion keeps the sheet unsaved
-    // while a copy is still owed (#3249).
-    let write = app.begin_store_write(StoreSave::new(ports, save), sheet);
-    Ok(Signex::noting_renamed_copies(image_copies, renamed).chain(write))
+    Ok(copies_then_write(
+        app,
+        |app| app.begin_image_copies(copies_for, copies),
+        |app| app.begin_store_write(StoreSave::new(ports, save), sheet),
+        |copies, write| Signex::noting_renamed_copies(copies, renamed).chain(write),
+    ))
 }

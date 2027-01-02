@@ -21,21 +21,21 @@ use crate::library::state::{ComponentPreviewState, EditorAddress};
 use crate::panels::{DrawingFieldId, PanelMsg};
 use crate::task_driver::TaskDriver;
 
-fn quit() -> Message {
+pub(super) fn quit() -> Message {
     Message::Window(WindowMsg::QuitRequested)
 }
 
-fn discard_all() -> Message {
+pub(super) fn discard_all() -> Message {
     Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::DiscardAll))
 }
 
-fn panel(msg: PanelMsg) -> Message {
+pub(super) fn panel(msg: PanelMsg) -> Message {
     Message::Dock(DockMessage::Panel(msg))
 }
 
 /// A booted app with its main window open and a saved sheet with one
 /// rectangle open in the active tab, the rectangle selected.
-fn booted_with_a_sheet_open(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
+pub(super) fn booted_with_a_sheet_open(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
     let (mut app, boot) = Signex::new();
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
@@ -89,7 +89,7 @@ fn open_sheet_with_a_rect(app: &mut Signex, path: &Path) -> PathBuf {
 
 /// Edit the rectangle's width and leave the box, then quit: the Exit
 /// confirm lists the sheet.
-fn edit_then_quit(driver: &mut TaskDriver, app: &mut Signex, path: &Path) {
+pub(super) fn edit_then_quit(driver: &mut TaskDriver, app: &mut Signex, path: &Path) {
     let field = DrawingFieldId::RectWidth;
     let _ = app.update(panel(PanelMsg::DrawingFieldTyping(field, "25".into())));
     let _ = app.update(panel(PanelMsg::DrawingFieldLeft(field)));

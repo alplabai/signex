@@ -728,6 +728,9 @@ The last three are open to agents by the maintainer's decision (#1924):
   naming the draft, so the person's text is never committed or dropped by an agent (#2546).
   Both refuse the same way for a typed timing source draft on that sheet,
   pending or refused, in the main window's Properties or a window's (#3578).
+  It is also refused while the person has text typed in place on that sheet and
+  not entered, or while a power rail's new name typed there is still being
+  applied to the project (#4571).
   A close that leaves the tab open, because the board's sketch could not be
   applied, is refused with that reason, never reported as run, for every
   caller.
@@ -795,9 +798,11 @@ sheet or board of an open project (#4147). The gate resolves `path` as it
 resolves a `document` (#2172): a sheet or a board the open project lists or
 holds, so a path with a `.` or `..` segment, a path outside every open
 project, a file the project does not list, a loose sheet and any other kind
-are refused before anything is read, and the open reads the resolved
+are refused before anything is read (a library's `.snxlib` with the reason
+a headless run gives: a library is not a document, #4062), and the open
+reads the resolved
 document's own path, never the client's spelling
-(`app::agent::document_gate`, `open_target`). It creates, saves and
+(`DocumentState::client_open_path`). It creates, saves and
 closes nothing; its catalog capability is `read`, so a permission mode
 classes it as a read. `behind` defaults to `true` on this channel (the
 channel adds it when the request leaves it out): the document loads with

@@ -569,6 +569,10 @@ library-delete-row-intro = Delete row { $pn } from { $table }? This cannot be un
 # Caption under the intro text.
 library-delete-row-caption = Placed parts keep their embedded copy.
 
+## Component row opened without its stored row (#4573)
+# Messages line; $part is the row's part number, $why the error of the read.
+library-row-unread-draft-shown = The stored row of { $part } could not be read: { $why }. Its unsaved edits are shown.
+
 ## Place Component picker (mockup row 129)
 # Dialog title of the picker when it places a part.
 library-picker-title-place = Place Component
@@ -980,7 +984,8 @@ library-command-recovery-no-git = No Git Repository Missing recovery is open for
 library-command-recovery-busy = { $path } is still being written; run the re-init again once that has finished
 library-command-recovery-mounting = { $path } is still being opened; run read_only again once that has finished
 library-command-recovery-read-only-failed = { $path } did not open read only: { $error }
-library-command-recovery-locate-failed = { $located } did not open as a library; the open's error card or recovery says why
+library-command-recovery-locate-failed = { $located } did not open as a library: { $error }
+library-command-recovery-locate-no-reason = { $located } did not open as a library, and its open gave no reason
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered

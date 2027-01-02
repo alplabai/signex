@@ -79,7 +79,7 @@ impl Signex {
             );
             return Task::none();
         };
-        self.interaction_state.editing_text = None;
+        self.apply_text_edit();
         self.interaction_state.context_menu = None;
         self.start_sheet_numbering_read(target)
     }

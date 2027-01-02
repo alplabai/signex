@@ -49,7 +49,7 @@ fn each_of_two_projects_is_offered_its_own_copy_only() {
             let dir = bench.root.path().join(second);
             std::fs::create_dir(&dir).expect("the second project's folder");
             let own = bench.file();
-            let other = dir.join(own.file_name().expect("a name"));
+            let other = bench.file_in(&dir);
 
             let mut run = bench.start();
             open_second_project(&mut run, &dir);
@@ -96,10 +96,16 @@ fn a_copy_of_another_project_is_not_offered() {
 }
 
 /// A diagram and a job of one project have the same name but for the
-/// extension; the copy of one is not offered to the other.
+/// extension; the copy of one is not offered to the other, nor to the
+/// project's notebook.
 #[test]
 fn a_copy_of_the_other_kind_is_not_offered() {
-    for (kind, other) in [(Kind::Diagram, Kind::Job), (Kind::Job, Kind::Diagram)] {
+    for (kind, other) in [
+        (Kind::Diagram, Kind::Job),
+        (Kind::Job, Kind::Diagram),
+        (Kind::Job, Kind::Notebook),
+        (Kind::Notebook, Kind::Diagram),
+    ] {
         let mut bench = Bench::empty(kind);
         let copy = bench.crash_in_a_new_document();
         let left = bench.copy();

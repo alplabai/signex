@@ -7,9 +7,10 @@
 use std::path::Path;
 
 use signex_commands::admission::Subject;
+use signex_types::output_job::OutputJob;
 
 use super::{DocumentState, WaitedJobSave};
-use crate::persist::run_for_a_person;
+use crate::persist::{ContentHash, run_for_a_person};
 
 /// A write of a job that ended, with the save that waited for it.
 #[derive(Debug)]
@@ -112,6 +113,50 @@ impl DocumentState {
         let waited = writes.take_waited();
         self.output_job_saves.drop_idle(job);
         waited
+    }
+
+    /// The write of the draft of `job` ended; `written` is what its file
+    /// holds now, `None` when nothing was written. The draft counts as saved
+    /// only while it still equals that, and goes when no tab shows it: it was
+    /// read for a command alone. The save to write now, which the calls that
+    /// waited go with.
+    #[must_use]
+    pub(crate) fn land_job_save(
+        &mut self,
+        job: &Path,
+        written: Option<(&OutputJob, ContentHash)>,
+    ) -> Option<WaitedJobSave> {
+        self.finish_document_save(job);
+        let ended = self.output_job_save_ended(job);
+        if let Some((saved, hash)) = written {
+            self.set_save_baseline(job.to_path_buf(), hash);
+            if self.output_jobs.get(job) == Some(saved) {
+                self.mark_document_clean(job);
+                if !self.has_output_job_tab(job) {
+                    self.output_jobs.remove(job);
+                }
+            }
+        }
+        ended.next(written.is_some(), self.output_jobs.contains_key(job))
+    }
+
+    /// A run record's write to the file of `job` ended; `written` is the
+    /// file before and after it, `None` when it failed. Added to the file the
+    /// draft's saves compare with, the record is the app's own write and
+    /// becomes their baseline; added to a file changed outside the app, the
+    /// baseline stays and the next save refuses. The save that waited for the
+    /// last record.
+    #[must_use]
+    pub(crate) fn land_run_record(
+        &mut self,
+        job: &Path,
+        written: Option<(ContentHash, ContentHash)>,
+    ) -> Option<WaitedJobSave> {
+        self.output_job_record_ended(job);
+        if let Some((before, after)) = written {
+            self.advance_save_baseline(job, before, after);
+        }
+        self.take_save_after_records(job)
     }
 }
 

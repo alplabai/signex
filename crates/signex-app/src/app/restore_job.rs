@@ -3,17 +3,21 @@
 //! `handle_history_restore_clicked` used to open the project repo, wait for
 //! running saves, rewrite the file from the chosen revision and re-read it
 //! inside `update`. All of that is now one job on a worker thread; it never
-//! touches `Signex` state and hands the re-read document back as plain data
-//! for the completion handler to install.
+//! touches `Signex` state and hands the restored document back as plain data
+//! for the completion handler to install. The picked version is parsed before
+//! anything is written, and replaces only the content the app knows (#4566).
 
 use std::path::{Path, PathBuf};
 
-use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
+use signex_library::{DiskStamp, FootprintFile, SymbolFile};
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::dispatch::library::rewrite_unmounted;
+use crate::app::handlers::document_files::VersionSource;
 use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
-use crate::persist::{DiskDrift, SaveClaim};
+use crate::library::external_poll::libraries_changed;
+use crate::persist::{ContentHash, DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
 /// compared again when it finishes (see `state/sheet_stamp.rs`).
@@ -65,6 +69,9 @@ pub enum RestoreFailure {
     /// The file is not the version the document was loaded or saved as, so
     /// nothing was written: the File Changed on Disk card asks.
     DiskChanged(DiskDrift),
+    /// What the file `held` cannot be read, so nothing was written: the same
+    /// restore asked again replaces those bytes.
+    Unreadable { held: ContentHash, why: String },
     /// The store did not answer: whether the file was restored is not known.
     Unanswered(String),
 }
@@ -73,9 +80,10 @@ impl RestoreFailure {
     /// The reason in a sentence, after the file name.
     pub fn reason(&self) -> String {
         match self {
-            Self::NotRestored(why) | Self::NotReloaded { why, .. } | Self::Unanswered(why) => {
-                why.clone()
-            }
+            Self::NotRestored(why)
+            | Self::NotReloaded { why, .. }
+            | Self::Unreadable { why, .. }
+            | Self::Unanswered(why) => why.clone(),
             Self::DiskChanged(drift) => drift.describe().to_owned(),
         }
     }
@@ -83,7 +91,7 @@ impl RestoreFailure {
     /// Whether the file on disk may hold the picked version now.
     pub(crate) fn may_have_written(&self) -> bool {
         match self {
-            Self::NotRestored(_) | Self::DiskChanged(_) => false,
+            Self::NotRestored(_) | Self::DiskChanged(_) | Self::Unreadable { .. } => false,
             Self::NotReloaded { .. } | Self::Unanswered(_) => true,
         }
     }
@@ -92,43 +100,122 @@ impl RestoreFailure {
 /// The version of a file a restore picks from its project's history.
 #[derive(Debug, Clone)]
 pub struct Revision {
-    pub project_root: PathBuf,
     pub rel_path: PathBuf,
     pub full_path: PathBuf,
     pub sha: String,
     pub(crate) kind: ReadAs,
 }
 
+/// What the app last read from or wrote to a file its library's writer
+/// restores. A restore replaces only this: a save of these files merges with
+/// what is on disk, so no hash of the whole file is recorded for them.
+#[derive(Debug, Clone)]
+pub enum KnownContent {
+    /// The symbols the open editor loaded or last saved.
+    Symbol(Box<SymbolFile>),
+    /// The footprints and models the open editor loaded or last saved, with
+    /// the snap grids the file held then.
+    Footprint(Box<FootprintFile>),
+    /// The stamp of the library file its open tables were read from. A change
+    /// of the same length within one clock tick of the file system is not
+    /// seen, as by the poll that watches the file.
+    Library(DiskStamp),
+}
+
+impl KnownContent {
+    /// Whether the file at `path`, whose bytes are `held`, still holds this.
+    fn is_held_by(&self, held: &[u8], path: &Path) -> bool {
+        match self {
+            // Read as it was opened: a repaired draft knows the repaired text.
+            Self::Symbol(known) => SymbolFile::from_bytes_repairing(held)
+                .is_ok_and(|(file, _)| file.holds_content_of(known)),
+            Self::Footprint(known) => FootprintFile::from_bytes(held)
+                .is_ok_and(|file| file.holds_content_of(known) && file.holds_grids_of(known)),
+            Self::Library(known) => {
+                libraries_changed(&[(path.to_path_buf(), Some(*known))]).is_empty()
+            }
+        }
+    }
+}
+
+/// What a restore may replace of what its file holds.
+#[derive(Debug)]
+pub(crate) struct Replaceable {
+    /// What the app knew the file to hold when the restore was asked; `None`
+    /// when it has read nothing from it.
+    pub(crate) known: Option<KnownContent>,
+    /// The unreadable bytes the person was told of and restored over again.
+    pub(crate) asked_over: Option<ContentHash>,
+    /// The file is a library being read again, after a write of the app or of
+    /// another program.
+    pub(crate) is_read_again: bool,
+}
+
+/// A restore refused because its file could not be read, which the same one
+/// asked again goes ahead with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnreadableRestore {
+    pub(crate) path: PathBuf,
+    pub(crate) sha: String,
+    /// What the file held.
+    pub(crate) held: ContentHash,
+    /// The open document the person was ready to lose.
+    pub(crate) edit_stamp: EditStamp,
+}
+
+impl UnreadableRestore {
+    /// Whether the restore of `path` to `sha` now, with the open document at
+    /// `edit_stamp`, is the same one.
+    pub(crate) fn is_asked_again(&self, path: &Path, sha: &str, edit_stamp: EditStamp) -> bool {
+        self.path == path && self.sha == sha && self.edit_stamp == edit_stamp
+    }
+}
+
 impl Revision {
-    fn repository(&self) -> Result<LocalGitProjectAdapter, RestoreFailure> {
-        let adapter =
-            signex_library::adapters::local_git_project::LocalGitProjectAdapter::open_or_init(
-                self.project_root.clone(),
-            )
-            .map_err(|e| {
-                RestoreFailure::NotRestored(format!(
-                    "Could not open the version-control repository at {}: {e}",
-                    self.project_root.display()
-                ))
-            })?;
-        Ok(adapter)
-    }
-
-    /// Write the version back through the library's own writer; its bytes.
-    fn write_back(&self, adapter: &LocalGitProjectAdapter) -> Result<Vec<u8>, RestoreFailure> {
-        let bytes = adapter
-            .restore_at_from_sha(&self.rel_path, &self.sha)
-            .map_err(|e| self.not_restored(e))?;
-        Ok(bytes)
-    }
-
-    /// The restored file as it holds the version now, whose bytes are `bytes`.
-    fn reloaded(&self, bytes: Vec<u8>) -> Result<RestoredFile, RestoreFailure> {
-        let document = read_back(self.kind, &self.full_path)?;
-        Ok(RestoredFile {
-            document,
-            bytes: std::sync::Arc::new(bytes),
+    /// Write `bytes` through the library's own writer if the file holds only
+    /// what is `replaceable`; a file that is gone is written again.
+    fn write_over(&self, replaceable: &Replaceable, bytes: &[u8]) -> Result<(), RestoreFailure> {
+        let mut refusal = None;
+        rewrite_unmounted(&self.full_path, &mut |held| {
+            refusal = held.and_then(|held| self.refusal(replaceable, held));
+            Ok(refusal.is_none().then(|| bytes.to_vec()))
         })
+        .map_err(|e| self.not_restored(e))?;
+        refusal.map_or(Ok(()), Err)
+    }
+
+    /// Why `held`, what the file holds now, must not be replaced.
+    fn refusal(&self, replaceable: &Replaceable, held: &[u8]) -> Option<RestoreFailure> {
+        let hash = ContentHash::of(held);
+        let known = replaceable.known.as_ref();
+        if replaceable.asked_over == Some(hash)
+            || known.is_some_and(|known| known.is_held_by(held, &self.full_path))
+        {
+            return None;
+        }
+        if let Err(failure) = self.document_in(held) {
+            let why = failure.reason();
+            return Some(RestoreFailure::Unreadable { held: hash, why });
+        }
+        if replaceable.is_read_again {
+            return Some(RestoreFailure::NotRestored(format!(
+                "{} is being read again, so it was not restored. Try again in a moment.",
+                self.rel_path.display()
+            )));
+        }
+        if known.is_some() {
+            return Some(RestoreFailure::DiskChanged(DiskDrift::Changed));
+        }
+        Some(self.not_restored(
+            "what the file holds now was not read, so a change in it could be lost; \
+             the file was left as it is",
+        ))
+    }
+
+    /// The document `bytes` hold, as the file reads back.
+    fn document_in(&self, bytes: &[u8]) -> Result<RestoreJobDocument, RestoreFailure> {
+        let text = std::str::from_utf8(bytes).map_err(unreadable)?;
+        parse_text(self.kind, text, &self.full_path)
     }
 
     pub(crate) fn not_restored(&self, why: impl std::fmt::Display) -> RestoreFailure {
@@ -142,13 +229,10 @@ impl Revision {
     /// The version's `bytes` and the document they hold; reads and writes no
     /// file.
     pub(crate) fn parsed(&self, bytes: Vec<u8>) -> Result<RestoredFile, RestoreFailure> {
-        let document = std::str::from_utf8(&bytes)
-            .map_err(unreadable)
-            .and_then(|text| parse_text(self.kind, text, &self.full_path))
-            .map_err(|failure| {
-                let why = failure.reason();
-                self.not_restored(format!("that version {why}; the file was left as it is"))
-            })?;
+        let document = self.document_in(&bytes).map_err(|failure| {
+            let why = failure.reason();
+            self.not_restored(format!("that version {why}; the file was left as it is"))
+        })?;
         Ok(RestoredFile {
             document,
             bytes: std::sync::Arc::new(bytes),
@@ -160,16 +244,26 @@ impl Revision {
 /// library's own writer writes.
 pub struct RestoreJob {
     pub revision: Revision,
+    /// Where the picked version is read.
+    pub(crate) version: VersionSource,
+    pub(crate) replaceable: Replaceable,
     /// The admitted write, counted as saving until the job ends.
     pub claim: SaveClaim,
 }
 
 impl RestoreJob {
     pub fn run(self) -> Result<Box<RestoredFile>, RestoreFailure> {
-        let Self { revision, claim } = self;
-        let adapter = revision.repository()?;
-        let bytes = claim.hold(|| revision.write_back(&adapter))?;
-        revision.reloaded(bytes).map(Box::new)
+        let Self {
+            revision,
+            version,
+            replaceable,
+            claim,
+        } = self;
+        let picked = (version.read(claim.stamp(), &revision.sha))
+            .map_err(|why| revision.not_restored(why))?;
+        let restored = revision.parsed(picked)?;
+        claim.hold(|| revision.write_over(&replaceable, &restored.bytes))?;
+        Ok(Box::new(restored))
     }
 }
 
@@ -194,6 +288,9 @@ fn empty(what: &str) -> RestoreFailure {
     }
 }
 
+/// The document in the file at `path`, as a reload reads it back, for the
+/// tests that reload without a worker.
+#[cfg(test)]
 pub(crate) fn read_back(kind: ReadAs, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
     if matches!(kind, ReadAs::Library) {
         return Ok(RestoreJobDocument::Library);
@@ -202,9 +299,11 @@ pub(crate) fn read_back(kind: ReadAs, path: &Path) -> Result<RestoreJobDocument,
     parse_text(kind, &text, path)
 }
 
-/// The document `text` holds, as the file at `path`.
+/// The document `text` holds, as the file at `path`. A library's tab reads
+/// its file itself: here it is only known to parse.
 fn parse_text(kind: ReadAs, text: &str, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
     let ReadAs::File(reader) = kind else {
+        signex_library::LibraryFile::parse_as_opened(text).map_err(unparsable)?;
         return Ok(RestoreJobDocument::Library);
     };
     read_document(reader, text.as_bytes(), path).map_err(|refusal| match refusal {

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use signex_io::{ProjectHold, ProjectHolder};
 
 use super::holders::{self, entry_file, hold, hold_among, lock_without_entry, prepare};
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
@@ -273,6 +273,48 @@ fn the_quit_keeps_the_locks_until_its_writes_are_done() {
     // Once the quit's task is done with, the lock is let go.
     drop(task);
     assert!(holders::hold(&fx.dir, &fx.project).is_ok());
+}
+
+/// A quit called off in its last wait (#4567) leaves the project locked
+/// against a run; the quit that goes through lets it go.
+#[test]
+fn a_quit_called_off_in_its_last_wait_keeps_the_project_locked() {
+    let mut fx = fixture("QuitCalledOff4567.snxprj");
+    fx.open();
+    assert!(fx.opened());
+    fx.app.ui_state.main_window_opened = true;
+    fx.app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let mut driver = TaskDriver::new();
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    let last_wait = fx.app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(fx.app.ui_state.app_quit_confirm.is_none(), "fixture");
+    let edited = fx.project.with_extension("snxsch");
+    fx.app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut fx.app, last_wait)
+        .expect("the quit settled");
+    assert!(fx.app.ui_state.app_quit_confirm.is_some(), "the quit asks");
+    driver
+        .send(&mut fx.app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+
+    assert!(!driver.has_exited());
+    assert!(
+        holders::hold(&fx.dir, &fx.project).is_err(),
+        "a run took the project of a window that stays open"
+    );
+    assert!(fx.app.agent.project_locks.contains_key(&fx.project));
+    assert!(fx.app.agent.lists_projects, "it is still listed");
+
+    for message in [
+        Message::Window(WindowMsg::QuitRequested),
+        choose(ProjectCloseChoice::DiscardAll),
+    ] {
+        driver.send(&mut fx.app, message).expect("the quit settled");
+    }
+    assert!(driver.has_exited(), "Discard All exits");
+    assert!(holders::hold(&fx.dir, &fx.project).is_ok(), "let go");
 }
 
 /// The registry retry timer fires, and what it starts runs to its end (the

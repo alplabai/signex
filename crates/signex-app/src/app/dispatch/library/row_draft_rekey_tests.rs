@@ -346,6 +346,31 @@ fn a_table_rename_moves_an_edited_draft_and_its_tab_to_the_new_table_name() {
     assert_eq!(seen(&mut f.app, &address), EDITED);
 }
 
+/// The tab is titled by its part. Were it still at the old path when the rest
+/// is re-keyed, it would be titled by the file stem of its new path.
+#[test]
+fn a_row_tab_keeps_its_title_when_its_table_is_renamed() {
+    let titles = |app: &Signex| -> Vec<String> {
+        let tabs = app.document_state.tabs.iter();
+        tabs.filter(|tab| matches!(tab.kind, TabKind::ComponentEditor(_)))
+            .map(|tab| tab.title.clone())
+            .collect()
+    };
+    let mut f = fixture();
+    let old = open_from_browser(&mut f, 0);
+    let part = f.app.document_state.row_drafts[&old]
+        .row
+        .internal_pn
+        .to_string();
+    assert_eq!(titles(&f.app), std::slice::from_ref(&part));
+
+    rename_table(&mut f, RENAMED_TABLE);
+
+    let address = retabled(&f, 0);
+    assert_eq!(row_tab_address(&f.app, &address), Some(address));
+    assert_eq!(titles(&f.app), std::slice::from_ref(&part));
+}
+
 #[test]
 fn saving_a_draft_after_its_table_was_renamed_lands_in_the_renamed_table() {
     // #3260: the save names the new table, so the edit is stored there and

@@ -20,7 +20,7 @@ use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{
-    open_project_file, overwrite_project_at, refuse_tab_save, save_sheet_and_project,
+    open_project_file, overwrite_project_at, refuse_tab_save, save_on_tab,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
@@ -184,7 +184,7 @@ impl OpenDocumentKind for ProjectKind {
         | TabKind::BomStudio(id)
         | TabKind::DesignChecklist(id)) = tab
         else {
-            return save_sheet_and_project(app, path, None, asked_by);
+            return save_on_tab(app, tab, path, asked_by);
         };
         refuse_tab_save(app, path)?;
         app.begin_project_save_asked(*id, asked_by)

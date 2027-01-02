@@ -15,7 +15,7 @@ use signex_types::project::{FabTemplate, PcbDefaults, SetupProfile};
 use super::UpdatePcbMsg;
 use super::state::{Phase, file_name};
 use crate::app::document_setup::has_saved_setup;
-use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::state::{ErrorNotice, ProjectId, new_board_path};
 use crate::app::toast::ToastOpens;
 use crate::app::view::dialogs::new_project::summary::summary_line;
 use crate::app::{Message, SetupKind, Signex};
@@ -98,25 +98,30 @@ impl Signex {
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
     ) -> bool {
+        // Each late failure is also the reason a command request for `path`
+        // answers with (#4064).
         let Some(loaded) = self.document_state.project_by_id(project) else {
+            self.note_command_refusal(&path, "the project is no longer open");
             return false;
         };
         let named = Self::project_board(loaded);
         if named.as_ref().is_some_and(|named| *named != path) {
             // The project names another board since the check started.
-            crate::diagnostics::log_info(format!(
+            let line = format!(
                 "New PCB: the project now names another board; {} was not created",
                 path.display()
-            ));
+            );
+            crate::diagnostics::log_info(&line);
+            self.note_command_refusal(&path, &line);
             return false;
         }
         match exists {
             Err(why) => {
-                self.refuse_new_pcb(
-                    Translatable::new(ids::NEW_PCB_CHECK_FAILED)
-                        .arg("file", file_name(&path))
-                        .arg("why", why),
-                );
+                let why = Translatable::new(ids::NEW_PCB_CHECK_FAILED)
+                    .arg("file", file_name(&path))
+                    .arg("why", why);
+                self.note_command_refusal(&path, &why.render_en_us());
+                self.refuse_new_pcb(why);
                 return false;
             }
             Ok(true) => {
@@ -134,6 +139,7 @@ impl Signex {
         let changes_project = named.is_none() || fab.is_some();
         let edit = crate::extension::EditKind::Edit;
         if changes_project && let Some(line) = self.refuse_if_project_leased(project, edit) {
+            self.note_command_refusal(&path, &line);
             self.document_view.error_notice = Some(ErrorNotice::new(
                 ids::NEW_PCB_TITLE,
                 crate::app::state::untranslated(line),
@@ -335,6 +341,7 @@ fn refuse_new_pcb_taken(app: &mut Signex, path: &Path, named: bool) {
     } else {
         Translatable::new(ids::NEW_PCB_EXISTS).arg("file", file_name(path))
     };
+    app.note_command_refusal(path, &why.render_en_us());
     app.refuse_new_pcb(why);
 }
 
@@ -343,19 +350,7 @@ fn refuse_new_pcb(app: &mut Signex, why: Translatable) {
     app.document_view.error_notice = Some(ErrorNotice::new(ids::NEW_PCB_TITLE, why));
 }
 
-/// The path the file `path` names is held under by an open board, one parked
-/// with unsaved edits or one still opening, in whatever spelling that has
-/// (#1149). A new board has no file yet, so the disk cannot say it is there.
-pub(crate) fn board_holding(app: &Signex, path: &Path) -> Option<PathBuf> {
-    app.held_spelling(path)
-        .or_else(|| app.is_board_opening(path).then(|| path.to_path_buf()))
-}
-
-/// `<project folder>/<project name>.snxpcb`.
-pub(crate) fn new_board_path(project: &Path) -> PathBuf {
-    let stem = project
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    project.with_file_name(format!("{stem}.snxpcb"))
+/// [`crate::app::state::DocumentState::board_holding`].
+fn board_holding(app: &Signex, path: &Path) -> Option<PathBuf> {
+    (app.document_state).board_holding(path, &|path| app.is_board_opening(path))
 }

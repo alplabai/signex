@@ -8,14 +8,19 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use signex_commands::admission::Subject;
-use signex_library::{FootprintFile, RowId, SymbolFile};
+use signex_library::{FootprintFile, FpGrid, RowId, SymbolFile};
 use uuid::Uuid;
 
 /// The container as the write left it, versions bumped.
 #[derive(Debug, Clone)]
 pub enum WrittenContainer {
     Symbol(SymbolFile),
-    Footprint(FootprintFile),
+    Footprint {
+        file: FootprintFile,
+        /// The snap grids the file holds now: another window's where the
+        /// editor left them alone, so they can differ from `file`'s.
+        disk_grids: Vec<FpGrid>,
+    },
 }
 
 /// A container save that reached disk.

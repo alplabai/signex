@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::document::{library_answers, open_library_files};
+use crate::app::state::ShownLibraryClose;
 use crate::library::access::library_parts;
 
 impl Signex {
@@ -211,14 +212,21 @@ fn open_library_at_as(
         tracing::warn!(target: "signex::library", error = %e, path = %path.display(), "open_library failed");
         // Recoverable failures open their recovery dialog; anything
         // else must still reach the user, so raise the error card.
-        if !route_open_error(&mut app.library, &path, &e) {
-            app.document_view.error_notice = Some(open_error_notice(
+        let reason = if route_open_error(&mut app.library, &path, &e) {
+            e.to_string()
+        } else {
+            let notice = open_error_notice(
                 &app.library,
                 &path,
                 signex_i18n::ids::NOTICE_LIBRARY_CANNOT_OPEN,
                 &e,
-            ));
-        }
+            );
+            let reason = notice.detail_line_en_us();
+            app.document_view.error_notice = Some(notice);
+            reason
+        };
+        // A command that armed for `path` answers with it (#4064).
+        app.note_command_refusal(&path, &reason);
     }
     Task::none()
 }
@@ -422,11 +430,13 @@ fn raise_close_library_prompt(
 ) {
     let library_name = app.library.library_label(&library_path);
     let dirty_paths = app.dirty_primitive_paths_of_library(&library_path);
+    let shown_work = app.listed_work(&dirty_paths, &dirty_editors);
     app.library.close_library_confirm = Some(CloseLibraryConfirmState {
         library_path,
         library_name,
         dirty_editors,
         dirty_paths,
+        shown_work: Box::new(shown_work),
     });
 }
 
@@ -466,12 +476,18 @@ fn handle_close_library_confirm(app: &mut Signex, choice: CloseLibraryChoice) ->
             app.drop_library_removal(&confirm.library_path);
         }
         CloseLibraryChoice::DiscardAll => {
-            // Discard only what the user was shown: an edit made since
-            // is not in the list, so the prompt is raised again with
-            // the live list and nothing is discarded.
+            // Discard only what the user was shown: after an edit made
+            // since, also to a listed draft or row (#4561), the prompt is
+            // raised again with the live list and nothing is discarded.
             let live = (app.document_state)
                 .library_close_asks(&confirm.library_path, &library_answers(app));
-            if live.has_unseen(&confirm.dirty_paths, &confirm.dirty_editors) {
+            let work_now = app.listed_work(&live.files, &live.rows);
+            let shown = ShownLibraryClose {
+                files: &confirm.dirty_paths,
+                rows: &confirm.dirty_editors,
+                work: &confirm.shown_work,
+            };
+            if shown.asks_again(&live, &work_now) {
                 crate::diagnostics::log_warning(format!(
                     "Close Library '{}': the unsaved edits changed since the prompt; \
                          review the list and confirm again. Nothing was discarded",

@@ -300,15 +300,8 @@ fn ask_if_held_on(app: &mut Signex, sheet: &Path) -> bool {
 }
 
 fn ask_before_closing_project(app: &mut Signex, project: ProjectId, after_read: bool) -> bool {
-    let state = &app.document_state;
-    let tabs: Vec<PathBuf> = (state.tabs.iter())
-        .filter(|tab| tab.project_id == Some(project))
-        .map(|tab| tab.path.clone())
-        .collect();
     let sheets: Vec<PathBuf> = (app.timing_draft_sheets().into_iter())
-        .filter(|sheet| {
-            tabs.contains(sheet) || (state.document_project(sheet)).is_some_and(|p| p.id == project)
-        })
+        .filter(|sheet| app.document_state.sheet_may_close_with(sheet, project))
         .collect();
     let picks = |sheet: &Path| sheets.iter().any(|path| path == sheet);
     let held = app.land_timing_drafts_holding(&picks);

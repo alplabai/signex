@@ -43,5 +43,6 @@ fn ask(
         LibraryQuestion::Classes => LibraryReply::Classes(library.library_classes()),
         LibraryQuestion::Uncommitted => LibraryReply::Uncommitted(library.uncommitted_changes()),
         LibraryQuestion::HeldBack => LibraryReply::HeldBack(library.take_held_back_files()),
+        LibraryQuestion::HeldStamp => LibraryReply::HeldStamp(library.held_file_stamp()),
     })
 }

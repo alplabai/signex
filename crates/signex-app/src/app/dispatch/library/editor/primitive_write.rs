@@ -333,6 +333,10 @@ fn write_footprint(
         )
     })?;
     let name_in = |container: &FootprintFile, uuid: Uuid| {
+        // The merge names the grids, which belong to the file, by its id.
+        if uuid == container.file_uuid {
+            return Some("Snap grids".to_owned());
+        }
         container
             .footprints
             .iter()
@@ -364,7 +368,10 @@ fn write_footprint(
         &context.others,
     );
     Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
-        file: WrittenContainer::Footprint(file),
+        file: WrittenContainer::Footprint {
+            file,
+            disk_grids: save.grids,
+        },
         versions: save.versions,
         commit_message: format!("Save footprint {name}"),
         library: context.through.clone(),

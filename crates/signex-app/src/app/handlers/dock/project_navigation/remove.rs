@@ -4,7 +4,7 @@
 //! completion forgets the documents of what it removed. While it runs the path
 //! is registered in `pending_path_ops`.
 
-use super::exclude_dirty::drop_gone_views;
+use super::exclude_dirty::{drop_gone_views, refuse_exclusion};
 use super::*;
 use crate::app::handlers::document_files::store_path_op::DeleteFiles;
 use crate::app::path_op_jobs::{DeleteJob, run_blocking};
@@ -687,9 +687,13 @@ fn apply_remove(
     }
 
     let is_delete = matches!(choice, RemoveChoice::DeleteFile);
+    if !is_delete && refuse_exclusion(app, &state, None) {
+        return iced::Task::none();
+    }
     // A move or delete still running for this path (or one inside it)
     // owns it: refuse before closing anything.
-    if let Err(refusal) = app.refuse_start_while_path_op(&state.target_path, "deleted") {
+    if is_delete && let Err(refusal) = app.refuse_start_while_path_op(&state.target_path, "deleted")
+    {
         crate::diagnostics::log_warning(refusal.to_string());
         app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
             crate::app::state::untranslated(refusal.to_string()),
@@ -754,11 +758,21 @@ fn apply_remove(
         // stops leaves the tabs open with their unsaved edits.
         return app.begin_delete(&state, fold);
     }
+    exclude_from_project(app, &state, fold)
+}
+
+/// Take the dialog's file out of its project; the file stays on disk. Every
+/// refusal was asked before.
+pub(super) fn exclude_from_project(
+    app: &mut Signex,
+    state: &crate::app::RemoveDialogState,
+    fold: CaseFold,
+) -> iced::Task<Message> {
     // Close any tab backed by this file before we drop it from the
     // project's in-memory list.
     let mut tasks = app.close_tabs_of_removed(&state.target_path, fold);
-    tasks.push(app.unmount_removed_library(&state, false));
-    app.prune_removed_entry(&state, true);
+    tasks.push(app.unmount_removed_library(state, false));
+    app.prune_removed_entry(state, true);
     app.refresh_panel_ctx();
     iced::Task::batch(tasks)
 }

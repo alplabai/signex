@@ -165,6 +165,27 @@ mod tests {
         assert!(caught.said_whole(&gone, "Where-Used: could not open sheet "));
     }
 
+    /// A Save As still writes the closed sheet: its old content is not opened
+    /// (#4564).
+    #[test]
+    fn jump_to_a_sheet_being_saved_opens_nothing_and_keeps_the_view() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let closed = dir.path().join("closed.snxsch");
+        write_sheet_with_r2_at(&closed, 50.0, 40.0);
+        let (mut app, in_view, _) = app_with_r1_at(0.0, 0.0);
+        app.interaction_state.canvas.pending_fit.set(None);
+        let _job = (app.document_state.document_saves).begin(closed.clone(), Vec::new());
+        let caught = OwnLines::begin();
+
+        let jump = app.handle_jump_to_use_site(site(&closed, "R2"));
+        settle_task(&mut app, jump);
+
+        assert_eq!(app.document_state.active_path.as_ref(), Some(&in_view));
+        assert_eq!(app.document_state.tabs.len(), 1);
+        assert!(app.interaction_state.canvas.pending_fit.get().is_none());
+        assert!(caught.said_whole(&closed, "Where-Used: could not open sheet "));
+    }
+
     #[test]
     fn jump_to_a_missing_instance_selects_nothing() {
         let (mut app, path, _) = app_with_r1_at(50.0, 40.0);

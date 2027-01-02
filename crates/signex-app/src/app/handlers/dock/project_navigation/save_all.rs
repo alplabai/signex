@@ -12,12 +12,15 @@
 
 use super::*;
 use crate::app::FileMsg;
-use crate::app::agreed_discards::still_asked;
+use crate::app::agreed_discards;
 use crate::app::contracts::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
-use crate::app::state::document_kinds::{document_kind_at, not_saved_automatically};
+use crate::app::document::library_answers;
+use crate::app::state::document_kinds::{
+    SettleScope, document_kind_at, not_saved_automatically, settle_open_documents,
+};
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::volume_case::probe_directory_case;
-use crate::app::state::{SaveAllEnd, WRITE_STOPPED_REASON};
+use crate::app::state::{SaveAllEnd, SavedClose, WRITE_STOPPED_REASON};
 use crate::extension::close_check::CloseTarget;
 use signex_commands::admission::Subject;
 use signex_i18n::RenderTranslatable;
@@ -493,38 +496,30 @@ fn close_project_after_save_all(
     sheet_refs: crate::app::state::sheet_refs::SheetRefs,
     kept_paths: &[std::path::PathBuf],
 ) -> Task<Message> {
-    // Settings discarded at an earlier prompt of this close hold nothing.
-    let target = CloseTarget::Project(project_id);
-    // One reach walk serves the staleness check and the scan.
-    let reach = app.document_state.reach_sets(&sheet_refs);
-    let unchanged = app
-        .document_state
-        .stale_causes_with(&sheet_refs, &reach)
-        .is_empty()
-        && app
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project_id)
-            .is_some_and(|idx| {
-                let scan = app.current_close_scan_with(idx, &sheet_refs, &reach);
-                still_asked(app, target, scan.mine).is_empty()
-                    && scan.mine_rows.is_empty()
-                    && same_paths(&scan.kept, kept_paths)
-            });
-    if unchanged {
-        return app.execute_close_project(project_id, &sheet_refs, kept_paths);
+    // A value typed while the writes ran is an edit of its sheet, and a
+    // sketch drawn meanwhile one of its board (#4563); a refused bake ends
+    // the close.
+    if !settle_open_documents(app, SettleScope::Project(project_id)) {
+        crate::extension::close_anyway::forget_notices(app, CloseTarget::Project(project_id));
+        return Task::none();
     }
-    // Save All left a read-only project's settings unsaved (#2904).
-    let read_only_left = app
-        .document_state
-        .project_by_id(project_id)
-        .is_some_and(|p| {
-            p.data.is_from_newer_minor()
-                && app.document_state.is_document_dirty(&p.path)
-                && !still_asked(app, target, vec![p.path.clone()]).is_empty()
-        });
-    crate::diagnostics::log_warning(if read_only_left {
+    // A timing source its sheet refused asks (#3579).
+    if app.ask_before_closing_project(project_id, true) {
+        return Task::none();
+    }
+    // Settings discarded at an earlier prompt of this close hold nothing.
+    let agreed = agreed_discards::agreed_for(app, CloseTarget::Project(project_id));
+    let saved = (app.document_state).saved_close(
+        project_id,
+        &sheet_refs,
+        kept_paths,
+        &library_answers(app),
+        &agreed,
+    );
+    let SavedClose::AsksAgain { are_settings_left } = saved else {
+        return app.execute_close_project(project_id, &sheet_refs, kept_paths);
+    };
+    crate::diagnostics::log_warning(if are_settings_left {
         "Close Project: the read-only project's settings are still unsaved; review the list and confirm again"
     } else {
         "Close Project: documents changed while Save All ran; review the list and confirm again"
@@ -644,12 +639,6 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
         .map(|s| (*s).to_string())
         .or_else(|| panic.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "a panic with no message".to_string())
-}
-
-/// Whether two path lists hold the same paths, whatever their order.
-pub(super) fn same_paths(a: &[std::path::PathBuf], b: &[std::path::PathBuf]) -> bool {
-    use std::collections::HashSet;
-    a.iter().collect::<HashSet<_>>() == b.iter().collect::<HashSet<_>>()
 }
 
 /// The answers of [`probe_dirs`]: the decided ones, and the directories

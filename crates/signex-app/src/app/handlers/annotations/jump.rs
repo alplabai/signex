@@ -10,7 +10,21 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::{Message, Signex};
 use crate::panels::NetInspectorMsg;
-use crate::panels::annotations::Reference;
+use crate::panels::annotations::{PartPlace, Reference};
+
+/// Open the sheet of the part at `place`, zoomed to and selecting the part;
+/// `true` when the open was refused.
+pub(crate) fn open_part_place(app: &mut Signex, place: &PartPlace) -> (Task<Message>, bool) {
+    let open = match &place.placement {
+        Some(placement) => SheetOpen::at(Some(placement.clone())),
+        None => SheetOpen::plain(),
+    };
+    let item = SelectedItem::new(place.symbol, SelectedKind::Symbol);
+    app.open_sheet_outcome(
+        place.sheet.clone(),
+        open.then(AfterOpen::Reveal { item: Some(item) }),
+    )
+}
 
 impl Signex {
     /// Go to a reference: a part's sheet, zoomed to and selecting the part;
@@ -36,15 +50,7 @@ impl Signex {
             );
             return Task::none();
         };
-        let open = match &place.placement {
-            Some(placement) => SheetOpen::at(Some(placement.clone())),
-            None => SheetOpen::plain(),
-        };
-        let item = SelectedItem::new(place.symbol, SelectedKind::Symbol);
-        self.open_sheet(
-            place.sheet.clone(),
-            open.then(AfterOpen::Reveal { item: Some(item) }),
-        )
+        open_part_place(self, place).0
     }
 
     /// Highlight `name` on every sheet and go to its first member, as the

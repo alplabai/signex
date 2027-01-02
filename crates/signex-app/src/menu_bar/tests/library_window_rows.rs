@@ -240,7 +240,7 @@ fn close_all_documents_parks_a_dirty_sheet_like_the_tab_menu() {
             )))
         };
         settle(&mut app, task);
-        (probe(&app), app.unsaved_set().paths())
+        (probe(&app), app.unsaved_set().files)
     };
     let (menu, menu_unsaved) = close(true);
     let (tab_menu, tab_unsaved) = close(false);

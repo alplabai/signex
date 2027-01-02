@@ -16,6 +16,18 @@ impl Signex {
         has_kept_keymap_draft(self)
     }
 
+    /// Does a quit ask about a kept draft? Not about the one its Discard All
+    /// was answered for, unless the draft was edited since (#4567).
+    pub(crate) fn asks_about_keymap_draft(&self) -> bool {
+        asks_about_keymap_draft(self)
+    }
+
+    /// Discard All was answered for the kept draft: it goes when the quit
+    /// can no longer be called off ([`Self::discard_kept_keymap_draft`]).
+    pub(crate) fn agree_to_drop_keymap_draft(&mut self) {
+        agree_to_drop_keymap_draft(self)
+    }
+
     /// Drop the kept draft: the page goes back to the live set, without the
     /// not-saved banner. Does nothing when no draft is kept.
     pub(crate) fn discard_kept_keymap_draft(&mut self) {
@@ -36,6 +48,21 @@ impl Signex {
 
 fn has_kept_keymap_draft(app: &Signex) -> bool {
     app.ui_state.preferences_pages.keymap_draft_kept
+}
+
+fn asks_about_keymap_draft(app: &Signex) -> bool {
+    let ui = &app.ui_state;
+    app.has_kept_keymap_draft()
+        && !ui
+            .quit_end
+            .has_agreed_to_drop(&ui.preferences_keymap_editor)
+}
+
+fn agree_to_drop_keymap_draft(app: &mut Signex) {
+    if app.has_kept_keymap_draft() {
+        let draft = app.ui_state.preferences_keymap_editor.clone();
+        app.ui_state.quit_end.agree_to_drop(draft);
+    }
 }
 
 fn discard_kept_keymap_draft(app: &mut Signex) {
@@ -66,9 +93,15 @@ fn keep_keymap_draft_at_quit(app: &mut Signex) -> Task<Message> {
     };
     if keep {
         ui.preferences_pages.keymap_draft_kept = true;
+        // Saved again since it was agreed to go: it is asked about.
+        ui.quit_end.forget_agreed_draft();
         crate::diagnostics::log_warning(
             Translatable::new(sids::PREF_KEYMAP_QUIT_KEPT).render_en_us(),
         );
+    }
+    // The quit was called off: the draft is kept, the next quit asks.
+    if app.ui_state.quit_end.is_superseded() && app.ui_state.app_quit_confirm.is_none() {
+        return Task::none();
     }
     app.handle_app_quit_requested()
 }

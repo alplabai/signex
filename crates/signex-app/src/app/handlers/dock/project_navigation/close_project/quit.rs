@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::app::document::unsaved_elsewhere;
+use crate::app::handlers::dock::last_quit_wait::{self, LastLook};
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
-use crate::app::state::{QuitUnsaved, ShownQuit};
+use crate::app::state::{QuitHolds, QuitUnsaved, ShownQuit};
 
 impl Signex {
     /// Entry point for every app-exit request — chrome ✕, File ▸ Exit,
@@ -52,11 +53,21 @@ impl Signex {
         prune_settled_quit_confirm(self)
     }
 
-    /// Actually close the main window. In `iced::daemon` this fires a
-    /// `Closed` event → `SecondaryWindowClosed(main)` → `iced::exit()`,
+    /// Actually close the main window, once nothing is left to wait for. In
+    /// `iced::daemon` this fires a `Closed` event →
+    /// `SecondaryWindowClosed(main)` → the quit's flush → `iced::exit()`,
     /// so all shutdown bookkeeping stays on the existing path.
     pub(in crate::app::handlers::dock) fn close_main_window_now(&mut self) -> Task<Message> {
         close_main_window_now(self)
+    }
+
+    /// [`Self::close_main_window_now`], with whether the quit looked for
+    /// unsaved work after its last wait already (#4567).
+    pub(in crate::app::handlers::dock) fn close_main_window_after(
+        &mut self,
+        look: LastLook,
+    ) -> Task<Message> {
+        close_main_window_after(self, look)
     }
 
     /// What every quit does before it may exit, GUI or headless (#1932):
@@ -93,19 +104,34 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
         return Task::none();
     }
     // An open prompt is raised by the request below, its stage kept.
-    // A quit waiting for the extensions' answers keeps what it learned.
-    let waiting = close_check::is_waiting(app, CloseTarget::App);
+    // A quit waiting for the extensions' answers keeps what it learned, and
+    // one in any other wait what was answered in it.
+    let waiting =
+        close_check::is_waiting(app, CloseTarget::App) || app.ui_state.quit_wait_unsaved.is_some();
     if app.ui_state.app_quit_confirm.is_none() && !waiting {
         close_check::forget(app, CloseTarget::App);
-        agreed_discards::forget(app, CloseTarget::App);
-        profile_quit_wait::start_quit(app);
+        forget_answers(app);
     }
     handle_app_quit_requested(app)
+}
+
+/// What was agreed to go in an earlier quit, or before a Cancel, no longer
+/// holds: the next prompt lists it again, and the next quit names the owed
+/// library updates again.
+fn forget_answers(app: &mut Signex) {
+    app.ui_state.quit_end.forget_named_owed();
+    agreed_discards::forget(app, CloseTarget::App);
+    profile_quit_wait::start_quit(app);
+    app.ui_state.quit_end.forget_agreed_draft();
 }
 
 fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     // So does every step of it while that wait runs: no gate, no prompt.
     if crate::extension::close_anyway::is_telling(app) {
+        return Task::none();
+    }
+    // The last writes are waited for, or the windows close (#4567).
+    if app.ui_state.quit_end.goes_on_by_itself() {
         return Task::none();
     }
     // A quit already waits for the project commits: it goes on, and looks
@@ -152,7 +178,15 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
     app.ui_state.quit_confirm_refreshed = false;
     app.mark_quit_prompt();
+    supersede_waits(app);
     Task::none()
+}
+
+/// The answer to the prompt decides from here, not the end of a wait an
+/// earlier quit started (#4567).
+fn supersede_waits(app: &mut Signex) {
+    app.ui_state.quit_end.supersede_waits();
+    app.ui_state.quit_wait_unsaved = None;
 }
 
 /// The unsaved work this quit still asks about: not a read-only project's
@@ -160,7 +194,7 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
 fn unsaved_to_ask(app: &Signex) -> QuitUnsaved {
     app.document_state.quit_asks(
         unsaved_elsewhere(app),
-        app.has_kept_keymap_draft(),
+        app.asks_about_keymap_draft(),
         &agreed_discards::agreed_for(app, CloseTarget::App),
     )
 }
@@ -174,42 +208,60 @@ fn quit_prompt_of(unsaved: QuitUnsaved) -> crate::app::AppQuitConfirmState {
     }
 }
 
+/// The Exit prompt comes back with the work that is `unsaved` now, because it
+/// is not what the prompt showed.
+fn ask_quit_again(app: &mut Signex, unsaved: QuitUnsaved) -> Task<Message> {
+    crate::diagnostics::log_warning(
+        "Exit: unsaved edits changed since the prompt; review the list and \
+         confirm again. Nothing was discarded",
+    );
+    app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
+    app.ui_state.quit_confirm_refreshed = true;
+    app.mark_quit_prompt();
+    Task::none()
+}
+
 fn decline_quit() -> Task<Message> {
     crate::diagnostics::log_info("Quit: not quitting, Signex stays open");
     iced::system::cancel_quit()
 }
 
 fn prune_settled_quit_confirm(app: &mut Signex) -> Task<Message> {
-    if app.ui_state.app_quit_confirm.is_none() {
-        return Task::none();
-    }
-    let live = app.unsaved_set();
-    let live_paths = live.paths();
-    let live_keymap_draft = app.has_kept_keymap_draft();
-    // The extension stage stays up with nothing unsaved (#3897).
-    let unreviewed = app.extensions.close_check.shown(CloseTarget::App).is_some();
-    let profile_writes = profile_quit_wait::is_asking(app);
-    let Some(confirm) = app.ui_state.app_quit_confirm.as_mut() else {
+    let Some(confirm) = &app.ui_state.app_quit_confirm else {
         return Task::none();
     };
-    confirm.dirty_paths.retain(|p| live_paths.contains(p));
-    confirm.dirty_rows.retain(|r| live.rows.contains(r));
-    confirm.keymap_draft &= live_keymap_draft;
-    let settled = confirm.dirty_paths.is_empty()
-        && confirm.dirty_rows.is_empty()
-        && !confirm.keymap_draft
-        && !profile_writes;
-    if settled && !unreviewed {
-        close_check::forget(app, CloseTarget::App);
-        app.ui_state.app_quit_confirm = None;
-        app.ui_state.quit_confirm_refreshed = false;
-        app.ui_state.quit_prompt_unsaved = None;
-        return Signex::decline_quit();
+    let shown = ShownQuit {
+        files: &confirm.dirty_paths,
+        rows: &confirm.dirty_rows,
+        keymap_draft: confirm.keymap_draft,
+    };
+    let holds = QuitHolds {
+        unreviewed: app.extensions.close_check.shown(CloseTarget::App).is_some(),
+        profile_writes: profile_quit_wait::is_asking(app),
+    };
+    let left = app.document_state.quit_still_lists(
+        &shown,
+        unsaved_elsewhere(app),
+        app.asks_about_keymap_draft(),
+        holds,
+    );
+    if let Some(left) = left {
+        app.ui_state.app_quit_confirm = Some(quit_prompt_of(left));
+        return Task::none();
     }
-    Task::none()
+    close_check::forget(app, CloseTarget::App);
+    app.ui_state.app_quit_confirm = None;
+    app.ui_state.quit_confirm_refreshed = false;
+    app.ui_state.quit_prompt_unsaved = None;
+    Signex::decline_quit()
 }
 
 fn close_main_window_now(app: &mut Signex) -> Task<Message> {
+    close_main_window_after(app, LastLook::Owed)
+}
+
+fn close_main_window_after(app: &mut Signex, look: LastLook) -> Task<Message> {
+    app.ui_state.quit_end.go_on();
     // A keymap write that may not save is waited for before any quit
     // teardown, so a quit that then asks loses nothing (#3325).
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
@@ -232,18 +284,18 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     if let Some(wait) = app.wait_for_commits_before_quit() {
         return wait;
     }
+    // So are the last writes, a debounced dock layout (#692) among them;
+    // then the quit looks for unsaved work once more (#4567). With no window
+    // to ask in they are in the flush.
+    if app.ui_state.main_window_opened && look == LastLook::Owed {
+        return last_quit_wait::start(app);
+    }
     // The quit goes through: each extension a Close anyway passed over is
     // told now, and waited for at most the budget (#4206).
     if let Some(wait) = crate::extension::close_anyway::tell_before_exit(app) {
         return wait;
     }
-    // Flush a debounced dock-layout write first so the last layout is
-    // never lost to the quit (#692).
-    let close = match app.ui_state.main_window_id {
-        Some(id) => iced::window::close(id),
-        None => iced::exit(),
-    };
-    app.flush_quit_writes_then(close)
+    last_quit_wait::finish(app)
 }
 
 fn prepare_quit(app: &mut Signex) -> bool {
@@ -303,6 +355,10 @@ fn handle_app_quit_confirm(
             // The next quit runs a failed profile write again first (#4269).
             profile_quit_wait::stop_asking(app);
             close_check::forget(app, CloseTarget::App);
+            // An earlier wait may still run: its end closes nothing, and
+            // what was answered before it goes.
+            supersede_waits(app);
+            forget_answers(app);
             Signex::decline_quit()
         }
         ProjectCloseChoice::DiscardAll => {
@@ -322,21 +378,13 @@ fn handle_app_quit_confirm(
                 keymap_draft: state.keymap_draft,
             };
             if unsaved.asks_again(&shown, edited_since) {
-                crate::diagnostics::log_warning(
-                    "Exit: unsaved edits changed since the prompt; review the list and \
-                         confirm again. Nothing was discarded",
-                );
-                app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
-                app.ui_state.quit_confirm_refreshed = true;
-                app.mark_quit_prompt();
-                return Task::none();
+                return ask_quit_again(app, unsaved);
             }
-            app.discard_kept_keymap_draft();
-            profile_quit_wait::discard(app);
-            // The user declined to keep these edits, so their
-            // recovery copies go too, and are gone before the exit.
-            let cleanup = app.autosave_discard_all();
-            cleanup.chain(app.close_main_window_now())
+            // Only noted here: the quit may still be called off. The edits,
+            // and their recovery copies, go in `last_quit_wait::finish`.
+            app.agree_to_drop_keymap_draft();
+            profile_quit_wait::agree_to_discard(app);
+            app.close_main_window_now()
         }
         ProjectCloseChoice::SaveAll => {
             // Start every dirty file's write off the UI thread; Signex
@@ -361,7 +409,17 @@ fn handle_app_quit_confirm(
                 crate::app::contracts::SaveAllNext::Quit,
             )
         }
-        ProjectCloseChoice::DiscardReadOnly => app.discard_read_only_then_quit(&state),
+        ProjectCloseChoice::DiscardReadOnly => {
+            // Settings changed behind the prompt were not shown (#4561).
+            let dropped = (app.document_state)
+                .read_only_discard(&state.dirty_paths, state.dirty_rows.len())
+                .files;
+            if app.any_edited_behind_quit_prompt(&dropped) {
+                let unsaved = unsaved_to_ask(app);
+                return ask_quit_again(app, unsaved);
+            }
+            app.discard_read_only_then_quit(&state)
+        }
         // The extension stage's buttons are not this stage's: it stays up.
         ProjectCloseChoice::Review | ProjectCloseChoice::CloseAnyway => {
             app.ui_state.app_quit_confirm = Some(state);
