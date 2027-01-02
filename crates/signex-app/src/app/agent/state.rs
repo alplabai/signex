@@ -12,6 +12,7 @@ use super::journal::queue::{JournalQueue, Lane};
 use super::listener::ListenerConfig;
 use super::project_lease::test_lease;
 use super::token::{Token, boot_id};
+use crate::app::core::ports::admission::RunRight;
 
 /// How many boot ids the quit path remembers (restarts and toggles each add
 /// one); cleaning an id twice is harmless.
@@ -48,6 +49,10 @@ pub(crate) struct AgentState {
     /// Who the command running now comes from; the person outside
     /// [`Signex::with_origin`].
     pub(crate) origin: super::Origin,
+    /// The right of the request whose command is being dispatched to the
+    /// window's handlers, until its own handler takes it
+    /// (`command/request/handed.rs`); `None` outside such a dispatch.
+    pub(crate) handed_right: Option<RunRight>,
     /// Whether agent commands and connections are journaled (#2253): the
     /// window always does; a headless run only when it may save.
     pub(crate) journals_on: bool,
@@ -230,6 +235,7 @@ impl AgentState {
             update_pcb_run: None,
             update_pcb_reads: 0,
             origin: super::Origin::Person,
+            handed_right: None,
             journals_on: false,
             run_client: None,
             run_project: None,

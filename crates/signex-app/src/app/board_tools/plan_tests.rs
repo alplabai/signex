@@ -16,7 +16,7 @@ use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::call_context::CallIds;
 use crate::app::document_ids::DocumentTarget;
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
+use crate::app::state::commands::{CommandPlan, planned_in_test};
 use crate::keymap::AppCommandId;
 
 fn refusal(app: &mut Signex, path: &Path, command: &str, operands: &[&str]) -> String {
@@ -55,11 +55,8 @@ fn what_a_board_tool_adds_takes_its_id_from_the_call() {
         let target = DocumentTarget::Path(path.display().to_string());
         let mut call = app.call_context(app.resolve_document_target(&target));
         call.ids = CallIds::new(SequentialIds::default());
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(id, _)| *id == name)
-            .expect("a command of the core");
 
-        let plan = handler(&app.document_state, &call, args.operand_values());
+        let plan = planned_in_test(name, &app.document_state, &call, args.operand_values());
 
         let Ok(CommandPlan::Board(plan)) = plan else {
             panic!("{name} is not planned: {plan:?}");

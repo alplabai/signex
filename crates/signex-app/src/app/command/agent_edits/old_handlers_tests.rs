@@ -1,7 +1,7 @@
 //! A preview runs on a copy of its sheet. The edits whose handlers have not
-//! moved to the core are listed (`OLD_HANDLERS_ON_A_COPY`), and each leaves
-//! the project, the boards and every open sheet as they were; so does a list
-//! that is refused halfway.
+//! moved to the core are listed (`OLD_HANDLERS_ON_A_COPY`). Each of them, and
+//! each that has moved since, leaves the project, the boards and every open
+//! sheet as they were; so does a list that is refused halfway.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,19 @@ use crate::app::command::project_name_tests::project_app;
 use crate::app::command::{CommandArgs, CommandOutcome, built_in_commands};
 use crate::app::state::command_registry::CommandRoute;
 use crate::keymap::AppCommandId;
+
+/// The edits that were on the list and have moved to the core.
+const MOVED_TO_THE_CORE: [&str; 9] = [
+    "place_sheet_symbol",
+    "place_snippet",
+    "set_object_position",
+    "set_object_rotation",
+    "set_object_text",
+    "set_part_text",
+    "set_sheet_variable",
+    "set_symbol_parameter",
+    "sync_sheet_entries",
+];
 
 #[test]
 fn the_list_names_every_edit_whose_handler_is_not_the_cores() {
@@ -95,7 +108,7 @@ impl Scene {
         run(&mut self.app, "preview_edits", &operands)
     }
 
-    /// One edit by the old handler `id` that does something. A new row of the
+    /// One edit of the command `id` that does something. A new row of the
     /// list needs its case here.
     fn edit(&self, id: &str) -> Value {
         let (library, part) = (self.lib.id.to_string(), self.part.to_string());
@@ -183,13 +196,14 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[test]
-fn a_preview_by_an_old_handler_leaves_every_document_as_it_was() {
+fn a_preview_leaves_every_document_as_it_was_by_either_handler() {
     let mut s = scene();
     let (before, on_disk) = (held(&s.app), files(s.dir.path()));
     assert_eq!(before.sheets.len(), 2, "the top sheet and its child");
     assert_eq!(before.boards.len(), 1, "the board");
 
-    for (id, _) in OLD_HANDLERS_ON_A_COPY {
+    let old = OLD_HANDLERS_ON_A_COPY.iter().map(|(id, _)| *id);
+    for id in old.chain(MOVED_TO_THE_CORE) {
         let edits = json!([s.edit(id)]);
         let answer = answered(s.preview(&edits));
         assert!(answer["results"][0].is_object(), "{id} ran: {answer}");
@@ -198,7 +212,7 @@ fn a_preview_by_an_old_handler_leaves_every_document_as_it_was() {
     }
 }
 
-/// The one of them that writes another sheet: open or closed, the child stays
+/// The one of the moved edits that writes another sheet: open or closed, the child stays
 /// as it was, and the preview is refused.
 #[test]
 fn a_preview_that_would_write_the_child_sheet_is_refused_and_leaves_it() {

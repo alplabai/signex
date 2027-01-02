@@ -22,7 +22,7 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::state::commands::board_then_check::{
     AskedCopper, CheckFailure, CheckStart, CheckedAnswer, CopperAsk,
 };
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
+use crate::app::state::commands::{CommandPlan, planned_in_test};
 use crate::diagnostics::Capture;
 use crate::keymap::AppCommandId;
 
@@ -448,10 +448,8 @@ fn every_new_object_takes_its_id_from_the_call() {
         let (_, args) = parsed(case.id, &case.operands);
         let mut call = app.call_context(named(&app, &args));
         call.ids = CallIds::new(SequentialIds::default());
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(id, _)| *id == case.id)
-            .expect("a command of the core");
-        let plan = handler(&app.document_state, &call, &args.operands.values);
+
+        let plan = planned_in_test(case.id, &app.document_state, &call, &args.operands.values);
         let Ok(CommandPlan::BoardThenCheck(plan)) = plan else {
             panic!("{} is not planned: {plan:?}", case.id);
         };

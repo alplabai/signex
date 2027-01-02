@@ -47,6 +47,14 @@ impl RunRight {
     }
 }
 
+/// The decision behind what [`Admission::admit_run`] answered, to journal it.
+pub(crate) fn decision_of(asked: &Result<RunRight, Decision>) -> Decision {
+    match asked {
+        Ok(right) => Decision::allow(right.rule),
+        Err(decision) => *decision,
+    }
+}
+
 impl Admission {
     /// The right of `subject` to run the command of the catalog row `row`, or
     /// the decision that gives none: a denial, or an Ask. The command and the

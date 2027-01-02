@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use signex_types::schematic::{ChildSheet, Label, LabelType, Point, SchematicSheet, Symbol, Wire};
 use uuid::Uuid;
 
-use super::{CommandArgs, CommandOutcome};
+use super::{CommandArgs, CommandOutcome, asked_right};
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
@@ -402,7 +402,8 @@ fn a_reader_that_panicked_is_said_in_messages_and_refused_without_a_retry() {
     };
     let caught = OwnLines::begin();
     let revision = app.document_state.engines[&top].revision();
-    let (outcome, _) = app.run_with_reads(loaded);
+    let right = asked_right(&app, &id).expect("the person may run it");
+    let (outcome, _) = app.run_with_reads(loaded, right);
     let CommandOutcome::Disabled { reason } = outcome else {
         panic!("not refused: {outcome:?}");
     };

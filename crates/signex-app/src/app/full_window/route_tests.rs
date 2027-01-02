@@ -11,8 +11,8 @@ use super::key_tests::{app_with_selected_symbol, symbol_count};
 use super::tests::{FOCUS, surface};
 use crate::app::command::enablement;
 use crate::app::command::{
-    CommandArgs, CommandContext, CommandGate, CommandOutcome, Ran, disabled_reason, is_enabled,
-    steps_the_erc_rule_history,
+    CommandArgs, CommandContext, CommandGate, CommandOutcome, Ran, asked_right, disabled_reason,
+    is_enabled, steps_the_erc_rule_history,
 };
 use crate::app::command_palette::{CommandAction, build_catalog};
 use crate::app::state::command_registry::CommandRegistryBuilder;
@@ -21,6 +21,7 @@ use crate::app::{Message, Signex, Tool};
 use crate::command::catalog::{CommandFlags, CommandMetadata, InstalledCatalog, built_in_rows};
 use crate::extension::points::FullWindowSurfaceKind;
 use crate::keymap::AppCommandId;
+use crate::keymap::capability::Capability;
 use crate::menu_bar::model::{ItemState, Menu, MenuEntry, menu_bar_model};
 use crate::menu_bar::{MenuContext, MenuMessage};
 use crate::panels::command_log::{CommandLogMsg, LogOutcome};
@@ -254,6 +255,7 @@ fn the_gate_of_an_active_tab_request_refuses_an_edit_under_a_surface() {
 fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
     static ROW: CommandMetadata = CommandMetadata {
         id: "edit_from_outside",
+        capability: Some(Capability::Edit),
         flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     };
@@ -272,7 +274,8 @@ fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
         })
     );
     // The agent's window-layout runner asks the same gate.
-    let (layout, _task) = app.run_agent_window_layout(&edit, &CommandArgs::none());
+    let right = asked_right(&app, &edit).expect("the row lets it run");
+    let (layout, _task) = app.run_agent_window_layout(&edit, &CommandArgs::none(), right);
     assert_eq!(refusal_text(&layout).as_deref(), Some(HIDDEN));
     let gate = disabled_reason(app.commands.catalog(), &edit, &app.command_context(None));
     assert_eq!(gate, Some(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));

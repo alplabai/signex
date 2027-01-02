@@ -24,13 +24,6 @@ mod picked_file;
 mod recovery_copy;
 mod repository_write;
 mod root_grants;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the core's run of a command takes the right next (#2326)"
-    )
-)]
 mod run_right;
 mod stamp;
 mod standalone_read;
@@ -55,6 +48,7 @@ pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) use recovery_copy::recovery_stamp_for_tests;
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
+pub(crate) use run_right::{RunRight, decision_of};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
 

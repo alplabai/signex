@@ -13,7 +13,7 @@ use crate::app::core::call_context::{CallContext, IndexedNames};
 use crate::app::document_ids::DocumentTarget;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::sheet_with_net;
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan, ProjectAnswer, ProjectPlan};
+use crate::app::state::commands::{CommandPlan, ProjectAnswer, ProjectPlan, planned_in_test};
 use crate::keymap::AppCommandId;
 
 const NOT_FOUND: &str = "not_found_in_open_sheets";
@@ -73,9 +73,6 @@ fn the_core_takes_the_index_names_from_the_call() {
     app.settle_net_index_blocking();
     let document = DocumentTarget::Path(project_path(&app).display().to_string());
     let noted = |id: &str, operands: [(&str, &str); 2], indexed_names: IndexedNames| {
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(core, _)| *core == id)
-            .expect("a command of the core");
         let call = CallContext {
             indexed_names,
             ..app.call_context(app.resolve_document_target(&document))
@@ -83,7 +80,7 @@ fn the_core_takes_the_index_names_from_the_call() {
         let operands = operands
             .map(|(name, value)| (name.to_string(), OperandValue::Text(value.to_string())))
             .into();
-        match handler(&app.document_state, &call, &operands) {
+        match planned_in_test(id, &app.document_state, &call, &operands) {
             Ok(CommandPlan::Project(ProjectPlan {
                 answer: ProjectAnswer::Planned(answer),
                 ..

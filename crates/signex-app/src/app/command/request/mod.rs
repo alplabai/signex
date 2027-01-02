@@ -6,6 +6,8 @@
 //! admission (ADR-0008 D7), the `if_revision` check and the reading of the
 //! outcome. See `docs/EXTENSION_API.md`, "One request path".
 
+mod handed;
+mod no_row;
 mod outcome;
 mod provenance;
 mod subject;
@@ -26,12 +28,17 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::StepProvenance;
 
+pub(crate) use handed::{right_to_run, with_right};
+pub(crate) use no_row::headless_answer;
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
+use subject::Admits;
 pub(crate) use subject::{admission_reason, admission_refusal};
 use write_check::{RunWrites, check_writes, watch_writes};
 
+use super::operand_handlers::run_operands;
 use super::{CommandArgs, OperandValue};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -143,13 +150,13 @@ impl Signex {
 
     /// Run a row of the Command Log again, as the window's `command`:
     /// admitted once as any window request, then `run`, which is Replay's
-    /// own way to run that row, with its undo steps stamped. Refused, `run`
-    /// is never called.
+    /// own way to run that row, on the right it is given, with its undo steps
+    /// stamped. Refused, `run` is never called.
     pub(crate) fn run_window_replay(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
-        run: impl FnOnce(&mut Self) -> Task<Message>,
+        run: impl FnOnce(&mut Self, RunRight) -> Task<Message>,
     ) -> Result<Task<Message>, RequestOutcome> {
         run_window_replay(self, command, args, run)
     }
@@ -161,8 +168,9 @@ impl Signex {
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
+        right: RunRight,
     ) -> (RequestOutcome, Task<Message>) {
-        run_agent_request(self, command, args)
+        run_agent_request(self, command, args, right)
     }
 
     /// The GUI step ADR-0006 runs before a boundary command: a drawing value
@@ -222,8 +230,8 @@ fn run_admitted_request(
         if_revision,
     } = request;
     let (peer, origin) = app.request_source(surface);
-    let rule = match app.request_admission((&command, &args), surface, subject, &peer) {
-        Ok(rule) => rule,
+    let admits = match app.request_admission((&command, &args), surface, subject, &peer) {
+        Ok(admits) => admits,
         Err(refusal) => return (refusal, Task::none(), RunWrites::Nothing),
     };
     if let Some(expected) = if_revision
@@ -231,6 +239,14 @@ fn run_admitted_request(
     {
         return (refusal, Task::none(), RunWrites::Nothing);
     }
+    let right = match admits {
+        Admits::Runs(right) => right,
+        Admits::NoRow => {
+            let (outcome, task) = no_row::answer(app, surface, &command, args);
+            return (outcome, task, RunWrites::Nothing);
+        }
+    };
+    let rule = right.rule();
     // Every step the request records carries its command (#3067) and
     // the rule admission let it go on by (D7), and its client's name.
     let provenance = step_provenance(&command, &args, (origin, &peer), rule);
@@ -247,20 +263,22 @@ fn run_admitted_request(
     let watch = app.watch_run();
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
-            let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
+            let (outcome, task) = with_right(app, right, |app| {
+                app.dispatch_command_reporting(&command, args, window)
+            });
             (
                 RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
                 task,
             )
         }
         RequestSurface::Headless => {
-            let (outcome, task) = app.dispatch_command_headless(&command, args);
+            let (outcome, task) = app.run_headless_request(&command, args, right);
             (
                 RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
                 task,
             )
         }
-        RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
+        RequestSurface::Agent(_) => app.run_agent_request(&command, &args, right),
     });
     let outcome = app.with_landed_group(outcome, watch, surface);
     if let (Some((label, origin)), Some(group)) = (client_step, outcome.undo_group()) {
@@ -276,13 +294,13 @@ fn run_window_drag_tick(
     command: &AppCommandId,
     args: &CommandArgs,
 ) -> Task<Message> {
-    let Ok(provenance) = admit_from_main_window(app, command, args) else {
+    let Ok((right, provenance)) = admit_from_main_window(app, command, args) else {
         return Task::none();
     };
     app.stamped(&provenance, |app| {
         let person = crate::app::agent::Origin::Person;
         let (_, task) = app.logged_drag_tick(command, args, |app| {
-            app.with_origin(person, |app| app.run_operands(command, args))
+            app.with_origin(person, |app| run_operands(app, right, command, args))
         });
         task
     })
@@ -292,46 +310,53 @@ fn run_window_replay(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
-    run: impl FnOnce(&mut Signex) -> Task<Message>,
+    run: impl FnOnce(&mut Signex, RunRight) -> Task<Message>,
 ) -> Result<Task<Message>, RequestOutcome> {
     app.document_state.clear_refusal_code();
-    let provenance = admit_from_main_window(app, command, args)?;
-    Ok(app.stamped(&provenance, run))
+    let (right, provenance) = admit_from_main_window(app, command, args)?;
+    Ok(app.stamped(&provenance, |app| run(app, right)))
 }
 
-/// Admission of the person's `command` from the main window, and what its
+/// The person's right to run `command` from the main window, and what its
 /// undo steps are stamped with.
 fn admit_from_main_window(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
-) -> Result<Arc<StepProvenance>, RequestOutcome> {
+) -> Result<(RunRight, Arc<StepProvenance>), RequestOutcome> {
     let surface = RequestSurface::Gui { window: None };
     let person = app.window_subject();
     let (peer, origin) = app.request_source(surface);
-    let rule = app.request_admission((command, args), surface, &person, &peer)?;
-    Ok(step_provenance(command, args, (origin, &peer), rule))
+    match app.request_admission((command, args), surface, &person, &peer)? {
+        Admits::Runs(right) => {
+            let provenance = step_provenance(command, args, (origin, &peer), right.rule());
+            Ok((right, provenance))
+        }
+        Admits::NoRow => Err(no_row::replay_refusal(app, command)),
+    }
 }
 
 fn run_agent_request(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
+    right: RunRight,
 ) -> (RequestOutcome, Task<Message>) {
     if crate::app::agent::is_window_layout(command) {
-        let (outcome, task) = app.run_agent_window_layout(command, args);
+        let (outcome, task) = app.run_agent_window_layout(command, args, right);
         return (
             RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
             task,
         );
     }
-    crate::app::agent::keeping_typed_text(app, |app| serve_agent_request(app, command, args))
+    crate::app::agent::keeping_typed_text(app, |app| serve_agent_request(app, command, args, right))
 }
 
 fn serve_agent_request(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
+    right: RunRight,
 ) -> (RequestOutcome, Task<Message>) {
     app.settle_person_values_before(command, args);
     // What those settles recorded is the person's, not this request's
@@ -341,7 +366,7 @@ fn serve_agent_request(
     let ran = if app.commands.is_query(command.as_str()) {
         app.run_query_headless(command, args)
     } else {
-        Some(app.journaled(command, args, |app| app.run_operands(command, args)))
+        Some(app.journaled(command, args, |app| run_operands(app, right, command, args)))
     };
     app.agent.serving = false;
     match ran {

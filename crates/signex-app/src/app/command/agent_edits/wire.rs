@@ -457,38 +457,15 @@ const NOT_YET_IN_LISTS: &[&str] = &[
 /// what it writes. A preview runs them through that handler on the copy of its
 /// sheet; they make no plan, so `CopyRun::takes` cannot look at one. Every row
 /// needs a case in `old_handlers_tests.rs`, and goes when its command moves.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the run on a copy refuses every other old handler next (#2326)"
-    )
-)]
 pub(super) const OLD_HANDLERS_ON_A_COPY: &[(&str, &str)] = &[
     ("change_component", "the part on the sheet"),
     ("place_component", "a part on the sheet"),
-    (
-        "place_sheet_symbol",
-        "a sheet symbol on the sheet, not its file",
-    ),
-    ("place_snippet", "the snippet's objects on the sheet"),
-    (
-        "set_object_position",
-        "the object and the wires that follow it",
-    ),
-    (
-        "set_object_rotation",
-        "the object and the wires that follow it",
-    ),
-    ("set_object_text", "the object's text"),
-    ("set_part_text", "how a part's text is shown"),
-    ("set_sheet_variable", "the sheet's variables"),
-    ("set_symbol_parameter", "the part's parameter"),
-    (
-        "sync_sheet_entries",
-        "the sheet symbol's entries; or the ports of its child sheet, which joins the step, so a preview is refused and the child rolled back",
-    ),
 ];
+
+/// Whether a preview runs `command` by its old handler.
+pub(in crate::app::command) fn runs_old_on_a_copy(command: &AppCommandId) -> bool {
+    (OLD_HANDLERS_ON_A_COPY.iter()).any(|(id, _)| *id == command.as_str())
+}
 
 /// Commands a list carries on a sheet that also edit a board their
 /// `document` names (#2877): a list step naming a board is refused.

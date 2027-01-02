@@ -72,6 +72,7 @@ mod footprint_pads;
 mod footprint_sketch;
 pub(crate) mod footprints;
 pub(crate) mod graphics_import;
+mod handler;
 pub(crate) mod harness;
 pub(crate) mod hierarchy;
 pub(crate) mod image_files;
@@ -147,6 +148,9 @@ pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
 pub(crate) use dxf_import::DxfImportPlan;
 pub(crate) use footprint_pads::{pad_centres, pads_answer};
 pub(crate) use footprint_sketch::{Dragged, SketchMovePlan};
+#[cfg(test)]
+pub(crate) use handler::planned_in_test;
+pub(crate) use handler::{CoreHandler, PlanFn, core_commands};
 pub(crate) use image_files::RelinkPlan;
 pub(crate) use jobs::JobPlan;
 pub(crate) use net_class::ClassPickPlan;
@@ -384,13 +388,10 @@ impl From<String> for PlanRefusal {
     }
 }
 
-/// Plans one command from its operands.
-pub(crate) type CoreHandler =
-    fn(&DocumentState, &CommandCall, &OperandValues) -> Result<CommandPlan, PlanRefusal>;
-
-/// The commands of the core, by id. `scripts/check_sheet_change_seam.sh`
-/// reads the handlers' names here.
-pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
+/// The commands of the core, by id. Out of here they come as
+/// [`core_commands`], which plans none without a right.
+/// `scripts/check_sheet_change_seam.sh` reads the handlers' names here.
+const CORE_COMMANDS: &[(&str, PlanFn)] = &[
     ("align_bottom", DocumentState::plan_align_bottom),
     (
         "align_horizontal_centers",

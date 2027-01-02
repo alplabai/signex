@@ -19,7 +19,7 @@ use crate::app::command::document_operands::named_sheet;
 use crate::app::state::EditPreview;
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
-use super::apply::{Prepared, Ran, prepare};
+use super::apply::{ListCall, Prepared, Ran, prepare};
 
 fn ids(ids: &[Uuid]) -> Vec<String> {
     ids.iter().map(Uuid::to_string).collect()
@@ -37,7 +37,7 @@ fn run_on_copy(
     // A timing edit lands the typed Source drafts of its sheet first; here
     // that sheet is the copy, so the drafts stay out of the run.
     let timing = app.set_timing_panels_aside();
-    let ran = run_uncommitted(app, &[path.to_path_buf()], edits);
+    let ran = run_uncommitted(app, &run, &[path.to_path_buf()], edits);
     app.put_timing_panels_back(timing);
     let copy = (app.document_state.finish_copy_run(run))
         .ok_or("the sheet's engine was lost during the preview")?;
@@ -64,18 +64,13 @@ pub(in crate::app::command) fn preview_edits(app: &mut Signex, args: &CommandArg
         Ok(specs) => specs,
         Err(reason) => return refused(reason),
     };
-    let project = project_of(app, target);
-    let document = target.to_string();
-    let mut decided = Vec::new();
-    let edits = match prepare(
-        app,
-        &specs,
-        &document,
-        &path,
-        project.as_deref(),
-        &mut decided,
-        false,
-    ) {
+    let call = ListCall {
+        document: target.to_string(),
+        project: project_of(app, target),
+        path: path.clone(),
+    };
+    // Not admitted: nothing is applied, and the apply that follows asks.
+    let edits = match prepare(app, &specs, &call, |_| Ok(())) {
         Ok(edits) => edits,
         Err(reason) => return refused(reason),
     };

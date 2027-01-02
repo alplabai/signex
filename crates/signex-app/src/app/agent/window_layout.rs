@@ -13,7 +13,8 @@ use iced::Task;
 use serde_json::{Value, json};
 
 use crate::app::command::enablement::disabled_reason;
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, run_operands};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::handlers::document_panes::refusal_line;
 use crate::app::{DocumentKey, Message, Signex, TileLayout};
 use crate::document_panes::{DropEdge, SplitRefusal};
@@ -48,8 +49,9 @@ impl Signex {
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
+        right: RunRight,
     ) -> (CommandOutcome, Task<Message>) {
-        run_agent_window_layout(self, command, args)
+        run_agent_window_layout(self, command, args, right)
     }
 
     /// What Fit framed: the main window's active document, by id and name
@@ -80,6 +82,7 @@ fn run_agent_window_layout(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
+    right: RunRight,
 ) -> (CommandOutcome, Task<Message>) {
     // A greyed row's refusal is the command's own, not an access event.
     app.agent.reached_handler = true;
@@ -87,7 +90,7 @@ fn run_agent_window_layout(
     // the main window shows, so the main window's greyed row is not its
     // gate.
     if super::allow::names_its_view(command) {
-        return app.run_operands(command, args);
+        return run_operands(app, right, command, args);
     }
     let context = app.command_context(None);
     if let Some(reason) = disabled_reason(app.commands.catalog(), command, &context) {

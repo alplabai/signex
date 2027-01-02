@@ -743,6 +743,9 @@ pub enum EditMsg {
     MirrorSelectedX,
     /// Mirror the current selection about the Y axis.
     MirrorSelectedY,
+    /// A rotate or flip button of the Active Bar: the turns and mirrors above,
+    /// run as the button's own command.
+    ActiveBarTurn(crate::active_bar::ActiveBarAction),
     /// Flip the selected footprints to the other side of the board (#2240).
     FlipSelection,
     /// Copy the current selection to the clipboard.

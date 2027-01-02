@@ -35,19 +35,26 @@ impl Signex {
 
     /// Rotate the selection 90 degrees on screen. With the Bus Entry tool
     /// armed the turn applies to the entry about to be placed instead, and a
-    /// part on the cursor turns before either.
-    pub(crate) fn handle_selection_rotate_requested(&mut self, clockwise: bool) -> Task<Message> {
-        handle_selection_rotate_requested(self, clockwise)
+    /// part on the cursor turns before either. `command` is the id it was
+    /// asked by; each turn has two.
+    pub(crate) fn handle_selection_rotate_requested(
+        &mut self,
+        clockwise: bool,
+        command: &str,
+    ) -> Task<Message> {
+        handle_selection_rotate_requested(self, clockwise, command)
     }
 
-    /// Mirror top to bottom. On a board that is a flip and a half turn.
-    pub(crate) fn handle_selection_mirror_x_requested(&mut self) -> Task<Message> {
-        handle_selection_mirror_x_requested(self)
+    /// Mirror top to bottom, as `command`. On a board that is a flip and a
+    /// half turn.
+    pub(crate) fn handle_selection_mirror_x_requested(&mut self, command: &str) -> Task<Message> {
+        handle_selection_mirror_x_requested(self, command)
     }
 
-    /// Mirror left to right. On a board that is the flip to the other side.
-    pub(crate) fn handle_selection_mirror_y_requested(&mut self) -> Task<Message> {
-        handle_selection_mirror_y_requested(self)
+    /// Mirror left to right, as `command`. On a board that is the flip to the
+    /// other side.
+    pub(crate) fn handle_selection_mirror_y_requested(&mut self, command: &str) -> Task<Message> {
+        handle_selection_mirror_y_requested(self, command)
     }
 
     /// Flip the part on the cursor or the selected footprints to the other
@@ -73,12 +80,28 @@ fn has_open_run_in(app: &Signex, window: Option<iced::window::Id>) -> bool {
         || (!app.window_shows_pcb(window) && app.is_drawing_wire_run())
 }
 
-fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) -> Task<Message> {
-    let command = if clockwise {
-        "rotate_clockwise"
-    } else {
-        "rotate_counterclockwise"
+/// Run the rotate or flip button `action` of the Active Bar as its own
+/// command, so a request for that command is one run of that command. The
+/// axes are crossed on purpose: see the "Visual-flip semantics" note in
+/// `command/bridge.rs`.
+pub(crate) fn turn_by_active_bar(app: &mut Signex, action: &ActiveBarAction) -> Task<Message> {
+    let Some(command) = id_for_action(action) else {
+        return Task::none();
     };
+    match action {
+        ActiveBarAction::RotateSelection => app.handle_selection_rotate_requested(false, command),
+        ActiveBarAction::RotateSelectionCW => app.handle_selection_rotate_requested(true, command),
+        ActiveBarAction::FlipSelectedX => app.handle_selection_mirror_y_requested(command),
+        ActiveBarAction::FlipSelectedY => app.handle_selection_mirror_x_requested(command),
+        _ => Task::none(),
+    }
+}
+
+fn handle_selection_rotate_requested(
+    app: &mut Signex,
+    clockwise: bool,
+    command: &str,
+) -> Task<Message> {
     // On a board a part on the cursor turns, else the selected footprints
     // (#2240, #2364). Mid track run the keys bend it as they bend a wire
     // (#2373).
@@ -113,10 +136,9 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) -> Task<
     transform_sheet_selection(app, command)
 }
 
-/// Its command is `mirror_y`: see the "Visual-flip semantics" note in
-/// `command/bridge.rs`.
-fn handle_selection_mirror_x_requested(app: &mut Signex) -> Task<Message> {
-    let command = "mirror_y";
+/// Its command is `mirror_y` or `flip_selected_y`: see the "Visual-flip
+/// semantics" note in `command/bridge.rs`.
+fn handle_selection_mirror_x_requested(app: &mut Signex, command: &str) -> Task<Message> {
     if app.mirror_pcb_part_top_bottom() {
         return Task::none();
     }
@@ -133,9 +155,9 @@ fn handle_selection_mirror_x_requested(app: &mut Signex) -> Task<Message> {
     transform_sheet_selection(app, command)
 }
 
-/// Its command is `mirror_x`, as for [`handle_selection_mirror_x_requested`].
-fn handle_selection_mirror_y_requested(app: &mut Signex) -> Task<Message> {
-    let command = "mirror_x";
+/// Its command is `mirror_x` or `flip_selected_x`, crossed as for
+/// [`handle_selection_mirror_x_requested`].
+fn handle_selection_mirror_y_requested(app: &mut Signex, command: &str) -> Task<Message> {
     if app.flip_pcb_part() {
         return Task::none();
     }

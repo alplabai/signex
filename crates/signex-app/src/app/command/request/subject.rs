@@ -5,7 +5,6 @@
 //! never picks the subject.
 
 use signex_commands::admission::{Decision, RuleId, Subject};
-use signex_commands::permission::PermissionVerdict;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_io::OriginClass;
 
@@ -13,8 +12,17 @@ use super::{RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
 use crate::app::agent::{AgentPeer, Origin};
 use crate::app::command::CommandArgs;
-use crate::app::core::ports::admission::Action;
+use crate::app::core::ports::admission::{Action, RunRight, decision_of};
 use crate::keymap::AppCommandId;
+
+/// What admission lets a request do.
+pub(super) enum Admits {
+    /// Its command runs on this right.
+    Runs(RunRight),
+    /// Nothing: the command has no catalog row, so nothing can run it, and
+    /// its surface says so in its own words (`no_row.rs`).
+    NoRow,
+}
 
 impl Signex {
     /// The window's stamp: only the window's own input is a person transport.
@@ -47,16 +55,16 @@ impl Signex {
         row_decision(self, command, subject)
     }
 
-    /// [`Self::row_decision`] for `subject` on the connection `peer`,
-    /// journaled as D7 says, to the project of the document `args` names:
-    /// the rule, when it does not allow.
-    pub(crate) fn row_refusal(
+    /// The right of `subject` on the connection `peer` to run `command`, with
+    /// no mode, its decision journaled as D7 says, to the project of the
+    /// document `args` names: the rule, when it gives none.
+    pub(crate) fn row_right(
         &mut self,
         (command, args): (&AppCommandId, &CommandArgs),
         subject: &Subject,
         peer: &AgentPeer,
-    ) -> Option<RuleId> {
-        row_refusal(self, (command, args), subject, peer)
+    ) -> Result<RunRight, RuleId> {
+        row_right(self, (command, args), subject, peer)
     }
 
     /// [`Self::window_subject`] for a test outside this crate that drives the
@@ -68,7 +76,7 @@ impl Signex {
 
     /// Admission of `command` with `args` for `subject` from `surface`, on
     /// the connection `peer`, journaled as D7 says to the project of the
-    /// document `args` names: the rule the request goes on by, or its
+    /// document `args` names: the right the request runs on, or its
     /// refusal. `Person` comes only through the window and the window stamps
     /// nothing else, so a subject that does not match its surface is refused
     /// too (`default-deny`). No mode applies here: the socket met its mode in
@@ -81,7 +89,7 @@ impl Signex {
         surface: RequestSurface,
         subject: &Subject,
         peer: &AgentPeer,
-    ) -> Result<RuleId, RequestOutcome> {
+    ) -> Result<Admits, RequestOutcome> {
         request_admission(self, (command, args), surface, subject, peer)
     }
 }
@@ -111,15 +119,27 @@ fn row_decision(app: &Signex, command: &AppCommandId, subject: &Subject) -> Deci
     app.document_state.admission.decide(subject, &action, None)
 }
 
-fn row_refusal(
+fn row_right(
     app: &mut Signex,
     (command, args): (&AppCommandId, &CommandArgs),
     subject: &Subject,
     peer: &AgentPeer,
-) -> Option<RuleId> {
-    let decision = app.row_decision(command, subject);
+) -> Result<RunRight, RuleId> {
+    let asked = admit_row(app, command, subject);
+    let decision = decision_of(&asked);
     app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-    (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
+    asked.map_err(|decision| decision.rule)
+}
+
+/// The core's answer on `command`'s own row for `subject`, with no mode
+/// (ADR-0008 D7), not journaled.
+fn admit_row(
+    app: &Signex,
+    command: &AppCommandId,
+    subject: &Subject,
+) -> Result<RunRight, Decision> {
+    let admission = &app.document_state.admission;
+    admission.admit_run(subject, app.command_metadata(command), None)
 }
 
 fn request_admission(
@@ -128,22 +148,25 @@ fn request_admission(
     surface: RequestSurface,
     subject: &Subject,
     peer: &AgentPeer,
-) -> Result<RuleId, RequestOutcome> {
+) -> Result<Admits, RequestOutcome> {
     let window = matches!(surface, RequestSurface::Gui { .. });
-    let decision = if window != (subject.origin() == OriginClass::Person) {
-        Decision::deny(RuleId::DefaultDeny)
+    let asked = if window != (subject.origin() == OriginClass::Person) {
+        Err(Decision::deny(RuleId::DefaultDeny))
     } else {
-        app.row_decision(command, subject)
+        admit_row(app, command, subject)
     };
+    let decision = decision_of(&asked);
     app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-    // Every runner refuses a command with no catalog row as no such
-    // command, with its Command Log row; no bridge arm exists without a
-    // row (`bridge.rs`). Anything but an Allow is refused here: with no
-    // mode nothing asks, and nothing runs unasked.
-    let rule = decision.rule;
-    if decision.verdict == PermissionVerdict::Allow || rule == RuleId::NoCatalogRow {
-        return Ok(rule);
-    }
+    // Anything but an Allow is refused here: with no mode nothing asks, and
+    // nothing runs unasked.
+    let rule = match asked {
+        Ok(right) => return Ok(Admits::Runs(right)),
+        Err(Decision {
+            rule: RuleId::NoCatalogRow,
+            ..
+        }) => return Ok(Admits::NoRow),
+        Err(decision) => decision.rule,
+    };
     if window {
         let line = t!(
             app.ui_state.i18n,

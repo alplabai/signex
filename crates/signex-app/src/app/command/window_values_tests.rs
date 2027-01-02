@@ -14,7 +14,7 @@ use super::window_values::with_window_values;
 use super::{CommandArgs, OperandValue};
 use crate::app::core::call_context::CallIds;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan, PlanRefusal};
+use crate::app::state::commands::{CommandPlan, PlanRefusal, planned_in_test};
 use crate::app::state::reads::SheetReads;
 use crate::app::state::{CaseFold, EditSheets};
 use crate::app::{PcbViewMsg, Signex};
@@ -61,12 +61,9 @@ fn planned_for(
     command: &str,
     args: &CommandArgs,
 ) -> Result<CommandPlan, PlanRefusal> {
-    let (_, handler) = (CORE_COMMANDS.iter())
-        .find(|(id, _)| *id == command)
-        .expect("a command of the core");
     let mut call = app.call_context(named(app, args));
     call.ids = CallIds::new(SequentialIds::default());
-    handler(&app.document_state, &call, &args.operands.values)
+    planned_in_test(command, &app.document_state, &call, &args.operands.values)
 }
 
 #[test]

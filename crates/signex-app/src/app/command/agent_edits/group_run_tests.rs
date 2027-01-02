@@ -15,9 +15,10 @@ use super::apply::Prepared;
 use super::group_run::run_group;
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top, two_sheets};
-use crate::app::command::operand_handlers::operand_route;
+use crate::app::command::operand_handlers::{asked_right, operand_route};
 use crate::app::command::queries::tests::path;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::state::command_registry::CommandRoute;
 use crate::keymap::AppCommandId;
@@ -38,6 +39,17 @@ fn spoiling_edit(path: &std::path::Path) -> Prepared {
         handler: CommandRoute::Handler(spoil),
         path: path.to_path_buf(),
     }
+}
+
+/// `edits`, each with the right to run it.
+fn with_rights<const N: usize>(
+    app: &Signex,
+    edits: [Prepared; N],
+) -> ([Prepared; N], Vec<RunRight>) {
+    let rights = (edits.iter())
+        .map(|edit| asked_right(app, &edit.id).expect("it may run"))
+        .collect();
+    (edits, rights)
 }
 
 /// Every open sheet at the revision it has now.
@@ -64,12 +76,13 @@ fn a_one_sheet_call_whose_transaction_failed_is_refused_with_the_engines_words()
     let top = top(&dir);
     let before = app.document_state.engines[&top].revision();
     let expected = revisions(&app);
+    let (edits, rights) = with_rights(&app, [spoiling_edit(&top)]);
     let ran = run_group(
         &mut app,
         &top,
         std::slice::from_ref(&top),
         &expected,
-        &[spoiling_edit(&top)],
+        (&edits, &rights),
         "Agent: x".into(),
     );
     let reason = refusal(ran.0);
@@ -90,12 +103,13 @@ fn a_cross_sheet_call_with_a_spoiled_transaction_commits_nothing() {
         app.document_state.engines[&kid].revision(),
     );
     let expected = revisions(&app);
+    let (edits, rights) = with_rights(&app, [spoiling_edit(&top)]);
     let ran = run_group(
         &mut app,
         &top,
         &[top.clone(), kid.clone()],
         &expected,
-        &[spoiling_edit(&top)],
+        (&edits, &rights),
         "Agent: x".into(),
     );
     assert_eq!(
@@ -166,12 +180,13 @@ fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
         },
     ];
     let expected = revisions(&app);
+    let (edits, rights) = with_rights(&app, edits);
     let ran = run_group(
         &mut app,
         &sheet,
         std::slice::from_ref(&sheet),
         &expected,
-        &edits,
+        (&edits, &rights),
         "Agent: x".into(),
     );
     assert!(matches!(ran.0, CommandOutcome::Answered(_)), "{:?}", ran.0);

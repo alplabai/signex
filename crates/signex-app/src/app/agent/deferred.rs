@@ -22,10 +22,10 @@ use crate::app::command::queries::CheckFinished;
 use crate::app::command::request::admission_reason;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
-    RequestSurface, read_before_refusal,
+    RequestSurface, read_before_refusal, run_operands,
 };
 use crate::app::core::event::DocumentChanged;
-use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, OwedMark};
+use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, OwedMark, RunRight};
 use crate::app::state::reads::ReadRevision;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -544,11 +544,11 @@ fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Messa
     // A socket or headless edit is journaled as one that did not wait.
     // Only its reads ran: the edit itself runs now.
     let origin = loaded.origin.clone();
-    let owed = (OwedWork::NotStarted, &origin);
-    let (outcome, task) = app.run_waiting(ticket, &command, &args, &target, owed, |app| {
+    let what = (&command, &args);
+    let (outcome, task) = run_after_wait(app, ticket, what, &target, &origin, |app, right| {
         app.with_origin(loaded.origin.clone(), |app| {
             app.stamped_by_origin(&command, &args, |app| {
-                app.journaled(&command, &args, |app| app.run_with_reads(loaded))
+                app.journaled(&command, &args, |app| app.run_with_reads(loaded, right))
             })
         })
     });
@@ -654,13 +654,14 @@ fn rerun_in_full(
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
     // Nothing of the command ran before its read: it runs in full now.
-    let owed = (OwedWork::NotStarted, &origin.clone());
-    let (outcome, task) = app.run_waiting(ticket, command, args, document, owed, |app| {
+    let asker = origin.clone();
+    let what = (command, args);
+    let (outcome, task) = run_after_wait(app, ticket, what, document, &asker, |app, right| {
         app.as_asked(origin, serving, |app| {
             app.stamped_by_origin(command, args, |app| {
                 app.journaled(command, args, |app| match app.run_query(command, args) {
                     Some(ran) => ran,
-                    None => app.run_operands(command, args),
+                    None => run_operands(app, right, command, args),
                 })
             })
         })
@@ -812,6 +813,40 @@ fn run_waiting(
         }
         None => None,
     };
+    run_let_in(app, ticket, (command, args), (owed, ended, origin), run)
+}
+
+/// [`run_waiting`] for a command that runs in full now that what it waited
+/// for landed: `run` gets the right it runs on.
+fn run_after_wait(
+    app: &mut Signex,
+    ticket: u64,
+    (command, args): (&AppCommandId, &CommandArgs),
+    target: &Path,
+    origin: &super::Origin,
+    run: impl FnOnce(&mut Signex, RunRight) -> (CommandOutcome, Task<Message>),
+) -> (Waited, Task<Message>) {
+    resume_events(app, ticket);
+    let right = match right_after_wait(app, ticket, (command, args), origin) {
+        Ok(right) => right,
+        Err(reason) => {
+            let (outcome, task) = app.turned_away_waiting(ticket, target, reason);
+            return (Waited::Ran(outcome), task);
+        }
+    };
+    let let_in = (OwedWork::NotStarted, None, origin);
+    run_let_in(app, ticket, (command, args), let_in, |app| run(app, right))
+}
+
+/// The part of [`run_waiting`] behind its gate; `ended` says why the session
+/// of written work ended.
+fn run_let_in(
+    app: &mut Signex,
+    ticket: u64,
+    (command, args): (&AppCommandId, &CommandArgs),
+    (owed, ended, origin): (OwedWork, Option<String>, &super::Origin),
+    run: impl FnOnce(&mut Signex) -> (CommandOutcome, Task<Message>),
+) -> (Waited, Task<Message>) {
     // Written files are reported: "nothing ran" would be wrong of them.
     let expected = (app.agent.waiting.get(&ticket))
         .filter(|_| owed != OwedWork::Written)
@@ -938,42 +973,80 @@ fn agent_gate_closed(
     owed: OwedWork,
     origin: &super::Origin,
 ) -> Option<String> {
-    let Some(waiting) = app.agent.waiting.get(&ticket) else {
-        if matches!(owed, OwedWork::Done | OwedWork::Written) {
-            return None;
+    let asker = match socket_asker(app, ticket, (command, args)) {
+        Ok(asker) => asker,
+        Err(why) => return Some(why),
+    };
+    match owed {
+        OwedWork::Done | OwedWork::Written => None,
+        // A proof holds only for the ticket the core took it on (D7).
+        OwedWork::Answered(proof) if asker.is_some() && !proof.is_for(ticket) => {
+            Some(admission_reason(command, RuleId::DefaultDeny))
         }
-        let subject = app.subject_of(origin);
-        let rule = app.row_refusal((command, args), &subject, &super::peer_of(origin))?;
-        return Some(app.owed_work_denied(command, rule));
+        OwedWork::NotStarted | OwedWork::Applied | OwedWork::Answered(_) => {
+            right_of(app, asker, (command, args), owed, origin).err()
+        }
+    }
+}
+
+/// [`agent_gate_closed`] for a command that runs in full now that what it
+/// waited for landed: the right it runs on, or the reason it does not. The
+/// right its request had is not kept over the wait (ADR-0008 D9).
+fn right_after_wait(
+    app: &mut Signex,
+    ticket: u64,
+    what: (&AppCommandId, &CommandArgs),
+    origin: &super::Origin,
+) -> Result<RunRight, String> {
+    let asker = socket_asker(app, ticket, what)?;
+    right_of(app, asker, what, OwedWork::NotStarted, origin)
+}
+
+/// The right to go on with `owed` work: of the `asker` of a socket request,
+/// else of the subject behind `origin` (a headless run's, the window's).
+fn right_of(
+    app: &mut Signex,
+    asker: Option<(Subject, super::AgentPeer)>,
+    (command, args): (&AppCommandId, &CommandArgs),
+    owed: OwedWork,
+    origin: &super::Origin,
+) -> Result<RunRight, String> {
+    let asked = match asker {
+        Some((subject, peer)) => app.owed_right(&subject, &peer, (command, args), owed),
+        None => {
+            let subject = app.subject_of(origin);
+            app.row_right((command, args), &subject, &super::peer_of(origin))
+        }
+    };
+    asked.map_err(|rule| app.owed_work_denied(command, rule))
+}
+
+/// Who sent the socket request waiting on `ticket`, `None` when none does,
+/// or why the channel no longer lets it in.
+fn socket_asker(
+    app: &mut Signex,
+    ticket: u64,
+    (command, args): (&AppCommandId, &CommandArgs),
+) -> Result<Option<(Subject, super::AgentPeer)>, String> {
+    let Some(waiting) = app.agent.waiting.get(&ticket) else {
+        return Ok(None);
     };
     // Its connection closed (#3701): no mode of a process that took its
     // pid and name decides it.
     if waiting.closed {
-        return Some("the connection that sent it closed".to_string());
+        return Err("the connection that sent it closed".to_string());
     }
     if !app.ui_state.agent_connections_enabled || app.agent.endpoint.is_none() {
-        return Some("agent connections are off".to_string());
+        return Err("agent connections are off".to_string());
     }
     // Connections turned off and on again meanwhile: a new token.
     let current = app.agent.token().map(|t| t.as_str().to_string());
     if waiting.token.is_none() || waiting.token != current {
-        return Some("the session token is missing or wrong".to_string());
+        return Err("the session token is missing or wrong".to_string());
     }
-    let (peer, subject) = (waiting.peer.clone(), waiting.subject.clone());
-    if let Err(why) = app.check_agent_document(command, args) {
-        return Some(why);
-    }
-    match owed {
-        // A proof holds only for the ticket the core took it on (D7).
-        OwedWork::Answered(proof) if !proof.is_for(ticket) => {
-            Some(admission_reason(command, RuleId::DefaultDeny))
-        }
-        OwedWork::NotStarted | OwedWork::Applied | OwedWork::Answered(_) => {
-            let rule = app.owed_refusal(&subject, &peer, (command, args), owed)?;
-            Some(app.owed_work_denied(command, rule))
-        }
-        OwedWork::Done | OwedWork::Written => None,
-    }
+    let asker = (waiting.subject.clone(), waiting.peer.clone());
+    app.check_agent_document(command, args)?;
+    Ok(Some(asker))
 }
 
 fn owed_work_denied(app: &Signex, command: &AppCommandId, rule: RuleId) -> String {

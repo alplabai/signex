@@ -34,8 +34,9 @@ use super::document_operands::{editable_named_board, named_sheet};
 use super::one_state_edits::{branch_refusal, joins_sheets, numbers_by_project, start_edit};
 use super::placement_operands::text;
 use super::translator::document_target;
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::{CommandArgs, CommandOutcome, OperandValue, run_operands};
 use crate::app::agent::{AgentMsg, Origin};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::core::room_sheets::RoomSheets;
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
@@ -436,8 +437,8 @@ impl Signex {
 
     /// Run the edit `loaded` waited for, on its reads, as it would have run;
     /// refused when a sheet it depends on changed meanwhile.
-    pub(crate) fn run_with_reads(&mut self, loaded: ReadsLoaded) -> Ran {
-        run_with_reads(self, loaded)
+    pub(crate) fn run_with_reads(&mut self, loaded: ReadsLoaded, right: RunRight) -> Ran {
+        run_with_reads(self, loaded, right)
     }
 
     /// A deferred edit run to its end: `task` is driven here (a headless run
@@ -817,7 +818,7 @@ fn planned_child_file(
     })
 }
 
-fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
+fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded, right: RunRight) -> Ran {
     if let Some(why) = &loaded.reads.failed {
         crate::diagnostics::log_warning(format!(
             "Reading the files `{}` needs failed: {why}",
@@ -833,7 +834,7 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
             let call = (&loaded.command, args.as_ref());
             let ran = match branch_refusal(app, call, &taken) {
                 Some(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
-                None => app.run_operands(call.0, call.1),
+                None => run_operands(app, right, call.0, call.1),
             };
             app.agent.serving = serving;
             ran

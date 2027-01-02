@@ -21,7 +21,7 @@ use crate::app::command::{
 };
 use crate::app::command_palette::CommandAction;
 use crate::app::core::ports::admission::{Action, Admission};
-use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::commands::core_commands;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS, COUNTING_QUERIES};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{CommandPaletteMsg, ContextAction, ContextMenuMsg, Message, Signex, Tool, UiMsg};
@@ -30,8 +30,8 @@ use crate::keymap::{AppCommandId, KeyStroke};
 use crate::menu_bar::MenuMessage;
 use crate::test_scope::TestScope;
 
-const SHEET: &str = "b.snxsch";
-const DELETE: &str = "delete_selection";
+pub(super) const SHEET: &str = "b.snxsch";
+pub(super) const DELETE: &str = "delete_selection";
 
 /// A way the person runs Delete Selection in the window.
 type Route = fn(&mut Signex) -> Task<Message>;
@@ -101,7 +101,7 @@ pub(super) fn member_may(app: &mut Signex, capabilities: &[Capability], session_
 
 /// The fixture with the person on `b.snxsch`, a wire selected and no tool
 /// or palette in the way of a command.
-fn person_at_the_sheet() -> Fixture {
+pub(super) fn person_at_the_sheet() -> Fixture {
     let mut f = fixture();
     f.app.interaction_state.current_tool = Tool::Select;
     end_the_wire(&mut f.app);
@@ -112,14 +112,14 @@ fn person_at_the_sheet() -> Fixture {
 
 /// What a command could have changed on `b.snxsch`.
 #[derive(Debug, PartialEq, Eq)]
-struct SheetState {
+pub(super) struct SheetState {
     revision: u64,
     can_undo: bool,
     dirty: bool,
-    holds_the_wire: bool,
+    pub(super) holds_the_wire: bool,
 }
 
-fn sheet_state(f: &Fixture) -> SheetState {
+pub(super) fn sheet_state(f: &Fixture) -> SheetState {
     let path = f.dir.path().join(SHEET);
     let engine = &f.app.document_state.engines[&path];
     SheetState {
@@ -138,7 +138,7 @@ fn lines_on(f: &Fixture, command: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn line_of(subject: &str, verdict: &str, rule: &str) -> (String, String, String) {
+pub(super) fn line_of(subject: &str, verdict: &str, rule: &str) -> (String, String, String) {
     (subject.into(), verdict.into(), rule.into())
 }
 
@@ -335,7 +335,7 @@ fn a_query_outside_the_ceiling_is_refused_as_the_agent_and_answers_nothing() {
 #[test]
 fn every_core_command_and_query_is_allowed_to_the_desktop_person_and_agent() {
     let (app, _task) = Signex::new();
-    let commands = CORE_COMMANDS.iter().map(|(id, _)| *id);
+    let commands = core_commands().map(|(id, _)| id);
     let queries = (CORE_QUERIES.iter().chain(CORE_REPORTS)).map(|(id, _)| *id);
     let reading = READING_QUERIES.iter().map(|(id, _)| *id);
     let counting = COUNTING_QUERIES.iter().map(|(id, _)| *id);

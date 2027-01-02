@@ -8,17 +8,21 @@ use iced::Task;
 use signex_i18n_ids::Translatable;
 
 use super::reading::{ReadingRun, Round, as_asked, edit_run, park, round};
+use crate::app::command::operand_handlers::run_on_right;
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::state::reads::SheetReads;
 use crate::app::state::{EditNeeds, EditSheets, ProjectId};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// Read what the plan of `command` asked for of `project` and run `command`
-/// again. `None` when it runs on that already, or the project is closed.
+/// again, on the same right when nothing had to be waited for; work that
+/// waits is asked again when it lands. `None` when it runs on that already,
+/// or the project is closed.
 pub(in crate::app::command) fn read_then_edit(
     app: &mut Signex,
-    command: &AppCommandId,
+    (command, right): (&AppCommandId, &RunRight),
     args: &CommandArgs,
     (project, needs): (ProjectId, EditNeeds),
 ) -> Option<Ran> {
@@ -39,7 +43,7 @@ pub(in crate::app::command) fn read_then_edit(
     };
     let sheets = EditSheets { project, sheets };
     Some(on_sheets(app, sheets, |app| {
-        app.run_operands(command, args)
+        run_on_right(app, right, command, args)
     }))
 }
 

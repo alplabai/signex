@@ -10,6 +10,10 @@ use signex_engine::Engine;
 use super::DocumentState;
 use super::commands::CommandPlan;
 
+/// Why an edit that would change more than the copy is refused, as the list
+/// says it of an edit that brought a sheet in.
+pub(crate) const WRITES_ANOTHER_SHEET: &str = "an edit writes a sheet the call did not name";
+
 /// The sheet whose engine is a copy now, and its real engine. It is no right
 /// to change a document: what runs on it is thrown away.
 #[must_use = "`finish_copy_run` puts the real sheet back"]
@@ -21,13 +25,6 @@ pub(crate) struct CopyRun {
 impl CopyRun {
     /// Whether `plan` may run on the copy: an edit of its own sheet. A plan
     /// for another sheet, a board or a project would change the real one.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the run of a core command on a copy asks it (#2326)"
-        )
-    )]
     pub(crate) fn takes(&self, plan: &CommandPlan) -> bool {
         match plan {
             CommandPlan::Sheet(plan) | CommandPlan::SheetSaidAs { plan, .. } => {
