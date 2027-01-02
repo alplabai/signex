@@ -42,7 +42,7 @@ impl OpenDocumentKind for OutputJobKind {
         docs.output_jobs.contains_key(path).then(|| DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
-            is_read_only: false,
+            read_only: None,
         })
     }
 

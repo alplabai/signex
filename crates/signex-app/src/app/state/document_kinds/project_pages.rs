@@ -11,7 +11,7 @@ use signex_types::format_version::FormatVersion;
 
 use super::{
     AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs,
     SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
     TrackedStates, WaitingSave, not_saved_by_path,
 };
@@ -48,13 +48,15 @@ impl OpenDocumentKind for NotebookKind {
         let notebook = docs.notebooks.get(&docs.notebook_at_path(path)?)?;
         let recorded = SaveStatus::recorded(docs, path);
         let own_failure = || notebook.save_error.clone();
+        let newer = notebook.file.as_ref().filter(|file| file.is_read_only());
+        let read_only = newer.map(|file| ReadOnly::NewerFormat(file.token().to_owned()));
         Some(DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus {
                 is_running: recorded.is_running || notebook.saving,
                 last_failure: recorded.last_failure.or_else(own_failure),
             },
-            is_read_only: notebook.is_read_only(),
+            read_only,
         })
     }
 
@@ -351,7 +353,7 @@ impl OpenDocumentKind for DesignReportKind {
         Some(DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
-            is_read_only: false,
+            read_only: None,
         })
     }
 

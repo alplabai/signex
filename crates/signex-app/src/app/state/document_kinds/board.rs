@@ -17,7 +17,7 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
@@ -68,8 +68,9 @@ impl OpenDocumentKind for BoardKind {
         }
         let key = DocumentKey::Pcb(path.to_path_buf());
         let board = docs.pcb_board(path);
-        let is_read_only = board.is_some_and(|board| board.unknown.newer_minor_source.is_some());
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        let token = board.and_then(|board| board.unknown.newer_minor_source.clone());
+        let read_only = token.map(ReadOnly::NewerFormat);
+        Some(DocumentStatus::of_held(docs, &key, path, read_only))
     }
 
     /// The Layer Stack, Polygon Manager and Length Matching tabs are pages

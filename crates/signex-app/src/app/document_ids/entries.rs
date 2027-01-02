@@ -217,7 +217,7 @@ impl DocumentState {
             id: self.held_document_id(&key),
             kind: DocumentKind::of_key(&key),
             dirty: (status.as_ref()).map_or_else(|| self.is_held_dirty(&key), |s| s.is_unsaved),
-            read_only: lists_read_only(&key) && status.as_ref().is_some_and(|s| s.is_read_only),
+            read_only: status.as_ref().is_some_and(|s| s.read_only.is_some()),
             saving: status.is_some_and(|s| s.save.is_running),
             key: Some(key),
             path,
@@ -332,7 +332,7 @@ impl DocumentState {
                 project,
                 loaded: true,
                 dirty: status.is_unsaved,
-                read_only: status.is_read_only,
+                read_only: status.read_only.is_some(),
                 saving: status.save.is_running,
                 open_in_window: false,
                 path: Some(path.clone()),
@@ -404,18 +404,6 @@ impl DocumentState {
                 });
             }
         }
-    }
-}
-
-/// Does the list say when the document under `key` is read-only? A symbol, a
-/// footprint and a project are always listed as if they could be edited.
-fn lists_read_only(key: &DocumentKey) -> bool {
-    match key {
-        DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::BlockDiagram(_) => true,
-        DocumentKey::Symbol(_)
-        | DocumentKey::Footprint(_)
-        | DocumentKey::Project(_)
-        | DocumentKey::Row(_) => false,
     }
 }
 

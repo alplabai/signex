@@ -88,7 +88,7 @@ pub(crate) use settle::{
 pub(crate) use sheet_names::names_of_other_kinds;
 pub(crate) use sheet_names::{has_sheet_extension, refuse_other_kinds_name};
 pub(crate) use spellings::{SpellingTwins, spelling_revision, spellings_agree};
-pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
+pub(crate) use status::{DocumentStatus, ReadOnly, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };

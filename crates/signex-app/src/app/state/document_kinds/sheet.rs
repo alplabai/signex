@@ -16,7 +16,7 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState,
     InstallLoaded, InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath,
-    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
+    OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
     SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
@@ -93,10 +93,10 @@ impl OpenDocumentKind for SheetKind {
     }
 
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
-        let sheet = docs.engines.get(path)?.document();
+        docs.engines.get(path)?;
         let key = DocumentKey::Schematic(path.to_path_buf());
-        let is_read_only = sheet.is_read_only();
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        let read_only = docs.sheet_read_only_at(path).map(ReadOnly::of_sheet);
+        Some(DocumentStatus::of_held(docs, &key, path, read_only))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {

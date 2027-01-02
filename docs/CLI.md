@@ -1736,8 +1736,9 @@ held to half the short side. Each shape is one undo step of the symbol's
 editor, with the tool's stroke and no fill, on the part and body the editor
 shows. A shape with no visible size, an arc or pie whose angles are the same,
 or a Bezier whose four points are one is `refused`. A symbol that is not open
-in an editor is `refused`: open it first with `open_document`. The run
-answers with the graphic:
+in an editor is `refused`: open it first with `open_document`. So is one that
+was repaired as it opened, until the person saves it. The run answers with
+the graphic:
 
 ```json
 {"document": "/lib/R.snxsym", "index": 3, "kind": "pie", "part": 1,
@@ -1751,7 +1752,9 @@ since a symbol keeps its own editor's undo stack.
 
 `edit_symbol_pins` is the Pin table tab's bulk edit, Delete selected and
 Paste rows (mockup row 122b, #2817) on an open symbol file. Open the file
-first (`open_document path=<.snxsym>`); write it with `save_document`.
+first (`open_document path=<.snxsym>`); write it with `save_document`. A file
+that was repaired as it opened is `refused`, a dry run too, until the person
+saves it.
 
 ```text
 edit_symbol_pins document=<.snxsym> [symbol=<name>] pins=<json> [dry_run=true]
@@ -4943,11 +4946,16 @@ query_document_holders document=<document>
 and, when it is not, what holds it: `editable` and a `holders` list, each
 with its `kind` (`lease`: an extension's lease hook, another editor's
 checkout or lock, with the extension's name in `by`; `newer_format`: a
-sheet or board written by a newer format, with its `format`; `read_only`: a
-library device sheet, with its `library`) and the `reason` an edit would be
-refused with. A document that is not loaded answers `loaded: false`, and
-only a lease can hold it. It changes nothing and logs nothing. The rules are
-in [EXTENSION_API.md](EXTENSION_API.md), "Document holders".
+sheet, board or block diagram written by a newer format, with its
+`format`; `read_only`: a library device sheet, with its `library`, a sheet
+that waits for its symbol bodies, or a symbol file that was repaired as it
+opened and is not saved yet) and a `reason` that says why. `list_documents`
+answers `read_only: true` for the documents with a `newer_format` or
+`read_only` holder; a lease does not set it. Both speak of edits: neither
+says yet that a document takes edits but cannot be saved where it is. A
+document that is not loaded answers `loaded: false`, and only a lease can
+hold it. It changes nothing and logs nothing. The rules are in
+[EXTENSION_API.md](EXTENSION_API.md), "Document holders".
 
 ## Board reports and PDF
 

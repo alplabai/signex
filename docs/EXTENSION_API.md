@@ -1948,8 +1948,21 @@ them, and changes nothing: no Messages line, no lease note.
 | `kind` | Source | Fields |
 |---|---|---|
 | `lease` | An installed extension's lease hook refuses an edit of the document: another editor's checkout or lock. Asked under the spelling the app holds the document by, as an edit asks it | `by` (the extension's name), `reason` (the edit's refusal line) |
-| `newer_format` | A loaded sheet or board written by a newer format, which this build opens read-only | `format` (the token), `reason` |
-| `read_only` | A loaded library device sheet (edited in its library), or a sheet whose symbol bodies wait for its project | `library` for a device sheet, `reason` |
+| `newer_format` | A loaded sheet, board or block diagram written by a newer format, which this build opens read-only | `format` (the token), `reason` |
+| `read_only` | A loaded library device sheet (edited in its library), a sheet whose symbol bodies wait for its project, or a symbol file that was repaired as it opened, until a person's Save writes the repair | `library` for a device sheet, `reason` |
+
+`newer_format` and `read_only` come from the document itself, and
+`list_documents` answers `read_only: true` for exactly these documents. Their
+`reason` is a reason that says why, not always the very line the edit is
+refused with: a block diagram has words of its own there. A lease is a hold
+from outside: it never sets `read_only` in the list.
+
+Both answers speak of edits, not of the save. A document that takes edits but
+cannot be saved where it is answers `editable: true` and `read_only: false`,
+and neither query says yet that its save will be refused. This is open for a
+project written by a newer format, which takes most edits of its settings, and
+for a symbol or footprint whose library is open read-only or is on a server.
+No footprint is ever reported as `read_only`.
 
 A document that is not loaded is listed with `loaded: false`; its format is
 not read until it opens, so only a lease can hold it then. From a command

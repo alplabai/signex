@@ -54,11 +54,13 @@ impl OpenDocumentKind for ProjectKind {
         matches!(key, Some(DocumentKey::Project(_)))
     }
 
+    /// Never read-only: a project of a newer format takes most edits of its
+    /// settings. Its save is refused (`refuse_project_save`), and so are
+    /// adding a font and changing its file list.
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let project = docs.projects.iter().find(|held| held.path == path)?;
-        let is_read_only = project.data.is_from_newer_minor();
         let key = DocumentKey::Project(project.id);
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        Some(DocumentStatus::of_held(docs, &key, path, None))
     }
 
     /// The project tab and every page that edits the project file.

@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_library::{SymbolGraphic, SymbolGraphicKind};
 
-use super::{CommandCall, CommandPlan, PlanRefusal, SymbolEdit, SymbolPlan, named};
+use super::{
+    CommandCall, CommandPlan, PlanRefusal, SymbolEdit, SymbolPlan, named, refuse_repaired,
+};
 use crate::app::SymbolDraft;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentKind;
@@ -105,6 +107,7 @@ fn plan_shape(
     shape: impl FnOnce() -> Result<SymbolGraphicKind, String>,
 ) -> Result<CommandPlan, PlanRefusal> {
     let (symbol, draft) = named_symbol(docs, call)?;
+    refuse_repaired(draft)?;
     let graphic = curve_graphic(draft, shape()?)
         .map_err(|refusal| PlanRefusal::Text(refusal.reason().to_string()))?;
     let answer = shape_answer(&symbol, draft.primitive().graphics.len(), &graphic);

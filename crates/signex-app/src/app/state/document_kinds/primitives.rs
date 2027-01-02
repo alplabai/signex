@@ -15,8 +15,8 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
-    RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
+    ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -94,9 +94,10 @@ impl OpenDocumentKind for SymbolKind {
 
     /// Read-only while its file was repaired as it was read and not saved.
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
-        let is_read_only = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let is_repaired = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let read_only = is_repaired.then_some(ReadOnly::Repaired);
         let key = DocumentKey::Symbol(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        Some(DocumentStatus::of_held(docs, &key, path, read_only))
     }
 
     /// The Pin table tab is a page of its symbol.
@@ -558,11 +559,13 @@ impl OpenDocumentKind for FootprintKind {
         matches!(key, Some(DocumentKey::Footprint(_)))
     }
 
-    /// Never read-only: a footprint draft takes edits however it was read.
+    /// How a footprint was read never makes it read-only. A library mounted
+    /// read-only refuses its save; the mounts are not in `docs`, so that is not
+    /// said here.
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         docs.footprint_editors.get(path)?;
         let key = DocumentKey::Footprint(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, false))
+        Some(DocumentStatus::of_held(docs, &key, path, None))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {

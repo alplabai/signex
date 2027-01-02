@@ -14,8 +14,9 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
     AgentSteps, AskSaveAs, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts,
-    NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
-    SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded,
+    SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
+    WaitingSave,
 };
 use crate::app::block_diagram::view_of;
 use crate::app::command::Ran;
@@ -62,6 +63,8 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let diagrams = &docs.block_diagrams;
         let editor = diagrams.editors.get(path)?;
+        let is_newer = editor.is_read_only();
+        let read_only = is_newer.then(|| ReadOnly::NewerFormat(editor.token.clone()));
         let save = SaveStatus {
             is_running: diagrams.saving.contains(path),
             ..SaveStatus::recorded(docs, path)
@@ -69,7 +72,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(DocumentStatus {
             is_unsaved: editor.is_dirty(),
             save,
-            is_read_only: editor.is_read_only(),
+            read_only,
         })
     }
 

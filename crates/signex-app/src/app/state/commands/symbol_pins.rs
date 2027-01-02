@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use signex_i18n_ids::{Translatable, ids};
 use signex_library::{Symbol, SymbolPin};
 
-use super::{CommandCall, CommandPlan, PinsEdit, PlanRefusal, SymbolEdit, SymbolPlan, named};
+use super::{
+    CommandCall, CommandPlan, PinsEdit, PlanRefusal, SymbolEdit, SymbolPlan, named, refuse_repaired,
+};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
@@ -81,6 +83,7 @@ fn plan_pins(
 ) -> Result<SymbolPlan, PlanRefusal> {
     let editor = (docs.symbol_editors.get(path))
         .ok_or_else(|| PlanRefusal::Named(Translatable::new(ids::EDITORS_SYMBOL_FILE_NOT_OPEN)))?;
+    refuse_repaired(&editor.draft)?;
     let symbols = &editor.draft.file.symbols;
     let index = symbol_index(symbols, text(operands, "symbol"))?;
     let before = &symbols[index];

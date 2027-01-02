@@ -1,18 +1,21 @@
 //! `query_document_holders` (#4147): whether a document is editable here and,
 //! when it is not, what holds it. Each fact is the one an edit of the
-//! document meets: the read-only state of a loaded sheet or board (a newer
-//! format, a library device sheet) and an installed extension's lease hook
-//! (another editor's checkout or lock). It changes nothing and logs nothing.
+//! document meets: the read-only state its kind reports, the same the
+//! document list shows, and an installed extension's lease hook (another
+//! editor's checkout or lock). A document that takes edits and only cannot
+//! be saved is editable here. It changes nothing and logs nothing.
 //! See `docs/EXTENSION_API.md`, "Document holders".
 
 use std::path::Path;
 
 use serde_json::{Value, json};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use super::Answer;
+use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::core::event::{library_device_refusal_message, read_only_refusal_message};
-use crate::app::{DocumentKey, SheetReadOnly, Signex};
+use crate::app::state::document_kinds::{ReadOnly, document_status};
 use crate::extension::EditKind;
 
 impl Signex {
@@ -26,10 +29,10 @@ fn query_document_holders(app: &Signex, args: &CommandArgs) -> Answer {
     let Some(path) = entry.path.as_deref() else {
         return Err(format!("{} has no file, so nothing holds it", entry.name));
     };
-    let mut holders: Vec<Value> = entry
-        .key
-        .as_ref()
-        .and_then(|key| read_only_holder(app, key))
+    // No status for a document not loaded: its format is not read yet.
+    let mut holders: Vec<Value> = document_status(&app.document_state, path)
+        .and_then(|status| status.read_only)
+        .map(|cause| read_only_holder(path, &cause))
         .into_iter()
         .collect();
     // The hook is asked as an edit asks it, under the spelling the app
@@ -47,35 +50,25 @@ fn query_document_holders(app: &Signex, args: &CommandArgs) -> Answer {
     }))
 }
 
-/// The read-only state the document's edits are refused for: a sheet's is
-/// the edit refusal's own decision (`sheet_read_only_at`), a board's the
-/// newer format its edits refuse (`editable_board`). `None` for a document
-/// not loaded, whose format is not read yet.
-fn read_only_holder(app: &Signex, key: &DocumentKey) -> Option<Value> {
-    match key {
-        DocumentKey::Schematic(path) => match app.document_state.sheet_read_only_at(path)? {
-            SheetReadOnly::LibraryDevice(library) => {
-                let reason = library_device_refusal_message(Some(path.as_path()), library);
-                Some(json!({"kind": "read_only", "library": library, "reason": reason}))
-            }
-            SheetReadOnly::Format(token) => Some(newer_format(path, token)),
-        },
-        DocumentKey::Pcb(path) => {
-            let board = app.document_state.board_engine(path)?.board();
-            let token = board.unknown.newer_minor_source.as_deref()?;
-            Some(newer_format(path, token))
+/// The holder that says why the document at `path` is read-only.
+fn read_only_holder(path: &Path, cause: &ReadOnly) -> Value {
+    match cause {
+        ReadOnly::NewerFormat(token) => {
+            let reason = read_only_refusal_message(Some(path), token);
+            json!({"kind": "newer_format", "format": token, "reason": reason})
         }
-        _ => None,
-    }
-}
-
-/// A document this build reads only: its format token and the edit's
-/// refusal line. A sheet whose bodies wait for its project has no token and
-/// is refused with the same line.
-fn newer_format(path: &Path, token: &str) -> Value {
-    let reason = read_only_refusal_message(Some(path), token);
-    match token {
-        "" => json!({"kind": "read_only", "reason": reason}),
-        _ => json!({"kind": "newer_format", "format": token, "reason": reason}),
+        ReadOnly::LibraryDevice(library) => {
+            let reason = library_device_refusal_message(Some(path), library);
+            json!({"kind": "read_only", "library": library, "reason": reason})
+        }
+        // Its edits are refused with the newer-format line and no token.
+        ReadOnly::BodiesPending => {
+            let reason = read_only_refusal_message(Some(path), "");
+            json!({"kind": "read_only", "reason": reason})
+        }
+        ReadOnly::Repaired => {
+            let reason = Translatable::new(ids::EDITORS_SYMBOL_READ_ONLY_REPAIRED);
+            json!({"kind": "read_only", "reason": reason.render_en_us()})
+        }
     }
 }

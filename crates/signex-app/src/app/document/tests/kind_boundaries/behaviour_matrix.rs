@@ -68,10 +68,10 @@ enum Answer {
 use Answer::{Checked, DoesNotApply, Expected, Open, Tested, TestedInPart};
 
 const NOTEBOOK_COPIES: &str = "recovery copies of notebooks, not on trunk yet";
-const READ_ONLY_TRUTH: &str = "the fix of which documents are called read-only, not on trunk yet";
 
 const BOUNDARIES: &str = include_str!("../kind_boundaries.rs");
 const COPY_LANDING: &str = include_str!("copy_landing.rs");
+const READ_ONLY: &str = include_str!("read_only.rs");
 const DISCARDS: &str = include_str!("discarded_documents.rs");
 const PROJECT_DISCARD: &str = include_str!("../../../read_only_project_discard_tests.rs");
 const ROW_SAVES: &str = include_str!("../../../dispatch/library/datasheet_save/tests.rs");
@@ -187,15 +187,14 @@ fn recovery(doc: Doc) -> Answer {
 
 fn read_only(doc: Doc) -> Answer {
     match doc {
-        Doc::Sheet | Doc::Board | Doc::Symbol | Doc::Diagram => Expected(
-            READ_ONLY_TRUTH,
-            "kind_boundaries/read_only.rs: \
-             a_read_only_document_is_so_for_the_list_the_query_and_the_edit",
+        Doc::Sheet | Doc::Board | Doc::Symbol | Doc::Diagram => Tested(
+            READ_ONLY,
+            "a_read_only_document_is_so_for_the_list_the_query_and_the_edit",
         ),
         // Of a newer format it cannot be saved here, and is not read-only.
-        Doc::Project => Expected(
-            READ_ONLY_TRUTH,
-            "kind_boundaries/read_only.rs: a_project_whose_save_is_refused_still_takes_edits",
+        Doc::Project => Tested(
+            READ_ONLY,
+            "a_project_whose_save_is_refused_still_takes_edits",
         ),
         Doc::Footprint => Open(
             "it is never read-only: in a library mounted read-only it takes edits and cannot be \

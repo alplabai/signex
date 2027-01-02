@@ -214,6 +214,36 @@ fn a_symbol_file_is_put_back_to_a_revision_as_one_undo_step() {
     assert_eq!(editor.draft.file.symbols.len(), 2, "undo reverses it");
 }
 
+/// A symbol repaired as it opened takes no edit, so it takes no restore
+/// either, `allow_dirty` or not.
+#[test]
+fn a_repaired_symbol_is_not_restored_even_with_allow_dirty() {
+    use signex_library::{Symbol, SymbolFile};
+    let mut app = app_with(&[]);
+    let path = PathBuf::from("/lib/t.snxsym");
+    let file = SymbolFile::from_symbol(Symbol::empty("T"));
+    let mut editor = crate::app::SymbolDocument::new(path.clone(), file);
+    editor
+        .draft
+        .open_repaired(crate::app::SymbolDocument::HISTORY_DEPTH);
+    app.document_state
+        .symbol_editors
+        .insert(path.clone(), editor);
+    app.document_state.mark_document_dirty(&path);
+    let held = app.document_state.symbol_editors[&path].draft.clone();
+
+    let now = signex_engine::latest_revision();
+    let reason = refusal(restore(&mut app, &[(&path, now)], true));
+
+    assert!(reason.contains("opens read-only"), "{reason}");
+    let draft = &app.document_state.symbol_editors[&path].draft;
+    assert_eq!(draft.file, held.file, "nothing changed");
+    assert_eq!(draft.revision(), held.revision());
+    assert_eq!(draft.history.undo_len(), 0, "no step");
+    assert!(draft.is_read_only(), "the repair is still not written");
+    assert!(app.document_state.is_document_dirty(&path));
+}
+
 #[test]
 fn a_footprint_file_is_put_back_to_a_revision_as_one_undo_step() {
     use signex_library::FootprintFile;

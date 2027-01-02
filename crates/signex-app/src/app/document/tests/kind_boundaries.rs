@@ -33,6 +33,7 @@ mod opens;
 mod pages;
 mod path_operations;
 mod put_back;
+mod read_only;
 mod revisions;
 mod saved_marks;
 mod saves;
