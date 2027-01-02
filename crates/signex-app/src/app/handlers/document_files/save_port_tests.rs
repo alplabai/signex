@@ -199,6 +199,7 @@ pub(crate) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_recovery_store(crate::configure::native::persons_recovery_store())
+        .with_library_store(crate::configure::native::library_store())
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))

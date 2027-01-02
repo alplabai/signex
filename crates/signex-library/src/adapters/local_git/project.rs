@@ -310,21 +310,8 @@ impl LocalGitProjectAdapter {
         Ok(entries)
     }
 
-    /// Restore `rel_path` to the state captured by `commit_oid`, and return
-    /// the bytes written. A caller that commits the restore passes them to
-    /// [`Self::commit_path_with_bytes`], so the commit records the revision
-    /// that was restored even if the file is edited again before it runs.
-    /// Atomic write — staging file + rename, working tree stays
-    /// consistent if the rename fails. A file inside one of the project's
-    /// libraries is written under that library's write lock, so another
-    /// Signex process saving into it cannot interleave with the restore
-    /// (#906).
-    ///
-    /// Does NOT create a new commit — that's the app layer's call, and it
-    /// differs per kind: a schematic is left dirty and commits on the next
-    /// Save; a PCB, footprint or symbol commits "Restore X" through
-    /// [`commit_path`] at once.
-    pub fn restore_at(
+    /// The bytes `rel_path` had in `commit_oid`. Writes nothing.
+    pub fn version_at(
         &self,
         rel_path: &Path,
         commit_oid: git2::Oid,
@@ -347,26 +334,58 @@ impl LocalGitProjectAdapter {
         let blob = repo
             .find_blob(entry.id())
             .map_err(|e| LibraryError::Backend(format!("git find blob: {e}")))?;
-        let content = blob.content();
+        Ok(blob.content().to_vec())
+    }
 
+    /// [`Self::version_at`] for a caller that holds the commit as the hex
+    /// string the History panel shows and does not depend on `git2`.
+    pub fn version_at_sha(&self, rel_path: &Path, sha: &str) -> Result<Vec<u8>, LibraryError> {
+        self.version_at(rel_path, parsed_sha(sha)?)
+    }
+
+    /// Write `content` to `rel_path` if `is_known` takes what the file holds
+    /// now (`None`: there is no file). Returns whether it was written; a
+    /// refused write leaves the file as it is.
+    ///
+    /// A file inside one of the project's libraries is read, asked about and
+    /// written under that library's write lock, so another Signex process
+    /// saving into it cannot interleave (#906). Any file is read again right
+    /// before the write, and a version `is_known` was not asked about is not
+    /// replaced. The write is atomic and goes through a symlink (#1827); a
+    /// folder that is gone is refused, not re-created (#1828).
+    pub fn replace_if(
+        &self,
+        rel_path: &Path,
+        content: &[u8],
+        is_known: &mut dyn FnMut(Option<&[u8]>) -> bool,
+    ) -> Result<bool, LibraryError> {
         let abs = self.project_root.join(rel_path);
+        let mut rewrite = |held: Option<&[u8]>| -> Result<Option<Vec<u8>>, LibraryError> {
+            Ok(is_known(held).then(|| content.to_vec()))
+        };
         let library = super::enclosing_library_file(&abs)
             .filter(|library| library.starts_with(&self.project_root));
         match library {
-            Some(library) => {
-                super::rewrite_file_under_library_lock(&library, &abs, &mut |_| {
-                    Ok(Some(content.to_vec()))
-                })?;
-            }
-            // A file restored in a folder that is gone is refused, not re-created
-            // (#1828); a symlinked document is written through (#1827).
-            None => {
-                signex_types::atomic_io::atomic_write_existing_dir(&abs, content).map_err(|e| {
-                    LibraryError::Backend(format!("atomic write {}: {e}", abs.display()))
-                })?
-            }
+            Some(library) => super::rewrite_file_under_library_lock(&library, &abs, &mut rewrite),
+            None => crate::adapter::rewrite_file(&abs, &mut rewrite),
         }
-        Ok(content.to_vec())
+    }
+
+    /// Restore `rel_path` to the state captured by `commit_oid`, whatever the
+    /// file holds now, and return the bytes written. A caller that commits
+    /// the restore passes them to [`Self::commit_path_with_bytes`], so the
+    /// commit records the revision that was restored even if the file is
+    /// edited again before it runs. Written as [`Self::replace_if`] writes.
+    ///
+    /// Does NOT create a new commit: that is the caller's.
+    pub fn restore_at(
+        &self,
+        rel_path: &Path,
+        commit_oid: git2::Oid,
+    ) -> Result<Vec<u8>, LibraryError> {
+        let content = self.version_at(rel_path, commit_oid)?;
+        self.replace_if(rel_path, &content, &mut |_| true)?;
+        Ok(content)
     }
 
     /// Project root that this adapter manages.
@@ -374,15 +393,10 @@ impl LocalGitProjectAdapter {
         &self.project_root
     }
 
-    /// String-SHA-keyed alternative to [`restore_at`]. Parses the
-    /// argument as a hex commit OID, then forwards. Convenient for
-    /// callers (notably `signex-app`) that don't depend on `git2`
-    /// directly and just have the short/full SHA string from the
-    /// History panel widget.
+    /// String-SHA-keyed alternative to [`Self::restore_at`]. Parses the
+    /// argument as a hex commit OID, then forwards.
     pub fn restore_at_from_sha(&self, rel_path: &Path, sha: &str) -> Result<Vec<u8>, LibraryError> {
-        let oid = git2::Oid::from_str(sha)
-            .map_err(|e| LibraryError::Backend(format!("invalid sha `{sha}`: {e}")))?;
-        self.restore_at(rel_path, oid)
+        self.restore_at(rel_path, parsed_sha(sha)?)
     }
 
     /// Bring the project's `.gitattributes` up to the v0.22 spec as a
@@ -405,6 +419,10 @@ impl LocalGitProjectAdapter {
         signex_types::project_vcs_files::ensure_gitattributes(&self.project_root, use_lfs)
             .map_err(|e| LibraryError::Backend(format!("write .gitattributes: {e}")))
     }
+}
+
+fn parsed_sha(sha: &str) -> Result<git2::Oid, LibraryError> {
+    git2::Oid::from_str(sha).map_err(|e| LibraryError::Backend(format!("invalid sha `{sha}`: {e}")))
 }
 
 /// Diff-stat summary for one commit's touch on a single file.

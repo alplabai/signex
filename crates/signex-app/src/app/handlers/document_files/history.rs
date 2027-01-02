@@ -1,7 +1,8 @@
 //! History restore + reload-from-disk handlers. Split from `handlers/document_files.rs`.
 //!
-//! The restore itself (git rewrite plus re-reading the file) runs on a worker
-//! (#859, `restore_job`); this file starts it and applies its result.
+//! The restore itself (reading the version and writing the file) runs on a
+//! worker (#859, `restore_job`, `restore_store`); this file starts it and
+//! applies its result.
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -35,13 +36,11 @@ impl Signex {
     /// v0.22 Phase 8.5 — Resolve the active tab's path and project, then
     /// restore the user-picked SHA on a worker. Per kind: a schematic ends
     /// dirty, so the next Ctrl+S captures the restored content; a PCB ends
-    /// clean and commits "Restore X"; so does a footprint or symbol. A
-    /// restore whose file cannot be re-read drops the stale copy so a save
-    /// cannot undo it.
+    /// clean and commits "Restore X"; so does a footprint or symbol.
     ///
-    /// Best-effort: failures log a warning and surface as an error card;
-    /// nothing destructive runs (the working tree changes only on a
-    /// successful blob read + atomic write). The result is applied by
+    /// A version that cannot be read or parsed, and a file that does not hold
+    /// what the app last read or saved, change nothing: the failure is logged
+    /// and raises a card. The result is applied by
     /// [`Self::handle_history_restore_finished`].
     pub(crate) fn handle_history_restore_clicked(&mut self, sha: &str) -> Task<Message> {
         // Inside an undocked window's swap this is the window's tab, never
@@ -343,7 +342,11 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
         }
     };
     let sha = revision.sha.clone();
-    let job = RestoreJob { revision, claim };
+    let job = RestoreJob {
+        known: restore_store::known_content(app, &revision.full_path, revision.kind),
+        revision,
+        claim,
+    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job.run())
@@ -468,12 +471,23 @@ pub(super) fn restore_finished(
 }
 
 /// The file is not the version the open document was read from or saved as:
-/// nothing was restored, and the card asks as it does for a save.
+/// nothing was restored, and the card asks as it does for a save. A library
+/// is no document to overwrite or reload: its tab follows the file by itself,
+/// so its card only says what happened.
 fn restore_found_disk_drift(
     app: &mut Signex,
     path: std::path::PathBuf,
     drift: crate::persist::DiskDrift,
 ) {
+    if app.library.library_at(&path).is_some() {
+        app.report_restore_failure(format!(
+            "{} {}, so it was not restored. Restore again once its tab shows what the file \
+             holds now.",
+            file_label(&path),
+            drift.describe()
+        ));
+        return;
+    }
     crate::diagnostics::log_warning(format!(
         "[git] restore: {} {}; not restored, the open document is kept",
         file_label(&path),

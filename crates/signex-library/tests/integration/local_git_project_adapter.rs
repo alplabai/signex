@@ -665,6 +665,111 @@ fn restore_at_waits_for_the_write_lock_of_the_library_holding_the_file() {
     );
 }
 
+/// #4566: what a conditional write is asked about is what the file holds once
+/// the library's write lock is taken, so a save that finished while it waited
+/// is seen and not written over.
+#[test]
+fn replace_if_asks_about_the_file_under_its_librarys_write_lock() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let adapter = LocalGitProjectAdapter::open_or_init(root.clone()).unwrap();
+    let rel = "Lib/symbols/x.snxsym";
+    write_file(&root, "Lib/Lib.snxlib", "");
+    write_file(&root, rel, "the known version");
+
+    let lock = signex_library::write_lock_path(&root.join("Lib/Lib.snxlib"));
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let held = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .unwrap();
+    held.lock().unwrap();
+    let other = root.join(rel);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        fs::write(&other, "saved by another process").unwrap();
+        drop(held);
+    });
+
+    let written = adapter
+        .replace_if(Path::new(rel), b"restored", &mut |now| {
+            now == Some(b"the known version".as_slice())
+        })
+        .unwrap();
+    release.join().unwrap();
+
+    assert!(!written);
+    assert_eq!(read_file(&root, rel), "saved by another process");
+}
+
+/// #4566: a file changed between the question and the write is asked about
+/// again, in no library too.
+#[test]
+fn replace_if_does_not_replace_a_version_it_did_not_ask_about() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let adapter = LocalGitProjectAdapter::open_or_init(root.clone()).unwrap();
+    write_file(&root, "x.snxsym", "known");
+
+    let written = adapter
+        .replace_if(Path::new("x.snxsym"), b"restored", &mut |now| {
+            let is_known = now == Some(b"known".as_slice());
+            write_file(&root, "x.snxsym", "theirs");
+            is_known
+        })
+        .unwrap();
+
+    assert!(!written);
+    assert_eq!(read_file(&root, "x.snxsym"), "theirs");
+}
+
+#[test]
+fn replace_if_writes_a_known_version_and_a_file_that_is_gone() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let adapter = LocalGitProjectAdapter::open_or_init(root.clone()).unwrap();
+    write_file(&root, "x.snxsym", "known");
+    let mut asked = Vec::new();
+
+    for _ in 0..2 {
+        let written = adapter
+            .replace_if(Path::new("x.snxsym"), b"restored", &mut |now| {
+                asked.push(now.map(<[u8]>::to_vec));
+                true
+            })
+            .unwrap();
+        assert!(written);
+        assert_eq!(read_file(&root, "x.snxsym"), "restored");
+        fs::remove_file(root.join("x.snxsym")).unwrap();
+    }
+
+    assert_eq!(asked, [Some(b"known".to_vec()), None]);
+}
+
+#[test]
+fn version_at_sha_reads_a_version_and_writes_nothing() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let adapter = LocalGitProjectAdapter::open_or_init(root.clone()).unwrap();
+    write_file(&root, "x.snxsym", "v1");
+    let first = adapter
+        .commit_path(Path::new("x.snxsym"), "v1")
+        .unwrap()
+        .expect("commit v1");
+    write_file(&root, "x.snxsym", "v2");
+
+    let version = adapter
+        .version_at_sha(Path::new("x.snxsym"), &first.to_string())
+        .unwrap();
+
+    assert_eq!(version, b"v1");
+    assert_eq!(read_file(&root, "x.snxsym"), "v2");
+    let refused = adapter.version_at_sha(Path::new("x.snxsym"), "not-a-sha");
+    assert!(refused.is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn write_gitattributes_refuses_a_symlink_and_leaves_its_target_alone() {

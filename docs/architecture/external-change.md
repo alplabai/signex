@@ -121,6 +121,15 @@ its own save of a changed file keeps the notice that asks to close and open it.
 A History restore of a sheet, a board or a block diagram is compared too: a file another program changed raises the card and nothing is restored; a
 deleted file is written again. It records the restored bytes as the baseline.
 
+A History restore of a symbol, a footprint or a library is compared as well
+(#4566), under the library's write lock and with no recorded baseline: the file
+must still hold the symbols or footprints its open editor loaded or last saved,
+or carry the stamp the open library was read under. Otherwise nothing is
+restored. A symbol or footprint raises the card; a library, which is no
+document to overwrite, is told in the restore's own error card. Not noticed: a
+change of a footprint file's snap grids or embedded models alone, and a change
+of a library of the same length within one clock tick of the file system.
+
 The baseline after a save is the hash of the bytes the job wrote (the
 completion carries them to `DocumentState::land_document_save`), never a re-read. A read that
 makes a running job's own-write hash stale does not wait for the job: the

@@ -12,9 +12,7 @@ use signex_types::schematic::{LibSymbol, SchematicSheet};
 
 use super::restore_commit_tests::collect_messages;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::restore_job::{
-    RestoreFailure, RestoreJobDocument, RestoreKind, Revision, read_back,
-};
+use crate::app::restore_job::{RestoreFailure, RestoreJobDocument, RestoreKind, Revision};
 use crate::app::state::document_kinds::ReadAs;
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::ContentHash;
@@ -123,18 +121,9 @@ fn reload(path: &Path) -> Result<RestoreJobDocument, String> {
     Ok(file.document)
 }
 
-/// Whether a restore of `kind` writes the file first and then reads it back;
-/// one through the document store parses the version before it writes.
-fn is_read_back(kind: RestoreKind) -> bool {
-    matches!(kind, RestoreKind::Symbol | RestoreKind::Footprint)
-}
-
-/// What a History restore makes of the version in the file at `path`, by the
-/// route its kind takes.
+/// What a History restore makes of the version in the file at `path`: it is
+/// parsed before anything is written, for every kind.
 fn restore(kind: RestoreKind, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
-    if is_read_back(kind) {
-        return read_back(read_as(kind), path);
-    }
     let bytes = std::fs::read(path).expect("the file is there");
     let restored = revision(kind, path).parsed(bytes.clone())?;
     assert_eq!(*restored.bytes, bytes);
@@ -156,13 +145,7 @@ fn read_as(kind: RestoreKind) -> ReadAs {
 }
 
 /// How a restore of `sample` says `why`.
-fn refused_restore(sample: &Sample, why: &str, unreadable: bool) -> RestoreFailure {
-    if is_read_back(sample.kind) {
-        return RestoreFailure::NotReloaded {
-            why: why.into(),
-            unreadable,
-        };
-    }
+fn refused_restore(sample: &Sample, why: &str) -> RestoreFailure {
     RestoreFailure::NotRestored(format!(
         "Could not restore {} to {SHA}: that version {why}; the file was left as it is",
         sample.name
@@ -173,7 +156,7 @@ fn assert_both_refuse(sample: &Sample, path: &Path, why: &str) {
     let reloaded = reload(path).map(|read| shown(&read));
     assert_eq!(reloaded, Err(why.to_owned()), "{}", sample.name);
     let restored = restore(sample.kind, path).map(|read| shown(&read));
-    let refused = refused_restore(sample, why, false);
+    let refused = refused_restore(sample, why);
     assert_eq!(restored, Err(refused), "{}", sample.name);
 }
 
@@ -262,7 +245,7 @@ fn both_take_a_newer_minor_version_as_its_format_says() {
         };
         let text = with_token(&sample.good, token);
         let path = write(&dir, sample.name, text.as_bytes());
-        if is_read_back(sample.kind) {
+        if matches!(sample.kind, RestoreKind::Symbol | RestoreKind::Footprint) {
             let words = parser_words(sample.kind, &text);
             let why = format!("could not be parsed: {words}");
             assert_both_refuse(&sample, &path, &why);
@@ -313,14 +296,9 @@ fn a_file_that_is_not_text_is_refused_in_each_paths_own_words() {
         let got = reload(&path).map(|read| shown(&read));
         assert_eq!(got, Err(reloaded), "{}", sample.name);
 
-        let restored = if is_read_back(sample.kind) {
-            whole
-        } else {
-            utf8
-        };
-        let why = format!("could not be read: {restored}");
+        let why = format!("could not be read: {utf8}");
         let got = restore(sample.kind, &path).map(|read| shown(&read));
-        let refused = refused_restore(&sample, &why, true);
+        let refused = refused_restore(&sample, &why);
         assert_eq!(got, Err(refused), "{}", sample.name);
     }
 }

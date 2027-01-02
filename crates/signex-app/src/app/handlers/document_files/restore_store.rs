@@ -19,7 +19,7 @@ use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::document_read::ReadRequest;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::restore_job::{EditStamp, RestoreFailure, RestoredFile, Revision};
+use crate::app::restore_job::{EditStamp, KnownContent, RestoreFailure, RestoredFile, Revision};
 use crate::app::state::ErrorNotice;
 use crate::app::state::document_kinds::ReadAs;
 use crate::app::{Message, Signex};
@@ -76,7 +76,7 @@ pub(super) struct AskedRestore {
 pub(super) enum RestoreRoute {
     /// The document store.
     Store(Box<StoreSave>),
-    /// The library's own writer, for a symbol, footprint or library file,
+    /// The library's own writer (`RestoreJob`), for a symbol, footprint or library file,
     /// asked by the subject and claimed on the save ledger.
     Library(Subject, SaveClaim),
 }
@@ -99,6 +99,19 @@ fn route_of(app: &Signex, path: &Path, read_as: ReadAs, asked_by: Subject) -> Re
     let stamp = app.admit_into_project_folder(path, &asked_by)?;
     let claim = app.document_state.document_saves.claim(path, stamp);
     Ok(RestoreRoute::Library(asked_by, claim))
+}
+
+/// What the app last read from or wrote to the file at `path`, which its
+/// library's writer restores (#4566); nothing for a library that is not open
+/// or was never read.
+pub(super) fn known_content(app: &Signex, path: &Path, read_as: ReadAs) -> Option<KnownContent> {
+    match read_as {
+        ReadAs::Library => {
+            let stamp = app.library.library_at(path)?.observed_stamp?;
+            Some(KnownContent::Library(stamp))
+        }
+        ReadAs::File(reader) => reader.known_content(&app.document_state, path),
+    }
 }
 
 /// Say why a restore was refused; a folder that is not bound offers the copy

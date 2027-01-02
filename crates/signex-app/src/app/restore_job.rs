@@ -3,16 +3,19 @@
 //! `handle_history_restore_clicked` used to open the project repo, wait for
 //! running saves, rewrite the file from the chosen revision and re-read it
 //! inside `update`. All of that is now one job on a worker thread; it never
-//! touches `Signex` state and hands the re-read document back as plain data
-//! for the completion handler to install.
+//! touches `Signex` state and hands the restored document back as plain data
+//! for the completion handler to install. The picked version is parsed before
+//! anything is written, and replaces only the content the app knows (#4566).
 
 use std::path::{Path, PathBuf};
 
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
+use signex_library::{DiskStamp, FootprintFile, SymbolFile};
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
+use crate::library::external_poll::libraries_changed;
 use crate::persist::{DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
@@ -99,6 +102,38 @@ pub struct Revision {
     pub(crate) kind: ReadAs,
 }
 
+/// What the app last read from or wrote to a file its library's writer
+/// restores. A restore replaces only this: a save of these files merges with
+/// what is on disk, so no hash of the whole file is recorded for them.
+#[derive(Debug, Clone)]
+pub enum KnownContent {
+    /// The symbols the open editor loaded or last saved.
+    Symbol(Box<SymbolFile>),
+    /// The footprints the open editor loaded or last saved.
+    Footprint(Box<FootprintFile>),
+    /// The stamp of the library file its open tables were read from. A change
+    /// of the same length within one clock tick of the file system is not
+    /// seen, as by the poll that watches the file.
+    Library(DiskStamp),
+}
+
+impl KnownContent {
+    /// Whether the file at `path`, whose bytes are `held`, still holds this.
+    fn is_held_by(&self, held: &[u8], path: &Path) -> bool {
+        match self {
+            // Read as it was opened: a repaired draft knows the repaired text.
+            Self::Symbol(known) => SymbolFile::from_bytes_repairing(held)
+                .is_ok_and(|(file, _)| file.holds_content_of(known)),
+            Self::Footprint(known) => {
+                FootprintFile::from_bytes(held).is_ok_and(|file| file.holds_content_of(known))
+            }
+            Self::Library(known) => {
+                libraries_changed(&[(path.to_path_buf(), Some(*known))]).is_empty()
+            }
+        }
+    }
+}
+
 impl Revision {
     fn repository(&self) -> Result<LocalGitProjectAdapter, RestoreFailure> {
         let adapter =
@@ -114,21 +149,33 @@ impl Revision {
         Ok(adapter)
     }
 
-    /// Write the version back through the library's own writer; its bytes.
-    fn write_back(&self, adapter: &LocalGitProjectAdapter) -> Result<Vec<u8>, RestoreFailure> {
-        let bytes = adapter
-            .restore_at_from_sha(&self.rel_path, &self.sha)
-            .map_err(|e| self.not_restored(e))?;
-        Ok(bytes)
+    /// The bytes of the version; writes nothing.
+    fn version(&self, adapter: &LocalGitProjectAdapter) -> Result<Vec<u8>, RestoreFailure> {
+        adapter
+            .version_at_sha(&self.rel_path, &self.sha)
+            .map_err(|e| self.not_restored(e))
     }
 
-    /// The restored file as it holds the version now, whose bytes are `bytes`.
-    fn reloaded(&self, bytes: Vec<u8>) -> Result<RestoredFile, RestoreFailure> {
-        let document = read_back(self.kind, &self.full_path)?;
-        Ok(RestoredFile {
-            document,
-            bytes: std::sync::Arc::new(bytes),
-        })
+    /// Write `bytes` through the library's own writer if the file still holds
+    /// what is `known` of it; a file that is gone is written again.
+    fn write_over(
+        &self,
+        adapter: &LocalGitProjectAdapter,
+        known: Option<&KnownContent>,
+        bytes: &[u8],
+    ) -> Result<(), RestoreFailure> {
+        let written = adapter.replace_if(&self.rel_path, bytes, &mut |held| {
+            held.is_none_or(|held| known.is_some_and(|k| k.is_held_by(held, &self.full_path)))
+        });
+        match written {
+            Ok(true) => Ok(()),
+            Ok(false) if known.is_some() => Err(RestoreFailure::DiskChanged(DiskDrift::Changed)),
+            Ok(false) => Err(self.not_restored(
+                "what the file holds now was not read, so a change in it could be lost; \
+                 the file was left as it is",
+            )),
+            Err(e) => Err(self.not_restored(e)),
+        }
     }
 
     pub(crate) fn not_restored(&self, why: impl std::fmt::Display) -> RestoreFailure {
@@ -160,16 +207,24 @@ impl Revision {
 /// library's own writer writes.
 pub struct RestoreJob {
     pub revision: Revision,
+    /// What the app knew the file to hold when the restore was asked; `None`
+    /// when it has read nothing from it.
+    pub known: Option<KnownContent>,
     /// The admitted write, counted as saving until the job ends.
     pub claim: SaveClaim,
 }
 
 impl RestoreJob {
     pub fn run(self) -> Result<Box<RestoredFile>, RestoreFailure> {
-        let Self { revision, claim } = self;
+        let Self {
+            revision,
+            known,
+            claim,
+        } = self;
         let adapter = revision.repository()?;
-        let bytes = claim.hold(|| revision.write_back(&adapter))?;
-        revision.reloaded(bytes).map(Box::new)
+        let restored = revision.parsed(revision.version(&adapter)?)?;
+        claim.hold(|| revision.write_over(&adapter, known.as_ref(), &restored.bytes))?;
+        Ok(Box::new(restored))
     }
 }
 
@@ -194,6 +249,9 @@ fn empty(what: &str) -> RestoreFailure {
     }
 }
 
+/// The document in the file at `path`, as a reload reads it back, for the
+/// tests that reload without a worker.
+#[cfg(test)]
 pub(crate) fn read_back(kind: ReadAs, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
     if matches!(kind, ReadAs::Library) {
         return Ok(RestoreJobDocument::Library);
@@ -202,9 +260,11 @@ pub(crate) fn read_back(kind: ReadAs, path: &Path) -> Result<RestoreJobDocument,
     parse_text(kind, &text, path)
 }
 
-/// The document `text` holds, as the file at `path`.
+/// The document `text` holds, as the file at `path`. A library's tab reads
+/// its file itself: here it is only known to parse.
 fn parse_text(kind: ReadAs, text: &str, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
     let ReadAs::File(reader) = kind else {
+        signex_library::LibraryFile::parse_as_opened(text).map_err(unparsable)?;
         return Ok(RestoreJobDocument::Library);
     };
     read_document(reader, text.as_bytes(), path).map_err(|refusal| match refusal {

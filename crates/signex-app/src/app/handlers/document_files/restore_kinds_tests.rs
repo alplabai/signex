@@ -2,12 +2,18 @@
 //! through the document store and move the baseline their saves compare with;
 //! a symbol, a footprint and a library keep the library's own writer, which
 //! is admitted, claimed and committed for the subject that asked and records
-//! no baseline (write-ledger.md, B8).
+//! no baseline (write-ledger.md, B8). Every kind parses the version first and
+//! replaces only what the app knows the file to hold.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use super::restore_commit_tests::{commit_revision, finish_restore, footprint_text, symbol_text};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
+use signex_library::{FORMAT_TOKEN, LibraryFile, LibrarySection, SnxlibManifest};
+
+use super::restore_commit_tests::{
+    commit_revision, finish_restore, footprint_text, open_editor, symbol_text,
+};
 use super::save_async_tests::empty_board;
 use super::save_port_tests::{Scene, open_sheet, scene, with_tab};
 use super::save_unbound_tests::refused_scene;
@@ -163,18 +169,11 @@ fn a_lost_restore_keeps_the_open_diagram_as_unsaved() {
     assert!(!s.app.document_state.has_dirty_documents());
 }
 
-/// A symbol file of the scene's project, its second version in a tab: the sha
-/// of the first, the file, and what the first held.
+/// A symbol file of the scene's project, its second version open in a tab:
+/// the sha of the first, the file, and what the first held.
 fn with_symbol(s: &mut Scene) -> (String, PathBuf, String) {
     let first = symbol_text("old");
-    let (sha, path) = two_versions(s, "part.snxsym", &first, &symbol_text("new"));
-    s.app.document_state.tabs.push(TabInfo {
-        title: "part".into(),
-        path: path.clone(),
-        project_id: None,
-        kind: TabKind::SymbolEditor(path.clone()),
-    });
-    s.app.document_state.active_tab = s.app.document_state.tabs.len() - 1;
+    let (sha, path) = library_file(s, "part.snxsym", &first, &symbol_text("new"));
     (sha, path, first)
 }
 
@@ -205,39 +204,88 @@ fn baseline(app: &Signex, path: &Path) -> Option<ContentHash> {
     app.document_state.document_saves.baseline(path)
 }
 
-/// The file `name`, which the library's own writer restores, with `first`
-/// and `second` committed and its tab in view: the sha of `first`, and the
-/// file.
-fn library_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
-    let (sha, path) = two_versions(s, name, first, second);
+/// A version of the file `name`, one of [`LIBRARY`], that says `version`.
+fn library_text(name: &str, version: &str) -> String {
+    match name {
+        "part.snxsym" => symbol_text(version),
+        "part.snxfpt" => footprint_text(version),
+        _ => {
+            let library = LibrarySection {
+                name: "parts".into(),
+                description: Some(version.into()),
+                ..Default::default()
+            };
+            let manifest = SnxlibManifest {
+                format: FORMAT_TOKEN.into(),
+                library_id: uuid::Uuid::from_u128(0x11B),
+                library,
+                mode: LibraryMode::default(),
+                workflow: WorkflowConfig::default(),
+                users: UsersConfig::default(),
+                classes: Vec::new(),
+            };
+            let file = LibraryFile {
+                manifest,
+                tables: Default::default(),
+                layout: Default::default(),
+            };
+            file.write().expect("encode")
+        }
+    }
+}
+
+/// The file `name`, which the library's own writer restores, opened in a tab
+/// in view: the app has read what it holds.
+fn open_library_file(s: &mut Scene, name: &str, path: &Path) {
     let kind = match name {
-        "part.snxsym" => TabKind::SymbolEditor(path.clone()),
-        "part.snxfpt" => TabKind::FootprintEditor(path.clone()),
-        _ => TabKind::LibraryBrowser(path.clone()),
+        "part.snxsym" => TabKind::SymbolEditor(path.to_path_buf()),
+        "part.snxfpt" => TabKind::FootprintEditor(path.to_path_buf()),
+        _ => TabKind::LibraryBrowser(path.to_path_buf()),
     };
+    open_editor(&mut s.app, path, &kind);
+    if matches!(kind, TabKind::LibraryBrowser(_)) {
+        let opened = s.app.library.open_library(path.to_path_buf());
+        opened.expect("the library opens");
+        let library = s.app.library.library_at(path).expect("it is open");
+        assert!(library.observed_stamp.is_some(), "its tables were read");
+    }
     s.app.document_state.tabs.push(TabInfo {
         title: name.into(),
-        path: path.clone(),
+        path: path.to_path_buf(),
         project_id: None,
         kind,
     });
     s.app.document_state.active_tab = s.app.document_state.tabs.len() - 1;
+}
+
+/// The file `name`, with `first` and `second` committed and the second open:
+/// the sha of `first`, and the file.
+fn library_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
+    let (sha, path) = two_versions(s, name, first, second);
+    open_library_file(s, name, &path);
     (sha, path)
+}
+
+/// Restore `sha` of the file in view, up to its end.
+fn restore_shown(s: &mut Scene, sha: &str) {
+    let task = s.app.click_restore_on_listed_history(sha);
+    settle(&mut s.app, task);
+}
+
+/// What the card in view says.
+fn said(app: &Signex) -> String {
+    let card = app.document_view.error_notice.as_ref().expect("a card");
+    card.detail_line_en_us()
 }
 
 /// Claimed while it runs, not written through the document store, and no
 /// baseline is recorded: a save of these files merges with what is on disk.
 #[test]
 fn a_library_files_restore_is_claimed_and_records_no_baseline() {
-    let first = |name: &str| match name {
-        "part.snxsym" => symbol_text("old"),
-        "part.snxfpt" => footprint_text("old"),
-        _ => "an older library\n".to_owned(),
-    };
-    for name in ["part.snxsym", "part.snxfpt", "parts.snxlib"] {
+    for name in LIBRARY {
         let mut s = scene();
-        let first = first(name);
-        let (sha, path) = library_file(&mut s, name, &first, "newer\n");
+        let first = library_text(name, "old");
+        let (sha, path) = library_file(&mut s, name, &first, &library_text(name, "new"));
         let task = s.app.click_restore_on_listed_history(&sha);
         let is_saving = |app: &Signex| app.document_state.document_saves.is_saving(&path);
         assert!(is_saving(&s.app), "{name}: a folder rename sees it");
@@ -250,23 +298,117 @@ fn a_library_files_restore_is_claimed_and_records_no_baseline() {
     }
 }
 
-/// The library's own writer writes before anything is parsed, so a version
-/// that is no library file is on disk; the card says it could not be read,
-/// and no baseline is recorded.
+/// The version is parsed before anything is written (#4566).
 #[test]
-fn a_library_draft_version_that_does_not_parse_is_written_and_said() {
-    for name in ["part.snxsym", "part.snxfpt"] {
+fn a_library_files_version_that_does_not_parse_is_not_restored() {
+    for name in LIBRARY {
         let mut s = scene();
-        let first = "not a library file\n";
-        let (sha, path) = library_file(&mut s, name, first, "newer\n");
-        let task = s.app.click_restore_on_listed_history(&sha);
-        finish_restore(&mut s.app, crate::persist::run_task::outputs(task));
+        let second = library_text(name, "new");
+        let (sha, path) = library_file(&mut s, name, "not a library file\n", &second);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), second, "{name}");
+        assert_eq!(baseline(&s.app, &path), None, "{name}");
+        let said = said(&s.app);
+        assert!(said.contains("could not be parsed"), "{name}: {said}");
+        assert!(said.contains("left as it is"), "{name}: {said}");
+    }
+}
+
+/// A file another program changed since the app read it is not the version
+/// the app knows: nothing is written, and the person is told as for a sheet
+/// (#4566).
+#[test]
+fn a_library_files_restore_over_an_outside_change_is_refused() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        let theirs = library_text(name, "theirs");
+        std::fs::write(&path, &theirs).expect("an outside change");
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), theirs, "{name}");
+        let said = said(&s.app);
+        let why = "changed on disk since it was opened or last saved";
+        assert!(said.contains(why), "{name}: {said}");
+        let card = s.app.document_view.error_notice.as_ref().expect("a card");
+        let asks =
+            matches!(&card.action, Some(NoticeAction::DiskChanged { path: p, .. }) if *p == path);
+        // A library is no document, so there is nothing to overwrite with.
+        assert_eq!(asks, name != "parts.snxlib", "{name}: {card:?}");
+        let is_saving = s.app.document_state.document_saves.is_saving(&path);
+        assert!(!is_saving, "{name}: nothing is held");
+    }
+}
+
+/// The file holds content no commit holds, and the app knows it: it was
+/// saved with automatic commits off. It is restored over, as a sheet is.
+#[test]
+fn a_library_file_saved_with_no_commit_is_restored_over() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = two_versions(&mut s, name, &first, &second);
+        std::fs::write(&path, library_text(name, "not committed")).expect("a save");
+        open_library_file(&mut s, name, &path);
+        restore_shown(&mut s, &sha);
 
         assert_eq!(on_disk(&path), first, "{name}");
-        assert_eq!(baseline(&s.app, &path), None, "{name}");
-        let card = s.app.document_view.error_notice.as_ref().expect("a card");
-        let said = card.detail_line_en_us();
-        assert!(said.contains("could not be parsed"), "{name}: {said}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+/// What the first restore wrote is known to the app: the next one is not
+/// taken for an outside change.
+#[test]
+fn a_library_file_is_restored_twice_in_a_row() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "newer"));
+        let (sha, path) = two_versions(&mut s, name, &first, "in between\n");
+        let newer = commit_revision(s.dir.path(), &path, &second);
+        open_library_file(&mut s, name, &path);
+
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), first, "{name}");
+        restore_shown(&mut s, &newer);
+        assert_eq!(on_disk(&path), second, "{name}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+#[test]
+fn a_library_file_that_is_gone_is_written_again() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        std::fs::remove_file(&path).expect("an outside delete");
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), first, "{name}");
+    }
+}
+
+/// With no open editor, or a library whose file gave no stamp when it was
+/// read, the app does not know what the file holds: it does not write over it.
+#[test]
+fn a_library_file_the_app_has_not_read_is_not_restored() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        s.app.document_state.symbol_editors.remove(&path);
+        s.app.document_state.footprint_editors.remove(&path);
+        if let Some(library) = s.app.library.library_at_mut(&path) {
+            library.observed_stamp = None;
+        }
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), second, "{name}");
+        let said = said(&s.app);
+        assert!(said.contains("was not read"), "{name}: {said}");
     }
 }
 
@@ -401,12 +543,15 @@ const LIBRARY: [&str; 3] = ["part.snxsym", "part.snxfpt", "parts.snxlib"];
 /// A restore of `name` in `s` is refused: the file and its record stay, and
 /// a card says so.
 fn refuse_restore(s: &mut Scene, name: &str) {
-    let first = stored_text(s, name);
-    let second = format!("{first}\n");
-    let (sha, path) = if STORED.contains(&name) {
-        stored_file(s, name, &first, &second)
+    let (sha, path, second) = if STORED.contains(&name) {
+        let first = stored_text(s, name);
+        let second = format!("{first}\n");
+        let (sha, path) = stored_file(s, name, &first, &second);
+        (sha, path, second)
     } else {
-        library_file(s, name, &first, &second)
+        let second = library_text(name, "new");
+        let (sha, path) = library_file(s, name, &library_text(name, "old"), &second);
+        (sha, path, second)
     };
     let recorded = baseline(&s.app, &path);
     let task = s.app.click_restore_on_listed_history(&sha);
@@ -449,9 +594,14 @@ fn no_kind_is_restored_while_the_folder_is_being_bound() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn every_restore_answers_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 6] = [
+    let checks: [fn(); 11] = [
         a_library_files_restore_is_claimed_and_records_no_baseline,
-        a_library_draft_version_that_does_not_parse_is_written_and_said,
+        a_library_files_version_that_does_not_parse_is_not_restored,
+        a_library_files_restore_over_an_outside_change_is_refused,
+        a_library_file_saved_with_no_commit_is_restored_over,
+        a_library_file_is_restored_twice_in_a_row,
+        a_library_file_that_is_gone_is_written_again,
+        a_library_file_the_app_has_not_read_is_not_restored,
         a_restore_through_the_store_records_what_it_wrote,
         a_store_restore_that_fails_leaves_the_baseline_and_is_said,
         no_kind_is_restored_in_an_unbound_folder,

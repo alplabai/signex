@@ -112,6 +112,21 @@ fn changed_uuids<T: ContainerItem>(editor: &[T], baseline: &[T]) -> Vec<Uuid> {
     edited.chain(removed).collect()
 }
 
+/// Whether `a` and `b` hold the same primitives, in any order: a merge
+/// appends the editor's new ones to `disk`, so the order of a file and of the
+/// editor that saved it may differ.
+fn same_items<T: ContainerItem>(a: &[T], b: &[T]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let in_order = (a.iter().zip(b)).all(|(a, b)| a.uuid() == b.uuid() && a.same_content(b));
+    // Two primitives under one uuid are only told apart by their place.
+    in_order
+        || (!has_duplicate_uuids(a)
+            && a.iter()
+                .all(|item| find(b, item.uuid()).is_some_and(|other| item.same_content(other))))
+}
+
 /// Apply the editor's `changed` primitives onto `disk`, keeping `disk`'s
 /// order and appending primitives `disk` does not hold.
 fn merge_items<T: ContainerItem>(
@@ -143,6 +158,14 @@ impl SymbolFile {
     /// since `baseline`.
     pub fn changed_since(&self, baseline: &SymbolFile) -> Vec<Uuid> {
         changed_uuids(&self.symbols, &baseline.symbols)
+    }
+
+    /// Whether this file holds the symbols and the display name of
+    /// `baseline`, a copy an editor last loaded or saved: nobody else changed
+    /// them since. The times and the file id are not compared; a save keeps
+    /// the file's own.
+    pub fn holds_content_of(&self, baseline: &SymbolFile) -> bool {
+        self.display_name == baseline.display_name && same_items(&self.symbols, &baseline.symbols)
     }
 
     /// Merge this editor copy's changes since `baseline` into `disk`; see
@@ -194,6 +217,14 @@ impl FootprintFile {
     /// since `baseline`.
     pub fn changed_since(&self, baseline: &FootprintFile) -> Vec<Uuid> {
         changed_uuids(&self.footprints, &baseline.footprints)
+    }
+
+    /// The footprint counterpart of [`SymbolFile::holds_content_of`]. The
+    /// snap grids and embedded models are not compared either: a save merges
+    /// them differently from the footprints, so they may differ after it.
+    pub fn holds_content_of(&self, baseline: &FootprintFile) -> bool {
+        self.display_name == baseline.display_name
+            && same_items(&self.footprints, &baseline.footprints)
     }
 
     /// The footprint counterpart of [`SymbolFile::merge_into`].
@@ -267,6 +298,64 @@ mod tests {
         let mut file = SymbolFile::from_symbol(symbols[0].clone());
         file.symbols = symbols;
         file
+    }
+
+    #[test]
+    fn a_file_holds_what_its_editor_saved_into_it() {
+        let (a, b) = (symbol("A"), symbol("B"));
+        let baseline = container(vec![a.clone(), b.clone()]);
+        // The editor puts its new symbol first; the merge appends it.
+        let editor = container(vec![symbol("C"), a, b]);
+
+        let (disk, _) = editor
+            .merge_into(&baseline, baseline.clone(), Utc::now())
+            .unwrap();
+
+        assert_ne!(disk.symbols, editor.symbols, "another order");
+        assert!(disk.holds_content_of(&editor));
+        assert!(!disk.holds_content_of(&baseline));
+    }
+
+    #[test]
+    fn a_file_another_program_changed_does_not_hold_the_baseline() {
+        let (a, b) = (symbol("A"), symbol("B"));
+        let baseline = container(vec![a.clone(), b.clone()]);
+
+        let mut edited = baseline.clone();
+        edited.symbols[1].description = "theirs".into();
+        let mut renamed = baseline.clone();
+        renamed.display_name = "Theirs".into();
+        let added = container(vec![a.clone(), b, symbol("C")]);
+        let removed = container(vec![a]);
+
+        for theirs in [edited, renamed, added, removed] {
+            assert!(!theirs.holds_content_of(&baseline), "{theirs:?}");
+        }
+    }
+
+    #[test]
+    fn two_symbols_under_one_uuid_are_compared_in_their_places() {
+        let first = symbol("A");
+        let mut second = first.clone();
+        second.description = "the other one".into();
+        let baseline = container(vec![first.clone(), second.clone()]);
+
+        assert!(baseline.holds_content_of(&baseline));
+        let both_first = container(vec![first.clone(), first]);
+        assert!(!both_first.holds_content_of(&baseline));
+    }
+
+    #[test]
+    fn a_footprint_file_is_compared_less_the_markers_an_open_adds() {
+        let (on_disk, classified) = unmarked_and_classified();
+        let disk = FootprintFile::from_footprint(on_disk);
+        let mut loaded = disk.clone();
+        loaded.footprints[0] = classified;
+        assert!(disk.holds_content_of(&loaded));
+
+        let mut theirs = disk;
+        theirs.footprints[0].description = "theirs".into();
+        assert!(!theirs.holds_content_of(&loaded));
     }
 
     #[test]
