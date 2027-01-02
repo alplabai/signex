@@ -174,7 +174,9 @@ fn lane_net(app: &Signex, hit: &LaneHit) -> Option<String> {
 
 fn lane_probe_allowed(app: &Signex) -> bool {
     let state = &app.interaction_state;
-    state.current_tool == Tool::Select && state.placement.is_none() && state.editing_text.is_none()
+    state.current_tool == Tool::Select
+        && state.placement.is_none()
+        && !app.is_text_edited_on(app.sheet_in_view())
 }
 
 fn observe_timing_lane_hover(app: &mut Signex, x: f64, y: f64) {
@@ -359,5 +361,27 @@ mod tests {
         assert!(marks.lit(&b, id).is_empty());
         assert_eq!(marks.hovered_on(&a, id), Some(1));
         assert_eq!(marks.hovered_on(&b, id), None);
+    }
+
+    /// Text that waits behind a tab leaves the other sheets' lanes alone
+    /// (#4571).
+    #[test]
+    fn the_lane_probe_is_off_only_on_the_sheet_edited_in_place() {
+        let (mut app, _boot) = Signex::new();
+        let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b.snxsch"));
+        app.interaction_state.editing_text = Some(crate::app::TextEditState {
+            uuid: Uuid::from_u128(1),
+            kind: signex_types::schematic::SelectedKind::Label,
+            text: "CLK2".into(),
+            original_text: "CLK".into(),
+            world_x: 0.0,
+            world_y: 0.0,
+            sheet: Some(a.clone()),
+            placement: None,
+        });
+        app.document_state.active_path = Some(a);
+        assert!(!app.lane_probe_allowed());
+        app.document_state.active_path = Some(b);
+        assert!(app.lane_probe_allowed());
     }
 }

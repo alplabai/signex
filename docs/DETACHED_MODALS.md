@@ -218,8 +218,10 @@ first browser that has one open and no window of its own.
 ## What the lock closes
 
 A lock starting closes the command palette, context menus, the Active Bar menu,
-the grid picker, the panel list and an in-place text edit, and releases text
-focus. The lock layer sits above the non-modal chrome and below the dialogs.
+the grid picker and the panel list, and releases text focus. An in-place text
+edit ends as a click outside it does: its text is applied to its sheet as one
+undo step, and text the sheet refuses stays in the editor, with the reason in
+Messages (#4571). The lock layer sits above the non-modal chrome and below the dialogs.
 Discard All on the quit confirm discards only what the confirm listed: an edit
 made since (through any route) refreshes the confirm and keeps every recovery
 copy; the project-close confirm already re-prompts the same way. The confirm

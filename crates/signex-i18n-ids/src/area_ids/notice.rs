@@ -95,7 +95,7 @@ define_ids! {
     NOTICE_TYPED_TEXT_HELD_TITLE = "notice-typed-text-held-title";
     NOTICE_TYPED_TEXT_REFUSED = "notice-typed-text-refused";
     NOTICE_TYPED_TEXT_WAITS = "notice-typed-text-waits";
-    NOTICE_RENAME_FAILED_WHY ="notice-rename-failed-why";
+    NOTICE_RENAME_FAILED_WHY = "notice-rename-failed-why";
     NOTICE_RENAME_READ_ONLY_PARENTS = "notice-rename-read-only-parents";
     NOTICE_RENAME_REFS_FAILED = "notice-rename-refs-failed";
     NOTICE_RENAME_REFS_UNCHECKED = "notice-rename-refs-unchecked";

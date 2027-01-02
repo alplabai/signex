@@ -728,6 +728,9 @@ The last three are open to agents by the maintainer's decision (#1924):
   naming the draft, so the person's text is never committed or dropped by an agent (#2546).
   Both refuse the same way for a typed timing source draft on that sheet,
   pending or refused, in the main window's Properties or a window's (#3578).
+  It is also refused while the person has text typed in place on that sheet and
+  not entered, or while a power rail's new name typed there is still being
+  applied to the project (#4571).
   A close that leaves the tab open, because the board's sketch could not be
   applied, is refused with that reason, never reported as run, for every
   caller.

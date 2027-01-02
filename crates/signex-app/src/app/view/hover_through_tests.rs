@@ -121,6 +121,28 @@ fn no_card_is_painted_over_an_open_menu() {
     assert!(!card_shown(&app, main), "the card paints over the menu");
 }
 
+/// The card stays away from an open text editor, not from one whose text
+/// waits behind another tab (#4571).
+#[test]
+fn text_edited_on_another_sheet_leaves_the_symbol_card() {
+    let (mut app, main) = app();
+    rest_on_symbol(&mut app);
+    let shown = app.document_state.active_path.clone().expect("a sheet");
+    for (sheet, has_card) in [(shown, false), ("behind.snxsch".into(), true)] {
+        app.interaction_state.editing_text = Some(crate::app::TextEditState {
+            uuid: R6,
+            kind: signex_types::schematic::SelectedKind::SymbolValField,
+            text: "22k".into(),
+            original_text: "10k".into(),
+            world_x: 40.0,
+            world_y: 40.0,
+            sheet: Some(sheet),
+            placement: None,
+        });
+        assert_eq!(card_shown(&app, main), has_card);
+    }
+}
+
 #[test]
 fn leaving_the_canvas_clears_the_symbol_card() {
     let (mut app, main) = app();

@@ -36,7 +36,7 @@ impl Signex {
             let sheet = self.sheet_in_view().map(std::path::Path::to_path_buf)?;
             Some((sheet, item, Point::new(world.0, world.1)))
         });
-        let enabled = self.net_hover_allowed();
+        let enabled = self.net_hover_allowed(self.sheet_in_view());
         let screen = self.interaction_state.last_mouse_pos;
         self.document_view.net_nav.hover.observe(
             target,
@@ -46,10 +46,10 @@ impl Signex {
         );
     }
 
-    /// The hover card shows only with the preference on and nothing being
-    /// placed, dragged or edited in place.
-    fn net_hover_allowed(&self) -> bool {
-        net_hover_allowed(self)
+    /// The hover card on `sheet` shows only with the preference on and nothing
+    /// being placed, dragged or, on that sheet, edited in place.
+    fn net_hover_allowed(&self, sheet: Option<&std::path::Path>) -> bool {
+        net_hover_allowed(self, sheet)
     }
 
     /// The dwell timer fired: answer for the candidate once its dwell is up.
@@ -65,7 +65,7 @@ impl Signex {
         else {
             return Task::none();
         };
-        if !self.net_hover_allowed() {
+        if !self.net_hover_allowed(Some(&candidate.sheet)) {
             self.settle_hover(None);
             return Task::none();
         }
@@ -155,9 +155,9 @@ impl Signex {
     }
 }
 
-fn net_hover_allowed(app: &Signex) -> bool {
+fn net_hover_allowed(app: &Signex, sheet: Option<&std::path::Path>) -> bool {
     app.ui_state.net_hover_enabled
-        && app.interaction_state.editing_text.is_none()
+        && !app.is_text_edited_on(sheet)
         && app.interaction_state.current_tool == crate::app::Tool::Select
         && app.interaction_state.placement.is_none()
 }

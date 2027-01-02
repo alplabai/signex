@@ -55,6 +55,7 @@ impl Signex {
             self.rekey_undocked_windows(&old_path, &to);
             self.rekey_message_links(&old_path, &to);
             self.rekey_canvas_marks(&old_path, &to);
+            self.interaction_state.rekey_text_edit(&old_path, &to);
         }
         self.document_state.mark_moved_sheet(&to, moved);
         self.document_state.active_path = Some(to);

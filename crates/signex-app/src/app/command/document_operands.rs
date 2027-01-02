@@ -275,6 +275,10 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
                 entry.name
             ));
         }
+        // Or a rail's new name from there that is still being applied.
+        if app.sheets_awaiting_typed_text().contains(&tab_path) {
+            return refused(app.typed_text_held_reason(&tab_path));
+        }
         app.close_background_tab_parking_dirty(index)
     } else {
         app.close_tab_parking_dirty(index)

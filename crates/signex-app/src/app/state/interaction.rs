@@ -329,6 +329,16 @@ pub struct InteractionState {
 }
 
 impl InteractionState {
+    /// The sheet at `old` is now at `new`: text typed in place on it goes
+    /// along, or it would be dropped as typed on a closed sheet (#4571).
+    pub(crate) fn rekey_text_edit(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        if let Some(state) = self.editing_text.as_mut()
+            && state.sheet.as_deref() == Some(old)
+        {
+            state.sheet = Some(new.to_path_buf());
+        }
+    }
+
     /// The corner rule a board track run and a drag's stretched tracks bend
     /// by: the one the user picked on a board (saved across sessions), else
     /// 45° (a straight leg, then a 45° one; Caner, 2026-12-03, #3495).

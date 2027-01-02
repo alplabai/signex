@@ -4,13 +4,17 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, SelectedKind, Symbol};
+use signex_types::schematic::{
+    Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
+};
 use uuid::Uuid;
 
+use crate::app::command::enablement::is_enabled;
 use crate::app::handlers::document_files::new_project::NewProjectPlan;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::app::{EditMsg, Message, Signex, TextEditState, WindowKind};
+use crate::app::{EditMsg, InputMsg, Message, Signex, TextEditState, WindowKind};
 use crate::canvas::CanvasEvent;
+use crate::keymap::AppCommandId;
 use crate::tab_bar::TabMessage;
 use crate::task_driver::TaskDriver;
 
@@ -239,14 +243,7 @@ fn refused_text_waits_for_its_sheet_to_be_shown_again() {
 #[test]
 fn text_in_an_undocked_window_stays_until_the_quit_looks_for_it() {
     let (_dir, mut app, a, _b) = two_sheets(false);
-    tab(&mut app, TabMessage::Select(1));
-    let window = iced::window::Id::unique();
-    let kind = WindowKind::UndockedTab {
-        path: a.clone(),
-        title: "a".into(),
-    };
-    app.ui_state.windows.insert(window, kind);
-    (app.interaction_state.canvases).insert(window, crate::canvas::CanvasSlot::new());
+    let _window = undock(&mut app, &a);
     type_on(&mut app, &a);
 
     let task = app.open_path_reported(a.with_file_name("b.snxsch"));
@@ -255,6 +252,114 @@ fn text_in_an_undocked_window_stays_until_the_quit_looks_for_it() {
 
     let _task = app.handle_app_quit_requested();
     assert_applied(&app, &a);
+}
+
+/// Sheet `a` in a window of its own, `b` in view in the main one.
+fn undock(app: &mut Signex, a: &Path) -> iced::window::Id {
+    tab(app, TabMessage::Select(1));
+    let window = iced::window::Id::unique();
+    let kind = WindowKind::UndockedTab {
+        path: a.to_path_buf(),
+        title: "a".into(),
+    };
+    app.ui_state.windows.insert(window, kind);
+    (app.interaction_state.canvases).insert(window, crate::canvas::CanvasSlot::new());
+    window
+}
+
+fn press_esc(app: &mut Signex, window: Option<iced::window::Id>) {
+    app.ui_state.first_run_tour_open = false;
+    let task = app.update(Message::Input(InputMsg::EscapePressed { window }));
+    settle(app, task);
+}
+
+/// Cancelled text is not written by a later quit.
+#[test]
+fn esc_in_an_undocked_window_drops_the_text_typed_there() {
+    let (_dir, mut app, a, _b) = two_sheets(false);
+    let window = undock(&mut app, &a);
+    type_on(&mut app, &a);
+
+    press_esc(&mut app, Some(window));
+    assert_eq!(typed(&app), None, "dropped");
+
+    let _task = app.handle_app_quit_requested();
+    assert_eq!(label(&app, &a), "CLK", "nothing written");
+    assert!(!app.document_state.is_document_dirty(&a));
+}
+
+#[test]
+fn esc_leaves_the_text_typed_in_another_window() {
+    let (_dir, mut app, a, b) = two_sheets(false);
+    let window = undock(&mut app, &a);
+    let main = app.ui_state.main_window_id;
+
+    type_on(&mut app, &a);
+    press_esc(&mut app, main);
+    assert_held(&app, &a);
+
+    // The other way round: typed in the main window, Esc in the undocked one.
+    type_on(&mut app, &b);
+    press_esc(&mut app, Some(window));
+    assert_eq!(typed(&app), Some("CLK2"), "still open");
+    press_esc(&mut app, main);
+    assert_eq!(typed(&app), None, "its own window drops it");
+}
+
+#[test]
+fn a_renamed_sheet_takes_its_typed_text_along() {
+    let (dir, mut app, a, _b) = two_sheets(false);
+    type_on(&mut app, &a);
+    let moved = dir.path().join("moved.snxsch");
+
+    app.rekey_document(&a, &moved);
+
+    assert_eq!(app.sheet_of_typed_text().as_ref(), Some(&moved));
+    assert!(app.settle_text_edit_on(&moved));
+    assert_applied(&app, &moved);
+}
+
+#[test]
+fn save_as_takes_the_typed_text_along() {
+    let (dir, mut app, a, _b) = two_sheets(false);
+    type_on(&mut app, &a);
+    let saved_as = dir.path().join("saved-as.snxsch");
+
+    assert!(app.rekey_active_schematic(saved_as.clone(), |_| false));
+
+    assert_eq!(app.sheet_of_typed_text().as_ref(), Some(&saved_as));
+    assert!(app.settle_text_edit_on(&saved_as));
+    assert_applied(&app, &saved_as);
+}
+
+#[test]
+fn typed_text_alone_enables_save_all() {
+    let (_dir, mut app, a, _b) = two_sheets(false);
+    let save_all = AppCommandId::new("save_all").expect("a command id");
+    assert!(
+        !is_enabled(&save_all, &app.command_context(None)),
+        "nothing unsaved yet"
+    );
+    type_on(&mut app, &a);
+    assert!(is_enabled(&save_all, &app.command_context(None)));
+}
+
+/// Text that waits behind a tab turns the net hover off on its own sheet only.
+#[test]
+fn the_net_hover_is_off_only_on_the_sheet_edited_in_place() {
+    let (_dir, mut app, a, b) = two_sheets(true);
+    app.ui_state.net_hover_enabled = true;
+    type_on(&mut app, &a);
+    let hit = Some(SelectedItem::new(LABEL, SelectedKind::Label));
+
+    app.observe_net_hover(hit, (20.0, 100.0));
+    assert!(app.document_view.net_nav.hover.candidate.is_none(), "on a");
+
+    tab(&mut app, TabMessage::Select(1));
+    assert_held(&app, &a);
+    app.observe_net_hover(hit, (20.0, 100.0));
+    let candidate = app.document_view.net_nav.hover.candidate.as_ref();
+    assert_eq!(candidate.map(|c| &c.sheet), Some(&b), "on b");
 }
 
 /// Project `ProjectA` with the one sheet `sheet`, open and in view.
@@ -322,4 +427,16 @@ fn a_rail_name_still_being_applied_holds_what_asked() {
 
     assert_eq!(app.document_state.rail_rename.queue.len(), 1, "queued");
     assert!(app.document_view.error_notice.is_some(), "and says why");
+
+    // Asked again with the editor closed, waiting and then running.
+    assert!(!app.settle_text_edit_on(&sheet), "still queued");
+    let _read = app.start_rail_rename();
+    assert!(app.document_state.rail_rename.running.is_some(), "fixture");
+    app.document_view.error_notice = None;
+    let _task = app.handle_app_quit_requested();
+    assert!(app.ui_state.app_quit_confirm.is_none(), "the quit holds");
+    assert!(app.document_view.error_notice.is_some(), "and says why");
+
+    app.document_state.rail_rename.running = None;
+    assert!(app.settle_text_edit_on(&sheet), "done: nothing holds");
 }

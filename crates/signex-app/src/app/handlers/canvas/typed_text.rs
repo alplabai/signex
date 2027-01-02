@@ -17,7 +17,7 @@ use crate::app::handlers::dock::row_edit::row_batch_reporting;
 use crate::app::rail_rename::RailRename;
 use crate::app::runtime::designators::log_designator_refusal;
 use crate::app::state::ErrorNotice;
-use crate::app::{Signex, TextEditState};
+use crate::app::{Message, Signex, TextEditState, WindowKind};
 
 impl Signex {
     /// The sheet with text typed in place and not entered yet.
@@ -29,6 +29,29 @@ impl Signex {
     /// another window.
     pub(crate) fn has_text_typed_elsewhere(&self) -> bool {
         has_text_typed_elsewhere(self)
+    }
+
+    /// Whether the in-place editor is open on `shown`, the sheet a caller
+    /// draws or hits. Text that waits behind another tab is not (#4571).
+    pub(crate) fn is_text_edited_on(&self, shown: Option<&Path>) -> bool {
+        is_text_edited_on(self, shown)
+    }
+
+    /// Every sheet a close or a quit holds for: the one with typed text, and
+    /// those a power rail was renamed on in place and is still to be renamed.
+    pub(crate) fn sheets_awaiting_typed_text(&self) -> Vec<PathBuf> {
+        sheets_awaiting_typed_text(self)
+    }
+
+    /// Esc in `window` (`None`: the main one) ends its tool through `reset`:
+    /// the editor that window shows goes with it, and text typed on a sheet
+    /// it does not show stays.
+    pub(crate) fn reset_tool_of_window(
+        &mut self,
+        window: Option<iced::window::Id>,
+        reset: impl FnOnce(&mut Self) -> Task<Message>,
+    ) -> Task<Message> {
+        reset_tool_of_window(self, window, reset)
     }
 
     /// Another document is about to come into view: the text typed on the
@@ -109,6 +132,41 @@ fn is_typed(state: &TextEditState) -> bool {
     state.text != state.original_text
 }
 
+fn is_text_edited_on(app: &Signex, shown: Option<&Path>) -> bool {
+    (app.interaction_state.editing_text.as_ref())
+        .is_some_and(|state| state.sheet.is_none() || state.sheet.as_deref() == shown)
+}
+
+fn sheets_awaiting_typed_text(app: &Signex) -> Vec<PathBuf> {
+    let rails = app.document_state.rail_rename.sheets_typed_in_place();
+    let mut sheets: Vec<PathBuf> = (app.sheet_of_typed_text().into_iter())
+        .chain(rails.map(Path::to_path_buf))
+        .collect();
+    sheets.sort();
+    sheets.dedup();
+    sheets
+}
+
+fn reset_tool_of_window(
+    app: &mut Signex,
+    window: Option<iced::window::Id>,
+    reset: impl FnOnce(&mut Signex) -> Task<Message>,
+) -> Task<Message> {
+    let shown = match window.and_then(|id| app.ui_state.windows.get(&id)) {
+        Some(WindowKind::UndockedTab { path, .. }) => Some(path.clone()),
+        _ => app.sheet_in_view().map(Path::to_path_buf),
+    };
+    // Out of the reset's reach: the tool is one for every window, and its
+    // reset ends the editor of the main window's sheet.
+    let stays = (app.interaction_state.editing_text.take())
+        .filter(|state| is_typed(state) && state.sheet.is_some() && state.sheet != shown);
+    let task = reset(app);
+    if stays.is_some() {
+        app.interaction_state.editing_text = stays;
+    }
+    task
+}
+
 fn leave_text_edit(app: &mut Signex) {
     let edited =
         (app.interaction_state.editing_text.as_ref()).and_then(|state| state.sheet.as_deref());
@@ -136,10 +194,17 @@ fn apply_text_edit(app: &mut Signex) {
 }
 
 fn settle_text_edit_on(app: &mut Signex, sheet: &Path) -> bool {
-    if app.sheet_of_typed_text().as_deref() != Some(sheet) {
-        return true;
-    }
-    let Some((_, held)) = end_text_edit(app) else {
+    let held = if app.sheet_of_typed_text().as_deref() == Some(sheet) {
+        end_text_edit(app).map(|(_, held)| held)
+    } else {
+        None
+    };
+    // A rail's name that an earlier close or quit, or Enter, handed over.
+    let is_waiting = || {
+        let mut rails = app.document_state.rail_rename.sheets_typed_in_place();
+        rails.any(|typed_on| typed_on == sheet)
+    };
+    let Some(held) = held.or_else(|| is_waiting().then_some(TextHeld::Waits)) else {
         return true;
     };
     let detail = held.detail(sheet);
@@ -273,6 +338,10 @@ pub(super) fn land_typed_text(
 }
 
 fn land_rail_name(app: &mut Signex, rename: RailRename) -> TextLanding {
+    let rename = RailRename {
+        is_typed_in_place: true,
+        ..rename
+    };
     let (sheet, port, old) = (rename.sheet.clone(), rename.port, rename.old.clone());
     let is_same = rename.new == rename.old;
     let waiting = app.document_state.rail_rename.queue.len();

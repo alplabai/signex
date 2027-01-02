@@ -32,8 +32,8 @@ impl Signex {
     /// Hover card of a placed symbol: its designator, then value, footprint
     /// and library. Only paints after the cursor has dwelled on a Symbol hit
     /// for 700 ms, so impulsive motion does not pop it. None while text is
-    /// being edited, when no schematic is active, or when the uuid no longer
-    /// resolves (the symbol was deleted while the dwell timer ran).
+    /// being edited in this window, when no schematic is active, or when the
+    /// uuid no longer resolves (the symbol was deleted while the dwell timer ran).
     pub(in crate::app::view) fn view_hover_tooltip(
         &self,
         window_id: iced::window::Id,
@@ -46,7 +46,8 @@ fn view_hover_tooltip(app: &Signex, window_id: iced::window::Id) -> Option<Eleme
     use signex_i18n::{Localized, ids, t};
     use signex_widgets::text;
 
-    if app.interaction_state.editing_text.is_some() {
+    let shown = (app.document_state).sheet_path_for_window(window_id, &app.ui_state);
+    if app.is_text_edited_on(shown.map(std::path::PathBuf::as_path)) {
         return None;
     }
     // Mockup row 197: a badge's Alt+click menu (#3211), else the card

@@ -183,12 +183,12 @@ impl OpenDocumentKind for SheetKind {
         }
     }
 
-    /// The in-place text editor holds its text apart from its sheet (#4571).
+    /// The in-place text editor holds its text apart from its sheet, and so
+    /// does a rail's new name from it until the rename is done (#4571).
     fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
-        let Some(sheet) = app.sheet_of_typed_text() else {
-            return true;
-        };
-        !scope.covers(&app.document_state, &sheet) || app.settle_text_edit_on(&sheet)
+        (app.sheets_awaiting_typed_text().into_iter()).all(|sheet| {
+            !scope.covers(&app.document_state, &sheet) || app.settle_text_edit_on(&sheet)
+        })
     }
 
     fn begin_save(
@@ -375,6 +375,7 @@ impl OpenDocumentKind for SheetKind {
         app.rekey_zone_drafts(old, new);
         app.rekey_note_drafts(old, new);
         app.rekey_timing_drafts(old, new);
+        app.interaction_state.rekey_text_edit(old, new);
         // So does a drawing value still being typed: left at the old path, it
         // would not be committed on the sheet (#3320).
         if let Some(live) = app.document_view.live_drawing_edit.as_mut()
