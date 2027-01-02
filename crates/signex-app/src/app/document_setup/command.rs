@@ -15,6 +15,7 @@ use crate::app::design_reuse;
 use crate::app::document_ids::NoProjectNamed;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::{Message, ProjectMsg, Signex};
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -197,6 +198,9 @@ pub(crate) fn new_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
         );
         return (CommandOutcome::Ran, task);
     };
+    if let Err(why) = refuse_other_kinds_name(Path::new(name.trim())) {
+        return refused(format!("`new_schematic_sheet`: {why}"));
+    }
     let stem = match crate::app::new_project::check_name(name) {
         Ok(name) => strip_sheet_extension(name).to_string(),
         Err(_) => return refused(format!("`{name}` is not a usable sheet name")),

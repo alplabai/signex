@@ -77,6 +77,10 @@ impl OpenDocumentKind for ProjectKind {
         &["snxprj"]
     }
 
+    fn noun(&self) -> &'static str {
+        "project"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SNXPRJ_VERSION)
     }
@@ -457,10 +461,6 @@ impl RecoveryCopies for ProjectKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "project"
     }
 
     /// As the project the copy is of: its folder is the project file's.

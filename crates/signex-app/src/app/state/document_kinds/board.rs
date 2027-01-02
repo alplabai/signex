@@ -85,6 +85,10 @@ impl OpenDocumentKind for BoardKind {
         &["snxpcb"]
     }
 
+    fn noun(&self) -> &'static str {
+        "PCB"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SNXPCB_VERSION)
     }
@@ -613,10 +617,6 @@ impl RecoveryCopies for BoardKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "PCB"
     }
 
     fn read_copy(

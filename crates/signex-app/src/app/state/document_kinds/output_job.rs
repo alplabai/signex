@@ -54,6 +54,10 @@ impl OpenDocumentKind for OutputJobKind {
         &[OUTPUT_JOB_EXTENSION]
     }
 
+    fn noun(&self) -> &'static str {
+        "output job"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SNXOUT_VERSION)
     }

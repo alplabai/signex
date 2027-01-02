@@ -296,7 +296,7 @@ fn begin_sheet_save_as(
         save_as_from: (from != target).then_some(from),
         ..SaveRequest::plain(target, asked_by)
     };
-    (save_as_of(&request.target).begin)(app, request)
+    (save_as_of(&request.target)?.begin)(app, request)
 }
 
 /// Write the copy a Save As of a board makes.
@@ -562,7 +562,13 @@ fn handle_document_saved(
                 pictures: landed,
                 picture_root: &picture_root,
             };
-            project_write = (save_as_of(&path).landed)(app, copy);
+            project_write = match save_as_of(&path) {
+                Ok(kind) => (kind.landed)(app, copy),
+                Err(error) => {
+                    crate::diagnostics::log_error("[save] Save As", &error);
+                    Task::none()
+                }
+            };
         }
     }
     // A picture the sheet shows whose copy failed (a Save As included).

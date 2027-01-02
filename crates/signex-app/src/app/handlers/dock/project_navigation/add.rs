@@ -76,6 +76,9 @@ impl Signex {
         let Some(path) = path else {
             return iced::Task::none();
         };
+        if refuse_new_sheet_named_as_other_kind(self, &path) {
+            return iced::Task::none();
+        }
         // Force the .snxsch extension so users typing "Foo" don't end up
         // with a bare `Foo` file the directory probe / extension match
         // ignores.
@@ -546,6 +549,18 @@ impl Signex {
             }
         }
     }
+}
+
+/// Whether the new sheet's `path` has another kind's extension: said in the
+/// Messages panel and on a card, before anything is written.
+fn refuse_new_sheet_named_as_other_kind(app: &mut Signex, path: &std::path::Path) -> bool {
+    let Err(why) = crate::app::state::document_kinds::refuse_other_kinds_name(path) else {
+        return false;
+    };
+    crate::diagnostics::log_warning(format!("Add New Schematic refused: {why}"));
+    let detail = crate::app::state::untranslated(why);
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::create(detail));
+    true
 }
 
 /// A new sheet of a project and its entry there.

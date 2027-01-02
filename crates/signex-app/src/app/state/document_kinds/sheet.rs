@@ -107,6 +107,10 @@ impl OpenDocumentKind for SheetKind {
         &["snxsch"]
     }
 
+    fn noun(&self) -> &'static str {
+        "schematic"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SNXSCH_VERSION)
     }
@@ -655,10 +659,6 @@ impl RecoveryCopies for SheetKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "schematic"
     }
 
     fn read_copy(

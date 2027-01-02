@@ -3,7 +3,7 @@ use signex_i18n::ids;
 
 use super::super::super::*;
 use crate::app::state::document_kinds::{
-    SaveAs, SettleScope, document_kind_shown, save_as_of, settle_open_documents,
+    SaveAs, SettleScope, document_kind_shown, save_as_from, settle_open_documents,
 };
 
 impl Signex {
@@ -302,12 +302,19 @@ impl Signex {
 
 /// Ask where the sheet or board at `from_path` is saved as.
 pub(crate) fn save_as_dialog(app: &Signex, from_path: std::path::PathBuf) -> Task<Message> {
+    let kind = match save_as_from(&app.document_state, &from_path) {
+        Ok(kind) => kind,
+        Err(error) => {
+            crate::diagnostics::log_error("[save] Save As", &error);
+            return Task::none();
+        }
+    };
     let SaveAs {
         dialog_title: title,
         dialog_filter: filter,
         extension,
         ..
-    } = *save_as_of(&from_path);
+    } = *kind;
     let target = app.save_target(Some(&from_path));
     let save_as_name = target.save_as_suggested_name();
     let picker = app.ui_state.io.picker.clone();

@@ -9,7 +9,7 @@ use super::super::super::*;
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
-    SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_of,
+    SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
 
 /// Messages trims an entry to this many bytes.
@@ -590,7 +590,7 @@ fn save_sheet_as(
 ) -> Result<iced::Task<Message>> {
     app.refuse_save_while_restoring(from_path)?;
     let from = from_path.to_path_buf();
-    let kind = save_as_of(from_path);
+    let kind = save_as_from(&app.document_state, from_path)?;
     let (from_key, extension) = ((kind.key)(from.clone()), kind.extension);
     // A name typed without an extension gets its kind's, like the
     // symbol / footprint Save As; if that file exists the user was never

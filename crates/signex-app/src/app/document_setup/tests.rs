@@ -11,6 +11,7 @@ use signex_types::project::{
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::names_of_other_kinds;
 use crate::app::state::scope::CaseFold;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -214,6 +215,54 @@ fn headless_new_schematic_with_a_saved_profile_writes_its_sheet() {
     let outcome = run(&mut f.app, "new_schematic_sheet", &[]);
     assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
     assert!(f.dir.join("Sheet1.snxsch").exists());
+}
+
+/// A new sheet given another kind's name, by the command and by the file
+/// dialog: refused with the kind named, nothing written and nothing listed.
+/// An extension no kind claims is part of the name, as before.
+#[test]
+fn a_new_sheet_is_not_given_another_kinds_name() {
+    let mut f = fixture(ProjectDefaults::default());
+    let project = f.app.document_state.projects[0].id;
+    let listed = |app: &Signex| {
+        let sheets = &app.document_state.projects[0].data.sheets;
+        let names = sheets.iter().map(|sheet| sheet.filename.clone());
+        names.collect::<Vec<_>>()
+    };
+    let files = |dir: &Path| {
+        let entries = std::fs::read_dir(dir).expect("the folder");
+        let mut names: Vec<_> = entries.map(|e| e.expect("an entry").file_name()).collect();
+        names.sort();
+        names
+    };
+    let before = (listed(&f.app), files(&f.dir));
+    for (name, noun) in names_of_other_kinds("Power") {
+        let outcome = run(
+            &mut f.app,
+            "new_schematic_sheet",
+            &[&format!("name={name}")],
+        );
+        let by_command = match &outcome {
+            CommandOutcome::Disabled { reason } => {
+                signex_i18n::RenderTranslatable::render_en_us(reason)
+            }
+            other => panic!("{name}: {other:?}"),
+        };
+
+        let picked = Some(f.dir.join(&name));
+        let task = f.app.handle_add_new_schematic_picked(project, picked, None);
+        crate::app::path_ops::settle_task(&mut f.app, task);
+        let card = f.app.document_view.error_notice.take();
+        let by_dialog = card.expect("a card says why").detail_line_en_us();
+
+        for why in [by_command, by_dialog] {
+            assert!(why.contains(&name) && why.contains(noun), "{name}: {why}");
+        }
+        assert_eq!((listed(&f.app), files(&f.dir)), before, "{name}");
+    }
+    let outcome = run(&mut f.app, "new_schematic_sheet", &["name=Power.v2"]);
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+    assert!(f.dir.join("Power.v2.snxsch").exists());
 }
 
 #[test]

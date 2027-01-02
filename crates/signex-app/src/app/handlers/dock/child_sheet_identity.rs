@@ -8,7 +8,8 @@
 
 use crate::app::command::RunShown;
 use crate::app::project_sheets::ownership_reference;
-use crate::app::state::ErrorNotice;
+use crate::app::state::document_kinds::refuse_other_kinds_name;
+use crate::app::state::{ErrorNotice, untranslated};
 use signex_i18n::{Translatable, ids};
 
 use super::super::super::*;
@@ -123,6 +124,10 @@ fn commit_child_sheet_file(app: &mut Signex, id: uuid::Uuid) {
         return;
     };
     let trimmed = filename.trim();
+    if let Err(why) = refuse_other_kinds_name(std::path::Path::new(trimmed)) {
+        app.refuse_child_sheet_edit(untranslated(why));
+        return;
+    }
     // A blank reference is the engine's to refuse (it has the wording);
     // everything else must stay inside the sheet's folder first, by the
     // same resolver navigation and the netlist use.

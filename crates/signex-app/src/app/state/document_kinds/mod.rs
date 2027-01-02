@@ -62,6 +62,7 @@ mod saved_marks;
 mod saves;
 mod settle;
 mod sheet;
+mod sheet_names;
 mod spellings;
 mod status;
 mod steps;
@@ -75,12 +76,17 @@ pub(crate) use group_steps::{
 };
 pub(crate) use kept_revisions::{KeptRevisions, kept_revisions};
 pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
-pub(crate) use save_as::{AskSaveAs, LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
+pub(crate) use save_as::{
+    AskSaveAs, LandedSaveAs, SaveAs, claimed_save_as, save_as_from, save_as_of,
+};
 pub(crate) use saved_marks::{SavedMarks, saved_marks};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{
     SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
 };
+#[cfg(test)]
+pub(crate) use sheet_names::names_of_other_kinds;
+pub(crate) use sheet_names::{has_sheet_extension, refuse_other_kinds_name};
 pub(crate) use spellings::{SpellingTwins, spelling_revision, spellings_agree};
 pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
@@ -120,6 +126,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Of the kinds that claim one, at most one has a [`Self::file_reader`].
     /// Empty for a kind with no file of its own.
     fn file_extensions(&self) -> &'static [&'static str];
+
+    /// What a refusal calls a document of this kind. Kinds that claim one
+    /// extension have one name: a file name alone cannot tell them apart.
+    fn noun(&self) -> &'static str;
 
     /// The version policy of this kind's files, with the format token it
     /// claims. `None` for a kind with no file of its own. The parsers check
@@ -388,7 +398,7 @@ pub(crate) trait OpenDocumentKind: Sync {
 }
 
 /// Autosave's side of a kind that keeps recovery copies.
-pub(crate) trait RecoveryCopies: Sync {
+pub(crate) trait RecoveryCopies: OpenDocumentKind {
     /// The paths of every held document, open or parked: an earlier run's
     /// copy of any of them stays on offer.
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;
@@ -407,9 +417,6 @@ pub(crate) trait RecoveryCopies: Sync {
     /// Is the document at `path`, held or not, one of this kind? At most one
     /// kind answers yes; for a path none does, see [`copy_kind`].
     fn reads_copy_of(&self, path: &Path) -> bool;
-
-    /// What the refusal of a copy calls the document.
-    fn copy_name(&self) -> &'static str;
 
     /// The document the `bytes` of a copy hold. It is given the bytes and
     /// touches no file: a sheet that names its library symbol bodies in its

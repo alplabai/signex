@@ -9,10 +9,11 @@ use signex_commands::admission::Subject;
 use signex_i18n::MessageId;
 use signex_types::image_asset::PendingImageCopy;
 
+use super::saves::{of_claiming_kind, of_holding_kind};
 use super::{kinds_claiming, sheet};
 use crate::app::document::DocumentKey;
 use crate::app::handlers::document_files::SaveRequest;
-use crate::app::state::CommitBytes;
+use crate::app::state::{CommitBytes, DocumentState};
 use crate::app::{Message, Signex, TabKind};
 
 /// Ask where the document of a tab, at a path, is saved as.
@@ -54,7 +55,20 @@ pub(crate) fn claimed_save_as(path: &Path) -> Option<&'static SaveAs> {
     kinds_claiming(path).find_map(|kind| kind.save_as())
 }
 
-/// The Save As of a document at `path`. Any other name is a sheet's.
-pub(crate) fn save_as_of(path: &Path) -> &'static SaveAs {
-    claimed_save_as(path).unwrap_or(&sheet::SHEET_SAVE_AS)
+/// The Save As that writes a copy to `path`. A name no kind claims is a
+/// sheet's; one of a kind that is not saved this way is refused.
+pub(crate) fn save_as_of(path: &Path) -> anyhow::Result<&'static SaveAs> {
+    of_claiming_kind(path, &sheet::SHEET_SAVE_AS, |kind| kind.save_as())
+        .ok_or_else(|| no_save_as(path))
+}
+
+/// The Save As of the document held at `from`, the source of the copy: a
+/// sheet's for a held sheet, whatever its name, else as [`save_as_of`].
+pub(crate) fn save_as_from(docs: &DocumentState, from: &Path) -> anyhow::Result<&'static SaveAs> {
+    of_holding_kind(docs, from, &sheet::SHEET_SAVE_AS, |kind| kind.save_as())
+        .ok_or_else(|| no_save_as(from))
+}
+
+fn no_save_as(path: &Path) -> anyhow::Error {
+    anyhow::anyhow!("{} has no Save As of this kind", path.display())
 }

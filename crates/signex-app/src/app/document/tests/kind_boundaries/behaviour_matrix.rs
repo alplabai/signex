@@ -1,6 +1,6 @@
-//! What the person can rely on, for every kind of document: seven promises,
+//! What the person can rely on, for every kind of document: eight promises,
 //! one answer for each kind. `answer` names what holds each cell, so a kind
-//! that is added has to give its seven answers here.
+//! that is added has to give its eight answers here.
 
 use std::path::Path;
 
@@ -32,9 +32,12 @@ enum Promise {
     /// What is said to be read-only is what edits refuse. A document that
     /// takes edits but cannot be saved here is another state.
     ReadOnly,
+    /// A child sheet is not given a file name of another kind, and the
+    /// refused request changes nothing.
+    SheetFile,
 }
 
-const PROMISES: [Promise; 7] = [
+const PROMISES: [Promise; 8] = [
     Promise::SaveFails,
     Promise::Discard,
     Promise::Cancel,
@@ -42,6 +45,7 @@ const PROMISES: [Promise; 7] = [
     Promise::Rename,
     Promise::Recovery,
     Promise::ReadOnly,
+    Promise::SheetFile,
 ];
 
 /// What holds a promise for a kind.
@@ -71,6 +75,7 @@ const COPY_LANDING: &str = include_str!("copy_landing.rs");
 const DISCARDS: &str = include_str!("discarded_documents.rs");
 const PROJECT_DISCARD: &str = include_str!("../../../read_only_project_discard_tests.rs");
 const ROW_SAVES: &str = include_str!("../../../dispatch/library/datasheet_save/tests.rs");
+const SHEET_NAMES: &str = include_str!("sheet_names.rs");
 const LIBRARY_REMOVALS: &str =
     include_str!("../../../handlers/dock/project_navigation/remove_library_tests.rs");
 
@@ -83,6 +88,7 @@ fn answer(promise: Promise, doc: Doc) -> Answer {
         Promise::Rename => rename(doc),
         Promise::Recovery => recovery(doc),
         Promise::ReadOnly => read_only(doc),
+        Promise::SheetFile => sheet_file(doc),
     }
 }
 
@@ -202,6 +208,27 @@ fn read_only(doc: Doc) -> Answer {
         Doc::Notebook => Open("the document list leaves notebooks out"),
         Doc::Report => DoesNotApply("a report is generated, not read from a file"),
         Doc::Job => DoesNotApply("a job of a newer format is refused when it is read"),
+    }
+}
+
+fn sheet_file(doc: Doc) -> Answer {
+    match doc {
+        Doc::Board
+        | Doc::Symbol
+        | Doc::Footprint
+        | Doc::Diagram
+        | Doc::Project
+        | Doc::Notebook
+        | Doc::Report
+        | Doc::Job => Tested(
+            SHEET_NAMES,
+            "a_list_of_edits_with_another_kinds_name_changes_nothing",
+        ),
+        Doc::Sheet => Tested(
+            SHEET_NAMES,
+            "a_sheet_file_takes_no_extension_another_kind_claims",
+        ),
+        Doc::Row => DoesNotApply("a row has no file"),
     }
 }
 

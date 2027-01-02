@@ -10,6 +10,7 @@ use anyhow::Result;
 use super::super::super::*;
 use super::save::file_label;
 use crate::app::file_extension::has_extension;
+use crate::app::state::document_kinds::{has_sheet_extension, refuse_other_kinds_name};
 
 impl Signex {
     /// Refuse a Save As of a document of extension `ext` onto a project file
@@ -28,6 +29,11 @@ fn refuse_save_as_target(_app: &Signex, target: &Path, ext: &str) -> Result<()> 
             "that file is a project file; nothing was written: {}",
             file_label(target)
         );
+    }
+    // A sheet's refusal names the kind that has the extension.
+    if has_sheet_extension(&Path::new("sheet").with_extension(ext)) {
+        refuse_other_kinds_name(target)
+            .map_err(|why| anyhow::anyhow!("{why}; nothing was written"))?;
     }
     if !has_extension(target, ext) {
         // A dotted name ("v1.2") has an extension the app does not know.

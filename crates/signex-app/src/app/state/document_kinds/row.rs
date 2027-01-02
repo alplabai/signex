@@ -49,6 +49,10 @@ impl OpenDocumentKind for RowKind {
         &[]
     }
 
+    fn noun(&self) -> &'static str {
+        "component row"
+    }
+
     /// None: the row is saved in its library's table.
     fn format(&self) -> Option<&'static FormatVersion> {
         None
@@ -429,10 +433,6 @@ impl RecoveryCopies for RowKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         EditorAddress::is_synthetic_tab_path(path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "component row"
     }
 
     fn read_copy(

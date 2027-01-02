@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use signex_types::format::SnxSchematic;
 
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
+use crate::app::state::document_kinds::names_of_other_kinds;
 use crate::app::{FootprintDocument, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::test_scope::OwnLines;
 
@@ -77,6 +78,39 @@ fn save_as_to_a_foreign_extension_is_refused() {
         .expect_err("not a .snxsch");
     assert!(error.to_string().contains(".snxsch"), "{error}");
     assert_eq!(entries(dir.path()), before);
+}
+
+/// The refusal names the file and the kind that has the extension, writes
+/// nothing, and the project still lists the sheet under its old name.
+#[test]
+fn save_as_of_a_sheet_refuses_another_kinds_name() {
+    for has_file in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, sheet, _project) = schematic_fixture(dir.path());
+        for (name, noun) in names_of_other_kinds("copy") {
+            let target = dir.path().join(&name);
+            if has_file {
+                std::fs::write(&target, PROJECT_BYTES).unwrap();
+            }
+            let before = entries(dir.path());
+            let undo_position = app.document_state.engines[&sheet].undo_position();
+            let error = app
+                .save_active_document_as(&sheet, target.clone())
+                .expect_err(&name)
+                .to_string();
+            assert!(error.contains(&name) && error.contains(noun), "{error}");
+            assert!(error.contains("nothing was written"), "{error}");
+            assert_eq!(entries(dir.path()), before, "{name}");
+            if has_file {
+                assert_eq!(std::fs::read(&target).unwrap(), PROJECT_BYTES, "{name}");
+            }
+            assert_eq!(app.active_tab_path().as_deref(), Some(sheet.as_path()));
+            let listed = &app.document_state.projects[0].data.sheets;
+            assert_eq!(listed[0].filename, "a.snxsch", "{name}");
+            let held = &app.document_state.engines[&sheet];
+            assert_eq!(held.undo_position(), undo_position, "{name}");
+        }
+    }
 }
 
 #[test]

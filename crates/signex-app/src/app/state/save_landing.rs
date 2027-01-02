@@ -104,9 +104,17 @@ impl DocumentState {
     }
 
     /// The document at `path` landed as it was at `revision`: whether that
-    /// may leave it clean, as its kind says.
+    /// may leave it clean, as its kind says. Never for a file nothing holds
+    /// whose name is of a kind that is not saved the way a sheet is.
     pub(crate) fn save_landed(&mut self, path: &Path, revision: u64) -> bool {
-        save_landed_of(path)(self, path, revision)
+        let Some(landed) = save_landed_of(self, path) else {
+            // A sheet closed meanwhile: what a sheet's landing leaves behind
+            // with no engine.
+            self.note_documents_changed();
+            self.forget_parked_mark(path);
+            return false;
+        };
+        landed(self, path, revision)
     }
 
     /// The sheet at `path` landed as it was at `revision`. True when the

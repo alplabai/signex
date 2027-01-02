@@ -5,6 +5,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use crate::app::state::CaseFold;
+use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::state::scope::{path_is_under, path_key_with};
 
 /// Extension every sheet file keeps.
@@ -32,7 +33,8 @@ fn fold_dots(path: &Path) -> PathBuf {
 
 /// The file the dialog's `text` names: relative to `parent_dir` (the folder of
 /// the sheet carrying the symbol) unless absolute. Refused when it is empty,
-/// not a `.snxsch`, or does not resolve inside `project_dir`.
+/// has the extension of another document kind (the reason names it), is not a
+/// `.snxsch`, or does not resolve inside `project_dir`.
 pub(crate) fn resolve_new_sheet_path(
     parent_dir: &Path,
     project_dir: &Path,
@@ -44,6 +46,7 @@ pub(crate) fn resolve_new_sheet_path(
         return Err("Enter a file name".to_owned());
     }
     let typed = Path::new(text);
+    refuse_other_kinds_name(typed)?;
     let named_sheet = typed
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case(SHEET_EXTENSION))

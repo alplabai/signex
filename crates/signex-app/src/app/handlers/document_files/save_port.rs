@@ -26,7 +26,7 @@ use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::run_effect;
-use crate::app::state::document_kinds::waiting_save_of;
+use crate::app::state::document_kinds::{document_kind_at, not_saved_by_path, waiting_save_of};
 use crate::app::state::{AdmittedSave, SavePlan};
 pub(crate) use crate::app::state::{SavePlace, UnboundSave};
 use crate::app::{FileMsg, Message, Signex};
@@ -447,14 +447,22 @@ pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> T
     }
 }
 
-/// Begin the save of `path` that waited, by the kind of file it is.
+/// Begin the save of `path` that waited, by the kind of document held there,
+/// else by the kind of file it is.
 pub(crate) fn begin_again(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>> {
-    waiting_save_of(&path)(app, &path, asked_by, queued_before)
+    let Some(begin) = waiting_save_of(&app.document_state, &path) else {
+        // Closed, and saved by the write it waited for: nothing to write.
+        if queued_before.is_some() && document_kind_at(app, &path).is_none() {
+            return Ok(Task::none());
+        }
+        return Err(not_saved_by_path());
+    };
+    begin(app, &path, asked_by, queued_before)
 }
 
 /// The save queued behind a lost or overdue write is refused: said in

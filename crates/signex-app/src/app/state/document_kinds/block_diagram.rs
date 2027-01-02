@@ -81,6 +81,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         &[BLOCK_DIAGRAM_EXTENSION]
     }
 
+    fn noun(&self) -> &'static str {
+        "block diagram"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SNXBLK_VERSION)
     }

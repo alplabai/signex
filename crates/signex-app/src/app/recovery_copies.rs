@@ -414,7 +414,7 @@ fn parse_copy(document: &Path, bytes: &[u8], copy: &Path) -> Result<RestoredDocu
     let mut restored = read.map_err(|why| {
         LoadError::Invalid(format!(
             "{why}: recovery copy is not a readable {}, so autosave resumes: {}",
-            kind.copy_name(),
+            kind.noun(),
             copy.display()
         ))
     })?;

@@ -108,6 +108,10 @@ impl OpenDocumentKind for SymbolKind {
         &["snxsym"]
     }
 
+    fn noun(&self) -> &'static str {
+        "symbol"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&SYMBOL_FILE_VERSION)
     }
@@ -482,10 +486,6 @@ impl RecoveryCopies for SymbolKind {
         super::claims(self, path)
     }
 
-    fn copy_name(&self) -> &'static str {
-        "symbol"
-    }
-
     fn read_copy(
         &self,
         bytes: &[u8],
@@ -571,6 +571,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxfpt"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "footprint"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -873,10 +877,6 @@ impl RecoveryCopies for FootprintKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "footprint"
     }
 
     fn read_copy(

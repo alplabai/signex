@@ -1010,7 +1010,9 @@ place_sheet_symbol start=x,y end=x,y name=Charger file=charger.snxsch
 `start` and `end` are the two corners (on the grid, each edge at least 5.08
 mm), as for `draw_rectangle`. `file` is the child sheet's reference, relative
 to the sheet's folder: a `.snxsch` inside the project folder (a link that
-leaves it included), checked as the Create Sheet dialog checks it. It is text,
+leaves it included), checked as the Create Sheet dialog checks it. A name with
+the extension of another kind of document (`sub.snxsym`, in any letter case) is
+refused, and the reason names the kind. The operand is text,
 not a path operand: nothing is opened, created or written, so the CLI does not
 confine it, and the handler refuses any reference that leaves the project
 folder (whether a link leaves it is read off the UI thread first). A name
@@ -2035,6 +2037,8 @@ new_project_with_profile name=.. location=.. [..] [template=..]
   `"kind"` (`sheet` or `project`). A folder that is not there lists nothing;
   one that cannot be read is named in `unreadable`. `folders` is `null` for
   a scope with no folder (no project open, no user config folder).
+- `new_schematic_sheet name=..` refuses a name with the extension of another
+  kind of document (`power.snxpcb`), and names the kind.
 - `new_schematic_sheet template=..` gives the new sheet the frame and the
   circuit of the sheet template of `scope`, its parts numbered on from the
   project's designators; `new_project_with_profile template=..` starts the

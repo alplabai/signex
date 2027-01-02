@@ -36,6 +36,7 @@ mod put_back;
 mod revisions;
 mod saved_marks;
 mod saves;
+mod sheet_names;
 mod status;
 mod step_stamps;
 mod steps;

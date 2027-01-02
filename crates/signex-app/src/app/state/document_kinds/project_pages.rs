@@ -67,6 +67,10 @@ impl OpenDocumentKind for NotebookKind {
         &[NOTEBOOK_EXTENSION]
     }
 
+    fn noun(&self) -> &'static str {
+        "notebook"
+    }
+
     fn format(&self) -> Option<&'static FormatVersion> {
         Some(&NOTEBOOK_FORMAT)
     }
@@ -358,6 +362,10 @@ impl OpenDocumentKind for DesignReportKind {
     /// Claimed by the notebook too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
+    }
+
+    fn noun(&self) -> &'static str {
+        "notebook"
     }
 
     /// The notebook's: a report is saved as one.

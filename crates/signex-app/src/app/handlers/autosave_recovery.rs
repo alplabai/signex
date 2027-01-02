@@ -171,7 +171,7 @@ impl Signex {
                 let reason = format!(
                     "the recovery copy of {} holds no {}",
                     path.display(),
-                    kind.copy_name()
+                    kind.noun()
                 );
                 self.report_recovery_failure(
                     Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason),
