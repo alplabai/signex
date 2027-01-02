@@ -17,7 +17,8 @@ use crate::app::state::document_kinds::{
     SettleScope, document_kinds, follows_disk, settle_open_documents, settle_typed_drafts,
     shows_disk_follower,
 };
-use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::state::sheet_refs::file_label;
+use crate::app::state::{ErrorNotice, ProjectId, SwitchHold};
 use crate::app::{Message, Signex, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
 
@@ -101,13 +102,6 @@ impl Signex {
     /// the checkout would refuse its result and leave autosave paused.
     pub(crate) fn a_write_is_running(&self) -> bool {
         a_write_is_running(self)
-    }
-
-    /// The unsaved documents a switch of `root` puts at risk, sorted: those in
-    /// the repository, and those a project in it reaches from outside (a
-    /// `../` child sheet), which its reopen would close.
-    fn unsaved_paths_for_switch(&self, root: &Path) -> Vec<PathBuf> {
-        unsaved_paths_for_switch(self, root)
     }
 
     /// A project closed: a waiting switch or Save and switch offer that only
@@ -361,73 +355,22 @@ impl Signex {
 }
 
 fn branch_switch_block(app: &Signex, root: &Path) -> Option<SwitchBlock> {
-    let d = &app.document_state;
-    if let Some(path) = app.unsaved_paths_for_switch(root).into_iter().next() {
-        let name = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        );
-        return Some(SwitchBlock::UnsavedEdits(name));
-    }
-    let commits = &d.version_queue;
-    let committing =
-        (commits.files()).any(|file| file.root.starts_with(root) || root.starts_with(&file.root));
-    let mut projects = d.projects.iter().filter(|p| p.dir().starts_with(root));
-    let project_busy = projects.any(|project| {
-        commits.has_deferred(project.id)
-            || d.project_folder_renames.contains(&project.id)
-            || (commits.files()).any(|file| file.root == Path::new(&project.data.dir))
-    });
-    let busy = committing
-        || project_busy
-        || d.document_saves.is_any_saving()
-        || !d.pending_restores.is_empty()
-        || d.branch_switch.is_some()
-        || app.a_write_is_running();
-    busy.then_some(SwitchBlock::WorkRunning)
+    let hold = app
+        .document_state
+        .switch_hold(root, app.a_write_is_running())?;
+    Some(match hold {
+        SwitchHold::Unsaved(path) => SwitchBlock::UnsavedEdits(file_label(&path)),
+        SwitchHold::WorkRunning => SwitchBlock::WorkRunning,
+    })
 }
 
 fn a_write_is_running(app: &Signex) -> bool {
-    let d = &app.document_state;
-    !d.pending_path_ops.is_empty()
-        || !d.project_writes.is_empty()
-        || !d.new_project_writes.is_empty()
-        || !d.block_diagrams.saving.is_empty()
-        || d.notebooks.values().any(|notebook| notebook.saving)
-        || d.altium_import_running.is_some()
-        || !app.library.writes.busy_roots().is_empty()
-        || !app.library.stock_copies_in_flight.is_empty()
-        || d.save_all_probes > 0
-        || d.agent_edits.in_flight > 0
-        || app.library.import.running.is_some()
-        || d.autosave.is_restoring()
-        || (app.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing())
-}
-
-fn unsaved_paths_for_switch(app: &Signex, root: &Path) -> Vec<PathBuf> {
-    let d = &app.document_state;
-    // Under the identity rule, so another spelling of the repository's
-    // folder still finds the document (#3743).
-    let root_key = d.document_path_key(root);
-    let in_root =
-        |path: &Path| Path::new(&d.document_path_key(path)).starts_with(Path::new(&root_key));
-    let (mut paths, outside): (Vec<PathBuf>, Vec<PathBuf>) = d
-        .dirty_document_paths()
-        .into_iter()
-        .partition(|path| in_root(path));
-    if !outside.is_empty() {
-        for (index, project) in d.projects.iter().enumerate() {
-            if !in_root(project.dir()) {
-                continue;
-            }
-            let reach = d.lexical_reach_sets(project.case_fold);
-            let reached = outside.iter().filter(|path| reach.reached_by(index, path));
-            paths.extend(reached.cloned());
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    paths
+    let library = &app.library;
+    let elsewhere = !library.writes.busy_roots().is_empty()
+        || !library.stock_copies_in_flight.is_empty()
+        || library.import.running.is_some()
+        || (app.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing());
+    app.document_state.a_write_is_running(elsewhere)
 }
 
 fn forget_switch_requests_of(app: &mut Signex, closed: ProjectId) {
@@ -648,7 +591,7 @@ fn save_then_switch(app: &mut Signex) -> Task<Message> {
     };
     app.clear_save_offer();
     settle_typed_drafts(app, SettleScope::All);
-    let paths = app.unsaved_paths_for_switch(&request.root);
+    let paths = app.document_state.unsaved_for_switch(&request.root);
     if paths.is_empty() {
         return app.request_branch_switch(request);
     }

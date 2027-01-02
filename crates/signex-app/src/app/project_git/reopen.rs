@@ -142,24 +142,11 @@ impl Signex {
         let path = d.projects[index].path.clone();
         // Held since the switch started (#3076): the project stays on its
         // old content, as for unsaved edits; the lease line is in Messages.
-        if self
+        let is_leased = self
             .refuse_if_leased(&path, crate::extension::EditKind::Edit)
-            .is_some()
-        {
-            self.report_reopen_problem(
-                Translatable::new(ids::PROJECT_VCS_SWITCH_REOPEN_HELD)
-                    .arg("file", file_name(&path)),
-            );
-            return Task::none();
-        }
+            .is_some();
         let scan = self.current_close_scan(index, refs);
-        let d = &self.document_state;
-        let held = d
-            .is_document_dirty(&path)
-            .then(|| path.clone())
-            .or_else(|| scan.mine.first().cloned())
-            .or_else(|| scan.mine_rows.first().map(|row| row.library_path.clone()));
-        if let Some(file) = held {
+        if let Some(file) = (self.document_state).holds_reopen(&path, is_leased, &scan) {
             self.report_reopen_problem(
                 Translatable::new(ids::PROJECT_VCS_SWITCH_REOPEN_HELD)
                     .arg("file", file_name(&file)),
