@@ -20,7 +20,8 @@ const PROJECT: &str = "/w/foo";
 const SHEET: &str = "/w/foo/sub/a.snxsch";
 const NEW: &str = "/w/foo/sub/new.snxsch";
 
-/// The unsaved sheet [`SHEET`], which shows the picture `p.png`.
+/// The sheet [`SHEET`], read from its file and unsaved since, which shows the
+/// picture `p.png`.
 struct Scene {
     docs: DocumentState,
     lease: StepLease,
@@ -40,12 +41,15 @@ fn scene() -> Scene {
     };
     let engine = Engine::new(sheet).expect("the sheet opens");
     docs.insert_engine(SHEET.into(), engine);
+    docs.mark_installed_engine_saved(Path::new(SHEET), true);
     docs.mark_document_dirty(Path::new(SHEET));
-    Scene {
+    let scene = Scene {
         docs,
         lease: StepLease::Granted,
         asked: RefCell::default(),
-    }
+    };
+    assert!(scene.is_at_save_point() && scene.is_unsaved());
+    scene
 }
 
 fn picture(root: &str) -> PendingImageCopy {
@@ -105,6 +109,11 @@ impl Scene {
         self.docs.is_document_dirty(Path::new(SHEET))
     }
 
+    /// Whether an undo back to here would read clean.
+    fn is_at_save_point(&self) -> bool {
+        self.docs.engines[Path::new(SHEET)].is_at_save_point()
+    }
+
     fn baseline(&self) -> Option<ContentHash> {
         self.docs.document_saves.baseline(Path::new(SHEET))
     }
@@ -124,9 +133,12 @@ fn saved(landing: DocumentLanding) -> (bool, Vec<PathBuf>) {
 #[test]
 fn a_save_that_landed_as_the_sheet_is_leaves_it_clean() {
     let mut s = scene();
+    let engine = s.docs.engines.get_mut(Path::new(SHEET));
+    engine.expect("open").forget_save_point();
     let landing = s.land(written());
     assert_eq!(saved(landing), (true, vec![]));
     assert!(!s.is_unsaved());
+    assert!(s.is_at_save_point());
     assert_eq!(s.baseline(), Some(ContentHash::of(b"new")));
     assert!(s.asked.borrow().is_empty(), "no project follows it");
 }
@@ -138,7 +150,20 @@ fn a_sheet_edited_while_it_was_written_stays_unsaved() {
     let landing = s.land_at(s.revision() + 1, None, written());
     assert_eq!(saved(landing), (false, vec![]));
     assert!(s.is_unsaved());
+    assert!(!s.is_at_save_point(), "no step leads back to the file");
     assert_eq!(s.baseline(), Some(ContentHash::of(b"new")));
+}
+
+/// Should the mark have been cleared during the write, the landing of an older
+/// snapshot sets it again.
+#[test]
+fn the_landing_of_an_older_snapshot_marks_a_clean_sheet_unsaved_again() {
+    let mut s = scene();
+    s.docs.mark_document_clean(Path::new(SHEET));
+    assert!(!s.is_unsaved());
+    let landing = s.land_at(s.revision() + 1, None, written());
+    assert_eq!(saved(landing), (false, vec![]));
+    assert!(s.is_unsaved());
 }
 
 /// It is what was written, so its history records it; it is no saved work
@@ -202,6 +227,7 @@ fn a_save_that_did_not_land_changes_neither_the_mark_nor_the_comparison() {
         };
         assert!(unwritten.is_empty());
         assert!(s.is_unsaved());
+        assert!(s.is_at_save_point(), "the file is as it was");
         assert_eq!(s.baseline(), None);
         assert!((s.docs.document_saves.failure(Path::new(SHEET))).is_some());
     }

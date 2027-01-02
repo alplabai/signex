@@ -33,7 +33,10 @@ fn scene() -> Scene {
     bound_project(&mut app, dir.path());
     let id = app.document_state.projects[0].id;
     let file = app.document_state.projects[0].path.clone();
+    // Known as its file holds it, and changed since.
+    app.document_state.mark_document_clean(&file);
     app.document_state.mark_document_dirty(&file);
+    assert!(app.document_state.has_project_saved_state(&file));
     Scene { app, id, file, dir }
 }
 
@@ -266,4 +269,6 @@ fn a_drifted_file_keeps_the_project_unsaved_for_that_reason() {
     assert!(landing.unmade.is_none());
     assert!(s.failure().expect("kept").contains("changed on disk"));
     assert!(s.app.document_state.is_document_dirty(&s.file));
+    let is_file_known = s.app.document_state.has_project_saved_state(&s.file);
+    assert!(!is_file_known, "no undo reads clean any more");
 }

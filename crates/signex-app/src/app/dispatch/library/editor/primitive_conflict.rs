@@ -39,7 +39,7 @@ impl Signex {
     /// A container save stopped because another writer changed a primitive
     /// this editor changed too. Nothing was written: the draft stays
     /// modified, the failure reaches Messages and the save ledger, and the
-    /// card asks, as for a sheet (`handle_save_found_disk_drift`).
+    /// card asks, as for a sheet (`say_disk_drift`).
     pub(super) fn stop_primitive_save_for_conflict(
         &mut self,
         path: &std::path::Path,
