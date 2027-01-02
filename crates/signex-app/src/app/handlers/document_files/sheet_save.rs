@@ -8,17 +8,15 @@ use std::path::Path;
 use anyhow::Result;
 use iced::Task;
 
-use super::save_port::{
-    SheetSave, StoreSave, no_store, save_queued, save_waits_for_bind, verify_after_lost,
-};
+use super::save_port::{SheetSave, StoreSave, no_store};
+use super::save_step::{carry_out, left_folders};
 use crate::app::document_lease::LeaseHook;
 use crate::app::engine_ids::app_ids;
-use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::images::CopiesFor;
 use crate::app::images::reencode::Reencode;
 use crate::app::project_bodies::say_bodies_collision;
 use crate::app::state::{
-    PlannedSheetSave, SaveAnswers, SaveRequest, SheetSaveStep, SheetSaveWrite, StepLease,
+    PlannedSheetSave, SaveAnswers, SaveRequest, SheetSaveWrite, StepLease, StoreAnswers,
 };
 use crate::app::{DocumentState, Message, Signex};
 use crate::extension::EditKind;
@@ -32,34 +30,24 @@ pub(crate) fn begin_sheet_save(app: &mut Signex, request: SaveRequest) -> Result
     if let Some(collision) = collision {
         say_bodies_collision(app, &source, collision.body_ref);
     }
-    match next? {
-        SheetSaveStep::AsksTheFolder => Ok(app.probe_dir_case_if_unknown(&target)),
-        SheetSaveStep::NothingToWrite => Ok(Task::none()),
-        SheetSaveStep::Queued => Ok(save_queued(&target)),
-        SheetSaveStep::WaitsForBind => Ok(save_waits_for_bind(&target)),
-        SheetSaveStep::ReadFirst(save) => {
-            let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-            verify_after_lost(&target, StoreSave::new(ports, *save))
-        }
-        SheetSaveStep::Write(write) => write_sheet(app, *write),
-    }
+    carry_out(app, &target, next?, write_sheet)
 }
 
 /// The core's next step of `request`, its questions answered: the folders a
 /// rename left on the disk, the store, the running binds, the lease hook.
 fn plan_sheet_save(app: &mut Signex, request: SaveRequest) -> PlannedSheetSave {
-    let left = |path: &Path| folder_moved_away(app, path).cloned();
-    let (left_source, left_target) = (left(request.source()), left(&request.target));
+    let left = left_folders(app, &request);
     let binds = &app.agent.journal_binds_running;
     let hook = LeaseHook::new(&app.extensions, &app.library, &app.ui_state.i18n);
     let lease = |docs: &DocumentState, path: &Path| {
         StepLease::of((hook.lease_refusal_line(docs, path, EditKind::Edit)).is_none())
     };
     let answers = SaveAnswers {
-        has_store: app.effect_ports.is_some(),
-        is_binding: &|project| binds.contains(&project),
-        left_source,
-        left_target,
+        store: StoreAnswers {
+            has_store: app.effect_ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        left,
         lease: &lease,
         ids: &mut app_ids(),
         measure: &mut live_extent_measure(),

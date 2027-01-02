@@ -13,12 +13,10 @@ use anyhow::Result;
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::save_port::{SaveRoute, SheetSave};
-use super::save_start::may_save_start;
+use super::board_save::begin_board_save;
 use super::sheet_save::begin_sheet_save;
-use crate::app::path_ops::PathOpId;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
-use crate::app::state::{SaveEnd, SaveRequest, SaveTurn, save_order};
+use crate::app::state::{SaveEnd, SaveRequest, SaveTurn};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
 
@@ -87,19 +85,6 @@ impl Signex {
     #[cfg(test)]
     pub(crate) fn begin_pcb_save(&mut self, path: PathBuf) -> Result<Option<Task<Message>>> {
         self.begin_pcb_save_asked(path, self.window_subject())
-    }
-
-    /// [`Self::begin_pcb_save_asked`] of a save that was queued behind a
-    /// store write while path operation ids below `queued_before` were
-    /// pending: an operation registered after it waits for it instead of
-    /// refusing it (write-ledger M1).
-    pub(crate) fn begin_pcb_save_queued(
-        &mut self,
-        path: PathBuf,
-        asked_by: Subject,
-        queued_before: PathOpId,
-    ) -> Result<Option<Task<Message>>> {
-        begin_pcb_save_queued(self, path, asked_by, queued_before)
     }
 
     /// The PCB twin of [`Self::begin_schematic_save_unchecked`].
@@ -245,88 +230,17 @@ fn begin_sheet_save_as(
     (save_as_of(&request.target)?.begin)(app, request)
 }
 
-/// Write the copy a Save As of a board makes.
-pub(crate) fn begin_board_save_as(app: &mut Signex, request: SaveRequest) -> Result<Task<Message>> {
-    let begun = begin_pcb_save_checked(app, request)?;
-    Ok(begun.unwrap_or_else(Task::none))
-}
-
-/// Refuse a board's save while something moves either of its files: a rename or
-/// delete that would recreate one or lose these bytes (#859), a project
-/// folder's move, or a checkout the write would race.
-fn refuse_while_files_move(
-    app: &mut Signex,
-    source: &std::path::Path,
-    target: &std::path::Path,
-    queued_before: Option<PathOpId>,
-) -> Result<()> {
-    for path in [source, target] {
-        may_save_start(app, path, save_order::SHEET, queued_before)?;
-    }
-    Ok(())
-}
-
 fn begin_pcb_save_asked(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,
 ) -> Result<Option<Task<Message>>> {
-    begin_pcb_save_checked(app, SaveRequest::plain(path, asked_by, SaveTurn::Direct))
-}
-
-fn begin_pcb_save_queued(
-    app: &mut Signex,
-    path: PathBuf,
-    asked_by: Subject,
-    queued_before: PathOpId,
-) -> Result<Option<Task<Message>>> {
-    let request = SaveRequest::plain(path, asked_by, SaveTurn::Queued(queued_before));
-    begin_pcb_save_checked(app, request)
+    begin_board_save(app, SaveRequest::plain(path, asked_by, SaveTurn::Direct))
 }
 
 fn begin_pcb_save_unchecked(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
     let person = app.window_subject();
-    begin_pcb_save_checked(app, SaveRequest::overwriting(path, person))
-}
-
-fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Option<Task<Message>>> {
-    let SaveRequest {
-        target,
-        save_as_from,
-        check,
-        asked_by,
-        turn,
-    } = request;
-    let is_save_as = save_as_from.is_some();
-    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
-    refuse_while_files_move(app, &source, &target, turn.queued_before())?;
-    if !app.document_state.holds_pcb(&source) {
-        anyhow::bail!("no open PCB at {}", source.display());
-    }
-    if !is_save_as && !app.document_state.is_document_dirty(&source) {
-        return Ok(None);
-    }
-    // Refused before it waits for a bind or a running write.
-    app.document_state.saveable_board(&source)?;
-    let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
-        SaveRoute::Store(store) => *store,
-        SaveRoute::Held(task) => return Ok(Some(task)),
-    };
-    let is_copy = is_save_as && !app.is_same_document_file(&source, &target);
-    let docs = &app.document_state;
-    let expect = docs.save_expectation(check, &target, is_save_as);
-    let save = SheetSave {
-        // A copy gets an id of its own (#2172).
-        bytes: docs.encode_board(&source, is_copy.then(crate::app::engine_ids::next_app_id))?,
-        revision: docs.pcb_revisions.get(&source).copied().unwrap_or(0),
-        recorded: docs.recorded_version(expect, &source),
-        expect,
-        save_as_from,
-        // A board has no pictures to copy, so nothing is re-encoded.
-        reencode: None,
-        target,
-    };
-    Ok(Some(app.begin_store_write(store, save)))
+    begin_board_save(app, SaveRequest::overwriting(path, person))
 }
 
 fn handle_document_saved(
