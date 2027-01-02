@@ -37,6 +37,9 @@ impl SettleFor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettleScope {
     All,
+    /// Those that may close with the project
+    /// ([`DocumentState::may_close_with`]), before it is closed for good or
+    /// to be opened again.
     Project(ProjectId),
 }
 
@@ -45,9 +48,7 @@ impl SettleScope {
     pub(super) fn covers(self, docs: &DocumentState, path: &Path) -> bool {
         match self {
             Self::All => true,
-            Self::Project(id) => {
-                (docs.document_project(path)).is_some_and(|project| project.id == id)
-            }
+            Self::Project(id) => docs.may_close_with(path, id),
         }
     }
 }

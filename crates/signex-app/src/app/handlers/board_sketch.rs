@@ -769,6 +769,10 @@ mod grid_tests;
 mod guide_tests;
 
 #[cfg(test)]
+#[path = "board_sketch_unlisted_board_tests.rs"]
+mod unlisted_board_tests;
+
+#[cfg(test)]
 #[path = "board_sketch_guide_canvas_tests.rs"]
 mod guide_canvas_tests;
 
