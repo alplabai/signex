@@ -573,6 +573,45 @@ fn a_narrow_message_cell_puts_the_link_under_the_text() {
     assert!(link.x + link.width <= time.x + 1.0, "{link:?} {time:?}");
 }
 
+/// #4108: in a narrow dock a long sheet name is cut at the Document
+/// column's edge, and hovering it shows the whole name.
+#[test]
+fn a_cut_document_name_shows_in_full_on_hover() {
+    let name = "sensor-node-power-stage-and-battery-charger.snxsch";
+    let mut ctx = toolbar_ctx();
+    ctx.diagnostics = vec![entry_at(
+        1,
+        "Symbol R3 elsewhere",
+        &format!("/w/p/{name}"),
+        None,
+    )];
+    let narrow = iced::Size::new(450.0, 600.0);
+    let laid = lay_out_texts(view_messages(&ctx), narrow);
+    let at = |label: &str| crate::layout_probe::find(&laid, label).bounds;
+    let (drawn, source) = (at(name), at("SOURCE"));
+    let whole = crate::layout_probe::natural::<PanelMsg>(
+        text(UserText::new(name))
+            .size(TS.body)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT,
+            ))
+            .boxed(),
+        name,
+    );
+    assert!(
+        drawn.x + whole.width > source.x,
+        "the name is cut at the column's edge: {drawn:?} whole {whole:?} SOURCE {source:?}"
+    );
+    let mut capture = crate::layout_probe::Capture::new(view_messages(&ctx), narrow);
+    let _moved = capture.move_to(iced::Point::new(drawn.x + 4.0, drawn.center_y()));
+    let hint: Vec<String> = capture
+        .overlay_texts()
+        .into_iter()
+        .map(|t| plain(&t.text))
+        .collect();
+    assert!(hint.iter().any(|t| t == name), "{hint:#?}");
+}
+
 /// #3995, mockup row 86: the sheet name is mono at full ink, the source in
 /// muted ink.
 #[test]
