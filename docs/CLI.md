@@ -883,10 +883,13 @@ netlist's own connectivity and by the bus analysis (`signex_net::placement_inten
   caller's own T.
 
 There is no `dry_run` for these commands, and they answer `ran`.
-`place_junction` on a point that already has a junction also answers `ran`
-and adds nothing: its Messages line names the junction that is there, no
-undo step is made and the sheet is not marked changed, so an `apply_edits`
-list applies its other items (#4059). The
+`place_junction` on a point that already has a junction adds nothing and
+answers the junction that is there, `{"id": "<uuid>", "kind": "junction",
+"added": false, "changed": false}`, alone and as its item of an
+`apply_edits` list's `results`; a junction it adds answers `ran` (`null` in
+`results`), so a caller tells the two apart. Its Messages line names the
+junction too, no undo step is made and the sheet is not marked changed, so
+an `apply_edits` list applies its other items (#4059). The
 other refusals of `place_junction` stay. The
 pin-reference placements that are join-checked are the wire, the label, the
 power port, the junction and the no-connect.

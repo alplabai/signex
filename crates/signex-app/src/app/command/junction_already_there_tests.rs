@@ -1,6 +1,7 @@
 //! #4059: `place_junction` on a point that already has a junction runs
-//! without a change and names the junction, so an edit list keeps its other
-//! items. Its other refusals stay.
+//! without a change and answers the junction that is there with
+//! `added: false`, so an edit list keeps its other items and a caller can
+//! tell it from a junction that was added. Its other refusals stay.
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
@@ -31,6 +32,11 @@ fn the_junction(app: &Signex) -> uuid::Uuid {
     sheet.junctions[0].uuid
 }
 
+/// The answer of a junction asked for where `id` already is.
+fn already_there(id: uuid::Uuid) -> Value {
+    json!({"id": id.to_string(), "kind": "junction", "added": false, "changed": false})
+}
+
 /// What a no-change run must leave alone: the revision, the undo position,
 /// the dirty flag and every object on the sheet.
 fn state(app: &Signex) -> (u64, usize, bool, String) {
@@ -57,13 +63,13 @@ fn apply(app: &mut Signex, edits: Value) -> CommandOutcome {
 }
 
 #[test]
-fn a_junction_on_an_existing_junction_runs_and_changes_nothing() {
+fn a_junction_on_an_existing_junction_answers_its_id_and_changes_nothing() {
     let caught = OwnLines::begin();
     let mut app = app();
     let id = the_junction(&app);
     let before = state(&app);
     let outcome = run(&mut app, "place_junction", &["at=10,0".to_string()]);
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_eq!(outcome, CommandOutcome::Answered(already_there(id)));
     assert_eq!(state(&app), before, "no junction, undo step or dirty flag");
     assert_eq!(the_junction(&app), id, "still the one junction");
     let id_text = id.to_string();
@@ -73,8 +79,18 @@ fn a_junction_on_an_existing_junction_runs_and_changes_nothing() {
             .iter()
             .any(|entry| entry.message.contains(&id_text)
                 && entry.message.contains("nothing was added")),
-        "the answer names junction {id_text}"
+        "the Messages line names junction {id_text}"
     );
+}
+
+/// A junction that is added only runs, so the answer tells the two apart.
+#[test]
+fn a_junction_that_is_added_answers_no_id() {
+    let mut app = app();
+    let outcome = run(&mut app, "place_junction", &["at=10,5".to_string()]);
+    assert_eq!(outcome, CommandOutcome::Ran);
+    let sheet = app.document_state.engines[&path(FILE)].document();
+    assert_eq!(sheet.junctions.len(), 2, "the junction was added");
 }
 
 #[test]
@@ -94,10 +110,10 @@ fn an_edit_list_with_an_existing_junction_applies_its_other_items() {
             {"id": "place_wire", "args": {"start": [60, 90], "end": [64, 90], "allow_open": true}},
         ]),
     );
-    assert!(
-        matches!(outcome, CommandOutcome::Answered(_)),
-        "the list ran: {outcome:?}"
-    );
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("the list did not run: {outcome:?}");
+    };
+    assert_eq!(answer["results"][1], already_there(id), "{answer}");
     let engine = &app.document_state.engines[&path(FILE)];
     assert_eq!(engine.document().wires.len(), wires_before + 2);
     assert_eq!(the_junction(&app), id, "no second junction");
@@ -106,6 +122,28 @@ fn an_edit_list_with_an_existing_junction_applies_its_other_items() {
         undo_before + 1,
         "the list is one undo step"
     );
+}
+
+/// In a list, an added junction's result has no id, unlike one already there.
+#[test]
+fn an_edit_list_tells_an_added_junction_from_one_already_there() {
+    let mut app = app();
+    let id = the_junction(&app);
+    let outcome = apply(
+        &mut app,
+        json!([
+            {"id": "place_junction", "args": {"at": [10, 5]}},
+            {"id": "place_junction", "args": {"at": [10, 0]}},
+        ]),
+    );
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("the list did not run: {outcome:?}");
+    };
+    let results = &answer["results"];
+    assert!(results[0].get("id").is_none(), "{answer}");
+    assert_eq!(results[1], already_there(id), "{answer}");
+    let sheet = app.document_state.engines[&path(FILE)].document();
+    assert_eq!(sheet.junctions.len(), 2, "one junction was added");
 }
 
 #[test]
