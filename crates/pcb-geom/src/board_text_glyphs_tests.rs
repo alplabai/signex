@@ -446,6 +446,45 @@ fn a_pass_parses_each_face_once_for_its_strings() {
     assert_eq!(parsed.parsed(), 2);
 }
 
+/// #4581: a board draw takes from the pass's budget what a counted draw
+/// is charged: drawn, a missing character, an empty string, a size that
+/// does not fit, a string too long for the whole budget, and one too
+/// complex for a short budget.
+#[test]
+fn a_board_draw_is_charged_as_a_counted_draw() {
+    let face = face();
+    let at = |content: &str, size_mm: f64| GlyphSource {
+        content: content.into(),
+        family: "Roboto".into(),
+        bold: false,
+        italic: false,
+        size_mm,
+    };
+    let (_, walked) = crate::draw_glyphs_counted(ROBOTO, 0, at("OO", 1.0), MAX_GLYPH_POINTS);
+    let whole = MAX_BOARD_GLYPH_POINTS;
+    // 600 characters: past the most a board string is drawn with.
+    let long = "O".repeat(600);
+    let cases = [
+        (at("OO", 1.0), whole),
+        (at("O\u{4E2D}", 1.0), whole),
+        (at("", 1.0), whole),
+        (at("O", 0.0), whole),
+        (at(&long, 1.0), whole),
+        (at("OO", 1.0), walked - 1),
+    ];
+    for (source, budget) in cases {
+        let (mut parsed, mut left) = (ParsedFaces::default(), budget);
+        draw_within(&face, &mut parsed, source.clone(), &mut left);
+        let (_, charged) = crate::draw_glyphs_counted(ROBOTO, 0, source.clone(), budget);
+        assert_eq!(
+            budget - left,
+            charged,
+            "{:?} within {budget}",
+            source.content
+        );
+    }
+}
+
 /// #4497 review: between a TrueType face and a CFF one of the same slant
 /// and weight (both upright, 400), the TrueType one is picked, in either
 /// order, as it was before CFF outlines were drawn; a CFF face alone is

@@ -164,37 +164,71 @@ fn a_string_past_the_bound_is_refused() {
     );
 }
 
-/// #4581: a counted draw gives the same glyphs as [`draw_glyphs`] and the
-/// points it walked, which are at least the points its regions keep.
+/// #4581: a counted draw gives the glyphs [`draw_glyphs`] gives and the
+/// points it walked, which are at least the points its regions keep; a
+/// string lacking a character is a miss, charged nothing.
 #[test]
 fn a_counted_draw_says_the_points_it_walked() {
-    let (glyphs, walked) =
-        draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS).expect("drawn");
-    let plain = drawn("OO", 1.0);
-    assert_eq!(glyphs.regions.len(), plain.regions.len());
-    assert!((glyphs.width_mm - plain.width_mm).abs() < 1e-12);
-    let face = crate::font_face::parse_face(ROBOTO, 0).expect("a font");
-    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
-    let within = draw_glyphs_within(&face, &outlines, source("OO", 1.0), MAX_GLYPH_POINTS);
-    assert_eq!(within.expect("drawn").1, walked);
+    let (glyphs, walked) = draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS);
+    let glyphs = glyphs.expect("drawn");
+    assert_eq!(glyphs, drawn("OO", 1.0));
     let kept: usize = (glyphs.regions.iter())
         .map(|r| r.outline.len() + r.holes.iter().map(Vec::len).sum::<usize>())
         .sum();
     assert!(walked >= kept, "walked {walked}, kept {kept}");
+    let (missed, charged) =
+        draw_glyphs_counted(ROBOTO, 0, source("O\u{4E2D}", 1.0), MAX_GLYPH_POINTS);
+    let missed = missed.expect("a miss is drawn as one");
+    assert!(missed.miss.is_some() && missed.regions.is_empty());
+    assert_eq!(charged, 0);
 }
 
-/// A counted draw is refused past the points it is given, and a string
-/// lacking a character draws nothing, walks nothing and says so.
+/// A counted draw refused past the points it is given, or for a string
+/// too long, is charged all it was given; bytes that are no font, nothing.
 #[test]
-fn a_counted_draw_keeps_to_its_points_and_walks_no_missing_string() {
-    let (_, walked) =
-        draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS).expect("drawn");
-    let refused = draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), walked - 1);
-    assert_eq!(refused.err(), Some(GlyphFault::TooComplex));
-    let (missed, walked) =
-        draw_glyphs_counted(ROBOTO, 0, source("O\u{4E2D}", 1.0), MAX_GLYPH_POINTS)
-            .expect("a miss is drawn as one");
-    assert!(missed.miss.is_some());
-    assert!(missed.regions.is_empty());
-    assert_eq!(walked, 0);
+fn a_refused_counted_draw_is_charged_its_bound() {
+    let (_, walked) = draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS);
+    let (refused, charged) = draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), walked - 1);
+    assert_eq!(
+        (refused.err(), charged),
+        (Some(GlyphFault::TooComplex), walked - 1)
+    );
+    let long = "O".repeat(MAX_GLYPH_CHARS + 1);
+    let (refused, charged) = draw_glyphs_counted(ROBOTO, 0, source(&long, 1.0), usize::MAX);
+    assert_eq!(
+        (refused.err(), charged),
+        (Some(GlyphFault::TooComplex), MAX_GLYPH_POINTS)
+    );
+    let (refused, charged) = draw_glyphs_counted(b"not a font", 0, source("O", 1.0), 100);
+    assert_eq!((refused.err(), charged), (Some(GlyphFault::NotAFont), 0));
+}
+
+/// Each refusal is charged as the board charges it: nothing when no glyph
+/// was walked, else the whole bound, at most [`MAX_GLYPH_POINTS`].
+#[test]
+fn each_refusal_is_charged_by_its_kind() {
+    let none = [
+        GlyphFault::MissingCharacters(vec!['x']),
+        GlyphFault::NoOutlines,
+        GlyphFault::Cff2Outlines,
+        GlyphFault::CffTooLarge,
+    ];
+    for fault in none {
+        assert_eq!(glyph_charge(&fault, 1000), 0, "{fault:?}");
+    }
+    let whole = [
+        GlyphFault::NotAFont,
+        GlyphFault::AccentedGlyph,
+        GlyphFault::MalformedOutline,
+        GlyphFault::Unrepresentable(GeomError::Unrepresentable("text.size")),
+        GlyphFault::TooComplex,
+    ];
+    for fault in whole {
+        assert_eq!(glyph_charge(&fault, 1000), 1000, "{fault:?}");
+        assert_eq!(
+            glyph_charge(&fault, usize::MAX),
+            MAX_GLYPH_POINTS,
+            "{fault:?}"
+        );
+    }
 }

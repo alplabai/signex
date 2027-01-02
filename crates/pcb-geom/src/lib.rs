@@ -210,7 +210,7 @@ pub use track_follow::{
 pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rotation_deg};
 pub use truetype_glyphs::{
     GLYPH_TOLERANCE_MM, GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs,
-    draw_glyphs_counted,
+    draw_glyphs_counted, glyph_charge,
 };
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;

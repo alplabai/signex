@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::glyph_parts::FaceOutlines;
 use crate::text::{BoardTextField, property_index};
 use crate::truetype_glyphs::{
-    GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within,
+    GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within, glyph_charge,
 };
 
 /// The face a string's glyphs are drawn from: its family, case and outer
@@ -390,23 +390,14 @@ fn draw_within<'a>(
             glyphs.drawn_from = Some(face.id.clone());
             Drawn::Glyphs(Arc::new(glyphs))
         }
-        Err(GlyphFault::TooComplex) if short => {
-            *points_left = 0;
-            Drawn::Owed
-        }
-        // Refused before any glyph was walked (the cap height's "H" is
-        // walked once, when the face is read): nothing to charge.
-        Err(
-            fault @ (GlyphFault::MissingCharacters(_)
-            | GlyphFault::NoOutlines
-            | GlyphFault::Cff2Outlines
-            | GlyphFault::CffTooLarge),
-        ) => Drawn::Refused(fault),
-        // A refused text may have walked up to its bound: it is charged the
-        // whole of it.
+        // Charged as [`crate::draw_glyphs_counted`] charges it (#4581). Too
+        // complex for a short budget, it takes all that is left.
         Err(fault) => {
-            *points_left = points_left.saturating_sub(MAX_GLYPH_POINTS);
-            Drawn::Refused(fault)
+            *points_left = points_left.saturating_sub(glyph_charge(&fault, *points_left));
+            match fault {
+                GlyphFault::TooComplex if short => Drawn::Owed,
+                fault => Drawn::Refused(fault),
+            }
         }
     }
 }

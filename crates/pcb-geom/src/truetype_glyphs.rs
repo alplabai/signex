@@ -118,31 +118,62 @@ pub fn draw_glyphs(
     face_index: u32,
     source: GlyphSource,
 ) -> Result<DrawnGlyphs, GlyphFault> {
-    draw_glyphs_counted(font, face_index, source, MAX_GLYPH_POINTS).map(|(glyphs, _)| glyphs)
+    draw_glyphs_counted(font, face_index, source, MAX_GLYPH_POINTS).0
 }
 
 /// [`draw_glyphs`] walking at most `max_points` outline points (and never
-/// more than [`MAX_GLYPH_POINTS`]), with the points it walked (#4581): the
-/// work done, which a caller bounding many draws charges, not the points
-/// the filled regions keep. A string that lacks a character walks none. A
-/// string past the bound is refused ([`GlyphFault::TooComplex`]) at the
-/// glyph that passes it, so a caller charges it the whole bound.
+/// more than [`MAX_GLYPH_POINTS`]), with the points it is charged (#4581):
+/// what a board's strings are charged against [`MAX_BOARD_GLYPH_POINTS`],
+/// for the work done, not the points the filled regions keep.
+///
+/// | The draw | Charged |
+/// |---|---|
+/// | drawn | the points it walked |
+/// | a face that does not read (not a font, no outlines, CFF2, a CFF table past its bounds) | 0: a board reads a face once |
+/// | a character the face lacks (drawn as a miss) | 0 |
+/// | any other refusal | [`glyph_charge`] |
 pub fn draw_glyphs_counted(
     font: &[u8],
     face_index: u32,
     source: GlyphSource,
     max_points: usize,
-) -> Result<(DrawnGlyphs, usize), GlyphFault> {
+) -> (Result<DrawnGlyphs, GlyphFault>, usize) {
     // One string: its face's outlines are read for it. A board's strings
     // share one read per face ([`crate::FaceBytes`]).
-    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
-    let outlines = FaceOutlines::read(&face)?;
+    let Some(face) = crate::font_face::parse_face(font, face_index) else {
+        return (Err(GlyphFault::NotAFont), 0);
+    };
+    let outlines = match FaceOutlines::read(&face) {
+        Ok(outlines) => outlines,
+        Err(fault) => return (Err(fault), 0),
+    };
     match draw_in(&face, &outlines, source.clone(), max_points) {
-        Err(GlyphFault::MissingCharacters(chars)) => Ok((
-            DrawnGlyphs::missed(source, GlyphMiss::MissingCharacters(chars)),
-            0,
-        )),
-        drawn => drawn,
+        Ok((glyphs, points)) => (Ok(glyphs), points),
+        Err(GlyphFault::MissingCharacters(chars)) => {
+            let missed = DrawnGlyphs::missed(source, GlyphMiss::MissingCharacters(chars));
+            (Ok(missed), 0)
+        }
+        Err(fault) => {
+            let charged = glyph_charge(&fault, max_points);
+            (Err(fault), charged)
+        }
+    }
+}
+
+/// The outline points a string refused with `fault`, drawn within
+/// `max_points`, is charged. Refused before any glyph was walked (a
+/// character the face lacks, no outlines, CFF2, a CFF table past its
+/// bounds): 0. Any other refusal may have walked up to its bound, or was
+/// refused before the walk by a test the walk would also fail (a string
+/// longer than a board string is drawn from, a size that does not fit):
+/// the whole bound, `max_points` but at most [`MAX_GLYPH_POINTS`].
+pub fn glyph_charge(fault: &GlyphFault, max_points: usize) -> usize {
+    match fault {
+        GlyphFault::MissingCharacters(_)
+        | GlyphFault::NoOutlines
+        | GlyphFault::Cff2Outlines
+        | GlyphFault::CffTooLarge => 0,
+        _ => max_points.min(MAX_GLYPH_POINTS),
     }
 }
 
