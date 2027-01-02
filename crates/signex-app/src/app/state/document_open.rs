@@ -116,6 +116,44 @@ pub(crate) enum DiagramOpen {
     Read,
 }
 
+/// The ways of opening that put another document in the main slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DocumentSwitch {
+    /// The tab of a symbol or footprint that is not in front.
+    PrimitiveTab,
+    /// The unsaved symbol or footprint held from a closed tab.
+    HeldPrimitive,
+    /// Any file that is read first.
+    Read,
+    /// A sheet that is held already.
+    HeldSheet,
+    /// The sheet of an ERC finding.
+    ErcSheet,
+    /// A component row, with a tab or without.
+    Row,
+    LibraryBrowser,
+}
+
+/// Whether `switch` may be done. While an action runs inside an undocked
+/// window, that window's canvas is in the main slot, so a switch would load
+/// another document into it while the window keeps its own path. Only some
+/// ways of opening are refused for that.
+pub(crate) fn may_switch_document(switch: DocumentSwitch, in_undocked_window: bool) -> Result<()> {
+    let what = match switch {
+        DocumentSwitch::PrimitiveTab => "Opening a symbol or footprint",
+        DocumentSwitch::Read => "Opening a document",
+        DocumentSwitch::HeldSheet => "Switching to a sheet",
+        DocumentSwitch::ErcSheet => "Showing a sheet",
+        DocumentSwitch::HeldPrimitive | DocumentSwitch::Row | DocumentSwitch::LibraryBrowser => {
+            return Ok(());
+        }
+    };
+    if in_undocked_window {
+        bail!("{what} was not done from inside an undocked window; do it in the main window.");
+    }
+    Ok(())
+}
+
 /// The project opened with the sheet or board at `path`: the project file of
 /// the same name beside it, if there is one.
 fn companion_project(path: &Path) -> Option<PathBuf> {

@@ -8,7 +8,7 @@
 use signex_commands::admission::Subject;
 
 use super::*;
-use crate::app::state::{PrimitiveOpen, PrimitiveOpenAnswers};
+use crate::app::state::{DocumentSwitch, PrimitiveOpen, PrimitiveOpenAnswers};
 use crate::library::access::LibraryAsker;
 use crate::library::refresh::RefreshFollowUp;
 
@@ -294,7 +294,7 @@ fn open_primitive(
         PrimitiveOpen::CopyStock(kind) => app.request_stock_copy(path, kind, asked_by),
         PrimitiveOpen::ShowTab(idx) => {
             if idx != app.document_state.active_tab {
-                if app.sheet_switch_refused_in_window("Opening a symbol or footprint") {
+                if app.sheet_switch_refused_in_window(DocumentSwitch::PrimitiveTab) {
                     return Ok(Task::none());
                 }
                 app.park_active_schematic_session();
@@ -304,6 +304,9 @@ fn open_primitive(
             Task::none()
         }
         PrimitiveOpen::ShowHeld(kind) => {
+            if app.sheet_switch_refused_in_window(DocumentSwitch::HeldPrimitive) {
+                return Ok(Task::none());
+            }
             app.park_active_schematic_session();
             app.document_state.reattach_held_draft(path, kind);
             app.refresh_panel_ctx();

@@ -634,7 +634,7 @@ fn handle_focus_erc_diagnostic_index(app: &mut Signex, index: usize) -> Task<Mes
 }
 
 fn ensure_sheet_open_and_active(app: &mut Signex, path: &std::path::Path) -> bool {
-    if app.sheet_switch_refused_in_window("Showing a sheet") {
+    if app.sheet_switch_refused_in_window(crate::app::state::DocumentSwitch::ErcSheet) {
         return false;
     }
     let path = &app.resolve_held_spelling_now(path.to_path_buf());

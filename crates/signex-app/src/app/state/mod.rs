@@ -155,6 +155,7 @@ mod reread_landing;
 mod restore_landing;
 mod revisions;
 mod root_binds;
+mod row_open;
 mod row_retable;
 mod row_save_refusals;
 mod row_saves;
@@ -244,8 +245,8 @@ pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_landing::{DocumentLanding, LandingAnswers, WrittenDocument};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub(crate) use document_open::{
-    CompanionOpen, DiagramOpen, FileOpen, NoTabOpen, PrimitiveOpen, PrimitiveOpenAnswers,
-    ProjectOpen, TreeOpen, held_by_run,
+    CompanionOpen, DiagramOpen, DocumentSwitch, FileOpen, NoTabOpen, PrimitiveOpen,
+    PrimitiveOpenAnswers, ProjectOpen, TreeOpen, held_by_run, may_switch_document,
 };
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -319,6 +320,7 @@ pub(crate) use recovery_install::{CopyNotTaken, CopyPlace};
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use reread_landing::{JobRead, JobReload, SwitchReread};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
+pub(crate) use row_open::{RowLibrary, RowOpen};
 pub(crate) use row_save_refusals::{
     ModelHome, ModelWritePlan, RowHolder, is_table_renaming, mounted_for_model, plan_model_write,
     refuse_held_row,

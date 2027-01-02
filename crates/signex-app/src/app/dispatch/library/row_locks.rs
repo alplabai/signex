@@ -230,11 +230,8 @@ fn keep_or_give_up(
             return give_up(app, lock);
         }
     };
-    // The library closed, or the tab opened some other way, while the
-    // lock was being taken.
-    let tab = address.synthetic_tab_path();
-    let tab_open = app.document_state.tabs.iter().any(|t| t.path == tab);
-    if app.library.library_at(&address.library_path).is_none() || tab_open {
+    let is_library_open = app.library.library_at(&address.library_path).is_some();
+    if !(app.document_state).is_row_still_to_open(&address, is_library_open) {
         return give_up(app, lock);
     }
     let title = row.internal_pn.as_str().to_string();
@@ -283,12 +280,7 @@ fn finish_open_component_row(
     address: EditorAddress,
     row: ComponentRow,
 ) -> Task<Message> {
-    let synthetic_path = address.synthetic_tab_path();
     let title = row.internal_pn.as_str().to_string();
-    let project_id = app
-        .document_state
-        .project_for_path(&synthetic_path)
-        .map(|p| p.id);
     // A dirty draft parked by a tab close wins over the stored row; a
     // clean parked editor is stale and is replaced.
     if !app.row_has_unsaved_edits(&address) {
@@ -296,26 +288,19 @@ fn finish_open_component_row(
         app.open_row_editor(address.clone(), preview);
         // An earlier run's recovery copy of this row (#2141): hold
         // autosave back and let `update` start the check.
-        app.document_state.autosave.begin_check(&synthetic_path);
-        app.document_state
-            .recovery_check_due
-            .push(synthetic_path.clone());
+        let tab = address.synthetic_tab_path();
+        app.document_state.autosave.begin_check(&tab);
+        app.document_state.recovery_check_due.push(tab);
     }
+    show_row_tab(app, &address, title)
+}
+
+/// A new tab for the row at `address`, whose draft is held, in front.
+fn show_row_tab(app: &mut Signex, address: &EditorAddress, title: String) -> Task<Message> {
     app.park_active_schematic_session();
-    app.document_state.tabs.push(crate::app::TabInfo {
-        title,
-        path: synthetic_path,
-        project_id,
-        kind: crate::app::TabKind::ComponentEditor(crate::app::ComponentEditorTab {
-            library_path: address.library_path.clone(),
-            table: address.table.clone(),
-            row_id: address.row_id,
-        }),
-    });
-    app.document_state.active_tab = app.document_state.tabs.len() - 1;
-    app.document_state.active_path = None;
+    app.document_state.attach_row_tab(address, title);
     app.refresh_panel_ctx();
-    app.resolve_open_preview_tab(&address)
+    app.resolve_open_preview_tab(address)
 }
 
 fn sync_row_edit_locks(app: &mut Signex) -> Task<Message> {

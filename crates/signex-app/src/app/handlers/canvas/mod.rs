@@ -559,7 +559,7 @@ fn resolve_child_sheet_path(app: &Signex, child_filename: &str) -> Option<std::p
 }
 
 fn focus_open_sheet(app: &mut Signex, path: &std::path::Path) -> bool {
-    if app.sheet_switch_refused_in_window("Switching to a sheet") {
+    if app.sheet_switch_refused_in_window(crate::app::state::DocumentSwitch::HeldSheet) {
         return false;
     }
     if let Some(index) = app

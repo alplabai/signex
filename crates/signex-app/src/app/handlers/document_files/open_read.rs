@@ -232,7 +232,7 @@ fn begin_read(
     path: PathBuf,
     read: impl Future<Output = Result<ReadResult, String>> + Send + 'static,
 ) -> Task<Message> {
-    if app.sheet_switch_refused_in_window("Opening a document") {
+    if app.sheet_switch_refused_in_window(crate::app::state::DocumentSwitch::Read) {
         return Task::none();
     }
     let Some(generation) = app.document_state.pending_opens.begin(path.clone()) else {

@@ -72,6 +72,30 @@ fn primitive(docs: &DocumentState, path: &str, answers: PrimitiveOpenAnswers) ->
         .expect("not refused")
 }
 
+/// The answer depends on the way of opening, not on the kind alone: a symbol
+/// with a tab asks, one held without a tab does not.
+#[test]
+fn only_some_ways_of_opening_are_refused_inside_an_undocked_window() {
+    use DocumentSwitch::{
+        ErcSheet, HeldPrimitive, HeldSheet, LibraryBrowser, PrimitiveTab, Read, Row,
+    };
+    for (switch, what) in [
+        (PrimitiveTab, "Opening a symbol or footprint"),
+        (Read, "Opening a document"),
+        (HeldSheet, "Switching to a sheet"),
+        (ErcSheet, "Showing a sheet"),
+    ] {
+        assert!(may_switch_document(switch, false).is_ok(), "{switch:?}");
+        let why = may_switch_document(switch, true).unwrap_err().to_string();
+        let rest = "was not done from inside an undocked window; do it in the main window.";
+        assert_eq!(why, format!("{what} {rest}"));
+    }
+    for switch in [HeldPrimitive, Row, LibraryBrowser] {
+        assert!(may_switch_document(switch, false).is_ok(), "{switch:?}");
+        assert!(may_switch_document(switch, true).is_ok(), "{switch:?}");
+    }
+}
+
 #[test]
 fn a_file_opens_by_the_first_thing_that_is_true_of_it() {
     let path = Path::new(SHEET);
