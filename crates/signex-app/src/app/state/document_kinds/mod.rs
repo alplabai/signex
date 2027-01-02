@@ -37,7 +37,7 @@ use signex_commands::admission::Subject;
 use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
-use super::{DocumentState, QuitWaitUnsaved};
+use super::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
 use crate::app::file_extension::has_extension;
@@ -478,6 +478,8 @@ pub(crate) enum InstalledCopy {
     Done,
     /// A sheet, which the load wrapper of a restore puts in the tab in view.
     SheetInView(Box<SchematicSheet>),
+    /// The text of this project's notebook, which its tab is to show.
+    NotebookText(ProjectId),
 }
 
 /// The document a recovery copy is of.

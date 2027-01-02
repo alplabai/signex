@@ -16,7 +16,7 @@ use crate::app::state::document_kinds::in_reverse_order;
 use crate::autosave::{RecoveryOffer, RestoreLoaded, RestoredDocument};
 
 /// The kinds a copy is kept for.
-const COPIED: [Doc; 8] = [
+const COPIED: [Doc; 9] = [
     Doc::Sheet,
     Doc::Board,
     Doc::Symbol,
@@ -24,6 +24,7 @@ const COPIED: [Doc; 8] = [
     Doc::Diagram,
     Doc::Project,
     Doc::Row,
+    Doc::Notebook,
     Doc::Job,
 ];
 
@@ -63,7 +64,8 @@ fn copy_of(world: &World, doc: Doc) -> RestoredDocument {
             folder: "copied".into(),
             ..OutputJob::default()
         })),
-        _ => unreachable!("{doc:?} keeps no copy"),
+        Doc::Notebook => RestoredDocument::Notebook("= Copied\n".into()),
+        Doc::Report => unreachable!("a report keeps no copy"),
     }
 }
 
@@ -78,7 +80,8 @@ fn give_files(world: &mut World) {
     docs.document_saves.set_baseline_from_read(job, read);
 }
 
-/// The id in `copy`, as text. A job has none: the folder it names.
+/// The id in `copy`, as text. A job and a notebook have none: the folder the
+/// one names, the text of the other.
 fn id_of(copy: &RestoredDocument) -> String {
     match copy {
         RestoredDocument::Schematic(sheet) => sheet.uuid.to_string(),
@@ -89,6 +92,7 @@ fn id_of(copy: &RestoredDocument) -> String {
         RestoredDocument::Row(row) => row.row_id.to_string(),
         RestoredDocument::BlockDiagram(read) => format!("{:?}", read.diagram.id),
         RestoredDocument::OutputJob(job) => job.folder.clone(),
+        RestoredDocument::Notebook(text) => text.clone(),
     }
 }
 
@@ -221,7 +225,8 @@ fn a_running_save_keeps_a_copy_out_of_three_kinds() {
 }
 
 /// #2172: the copy takes the id the open document holds. A row's id is its
-/// place in the library, so nothing replaces it, and a job has no id.
+/// place in the library, so nothing replaces it, and a job and a notebook
+/// have no id.
 #[test]
 fn a_copy_takes_the_open_documents_id_for_six_kinds() {
     for doc in COPIED {
@@ -231,7 +236,7 @@ fn a_copy_takes_the_open_documents_id_for_six_kinds() {
         let own = id_of(&copy);
         let docs = &world.app.document_state;
         docs.keep_live_document_id(&path, &mut copy);
-        if matches!(doc, Doc::Row | Doc::Job) {
+        if matches!(doc, Doc::Row | Doc::Job | Doc::Notebook) {
             assert_eq!(id_of(&copy), own, "{doc:?}");
             continue;
         }

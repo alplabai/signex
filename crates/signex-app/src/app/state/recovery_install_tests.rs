@@ -8,6 +8,7 @@ use signex_engine::pcb::BoardEngine;
 use signex_engine::{NetClassCommand, ProjectGeneralCommand};
 use signex_i18n::RenderTranslatable as _;
 use signex_library::{Footprint, RowId, Symbol};
+use signex_notebook::NotebookDocument;
 use signex_types::net_class::NetClass;
 
 use super::*;
@@ -205,6 +206,33 @@ fn a_row_copy_is_one_undo_step() {
     assert_eq!(draft.row.class, copy.class);
     assert_eq!(draft.steps(false), (true, false));
     assert!(docs.is_row_unsaved(&path));
+}
+
+#[test]
+fn a_notebook_copy_goes_in_as_unsaved_text_only_where_text_is_taken() {
+    let path = Path::new("/w/notebook/design.snxnbk");
+    let mut docs = state();
+    let id = docs.mint_project_id();
+    let mut notebook = NotebookDocument::reading(path.to_path_buf());
+    docs.notebooks.insert(id, notebook.clone());
+    assert_eq!(docs.take_notebook_copy(path, "= B\n"), None, "being read");
+
+    notebook.open_text("= A\n").expect("a notebook");
+    docs.notebooks.insert(id, notebook);
+    let elsewhere = Path::new("/w/no/design.snxnbk");
+    assert_eq!(docs.take_notebook_copy(elsewhere, "= B\n"), None);
+    let newer = "+++\nformat = \"snxnbk/1.99\"\n+++\n= B\n";
+    assert_eq!(docs.take_notebook_copy(path, newer), None, "a newer copy");
+    let same = docs.take_notebook_copy(path, "= A\n");
+    assert_eq!(same, Some(NotebookCopy::SameText));
+    assert!(!docs.is_document_dirty(path) && !docs.notebooks[&id].is_unsaved());
+
+    let taken = docs.take_notebook_copy(path, "= B\n");
+    assert_eq!(taken, Some(NotebookCopy::Replaced(id)));
+    let held = &docs.notebooks[&id];
+    assert_eq!(held.body.as_deref(), Some("= B\n"));
+    assert_eq!(held.disk_text.as_deref(), Some("= A\n"), "the file's");
+    assert!(held.is_unsaved() && docs.is_document_dirty(path));
 }
 
 #[test]

@@ -150,8 +150,10 @@ impl Signex {
         // Reads the open document, so before the copy is installed.
         self.document_state
             .keep_live_document_id(&path, &mut restored);
+        let mut shown = Task::none();
         match kind.install_copy(self, &path, restored) {
             Ok(InstalledCopy::Done) => {}
+            Ok(InstalledCopy::NotebookText(id)) => shown = self.show_restored_notebook(id),
             Ok(InstalledCopy::SheetInView(sheet)) => {
                 // The selection, a move pick and inline text point into the
                 // replaced engine, as on a History restore (#2667).
@@ -179,10 +181,14 @@ impl Signex {
                 return Task::none();
             }
         }
-        match self.document_state.copy_taken(&path) {
+        let left_behind = self.document_state.copy_taken(&path);
+        let settled = match left_behind {
+            // It brought no unsaved edits back, so it is removed now.
+            _ if !self.holds_recoverable_edits(&path) => self.autosave_sweep(),
             Some((from, to)) => file_copy_to(self, path, from, to),
             None => Task::none(),
-        }
+        };
+        Task::batch([shown, settled])
     }
 }
 

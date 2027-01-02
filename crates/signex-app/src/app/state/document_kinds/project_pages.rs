@@ -6,14 +6,19 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
+use signex_notebook::{
+    NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, NotebookDocument, NotebookFile, NotebookLoad,
+    notebook_path,
+};
 use signex_types::format_version::FormatVersion;
 
+use super::file_reader::text_of;
 use super::{
-    AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    TrackedStates, WaitingSave, not_saved_by_path,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadOnly, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SavedMarks,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    not_saved_by_path,
 };
 use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document::UnsavedDocuments;
@@ -22,8 +27,10 @@ use crate::app::handlers::document_files::{begin_page_save_asked, save_on_tab};
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
+use crate::app::state::recovery_install::NotebookCopy;
 use crate::app::state::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct NotebookKind;
 
@@ -292,9 +299,8 @@ impl OpenDocumentKind for NotebookKind {
         app.discard_notebook_at(path)
     }
 
-    /// None today: a crash loses the unsaved text.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
-        None
+        Some(&NotebookKind)
     }
 
     fn rekey_refusal(
@@ -307,15 +313,19 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     /// Nothing: held by project, it follows the project's folder
-    /// (`app/notebook_tab/open`).
+    /// ([`DocumentState::follow_notebook_folder`]).
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
     fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
-    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    /// Its recovery copy goes along, also with its tab closed.
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.notebooks
+            .values()
+            .map(|doc| doc.path.clone())
+            .collect()
     }
 
     /// By the path it was opened at, or where its project puts it now.
@@ -343,6 +353,109 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
+}
+
+/// The notebook held at `path`, its tab open or closed.
+fn held_at<'a>(docs: &'a DocumentState, path: &Path) -> Option<&'a NotebookDocument> {
+    docs.notebooks.values().find(|doc| doc.path == path)
+}
+
+/// #2326. A restore replaces the text and nothing else: no cell runs, and no
+/// answer about running one comes along (`docs/DESIGN_NOTEBOOK_TAB.md`,
+/// "Recovery copies").
+impl RecoveryCopies for NotebookKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        let notebooks = app.document_state.notebooks.values();
+        notebooks.map(|doc| doc.path.clone()).collect()
+    }
+
+    /// A file a newer Signex wrote takes no edit and cannot be encoded.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.notebooks.values())
+            .filter(|doc| doc.is_unsaved() && !doc.is_read_only())
+            .map(|doc| doc.path.clone())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        held_at(&app.document_state, path).is_some_and(NotebookDocument::is_unsaved)
+    }
+
+    /// The file a save would write now.
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        let written = held_at(&app.document_state, path)?.written_text()?;
+        let bytes = written
+            .map(String::into_bytes)
+            .map_err(|error| error.to_string());
+        app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        let text = text_of(bytes)?;
+        NotebookFile::parse(text).map_err(ReadRefusal::malformed)?;
+        Ok(RestoredDocument::Notebook(text.to_owned()))
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Notebook(_)) && held_at(docs, path).is_some()
+    }
+
+    /// Its dirty mark stays until the save lands.
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    /// The read found no file, and no save made one since. The tab is empty
+    /// until a template or an import fills it.
+    fn never_saved(&self, docs: &DocumentState, path: &Path) -> Option<NeverSaved> {
+        let notebook = held_at(docs, path)?;
+        let is_read = matches!(notebook.load, NotebookLoad::Open | NotebookLoad::Missing);
+        if !is_read || notebook.disk_text.is_some() {
+            return None;
+        }
+        Some(if notebook.is_unsaved() {
+            NeverSaved::HasEdits
+        } else {
+            NeverSaved::TakesCopy
+        })
+    }
+
+    /// A notebook has no document id.
+    fn keep_live_id(&self, _docs: &DocumentState, _path: &Path, _copy: &mut RestoredDocument) {}
+
+    /// Given back too when the open notebook takes no text now, so that the
+    /// copy stays on offer.
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        let RestoredDocument::Notebook(text) = &copy else {
+            return Err(copy);
+        };
+        match app.document_state.take_notebook_copy(path, text) {
+            Some(NotebookCopy::Replaced(id)) => Ok(InstalledCopy::NotebookText(id)),
+            Some(NotebookCopy::SameText) => Ok(InstalledCopy::Done),
+            None => Err(copy),
+        }
+    }
 }
 
 impl OpenDocumentKind for DesignReportKind {

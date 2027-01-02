@@ -259,6 +259,9 @@ impl Signex {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
         }
+        // Held by project: its next recovery copy is named by the new path,
+        // as the one that moved above.
+        self.document_state.follow_notebook_folder(job.project_id);
         let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
         self.document_state
             .follow_moved_file(&renamed_in_old_dir, &job.new_project_file());

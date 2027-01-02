@@ -159,6 +159,15 @@ impl Signex {
         land_read(self, id, result, opened)
     }
 
+    /// A recovery copy replaced the text of `id`'s notebook: show it. Its
+    /// cells start as in a notebook just opened: a run going on is stopped,
+    /// none is started, and a waiting question and the answers given this
+    /// session go with the text they were about (#2326). The kept answers
+    /// are neither changed nor read here; the next run asks them.
+    pub(in crate::app) fn show_restored_notebook(&mut self, id: ProjectId) -> Task<Message> {
+        show_restored_notebook(self, id)
+    }
+
     /// Read `id`'s notebook files and design for its references, badges and
     /// `@` picker, unless that read is already the one held.
     fn read_notebook_references_of(&mut self, id: ProjectId) -> Task<Message> {
@@ -227,6 +236,9 @@ fn open_notebook_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
         app.park_active_schematic_session();
         app.document_state.active_tab = idx;
         app.sync_active_tab();
+    }
+    if existing.is_none() {
+        app.document_state.notebook_tab_opened(id, &path);
     }
     // The references, badges and design index the tab shows come from
     // the project's notebook read (mockup rows 196 and 197).
@@ -346,6 +358,7 @@ fn land_read(
     let Some(text) = read.text.as_deref() else {
         doc.sources = read.sources.clone();
         doc.load = Load::Missing;
+        app.document_state.owe_notebook_check(id);
         return Task::none();
     };
     let landed = match opened {
@@ -359,6 +372,7 @@ fn land_read(
     match landed {
         Ok(()) => {
             tab.show_body(doc);
+            app.document_state.owe_notebook_check(id);
             let compile = app.request_notebook_compile(id);
             // A badge click or Open in notebook waiting for this read
             // lands now (#3090), not on line 1.
@@ -371,6 +385,15 @@ fn land_read(
             Task::none()
         }
     }
+}
+
+fn show_restored_notebook(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    tab.cells.start_over();
+    tab.show_body(doc);
+    app.request_notebook_compile(id)
 }
 
 fn read_notebook_references_of(app: &mut Signex, id: ProjectId) -> Task<Message> {

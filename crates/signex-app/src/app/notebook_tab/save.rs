@@ -66,14 +66,15 @@ impl Signex {
     /// A save landed. The text is clean when it is still what was written;
     /// an edit made while the write ran stays unsaved, and its path dirty.
     /// A write refused for a file that is not what was read (`drift`)
-    /// raises the File Changed on Disk card (#3082).
+    /// raises the File Changed on Disk card (#3082). The recovery copy of
+    /// text that is saved goes; a refused save keeps it (#2326).
     pub(super) fn notebook_saved(
         &mut self,
         id: ProjectId,
         written: &str,
         result: Result<(), String>,
         drift: Option<DiskDrift>,
-    ) {
+    ) -> Task<Message> {
         notebook_saved(self, id, written, result, drift)
     }
 
@@ -84,7 +85,7 @@ impl Signex {
         id: ProjectId,
         text: String,
         result: Result<(), PageRefused>,
-    ) {
+    ) -> Task<Message> {
         notebook_page_landed(self, id, text, result)
     }
 
@@ -168,13 +169,12 @@ fn notebook_page_landed(
     id: ProjectId,
     text: String,
     result: Result<(), PageRefused>,
-) {
+) -> Task<Message> {
     let Err(refused) = result else {
-        app.notebook_saved(id, &text, Ok(()), None);
-        return;
+        return app.notebook_saved(id, &text, Ok(()), None);
     };
     let Some(path) = (app.document_state.notebooks.get(&id)).map(|doc| doc.path.clone()) else {
-        return;
+        return Task::none();
     };
     let why = match refused.drift {
         Some(DiskDrift::Changed | DiskDrift::Missing) => app
@@ -182,10 +182,11 @@ fn notebook_page_landed(
             .unwrap_or_else(|| notebook_changed_reason(app, &path)),
         _ => refused.why,
     };
-    app.notebook_saved(id, &text, Err(why), refused.drift);
+    let landed = app.notebook_saved(id, &text, Err(why), refused.drift);
     if refused.is_lost {
         app.document_state.note_notebook_save_lost(id, text);
     }
+    landed
 }
 
 fn notebook_saved(
@@ -194,9 +195,9 @@ fn notebook_saved(
     written: &str,
     result: Result<(), String>,
     drift: Option<DiskDrift>,
-) {
+) -> Task<Message> {
     let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
-        return;
+        return Task::none();
     };
     doc.saving = false;
     if let Err(why) = result {
@@ -206,7 +207,7 @@ fn notebook_saved(
         if let Some(drift) = drift {
             app.raise_notebook_disk_conflict(path, drift);
         }
-        return;
+        return Task::none();
     }
     let path = doc.path.clone();
     mark_written(doc, written);
@@ -216,6 +217,7 @@ fn notebook_saved(
     } else {
         app.document_state.clear_saved_document_dirty(&path);
     }
+    app.drop_copy_of_saved(&path)
 }
 
 fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {

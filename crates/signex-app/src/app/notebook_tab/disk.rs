@@ -276,5 +276,7 @@ fn notebook_reloaded(
         tab.disk.reported = None;
     }
     app.document_state.clear_document_dirty(&path);
-    app.land_opened_notebook_read(id, read, opened)
+    let landed = app.land_opened_notebook_read(id, read, opened);
+    // The dropped text's recovery copy goes with it.
+    Task::batch([landed, app.drop_copy_of_saved(&path)])
 }

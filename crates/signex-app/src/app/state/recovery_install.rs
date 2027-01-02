@@ -12,10 +12,12 @@ use std::path::Path;
 
 use signex_i18n_ids::{Translatable, ids};
 use signex_library::{ComponentRow, FootprintFile, SymbolFile};
+use signex_notebook::NotebookLoad;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectData;
 
 use super::document_kinds::copy_kind;
+use super::recovery_landing::takes_copy;
 use super::sheet_refs::file_label;
 use super::{DocumentState, ProjectId, untranslated};
 use crate::app::core::recovery_names::CopyKey;
@@ -43,6 +45,15 @@ pub(crate) enum CopyNotTaken {
     OfAnotherKind,
     /// No engine could be started on it; the open document was kept.
     NotLoaded,
+}
+
+/// What a recovery copy did to the open notebook.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NotebookCopy {
+    /// The notebook of this project holds its text, unsaved.
+    Replaced(ProjectId),
+    /// Nothing: its text is what the file holds.
+    SameText,
 }
 
 impl DocumentState {
@@ -195,6 +206,27 @@ impl DocumentState {
             .and_modify(signex_engine::NetClassHistory::restart);
         self.mark_document_dirty(path);
         Some(id)
+    }
+
+    /// Put `text`, the copy of a notebook's file, into the open notebook at
+    /// `path` as unsaved text. `None` when none is open there that takes it:
+    /// its file is being read or could not be, or a newer Signex wrote the
+    /// file or the copy.
+    pub(crate) fn take_notebook_copy(&mut self, path: &Path, text: &str) -> Option<NotebookCopy> {
+        let held = self.notebooks.iter_mut().find(|(_, doc)| doc.path == path);
+        let (id, doc) = held.filter(|(_, doc)| takes_copy(doc))?;
+        let id = *id;
+        let mut restored = doc.clone();
+        if restored.replace_file_text(text).is_err() || restored.is_read_only() {
+            return None;
+        }
+        if !restored.is_unsaved() {
+            return Some(NotebookCopy::SameText);
+        }
+        restored.load = NotebookLoad::Open;
+        *doc = restored;
+        self.mark_document_dirty(path);
+        Some(NotebookCopy::Replaced(id))
     }
 
     /// Put a board copy into the PCB tab at `path` as unsaved edits. `false`

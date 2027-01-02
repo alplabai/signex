@@ -289,8 +289,7 @@ fn page_landed(
 ) -> Task<Message> {
     match landed {
         PageLanded::Notebook { project_id, text } => {
-            app.notebook_page_landed(project_id, text, result);
-            Task::none()
+            app.notebook_page_landed(project_id, text, result)
         }
         PageLanded::Report { project_id, text } => {
             let result = result.map_err(|refused| refused.why);
