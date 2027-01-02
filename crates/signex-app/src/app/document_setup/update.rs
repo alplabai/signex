@@ -10,7 +10,7 @@ use crate::app::design_reuse::{PickerOwner, TemplateFor, TemplatePicker};
 use crate::app::new_project::{
     NewProjectMsg, NewProjectState, ProfileStored, ProfileTarget, store_profile,
 };
-use crate::app::state::ProjectId;
+use crate::app::state::{ProjectId, SecondBoard};
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -83,12 +83,14 @@ impl Signex {
         if kind == SetupKind::Pcb {
             // A board already open (or opening) refuses before the dialog;
             // a file on disk is checked after Create, off the update thread.
-            let named = Self::project_board(loaded);
-            let path = named
-                .clone()
-                .unwrap_or_else(|| crate::app::update_pcb::new_board_path(&loaded.path));
-            if let Some(held) = crate::app::update_pcb::board_holding(self, &path) {
-                self.refuse_new_pcb_taken(&held, named.is_some());
+            let plan = (self.document_state)
+                .plan_new_board(loaded, None, &|board| self.is_board_opening(board));
+            if let Err(second) = plan {
+                let (board, is_named) = match second {
+                    SecondBoard::Named(board) => (board, true),
+                    SecondBoard::Open { held, is_named } => (held, is_named),
+                };
+                self.refuse_new_pcb_taken(&board, is_named);
                 return Task::none();
             }
         }

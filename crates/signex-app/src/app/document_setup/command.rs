@@ -15,9 +15,10 @@ use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::design_reuse;
 use crate::app::document_ids::NoProjectNamed;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::state::ProjectId;
-use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::state::reads::{ProjectReads, WholeRead};
+use crate::app::state::{
+    ProjectId, SecondBoard, SheetNameRefusal, listed_sheet_names, name_new_sheet, named_board_path,
+};
 use crate::app::{Message, ProjectMsg, Signex};
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -72,22 +73,6 @@ fn named_project(
         })
 }
 
-/// The board file `name` names in the project folder `dir`: `name` with
-/// `.snxpcb` added when it has no such extension.
-fn named_board_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
-    const EXT: &str = ".snxpcb";
-    let name = crate::app::new_project::check_name(name)
-        .map_err(|_| format!("`{name}` is not a usable board file name"))?;
-    let has_ext = name.len() > EXT.len()
-        && name.is_char_boundary(name.len() - EXT.len())
-        && name[name.len() - EXT.len()..].eq_ignore_ascii_case(EXT);
-    Ok(if has_ext {
-        dir.join(name)
-    } else {
-        dir.join(format!("{name}{EXT}"))
-    })
-}
-
 /// `new_pcb_document [document=..] [profile=..] [name=..]`: the project's
 /// board with the profile's rules, opened unsaved, as the New PCB dialog's
 /// Create makes it. Nothing is written: the board and the project stay
@@ -101,31 +86,30 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(loaded) = app.document_state.project_by_id(project) else {
         return refused("`new_pcb_document`: the project is no longer open");
     };
-    let named = Signex::project_board(loaded);
     let asked = match text(args, "name") {
         Some(name) => match named_board_path(loaded.dir(), name) {
             Ok(path) => Some(path),
-            Err(why) => return refused(why),
+            Err(_) => return refused(format!("`{name}` is not a usable board file name")),
         },
         None => None,
     };
-    if let (Some(named), Some(asked)) = (&named, &asked)
-        && named != asked
-    {
-        return refused(format!(
-            "`new_pcb_document`: the project already names the board {}; a project holds one board",
-            named.display()
-        ));
-    }
-    let path = named
-        .clone()
-        .or_else(|| asked.clone())
-        .unwrap_or_else(|| crate::app::update_pcb::new_board_path(&loaded.path));
-    if let Some(held) = crate::app::update_pcb::board_holding(app, &path) {
-        return refused(format!(
-            "`new_pcb_document`: {} is already open; a project holds one board",
-            held.display()
-        ));
+    let plan = (app.document_state).plan_new_board(loaded, asked.as_deref(), &|board| {
+        app.is_board_opening(board)
+    });
+    match plan {
+        Ok(()) => {}
+        Err(SecondBoard::Named(named)) => {
+            return refused(format!(
+                "`new_pcb_document`: the project already names the board {}; a project holds one board",
+                named.display()
+            ));
+        }
+        Err(SecondBoard::Open { held, .. }) => {
+            return refused(format!(
+                "`new_pcb_document`: {} is already open; a project holds one board",
+                held.display()
+            ));
+        }
     }
     let task = app.request_new_pcb_at(Some(project), asked, Some(setup.pcb), setup.fab);
     (CommandOutcome::Ran, task)
@@ -181,14 +165,9 @@ fn make_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
             .then_some(setup.designators),
         template,
     };
-    let listed: Vec<String> = loaded
-        .data
-        .sheets
-        .iter()
-        .map(|s| s.filename.to_lowercase())
-        .collect();
-    let dir = loaded.dir().to_path_buf();
     let Some(name) = text(args, "name") else {
+        let listed = listed_sheet_names(loaded);
+        let dir = loaded.dir().to_path_buf();
         let i18n = app.ui_state.i18n.clone();
         let task = Task::perform(
             async move {
@@ -219,21 +198,22 @@ fn make_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
         );
         return (CommandOutcome::Ran, task);
     };
-    if let Err(why) = refuse_other_kinds_name(Path::new(name.trim())) {
-        return refused(format!("`new_schematic_sheet`: {why}"));
-    }
-    let stem = match crate::app::new_project::check_name(name) {
-        Ok(name) => strip_sheet_extension(name).to_string(),
-        Err(_) => return refused(format!("`{name}` is not a usable sheet name")),
+    let sheet = match name_new_sheet(loaded, name) {
+        Ok(sheet) => sheet,
+        Err(SheetNameRefusal::OtherKind(why)) => {
+            return refused(format!("`new_schematic_sheet`: {why}"));
+        }
+        Err(SheetNameRefusal::Unusable) => {
+            return refused(format!("`{name}` is not a usable sheet name"));
+        }
+        Err(SheetNameRefusal::Listed(file)) => {
+            return refused(format!(
+                "`new_schematic_sheet`: the project already lists {file}"
+            ));
+        }
     };
-    let file = format!("{stem}.snxsch");
-    if listed.contains(&file.to_lowercase()) {
-        return refused(format!(
-            "`new_schematic_sheet`: the project already lists {file}"
-        ));
-    }
     // The project is of one state here: `new_schematic_sheet` waited for it.
-    let task = app.handle_add_new_schematic_picked(project, Some(dir.join(&file)), Some(choice));
+    let task = app.handle_add_new_schematic_picked(project, Some(sheet), Some(choice));
     (CommandOutcome::Ran, task)
 }
 
@@ -256,17 +236,6 @@ fn sheet_template(args: &CommandArgs, dir: &Path) -> Result<Option<PathBuf>, Str
     Ok(Some(ReuseKind::SheetTemplate.entry_path(&root, &name)))
 }
 
-/// `name` without a trailing `.snxsch`, in any case.
-fn strip_sheet_extension(name: &str) -> &str {
-    const EXT: &str = ".snxsch";
-    match name.len().checked_sub(EXT.len()) {
-        Some(at) if name.is_char_boundary(at) && name[at..].eq_ignore_ascii_case(EXT) => {
-            &name[..at]
-        }
-        _ => name,
-    }
-}
-
 /// `<dir>/Sheet<n>.snxsch` with the first `n` that `listed` (lower-case
 /// file names) does not name and `dir` does not hold. Blocking: reads `dir`.
 pub(super) fn free_sheet_path(dir: &Path, listed: &[String]) -> PathBuf {
@@ -274,14 +243,4 @@ pub(super) fn free_sheet_path(dir: &Path, listed: &[String]) -> PathBuf {
         .map(|n| format!("Sheet{n}.snxsch"))
         .find(|file| !listed.contains(&file.to_lowercase()) && !dir.join(file).exists())
         .map_or_else(|| dir.join("Sheet.snxsch"), |file| dir.join(file))
-}
-
-#[cfg(test)]
-mod name_tests {
-    #[test]
-    fn the_extension_is_stripped_in_any_case() {
-        assert_eq!(super::strip_sheet_extension("Power.SNXSCH"), "Power");
-        assert_eq!(super::strip_sheet_extension("Power.snxsch"), "Power");
-        assert_eq!(super::strip_sheet_extension("Power"), "Power");
-    }
 }

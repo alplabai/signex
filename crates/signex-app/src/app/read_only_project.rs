@@ -8,7 +8,7 @@ use signex_i18n::{I18n, Localized, Translatable, ids, t};
 use signex_types::format_version::FormatVersionError;
 
 use super::state::{
-    ErrorNotice, NoticeAction, OfferedAnswer, ProjectId, ReadOnlyOffer, RefusedAnswer,
+    ErrorNotice, FileListHold, NoticeAction, OfferedAnswer, ProjectId, ReadOnlyOffer, RefusedAnswer,
 };
 use super::{
     AppQuitConfirmState, Message, ProjectCloseChoice, ProjectCloseConfirmState, Signex,
@@ -171,7 +171,7 @@ impl Signex {
         &self,
         project_idx: Option<usize>,
     ) -> Option<String> {
-        let id = self.document_state.projects.get(project_idx?)?.id;
+        let id = self.document_state.project_at_row(project_idx?)?;
         let refusal = self.read_only_project_save(id)?;
         let text = t!(
             self.ui_state.i18n.as_ref(),
@@ -202,10 +202,8 @@ impl Signex {
         state: &crate::app::RemoveDialogState,
         delete: bool,
     ) -> bool {
-        let project = state.project_id.or_else(|| {
-            let idx = *state.tree_path.first()?;
-            self.document_state.projects.get(idx).map(|p| p.id)
-        });
+        let project = (state.project_id)
+            .or_else(|| (self.document_state).project_at_row(*state.tree_path.first()?));
         let Some(project) = project else {
             return false;
         };
@@ -223,18 +221,22 @@ impl Signex {
         change: FileListChange<'_>,
     ) -> bool {
         let edit = crate::extension::EditKind::Edit;
-        if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
-            let notice: fn(Translatable) -> ErrorNotice = match change {
-                FileListChange::AddNew(_) | FileListChange::AddExisting(_) => ErrorNotice::create,
-                FileListChange::Remove { delete: true, .. } => ErrorNotice::delete,
-                FileListChange::Remove { delete: false, .. } => ErrorNotice::exclude_refused,
-            };
-            let detail = crate::app::state::untranslated(line);
-            self.document_view.error_notice = Some(notice(detail));
-            return true;
-        }
-        let Some(refusal) = self.read_only_project_save(project_id) else {
-            return false;
+        let leased = self.refuse_if_project_leased(project_id, edit);
+        let refusal = match self.document_state.file_list_hold(project_id, leased) {
+            None => return false,
+            Some(FileListHold::Leased(line)) => {
+                let notice: fn(Translatable) -> ErrorNotice = match change {
+                    FileListChange::AddNew(_) | FileListChange::AddExisting(_) => {
+                        ErrorNotice::create
+                    }
+                    FileListChange::Remove { delete: true, .. } => ErrorNotice::delete,
+                    FileListChange::Remove { delete: false, .. } => ErrorNotice::exclude_refused,
+                };
+                let detail = crate::app::state::untranslated(line);
+                self.document_view.error_notice = Some(notice(detail));
+                return true;
+            }
+            Some(FileListHold::ReadOnly(refusal)) => refusal,
         };
         type Notice = fn(Translatable) -> ErrorNotice;
         // The Messages ring clips a line: the file names go first.

@@ -66,6 +66,7 @@ mod exclude_saves;
 pub(crate) mod exclusion;
 mod extension_drafts;
 mod fast_grids;
+pub(crate) mod file_stem;
 mod file_writes;
 mod first_reads;
 mod footprint_owner;
@@ -90,6 +91,7 @@ mod menu_row_width;
 pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
+mod new_documents;
 mod new_library_file;
 mod omitted_page;
 mod output_job_saves;
@@ -262,6 +264,10 @@ pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub(crate) use library_hold::{LibraryHold, LibraryWrites};
+pub(crate) use new_documents::{
+    SecondBoard, SheetNameRefusal, listed_sheet_names, name_new_sheet, named_board_path,
+    new_board_path,
+};
 pub(crate) use new_library_file::{NewFileAnswers, NotCreated};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use page_save::PageFile;
@@ -307,7 +313,7 @@ pub(crate) use project_bodies::RefsOnlySave;
 pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
-pub(crate) use project_files::{FileListing, MadeSheetPlan, project_entry_name};
+pub(crate) use project_files::{FileListHold, FileListing, MadeSheetPlan, project_entry_name};
 pub(crate) use project_save::{
     LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
     ProjectSaveRequest, ProjectSaveWrite,

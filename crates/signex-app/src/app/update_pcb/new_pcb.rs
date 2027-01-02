@@ -15,7 +15,7 @@ use signex_types::project::{FabTemplate, PcbDefaults, SetupProfile};
 use super::UpdatePcbMsg;
 use super::state::{Phase, file_name};
 use crate::app::document_setup::has_saved_setup;
-use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::state::{ErrorNotice, ProjectId, new_board_path};
 use crate::app::toast::ToastOpens;
 use crate::app::view::dialogs::new_project::summary::summary_line;
 use crate::app::{Message, SetupKind, Signex};
@@ -343,19 +343,7 @@ fn refuse_new_pcb(app: &mut Signex, why: Translatable) {
     app.document_view.error_notice = Some(ErrorNotice::new(ids::NEW_PCB_TITLE, why));
 }
 
-/// The path the file `path` names is held under by an open board, one parked
-/// with unsaved edits or one still opening, in whatever spelling that has
-/// (#1149). A new board has no file yet, so the disk cannot say it is there.
-pub(crate) fn board_holding(app: &Signex, path: &Path) -> Option<PathBuf> {
-    app.held_spelling(path)
-        .or_else(|| app.is_board_opening(path).then(|| path.to_path_buf()))
-}
-
-/// `<project folder>/<project name>.snxpcb`.
-pub(crate) fn new_board_path(project: &Path) -> PathBuf {
-    let stem = project
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    project.with_file_name(format!("{stem}.snxpcb"))
+/// [`crate::app::state::DocumentState::board_holding`].
+fn board_holding(app: &Signex, path: &Path) -> Option<PathBuf> {
+    (app.document_state).board_holding(path, &|path| app.is_board_opening(path))
 }

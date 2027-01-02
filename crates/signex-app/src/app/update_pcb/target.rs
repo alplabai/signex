@@ -31,7 +31,7 @@ impl Signex {
         owning_project(self, path)
     }
 
-    /// The board file a project names, joined to its folder.
+    /// [`LoadedProject::board_path`].
     pub(crate) fn project_board(project: &LoadedProject) -> Option<PathBuf> {
         project_board(project)
     }
@@ -92,8 +92,7 @@ fn owning_project<'app>(app: &'app Signex, path: &Path) -> Option<&'app LoadedPr
 }
 
 fn project_board(project: &LoadedProject) -> Option<PathBuf> {
-    let file = project.data.pcb_file.as_deref()?.trim();
-    (!file.is_empty()).then(|| project.dir().join(file))
+    project.board_path()
 }
 
 fn project_in_view(app: &Signex) -> Option<ProjectId> {

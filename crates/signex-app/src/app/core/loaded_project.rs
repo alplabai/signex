@@ -56,4 +56,10 @@ impl LoadedProject {
             .parent()
             .unwrap_or_else(|| std::path::Path::new(""))
     }
+
+    /// The board file the project names, joined to its folder.
+    pub(crate) fn board_path(&self) -> Option<PathBuf> {
+        let file = self.data.pcb_file.as_deref()?.trim();
+        (!file.is_empty()).then(|| self.dir().join(file))
+    }
 }
