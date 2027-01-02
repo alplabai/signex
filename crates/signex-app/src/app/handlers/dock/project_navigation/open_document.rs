@@ -9,6 +9,7 @@ use crate::app::document_read::ReadJob;
 use crate::app::file_extension::has_extension;
 use crate::app::state::document_kinds::kinds_claiming;
 use crate::app::state::{NoTabOpen, TreeOpen};
+use crate::io_ports::is_nothing_at;
 
 /// Does `name` name a component library, in any letter case?
 fn is_library_name(name: &str) -> bool {
@@ -176,9 +177,11 @@ fn open_project_tree_document(
     // Only a library's folder is looked up here: any other file is checked
     // by its read job (#859), as it has no browser to open without one.
     let is_missing_library =
-        |path: &std::path::Path| filename.ends_with(".snxlib") && !path.exists();
+        |path: &std::path::Path| filename.ends_with(".snxlib") && is_nothing_at(path);
     match (app.document_state).plan_tree_open(&file_path, is_missing_library)? {
-        TreeOpen::MissingLibrary => return Ok(app.handle_open_library_browser(file_path)),
+        TreeOpen::MissingLibrary => {
+            return Ok(app.handle_open_library_browser(file_path));
+        }
         TreeOpen::ShowTab(index) => {
             if index != app.document_state.active_tab {
                 app.park_active_schematic_session();

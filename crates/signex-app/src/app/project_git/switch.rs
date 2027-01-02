@@ -713,7 +713,9 @@ fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) ->
     let mut reloads = Vec::new();
     for reread in app.document_state.plan_switch_rereads(root, changed) {
         match reread {
-            SwitchReread::Tab(path) => reloads.push(app.start_disk_reload(path)),
+            SwitchReread::Tab(path) => {
+                reloads.push(app.start_disk_reload(path));
+            }
             SwitchReread::Untabbed(path) => {
                 let mut kinds = document_kinds().into_iter();
                 reloads.extend(kinds.find_map(|kind| kind.reread_after_switch(app, &path)));
