@@ -220,6 +220,8 @@ impl LibraryAccess {
         self.make(LibraryChange::DeleteRow { at, base }, message)
     }
 
+    /// Add a new part in one write; a landed part answers what its commit
+    /// did (#4193).
     pub(crate) fn insert_part(
         &self,
         table: &str,
@@ -227,14 +229,14 @@ impl LibraryAccess {
         symbol: SymbolFile,
         footprint: FootprintFile,
         message: &str,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<CommitOutcome, LibraryError> {
         let change = LibraryChange::InsertPart {
             table: table.to_owned(),
             row: Box::new(row),
             symbol: Box::new(symbol),
             footprint: Box::new(footprint),
         };
-        self.make(change, message)
+        self.commit(change, message)
     }
 
     pub(crate) fn create_empty_table(

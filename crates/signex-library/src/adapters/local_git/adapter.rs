@@ -427,9 +427,9 @@ impl LibraryAdapter for LocalGitAdapter {
         symbol: &SymbolFile,
         footprint: &crate::primitive::FootprintFile,
         msg: &str,
-    ) -> Result<(), LibraryError> {
-        self.insert_part_files(table, row, symbol, footprint, msg)
-            .map(drop)
+    ) -> Result<CommitOutcome, LibraryError> {
+        (self.insert_part_committed(table, row, symbol, footprint, msg))
+            .map(|(_, committed)| committed)
     }
 
     fn table_pricing(

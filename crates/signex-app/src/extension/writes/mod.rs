@@ -12,7 +12,7 @@ mod probe;
 mod save;
 // A new part in one library write (#4126).
 mod part;
-pub use part::{LibraryPartAdded, NewPart, NewPartRequest, add_library_part};
+pub use part::{LibraryPartAdded, NewPart, NewPartRequest, PartCommit, add_library_part};
 
 use std::fmt;
 use std::path::{Path, PathBuf};

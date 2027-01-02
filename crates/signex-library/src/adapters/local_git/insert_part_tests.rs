@@ -42,6 +42,11 @@ fn bound_row(rng: &mut Rng, lib: Uuid, symbol: Uuid, footprint: Uuid, pn: &str) 
 
 /// A git library with the table `parts` and one row, `R-1`.
 fn library() -> Library {
+    library_with(true)
+}
+
+/// [`library`], kept in git or not.
+fn library_with(git: bool) -> Library {
     let mut rng = Rng(4126);
     let w = World {
         lib: rng.uuid(),
@@ -49,7 +54,7 @@ fn library() -> Library {
         footprints: vec![rng.uuid(), rng.uuid()],
     };
     let dir = tempfile::tempdir().unwrap();
-    let file = seeded(dir.path(), &mut rng, &w, 0, true);
+    let file = seeded(dir.path(), &mut rng, &w, 0, git);
     let adapter = LocalGitAdapter::open(&file).unwrap();
     let seed = bound_row(&mut rng, w.lib, w.symbols[0], w.footprints[0], "R-1");
     adapter.insert_row(TABLE, seed, "seed").unwrap();
@@ -275,4 +280,64 @@ fn a_write_that_fails_part_way_removes_what_it_wrote() {
             .insert_part_files(TABLE, row, &symbol, &footprint, "new part");
         assert!(landed.is_ok(), "{step:?}: {landed:?}");
     }
+}
+
+/// #4193: a new part answers what its one commit did.
+#[test]
+fn a_new_part_answers_that_it_was_committed() {
+    let mut lib = library();
+    let (row, symbol, footprint) = part(&mut lib, "U-1");
+    let answered = lib
+        .adapter
+        .insert_part(TABLE, row, &symbol, &footprint, "new part U-1");
+    assert_eq!(answered.unwrap(), CommitOutcome::Committed);
+}
+
+/// #4193: when the commit fails after the `.snxlib` is written, the part
+/// has landed: the answer is not an error but `NotCommitted` with the
+/// reason, and the `.snxlib` and the two new files are listed as
+/// uncommitted changes.
+#[test]
+fn a_new_part_whose_commit_fails_lands_and_says_why_it_is_not_committed() {
+    let mut lib = library();
+    let (row, symbol, footprint) = part(&mut lib, "U-1");
+    let (sym, fp) = (symbol.symbols[0].uuid, footprint.footprints[0].uuid);
+    let lock = super::ledger_hygiene_tests::fail_commits(&lib.root);
+
+    let answered = lib
+        .adapter
+        .insert_part(TABLE, row, &symbol, &footprint, "new part U-1");
+    fs::remove_file(lock).unwrap();
+
+    let Ok(CommitOutcome::NotCommitted { reason }) = answered else {
+        panic!("not landed as uncommitted: {answered:?}");
+    };
+    assert!(!reason.is_empty());
+    let files = NewPartFiles::in_library(&lib.root, sym, fp);
+    assert!(files.symbol.is_file() && files.footprint.is_file());
+    let pending = lib
+        .adapter
+        .uncommitted_changes()
+        .expect("uncommitted changes");
+    let snxlib = rel(&lib.root, lib.adapter.file_path_buf());
+    for path in [
+        snxlib,
+        rel(&lib.root, &files.symbol),
+        rel(&lib.root, &files.footprint),
+    ] {
+        assert!(pending.paths.contains(&path), "{path}: {:?}", pending.paths);
+    }
+}
+
+/// #4193: a library that keeps no version history has nothing to commit:
+/// its own answer, not a failure.
+#[test]
+fn a_new_part_in_a_library_without_version_history_has_nothing_to_commit() {
+    let mut lib = library_with(false);
+    assert!(!lib.root.join(".git").exists());
+    let (row, symbol, footprint) = part(&mut lib, "U-1");
+    let answered = lib
+        .adapter
+        .insert_part(TABLE, row, &symbol, &footprint, "new part U-1");
+    assert_eq!(answered.unwrap(), CommitOutcome::NothingToCommit);
 }

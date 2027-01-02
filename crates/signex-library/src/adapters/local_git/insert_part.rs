@@ -101,7 +101,8 @@ struct PartBytes {
 }
 
 impl LocalGitAdapter {
-    /// [`LibraryAdapter::insert_part`] for a local library.
+    /// [`Self::insert_part_committed`], the files alone, for the tests.
+    #[cfg(test)]
     pub(super) fn insert_part_files(
         &self,
         table: &str,
@@ -110,6 +111,20 @@ impl LocalGitAdapter {
         footprint: &FootprintFile,
         msg: &str,
     ) -> Result<NewPartFiles, LibraryError> {
+        (self.insert_part_committed(table, row, symbol, footprint, msg)).map(|(files, _)| files)
+    }
+
+    /// [`LibraryAdapter::insert_part`] for a local library: the files
+    /// written and what the write's one commit did (#4193). A failed commit
+    /// is a landed part, never an error.
+    pub(super) fn insert_part_committed(
+        &self,
+        table: &str,
+        row: ComponentRow,
+        symbol: &SymbolFile,
+        footprint: &FootprintFile,
+        msg: &str,
+    ) -> Result<(NewPartFiles, CommitOutcome), LibraryError> {
         let bytes = self.part_bytes(&row, symbol, footprint)?;
         // Checked before any byte is written; checked again under the lock.
         let lib_row = component_to_library_row(&row)?;
@@ -121,12 +136,12 @@ impl LocalGitAdapter {
             )));
         }
         let mut made: Vec<PathBuf> = Vec::new();
-        let result = self.write_part(table, &row, lib_row, &bytes, &mut made, msg);
-        if let Err(error) = result {
-            return Err(remove_made(disk, made, error));
-        }
+        let committed = match self.write_part(table, &row, lib_row, &bytes, &mut made, msg) {
+            Ok(committed) => committed,
+            Err(error) => return Err(remove_made(disk, made, error)),
+        };
         self.symbol_index.record(symbol, &bytes.files.symbol);
-        Ok(bytes.files)
+        Ok((bytes.files, committed))
     }
 
     /// Encode the two files, refusing what is not one part bound by `row`.
@@ -174,11 +189,11 @@ impl LocalGitAdapter {
         bytes: &PartBytes,
         made: &mut Vec<PathBuf>,
         msg: &str,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<CommitOutcome, LibraryError> {
         let new_pn = row.internal_pn.to_string();
         let fallback = format!("new part {new_pn} into {table}");
         let disk: &dyn PartFiles = &LocalPartFiles;
-        self.save_row_edit(
+        self.save_row_edit_committed(
             table,
             |lf| match self.stage_part(lf, table, row, lib_row, bytes, made) {
                 Ok(change) => Ok(change),

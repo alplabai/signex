@@ -7,12 +7,14 @@
 //! library".
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use iced::Task;
 use signex_commands::capability::Capability;
 use signex_library::adapters::local_git::{NewPartFiles, part_primitives};
 use signex_library::{
-    ComponentClass, ComponentRow, FootprintFile, LibraryError, PrimitiveRef, RowId, SymbolFile,
+    CommitOutcome, ComponentClass, ComponentRow, FootprintFile, LibraryError, PrimitiveRef, RowId,
+    SymbolFile,
 };
 use uuid::Uuid;
 
@@ -62,6 +64,38 @@ pub struct NewPart {
     /// The revision a later write of the row is checked against, when the
     /// library reports one.
     pub revision: Option<u64>,
+    /// What the write's one commit did (#4193). The part has landed
+    /// whatever it says.
+    pub commit: PartCommit,
+}
+
+/// What the commit of a landed part did (#4193).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PartCommit {
+    /// The part's files and row are in one commit.
+    Committed,
+    /// The part has landed but its commit failed: its files stay listed as
+    /// uncommitted changes until a later commit takes them.
+    NotCommitted {
+        /// Why the commit failed.
+        reason: String,
+    },
+    /// The library has no repository of its own (it may sit inside a
+    /// project's), so the adapter commits nothing. Not a failure.
+    NoVersionHistory,
+}
+
+impl From<CommitOutcome> for PartCommit {
+    /// A new part always changes the library's tree, so nothing to commit
+    /// means the library keeps no version history.
+    fn from(outcome: CommitOutcome) -> Self {
+        match outcome {
+            CommitOutcome::Committed => Self::Committed,
+            CommitOutcome::NotCommitted { reason } => Self::NotCommitted { reason },
+            CommitOutcome::NothingToCommit => Self::NoVersionHistory,
+        }
+    }
 }
 
 /// The reply to [`add_library_part`], sent when the write has finished or
@@ -247,7 +281,10 @@ fn start(
         symbol_file: checked.files.symbol,
         footprint_file: checked.files.footprint,
         revision: None,
+        // Set from what the write says, once it lands.
+        commit: PartCommit::Committed,
     };
+    let commit = CommitSlot::default();
     let kind = WriteKind::RowCreated {
         table: built.table.clone(),
         row_id: built.row_id,
@@ -268,6 +305,7 @@ fn start(
         symbol,
         footprint,
         message: built.commit_message,
+        commit: CommitSlot::clone(&commit),
     };
     let write = write_task(
         &mut app.library,
@@ -276,8 +314,18 @@ fn start(
         kind,
         move |library| part_write.write(library),
     );
-    Ok(answered_when_written(write, asker.clone(), library, part))
+    let reply = Reply {
+        asker: asker.clone(),
+        library,
+        part,
+        commit,
+    };
+    Ok(answered_when_written(write, reply))
 }
+
+/// Where the write leaves what its commit did, for the reply: the library
+/// write queue answers a row write with its revision alone.
+pub(super) type CommitSlot = Arc<Mutex<Option<CommitOutcome>>>;
 
 /// The one library write of a new part, run on the write queue.
 pub(super) struct PartWrite {
@@ -287,15 +335,20 @@ pub(super) struct PartWrite {
     pub(super) symbol: SymbolFile,
     pub(super) footprint: FootprintFile,
     pub(super) message: String,
+    /// Takes what the commit did once the part has landed (#4193).
+    pub(super) commit: CommitSlot,
 }
 
 impl PartWrite {
     /// Write the part, then read the revision the next edit of its row is
     /// checked against. Once the part has landed the write has succeeded:
-    /// a failed read gives no revision, never a refusal.
+    /// a failed read gives no revision, never a refusal, and a failed commit
+    /// is told in the reply, never a refusal either.
     pub(super) fn write(self, library: &LibraryAccess) -> Result<Option<u64>, LibraryError> {
         let (table, row_id) = (self.table, self.row_id);
-        library.insert_part(&table, self.row, self.symbol, self.footprint, &self.message)?;
+        let committed =
+            library.insert_part(&table, self.row, self.symbol, self.footprint, &self.message)?;
+        *self.commit.lock().unwrap_or_else(|e| e.into_inner()) = Some(committed);
         Ok(landed_revision(library.read_row(&table, row_id), &table))
     }
 }
@@ -312,28 +365,43 @@ fn landed_revision(read: Result<ComponentRow, LibraryError>, table: &str) -> Opt
     }
 }
 
-/// `task`, with the extension answered once the library write in it lands.
-/// The write's own message still runs, for the caches and the re-read.
-fn answered_when_written(
-    task: Task<Message>,
+/// What the reply to a part write is made from.
+struct Reply {
     asker: Asker,
     library: PathBuf,
     part: NewPart,
-) -> Task<Message> {
+    commit: CommitSlot,
+}
+
+/// `task`, with the extension answered once the library write in it lands.
+/// The write's own message still runs, for the caches and the re-read.
+fn answered_when_written(task: Task<Message>, reply: Reply) -> Task<Message> {
     task.then(move |message| {
         let Message::Library(LibraryMessage::WriteFinished(done)) = &message else {
             return Task::done(message);
         };
-        let reply = asker.message(added(&library, &part, done));
-        Task::batch([Task::done(message), Task::done(reply)])
+        let committed = reply
+            .commit
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let added = added(&reply.library, &reply.part, done, committed);
+        let answer = reply.asker.message(added);
+        Task::batch([Task::done(message), Task::done(answer)])
     })
 }
 
-/// The reply for the landed write `done`.
-fn added(library: &Path, part: &NewPart, done: &WriteDone) -> LibraryPartAdded {
+/// The reply for the landed write `done`, whose commit did `committed`.
+fn added(
+    library: &Path,
+    part: &NewPart,
+    done: &WriteDone,
+    committed: Option<CommitOutcome>,
+) -> LibraryPartAdded {
     let result = match &done.outcome {
         Ok(revision) => Ok(NewPart {
             revision: *revision,
+            commit: committed.map_or_else(unsaid_commit, PartCommit::from),
             ..part.clone()
         }),
         Err(failure) => Err(WriteRefused::Refused(format!(
@@ -346,5 +414,13 @@ fn added(library: &Path, part: &NewPart, done: &WriteDone) -> LibraryPartAdded {
         library: library.to_path_buf(),
         part_number: part.part_number.clone(),
         result,
+    }
+}
+
+/// A landed write that left no word of its commit: told as not committed,
+/// never claimed as committed.
+fn unsaid_commit() -> PartCommit {
+    PartCommit::NotCommitted {
+        reason: "the write did not say whether it was committed".into(),
     }
 }

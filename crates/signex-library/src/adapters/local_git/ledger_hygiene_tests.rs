@@ -178,7 +178,7 @@ fn one_unreadable_pending_file_does_not_stall_the_next_commit() {
 }
 
 /// A branch-ref lock a crashed git left behind: every commit fails.
-fn fail_commits(root: &Path) -> PathBuf {
+pub(super) fn fail_commits(root: &Path) -> PathBuf {
     let head = fs::read_to_string(root.join(".git").join("HEAD")).unwrap();
     let branch = head.trim().strip_prefix("ref: ").unwrap().to_owned();
     let lock = root.join(".git").join(format!("{branch}.lock"));

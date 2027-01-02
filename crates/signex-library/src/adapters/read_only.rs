@@ -159,7 +159,7 @@ impl LibraryAdapter for ReadOnlyAdapter {
         _symbol: &crate::primitive::SymbolFile,
         _footprint: &crate::primitive::FootprintFile,
         _msg: &str,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<crate::adapter::CommitOutcome, LibraryError> {
         self.refuse()
     }
 

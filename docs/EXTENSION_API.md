@@ -343,8 +343,8 @@ two files: `symbol`, a `SymbolFile` holding exactly one symbol, and
 `footprint`, a `FootprintFile` holding exactly one footprint. The reply,
 `LibraryPartAdded`, comes once the write has finished, with the library,
 the part number and either a `NewPart` (the table, the new row's `RowId`,
-its part number, the two files written and the row's revision) or the
-refusal.
+its part number, the two files written, the row's revision and `commit`,
+what the write's commit did) or the refusal.
 
 - **One write.** The write takes the library's write queue, after every
   earlier write of that library, as the Library Browser's own row writes do.
@@ -358,6 +358,15 @@ refusal.
   changes until a later commit takes them. Once the part has landed, a
   revision that cannot be read back gives a `NewPart` whose `revision` is
   `None`, never a refusal.
+- **The commit** (#4193). `NewPart::commit`, a `PartCommit`, says what the
+  write's one commit did: `Committed`; `NotCommitted { reason }` when the
+  commit failed after the `.snxlib` was written (the part has landed, its
+  three files stay listed as uncommitted changes, and `reason` says why);
+  or `NoVersionHistory` for a library with no repository of its own (one
+  inside a project's repository included), which commits nothing and is not
+  a failure. The field is additive: a caller that does
+  not read it behaves as before. `LibraryAdapter::insert_part` answers the
+  `CommitOutcome` it comes from.
 - **Capability.** The write needs `library-write`, which is
   `PermissionClass::DiskWrite`. A command client's request let in for less
   is refused with `WriteRefused::NotPermitted`; the reply carries the
@@ -2852,9 +2861,10 @@ Additions in the next release; none raises the version.
 - Why a write was refused: `WriteRefused` (#4043, #4045).
 - A new part (symbol file, footprint file and binding row) added to a
   project library as one library write: `add_library_part`,
-  `NewPartRequest`, `NewPart`, `LibraryPartAdded` (#4126; see "Adding a
-  part to a library"). In `signex-library`, `LibraryAdapter::insert_part`
-  (refused by default and by a read-only mount), `NewPartFiles` and
+  `NewPartRequest`, `NewPart`, `PartCommit` (#4193), `LibraryPartAdded`
+  (#4126; see "Adding a part to a library"). In `signex-library`,
+  `LibraryAdapter::insert_part` (refused by default and by a read-only
+  mount; answers its `CommitOutcome`), `NewPartFiles` and
   `part_primitives`.
 - Moving the view to objects of a sheet or a board, with Jump to's
   framing: `reveal_objects`, `ObjectsRevealed`, `RevealRefused` (#3896;

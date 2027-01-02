@@ -64,7 +64,10 @@ fn apply(
             row,
             symbol,
             footprint,
-        } => library.insert_part(&table, *row, &symbol, &footprint, message)?,
+        } => {
+            let outcome = library.insert_part(&table, *row, &symbol, &footprint, message)?;
+            return Ok(LibraryWritten::Committed(outcome));
+        }
         LibraryChange::CreateTable(table) => library.create_empty_table(&table, message)?,
         LibraryChange::RenameTable { from, to } => library.rename_table(&from, &to, message)?,
         LibraryChange::DeleteTable(table) => library.delete_empty_table(&table, message)?,

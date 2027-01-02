@@ -73,7 +73,7 @@ pub use writes::{
     replace_document_content, save_document, submit_board_commands,
 };
 // A new part in one library write (#4126).
-pub use writes::{LibraryPartAdded, NewPart, NewPartRequest, add_library_part};
+pub use writes::{LibraryPartAdded, NewPart, NewPartRequest, PartCommit, add_library_part};
 // Moving the view to objects an extension names (#3896).
 pub use reveal::{ObjectsRevealed, RevealRefused, reveal_objects};
 // The close and quit hook (#3897).

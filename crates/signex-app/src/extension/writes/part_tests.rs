@@ -13,13 +13,15 @@ use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::{
-    ComponentRow, Footprint, FootprintFile, InternalPn, LibraryAdapter, LibraryError, Manifest,
-    PrimitiveRef, ReadOnlyAdapter, RowId, Symbol, SymbolFile,
+    CommitOutcome, ComponentRow, Footprint, FootprintFile, InternalPn, LibraryAdapter,
+    LibraryError, Manifest, PrimitiveRef, ReadOnlyAdapter, RowId, Symbol, SymbolFile,
 };
 use uuid::Uuid;
 
 use super::part::PartWrite;
-use super::{LibraryPartAdded, NewPart, NewPartRequest, WriteRefused, add_library_part};
+use super::{
+    LibraryPartAdded, NewPart, NewPartRequest, PartCommit, WriteRefused, add_library_part,
+};
 use crate::app::{Message, Signex};
 use crate::extension::{
     EditRequest, Extension, ExtensionHost, ExtensionId, ExtensionMsg, LeaseRefused,
@@ -82,6 +84,11 @@ struct Fixture {
 /// A booted app with the parts extension and one open git library, `Lib`,
 /// whose table `R` holds the row `R-1`; `read_only` mounts it read-only.
 fn fixture(read_only: bool) -> Fixture {
+    fixture_with(read_only, true)
+}
+
+/// [`fixture`], its library kept in git or not.
+fn fixture_with(read_only: bool, git: bool) -> Fixture {
     signex_library::git_identity::test_identity::install();
     let dir = tempfile::tempdir().expect("a folder");
     let file = dir.path().join("Lib").join("Lib.snxlib");
@@ -100,7 +107,7 @@ fn fixture(read_only: bool) -> Fixture {
         classes: Vec::new(),
     };
     let options = LibraryInitOptions {
-        enable_git: true,
+        enable_git: git,
         use_lfs: false,
     };
     let adapter = LocalGitAdapter::init(&file, manifest, options).expect("init");
@@ -258,6 +265,77 @@ fn a_part_lands_in_one_write_and_the_answer_names_its_files_and_row() {
     assert_eq!(stored.get_footprint(fp).expect("the footprint").uuid, fp);
 }
 
+/// #4193: a normal add answers that its commit was made.
+#[test]
+fn a_part_that_landed_and_was_committed_says_so() {
+    let mut fx = fixture(false);
+    let request = fx.request("U-1");
+    let (result, _) = fx.add(Requester::Person, request);
+    assert_eq!(
+        result.expect("the part lands").commit,
+        PartCommit::Committed
+    );
+}
+
+/// A branch-ref lock a crashed git left behind in `root`: every commit
+/// fails until it goes.
+fn fail_commits(root: &Path) -> PathBuf {
+    let git = root.join(".git");
+    let head = std::fs::read_to_string(git.join("HEAD")).expect("HEAD");
+    let branch = head
+        .trim()
+        .strip_prefix("ref: ")
+        .expect("a branch")
+        .to_owned();
+    let lock = git.join(format!("{branch}.lock"));
+    let file = std::fs::File::create(&lock).expect("the lock");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    file.set_modified(old).expect("an old lock");
+    lock
+}
+
+/// #4193: an add whose commit fails after the `.snxlib` is written has
+/// landed: the reply is a `NewPart` that says it is not committed and why,
+/// and its files are listed as uncommitted changes.
+#[test]
+fn a_part_whose_commit_failed_lands_and_says_it_is_not_committed() {
+    let mut fx = fixture(false);
+    let lock = fail_commits(fx.root());
+    let request = fx.request("U-1");
+    let (result, _) = fx.add(Requester::Person, request);
+    std::fs::remove_file(lock).expect("the lock goes");
+
+    let part = result.expect("the part lands");
+    let PartCommit::NotCommitted { reason } = &part.commit else {
+        panic!("said committed: {:?}", part.commit);
+    };
+    assert!(!reason.is_empty());
+    assert!(part.symbol_file.is_file() && part.footprint_file.is_file());
+    let pending = fx
+        .stored()
+        .uncommitted_changes()
+        .expect("uncommitted changes");
+    let rel = |path: &Path| {
+        let rel = path.strip_prefix(fx.root()).expect("inside");
+        rel.to_string_lossy().replace('\\', "/")
+    };
+    for path in [&fx.file, &part.symbol_file, &part.footprint_file] {
+        assert!(pending.paths.contains(&rel(path)), "{path:?}: {pending:?}");
+    }
+}
+
+/// #4193: a library kept in no repository answers its own case, not a
+/// failed commit.
+#[test]
+fn a_part_in_a_library_without_version_history_says_so() {
+    let mut fx = fixture_with(false, false);
+    assert!(!fx.root().join(".git").exists());
+    let request = fx.request("U-1");
+    let (result, _) = fx.add(Requester::Person, request);
+    let part = result.expect("the part lands");
+    assert_eq!(part.commit, PartCommit::NoVersionHistory);
+}
+
 #[test]
 fn an_existing_part_number_is_refused_and_the_library_is_unchanged() {
     let mut fx = fixture(false);
@@ -366,9 +444,9 @@ impl LibraryAdapter for LandsThenUnreadable {
         _symbol: &SymbolFile,
         _footprint: &FootprintFile,
         _msg: &str,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<CommitOutcome, LibraryError> {
         *self.landed.lock().expect("the count") += 1;
-        Ok(())
+        Ok(CommitOutcome::Committed)
     }
 }
 
@@ -397,6 +475,7 @@ fn a_part_that_landed_is_not_refused_when_its_revision_cannot_be_read() {
         symbol: SymbolFile::from_symbol(Symbol::empty("U-1 symbol")),
         footprint: FootprintFile::from_footprint(Footprint::empty("U-1 footprint")),
         message: "new part U-1".into(),
+        commit: Default::default(),
     };
     let written = write.write(&library);
     assert_eq!(*landed.lock().expect("the count"), 1);

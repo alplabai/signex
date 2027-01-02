@@ -287,13 +287,15 @@ fn no_write_reaches_a_read_only_library() {
             .update_row_with_assets("R", row.clone(), "m", &[])
             .map(drop),
         library.delete_row("R", row_id, None, "m"),
-        library.insert_part(
-            "R",
-            row,
-            SymbolFile::from_symbol(symbol.clone()),
-            FootprintFile::from_footprint(footprint),
-            "m",
-        ),
+        library
+            .insert_part(
+                "R",
+                row,
+                SymbolFile::from_symbol(symbol.clone()),
+                FootprintFile::from_footprint(footprint),
+                "m",
+            )
+            .map(drop),
         library.create_empty_table("T", "m"),
         library.rename_table("R", "T", "m"),
         library.delete_empty_table("R", "m"),

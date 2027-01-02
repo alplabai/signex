@@ -49,6 +49,22 @@ impl LocalGitAdapter {
     where
         F: FnOnce(&mut LibraryFile) -> Result<RowChange, LibraryError>,
     {
+        self.save_row_edit_committed(table, edit, asset_rel_paths, message, fallback)
+            .map(drop)
+    }
+
+    /// [`Self::save_row_edit`], telling what its commit did (#4193).
+    pub(super) fn save_row_edit_committed<F>(
+        &self,
+        table: &str,
+        edit: F,
+        asset_rel_paths: &[String],
+        message: &str,
+        fallback: &str,
+    ) -> Result<CommitOutcome, LibraryError>
+    where
+        F: FnOnce(&mut LibraryFile) -> Result<RowChange, LibraryError>,
+    {
         self.save_edit(
             |lf, holds_own_write| {
                 let columns_before = lf.tables.get(table).map(|t| t.columns.clone());
@@ -84,7 +100,6 @@ impl LocalGitAdapter {
             &|| message.to_string(),
             fallback,
         )
-        .map(drop)
     }
 }
 

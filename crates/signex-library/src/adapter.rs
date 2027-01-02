@@ -631,7 +631,11 @@ pub trait LibraryAdapter: Send + Sync {
     /// Add a new part in one write (#4126): the one symbol of `symbol`, the
     /// one footprint of `footprint` and `row`, which binds both, into the
     /// existing `table`. A refusal or failure leaves no file of the part.
-    /// Only a library that keeps files can; the default refuses.
+    /// Only a library that keeps files can; the default refuses. A landed
+    /// part answers what its commit did (#4193): a failed commit is
+    /// [`CommitOutcome::NotCommitted`], never an error, and a library that
+    /// keeps no version history answers [`CommitOutcome::NothingToCommit`]
+    /// (a new part always changes the tree).
     fn insert_part(
         &self,
         _table: &str,
@@ -639,7 +643,7 @@ pub trait LibraryAdapter: Send + Sync {
         _symbol: &SymbolFile,
         _footprint: &FootprintFile,
         _msg: &str,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<CommitOutcome, LibraryError> {
         Err(LibraryError::Backend(
             "this library keeps no part files, so it takes no new part in one write".into(),
         ))
