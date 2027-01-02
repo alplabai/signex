@@ -32,7 +32,6 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
-use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveRequest, SaveTurn};
@@ -143,7 +142,7 @@ impl OpenDocumentKind for SheetKind {
 
     /// A clean sheet without a tab is dropped: the next open reads its file.
     fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-        drop_parked_sheet(app, path).then(Task::none)
+        (app.document_state.drop_parked_sheet(path)).then(Task::none)
     }
 
     fn grants_loose_folder(&self, tab: &TabKind) -> bool {

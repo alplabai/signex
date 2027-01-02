@@ -139,9 +139,10 @@ group accessors 2
 #   does and counts a block diagram as being read (#2326). 59 once a written
 #   diagram, Export Job and report lands in app/state/diagram_save.rs,
 #   output_job_saves.rs and page_saves.rs (#2326). 57 once
-#   app/state/save_as_landing.rs moves a sheet to its copy (#2326).
+#   app/state/save_as_landing.rs moves a sheet to its copy (#2326). 55 once
+#   app/state/first_reads.rs holds a block diagram that was read (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 57
+group documents 55
 field documents document_ids
 field documents engines
 field documents boards
@@ -179,9 +180,11 @@ field documents reuse_blocks
 #   ends the save of a row whose Save All write stopped, 73 once
 #   app/state/recovery_install.rs puts the recovery copy of a symbol, a
 #   footprint and a row in (#2326). 69 once app/state/primitive_landing.rs
-#   settles a landed or failed save of a symbol or footprint (#2326).
+#   settles a landed or failed save of a symbol or footprint (#2326). 64 once
+#   app/state/first_reads.rs and app/state/reread_landing.rs hold a symbol or
+#   footprint that was read (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 69
+group drafts 64
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -335,10 +338,11 @@ field projects open_library_files
 # what: the once-per-open notice ledgers and due flags.
 # evidence: 11 on e72fe7d47. 10 once app/state/document_close.rs forgets a
 #   closed loose sheet's designator note (#2326). 9 once
-#   DocumentState::take_due_recovery_checks takes the due recovery checks
+#   DocumentState::take_due_recovery_checks takes the due recovery checks,
+#   8 once app/state/first_reads.rs owes an opened board its check
 #   (#2326).
 # principle: ledgers are core state (ADR-0006 slice table).
-group ledgers 9
+group ledgers 8
 field ledgers erc_fallback_noted
 field ledgers profile_drift_noted
 field ledgers read_only_refusal_noted
@@ -348,7 +352,10 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 102: a sheet that moved to its copy drops its old failure in
+# evidence: 99: a board and a block diagram that were read, and a sheet a
+#   branch switch drops, settle what they owe in app/state/first_reads.rs and
+#   app/state/reread_landing.rs (#2326).
+#   102: a sheet that moved to its copy drops its old failure in
 #   app/state/save_as_landing.rs (#2326).
 #   103: a written diagram lands in
 #   app/state/diagram_save.rs (#2326).
@@ -393,7 +400,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 102
+group owed_work 99
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

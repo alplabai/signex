@@ -8,6 +8,8 @@ use std::path::Path;
 
 use signex_types::format::SheetLoadRepair;
 
+use crate::app::state::repair_is_unsaved;
+
 /// Repairs named in full before the rest are summarised, so a file with
 /// thousands of repeats does not flood Messages.
 const SHOWN: usize = 20;
@@ -25,8 +27,8 @@ pub(crate) fn take_and_log(
 /// board now differs from its file and can be saved, so it must open modified;
 /// a read-only (newer-minor) board only reports.
 pub(crate) fn take_and_log_board(path: &Path, board: &mut signex_types::pcb::PcbBoard) -> bool {
-    log_sheet_repairs(path, &board.take_load_repairs())
-        && board.unknown.newer_minor_source.is_none()
+    let has_repairs = log_sheet_repairs(path, &board.take_load_repairs());
+    repair_is_unsaved(has_repairs, board.unknown.newer_minor_source.is_some())
 }
 
 /// The one line a read-only scan of a project says about a repaired sheet.

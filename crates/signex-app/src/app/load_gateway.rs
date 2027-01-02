@@ -231,24 +231,14 @@ impl Signex {
         if front {
             self.park_active_schematic_session();
         }
-        let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
-        let engine = self.document_state.new_board_engine(&path, board);
         // A board already open at `path` is kept and no second tab aliases
-        // it; the copy just read is dropped (no path reaches it, #2971).
-        if self
-            .document_state
-            .push_pcb_tab(title, path.clone(), project_id, engine)
-            .is_err()
-        {
+        // it (no path reaches it, #2971).
+        if !self.document_state.hold_read_board(&path, title, board) {
             return;
         }
         // A board just opened may warn about its oversize text again, as a
         // sheet does (#2728).
         crate::oversize_text::rearm_warning();
-        // An earlier run's recovery copy of this board (#1185): hold
-        // autosave back and let `update` start the check, as for a sheet.
-        self.document_state.autosave.begin_check(&path);
-        self.document_state.recovery_check_due.push(path.clone());
         let awaiting_fit = &mut self.interaction_state.boards_awaiting_fit;
         if front {
             awaiting_fit.remove(&path);
@@ -256,16 +246,12 @@ impl Signex {
             // It fits when its tab first shows (#3474).
             awaiting_fit.insert(path.clone());
         }
-        let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
             self.follow_active_tab_project();
             self.apply_loaded_pcb_document(true, true);
         }
-        if repaired {
-            // The file on disk still holds what was repaired (#1886).
-            self.document_state.mark_document_dirty(&dirty_path);
-        }
+        self.document_state.settle_opened_board(&path, repaired);
         self.reconcile_document_ids();
     }
 
@@ -704,9 +690,8 @@ fn report_opened_sheet(app: &Signex, path: &std::path::Path, sheet: &mut Schemat
     super::reserved_variables::report(unnamed);
     // A frame value this build cannot use is kept and said once (#4304).
     super::sheet_frame_notes::report(path, sheet, &app.ui_state.i18n);
-    // A read-only sheet cannot be saved, so a repair to it stays a report.
-    super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs())
-        && !sheet.is_read_only()
+    let has_repairs = super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs());
+    super::state::repair_is_unsaved(has_repairs, sheet.is_read_only())
 }
 
 /// A document written by a newer Signex loads for viewing only: saving it

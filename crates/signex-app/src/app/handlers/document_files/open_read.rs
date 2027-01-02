@@ -114,16 +114,6 @@ impl Signex {
     ) {
         open_footprint_editor_tab(self, path, file)
     }
-
-    fn push_primitive_tab(
-        &mut self,
-        path: PathBuf,
-        title: String,
-        project_id: Option<crate::app::ProjectId>,
-        kind: crate::app::TabKind,
-    ) {
-        push_primitive_tab(self, path, title, project_id, kind)
-    }
 }
 
 /// The read of a document being opened, planned on the update thread; a
@@ -406,84 +396,16 @@ fn report_read_failure(app: &mut Signex, failure: OpenFailure) -> String {
 }
 
 fn open_symbol_editor_tab(app: &mut Signex, path: PathBuf, file: signex_library::SymbolFile) {
-    let title = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| {
-            if !file.display_name.is_empty() {
-                file.display_name.clone()
-            } else {
-                file.symbols[0].name.clone()
-            }
-        });
-    let project_id = app.document_state.project_for_path(&path).map(|p| p.id);
-    let mut state = crate::app::SymbolDocument::new(path.clone(), file);
-    state.draft.history_generation = app.document_state.next_symbol_history_base();
-    let opened = !app.document_state.holds_document(&path);
-    app.document_state
-        .symbol_editors
-        .insert(path.clone(), state);
-    if opened {
-        app.document_state.note_document_opened(&path);
-    }
-    app.push_primitive_tab(
-        path.clone(),
-        title,
-        project_id,
-        crate::app::TabKind::SymbolEditor(path.clone()),
-    );
+    app.park_active_schematic_session();
+    app.document_state.open_read_symbol(path.clone(), file);
+    app.refresh_panel_ctx();
     app.seed_owed_cascade(&path);
 }
 
 fn open_footprint_editor_tab(app: &mut Signex, path: PathBuf, file: signex_library::FootprintFile) {
-    // v0.18.6 — the `FootprintFile` envelope stays with the editor so
-    // saves keep `file_uuid` and any multi-footprint siblings.
-    let display_name = file.footprints[0].name.clone();
-    // A library names a footprint file by the footprint's uuid, which says
-    // nothing to the user: the tab shows the footprint's name then.
-    let title = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .filter(|stem| uuid::Uuid::parse_str(stem).is_err())
-        .unwrap_or(display_name);
-    let project_id = app.document_state.project_for_path(&path).map(|p| p.id);
-    // HI-23: seed snap-disabled from the user's persisted global toggle
-    // so opening a .snxfpt while snap is off doesn't reset the editor.
-    let state = crate::app::FootprintDocument::new(path.clone(), file)
-        .with_global_snap_disabled(!app.ui_state.snap_enabled);
-    let opened = !app.document_state.holds_document(&path);
-    app.document_state
-        .footprint_editors
-        .insert(path.clone(), state);
-    if opened {
-        app.document_state.note_document_opened(&path);
-    }
-    app.push_primitive_tab(
-        path.clone(),
-        title,
-        project_id,
-        crate::app::TabKind::FootprintEditor(path.clone()),
-    );
-    app.seed_owed_cascade(&path);
-}
-
-fn push_primitive_tab(
-    app: &mut Signex,
-    path: PathBuf,
-    title: String,
-    project_id: Option<crate::app::ProjectId>,
-    kind: crate::app::TabKind,
-) {
     app.park_active_schematic_session();
-    app.document_state.tabs.push(crate::app::TabInfo {
-        title,
-        path,
-        project_id,
-        kind,
-    });
-    app.document_state.active_tab = app.document_state.tabs.len() - 1;
-    // Standalone primitive tabs don't drive `active_path` — clear so the
-    // canvas doesn't render a stale schematic.
-    app.document_state.active_path = None;
+    let is_snap_enabled = app.ui_state.snap_enabled;
+    (app.document_state).open_read_footprint(path.clone(), file, is_snap_enabled);
     app.refresh_panel_ctx();
+    app.seed_owed_cascade(&path);
 }

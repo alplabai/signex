@@ -260,6 +260,12 @@ impl DocumentState {
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default();
+        self.show_in_new_tab(path, title, kind);
+    }
+
+    /// Show the document at `path` in a new active tab of `kind`, which is
+    /// not a sheet's: no sheet stays in view behind it.
+    pub(super) fn show_in_new_tab(&mut self, path: PathBuf, title: String, kind: TabKind) {
         let project_id = self.project_for_path(&path).map(|project| project.id);
         self.tabs.push(TabInfo {
             title,

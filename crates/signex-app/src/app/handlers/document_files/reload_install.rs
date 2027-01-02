@@ -13,7 +13,7 @@ use super::history::report_restore_failure;
 use super::reload_sheet::land_reloaded_sheet;
 use crate::app::state::ReloadInput;
 use crate::app::state::document_kinds::{LandedRead, ReadTarget};
-use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
+use crate::app::{Message, Signex};
 
 /// Replaces the engine's sheet and keeps the camera. A restore is committed
 /// as it was written, repaired or read-only (#1402) too, as a footprint's and
@@ -36,10 +36,8 @@ pub(crate) fn install_sheet(
     }
 }
 
-/// Replaces the tab's board. Leaving it dirty would let Ctrl+S encode the
-/// board again and drop the restored file's comments and formatting, so the
-/// bytes on disk are committed as they are. A board repaired on load (#1886)
-/// is the exception: the file does not hold the repair, so it stays modified.
+/// Replaces the tab's board; `DocumentState::settle_reread_board` says
+/// whether it reads modified and what a restore commits.
 pub(crate) fn install_board(
     app: &mut Signex,
     mut board: PcbBoard,
@@ -59,56 +57,34 @@ pub(crate) fn install_board(
         // Refresh canvas; preserve camera (don't fit-to-board).
         app.show_loaded_board(false, false);
     }
-    set_reloaded_dirty(app, at.path, is_repaired);
-    LandedRead {
-        is_installed: true,
-        is_repaired,
-        commits: !is_repaired,
-    }
+    (app.document_state).settle_reread_board(at.path, is_repaired)
 }
 
-/// Replaces the editor. A load repair makes it differ from disk, so it is
-/// dirty, after a Reload too (#3197); otherwise it matches disk and the stale
-/// marker must go.
+/// Replaces the editor (`DocumentState::replace_reread_footprint`).
 pub(crate) fn install_footprint(
     app: &mut Signex,
     file: signex_library::FootprintFile,
     at: ReadTarget<'_>,
 ) -> LandedRead {
-    let snap_disabled = !app.ui_state.snap_enabled;
-    let editor = FootprintDocument::reloaded(at.path.to_path_buf(), file)
-        .with_global_snap_disabled(snap_disabled);
-    let is_repaired = editor.is_dirty();
+    // It reads the editor about to go.
     app.warn_if_cascade_owed(at.path);
-    let editors = &mut app.document_state.footprint_editors;
-    editors.insert(at.path.to_path_buf(), editor);
-    set_reloaded_dirty(app, at.path, is_repaired);
+    let is_snap_enabled = app.ui_state.snap_enabled;
+    let landed = (app.document_state).replace_reread_footprint(at.path, file, is_snap_enabled);
     if let Some(editor) = app.document_state.footprint_editors.get_mut(at.path) {
         editor.gui.canvas_cache.clear();
     }
-    LandedRead {
-        is_repaired,
-        ..LandedRead::CLEAN
-    }
+    landed
 }
 
+/// Replaces the editor (`DocumentState::replace_reread_symbol`).
 pub(crate) fn install_symbol(
     app: &mut Signex,
     file: signex_library::SymbolFile,
     at: ReadTarget<'_>,
 ) -> LandedRead {
-    let mut editor = SymbolDocument::new(at.path.to_path_buf(), file);
-    // Carry the counter over so a delete warning raised on the replaced
-    // editor reads stale (#1903).
-    let replaced = app.document_state.symbol_editors.get(at.path);
-    let carried = replaced.map(|old| old.draft.history_generation + 1);
-    editor.draft.history_generation =
-        carried.unwrap_or_else(|| app.document_state.next_symbol_history_base());
+    // It reads the editor about to go.
     app.warn_if_cascade_owed(at.path);
-    let editors = &mut app.document_state.symbol_editors;
-    editors.insert(at.path.to_path_buf(), editor);
-    set_reloaded_dirty(app, at.path, false);
-    LandedRead::CLEAN
+    app.document_state.replace_reread_symbol(at.path, file)
 }
 
 /// The sheet's file cannot be read: the core drops its engine, the shell what
@@ -152,15 +128,4 @@ pub(crate) fn drop_unread_block_diagram(
     app.document_view.block_diagrams.remove(path);
     report_restore_failure(app, card);
     app.close_block_diagram_tab(tab, false)
-}
-
-/// Record whether a document just read back is dirty. Every kind but a
-/// sheet, which the core settles (`replace_reloaded_sheet`), goes through
-/// here so a stale marker cannot outlive the read (#780).
-fn set_reloaded_dirty(app: &mut Signex, path: &Path, dirty: bool) {
-    if dirty {
-        app.document_state.mark_document_dirty(path);
-    } else {
-        app.document_state.mark_document_clean(path);
-    }
 }

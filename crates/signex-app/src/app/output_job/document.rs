@@ -19,6 +19,7 @@ use super::draft_save::DraftSave;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
 use crate::app::output_job::file::{RecordWrite, read_output_job_hashed};
+use crate::app::state::JobRead;
 use crate::app::{Message, ProjectId, Signex, TabInfo, TabKind};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
@@ -447,28 +448,24 @@ fn output_job_loaded(
     // read: the file is read again, so its fingerprint is the baseline.
     // While a record is still being written, the read waits for it
     // (`read_after_record`) instead of repeating back to back.
-    let held = app.document_state.output_jobs.contains_key(&path);
-    let recording = app.document_state.is_output_job_recording(&path);
     let ui = app.output_jobs_mut().tabs.entry(path.clone()).or_default();
-    let raced = std::mem::take(&mut ui.record_landed);
-    if recording && result.is_ok() && !held {
-        ui.read_after_record = true;
-        return Task::none();
+    let is_raced = std::mem::take(&mut ui.record_landed);
+    let next = (app.document_state).plan_read_output_job(&path, result.is_ok(), is_raced);
+    let ui = app.output_jobs_mut().tabs.entry(path.clone()).or_default();
+    match next {
+        JobRead::AfterRecord => {
+            ui.read_after_record = true;
+            return Task::none();
+        }
+        JobRead::Again => return read_job_for_tab(path),
+        JobRead::Land => ui.loading = false,
     }
-    if raced && result.is_ok() && !held {
-        return read_job_for_tab(path);
-    }
-    ui.loading = false;
     match result {
         Ok((job, hash)) => {
             ui.read_error = None;
             let found_at = app.document_state.read_revision();
             (app.output_jobs_mut().auto).remember(&path, &job, found_at);
-            // A draft held meanwhile keeps its own baseline.
-            if !app.document_state.output_jobs.contains_key(&path) {
-                (app.document_state).install_read_output_job(path.clone(), job, hash);
-                app.document_state.owe_recovery_check(&path);
-            }
+            app.document_state.hold_read_output_job(&path, job, hash);
         }
         Err(why) => {
             crate::diagnostics::log_warning(format!(

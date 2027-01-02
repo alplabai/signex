@@ -20,16 +20,9 @@ impl Signex {
     /// Mark the editor just opened at `path` repaired: dirty, read-only until
     /// saved, and each repair told in Messages. Nothing when `repairs` is empty.
     pub(crate) fn open_repaired_symbol(&mut self, path: &Path, repairs: &[SymbolLoadRepair]) {
-        if repairs.is_empty() {
+        if !(self.document_state).settle_opened_symbol(path, !repairs.is_empty()) {
             return;
         }
-        let Some(editor) = self.document_state.symbol_editors.get_mut(path) else {
-            return;
-        };
-        editor
-            .draft
-            .open_repaired(crate::app::SymbolDocument::HISTORY_DEPTH);
-        self.document_state.mark_document_dirty(path);
         for line in repair_lines(path, repairs, &self.ui_state.i18n) {
             crate::diagnostics::log_warning_at(line, path.to_path_buf(), None);
         }

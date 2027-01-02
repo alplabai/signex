@@ -19,7 +19,6 @@ use signex_i18n::{I18n, Translatable, ids, t};
 use signex_types::block_diagram::{BlockDiagram, ReadBlockDiagram, parse_block_diagram};
 
 use super::refusal::Refusal;
-use super::state::BlockDiagramEditor;
 use super::{BlockDiagramMsg, file_name};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::handlers::dock::project_navigation::folder_moved_away;
@@ -214,23 +213,12 @@ fn open_block_diagram_file(app: &mut Signex, path: PathBuf) -> Task<Message> {
 }
 
 fn hold_read_diagram(app: &mut Signex, path: &Path, file: DiagramFile) {
-    let editors = &mut app.document_state.block_diagrams.editors;
-    if editors.contains_key(path) {
+    if !(app.document_state).hold_read_diagram(path, file.read, file.hash) {
         return;
     }
-    let is_read_only = file.read.is_read_only();
-    editors.insert(path.to_path_buf(), BlockDiagramEditor::opened(file.read));
-    // Seen now, tab or not: a copy opened later yields to it.
-    app.document_state.note_block_diagram_seen(path);
     super::view_of(&mut app.document_view.block_diagrams, path);
-    app.document_state
-        .document_saves
-        .set_baseline_from_read(path.to_path_buf(), file.hash);
     app.reconcile_document_ids();
-    // A diagram that takes no edit is not offered its copy, which stays.
-    if !is_read_only {
-        app.document_state.owe_recovery_check(path);
-    }
+    app.document_state.owe_read_diagram_check(path);
 }
 
 fn block_diagram_read(
