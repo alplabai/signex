@@ -506,7 +506,7 @@ mod tests {
             new,
             project: id,
             project_path: file.to_path_buf(),
-            asked_by: Subject::person(signex_io::ActorId::default_local()),
+            asked_by: Subject::person(signex_io::ActorId::opaque("person").expect("an id")),
         }
     }
 

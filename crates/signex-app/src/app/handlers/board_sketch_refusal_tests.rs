@@ -34,27 +34,26 @@ fn sketch(event: BoardSketchMsg) -> Message {
     Message::Pcb(PcbMsg::Sketch(event))
 }
 
+/// Draw a level line in the sketch of the board at `path`, as its tool does.
+pub(super) fn draw_line(app: &mut Signex, path: &Path, from_to_mm: [f64; 2], y_mm: f64) {
+    let tool = FootprintEditorMsg::SketchSetTool(SketchTool::Line);
+    sketch_edit(app, path, tool);
+    for x_mm in from_to_mm {
+        let click = FootprintEditorMsg::SketchToolClick {
+            x_mm,
+            y_mm,
+            snap_id: None,
+        };
+        sketch_edit(app, path, click);
+    }
+    sketch_edit(app, path, FootprintEditorMsg::ToolEscape);
+}
+
 /// A 10 mm line from (60, 60) tagged as the board outline: an outline that
 /// does not close. Returns the line.
 pub(super) fn open_outline(app: &mut Signex) -> SketchEntityId {
     let path = app.active_tab_path().expect("the board tab");
-    sketch_edit(
-        app,
-        &path,
-        FootprintEditorMsg::SketchSetTool(SketchTool::Line),
-    );
-    for x_mm in [60.0, 70.0] {
-        sketch_edit(
-            app,
-            &path,
-            FootprintEditorMsg::SketchToolClick {
-                x_mm,
-                y_mm: 60.0,
-                snap_id: None,
-            },
-        );
-    }
-    sketch_edit(app, &path, FootprintEditorMsg::ToolEscape);
+    draw_line(app, &path, [60.0, 70.0], 60.0);
     let line = {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
         session

@@ -12,15 +12,14 @@ use signex_cell_runtime::{InstalledRuntime, RuntimeManifest};
 use signex_notebook::Template;
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::cell::{
-    CachedCell, CellCache, CellState, RunInputs, RunOutput, Trigger, TrustQuestion, TrustSession,
-    cells_in, helpers_hash, source_hash, state_of,
+    CELL_CACHE_PATH, CachedCell, CellCache, CellState, RunInputs, RunOutput, Trigger,
+    TrustQuestion, TrustSession, cells_in, helpers_hash, source_hash, state_of, trusted_cache,
 };
 
 use super::tests::{NOTEBOOK, app_in, body, is_dirty, notebook_file, open, send};
 use super::{Load, NotebookMsg};
 use crate::app::notebook_cells::{
-    NewResults, NotebookCellsMsg, RecordUse, Running, RuntimeState, read_cells_on_disk,
-    result_record,
+    NewResults, NotebookCellsMsg, RecordUse, Running, RuntimeState, result_record,
 };
 use crate::app::state::ProjectId;
 use crate::app::{Message, OverlayMsg, Signex};
@@ -556,7 +555,10 @@ fn cell_state(app: &Signex, id: ProjectId) -> CellState {
     let asker = app.window_subject();
     let kept = result_record(app, &asker, project.dir(), RecordUse::Read).read();
     let cells = cells_in("design.snxnbk", &body(app, id)).0;
-    let cache = read_cells_on_disk(project.dir(), &cells, &kept).cache;
+    let results = std::fs::read(project.dir().join(CELL_CACHE_PATH)).expect("the stored results");
+    let helpers = signex_cell_runtime::notebook_helpers(project.dir()).expect("the helpers");
+    let record = kept.record.as_ref();
+    let cache = trusted_cache(Some(&results), record, &helpers_hash(&helpers));
     let runtime = app.ui_state.notebook_tabs.cells.runtime.status();
     state_of(&cells[0], &cache, &DesignValues::new(), &runtime)
 }

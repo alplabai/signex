@@ -2,14 +2,12 @@
 //! (#4569): a board in a tab of the project closes with it, so its sketch is
 //! applied first, as the sketch of the project's own board is.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use super::refusal_tests::{add_project, open_outline};
-use super::tests::{sketch_edit, sketching};
+use super::refusal_tests::{add_project, draw_line, open_outline};
+use super::tests::sketching;
 use crate::app::Signex;
 use crate::app::state::ProjectId;
-use crate::library::editor::footprint::SketchTool;
-use crate::library::messages::FootprintEditorMsg;
 use crate::task_driver::TaskDriver;
 
 /// What ties the board to the project in its folder.
@@ -68,27 +66,13 @@ impl Closing {
     }
 }
 
-/// A line that is no outline: a change every board takes.
-fn draw_line(app: &mut Signex, board: &Path) {
-    let tool = FootprintEditorMsg::SketchSetTool(SketchTool::Line);
-    sketch_edit(app, board, tool);
-    for x_mm in [15.0, 25.0] {
-        let click = FootprintEditorMsg::SketchToolClick {
-            x_mm,
-            y_mm: 10.0,
-            snap_id: None,
-        };
-        sketch_edit(app, board, click);
-    }
-    sketch_edit(app, board, FootprintEditorMsg::ToolEscape);
-}
-
 #[test]
 fn a_sketch_is_applied_before_its_board_closes_with_the_project() {
     for held_by in [HeldBy::Name, HeldBy::Tab] {
         let mut closing = opened(held_by);
         let board = closing.board.clone();
-        draw_line(&mut closing.app, &board);
+        // A line that is no outline: a change every board takes.
+        draw_line(&mut closing.app, &board, [15.0, 25.0], 10.0);
         assert_eq!(closing.app.board_sketch_owed().as_ref(), Some(&board));
 
         closing.close();
