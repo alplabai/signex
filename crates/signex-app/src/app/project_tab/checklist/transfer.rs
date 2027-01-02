@@ -141,14 +141,14 @@ pub(super) fn export_csv(
     command: &AppCommandId,
     args: &CommandArgs,
     project: ProjectId,
-    path: &Path,
+    path: PathBuf,
     replace: bool,
 ) -> Ran {
     let Some(loaded) = app.document_state.project_by_id(project) else {
         return refused(Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED));
     };
     let (folder, document) = (loaded.dir().to_path_buf(), loaded.path.clone());
-    let target = match export_target(&folder, path, "csv", true) {
+    let target = match export_target(&folder, &path, "csv", true) {
         Ok(target) => target,
         Err(reason) => return refused(reason),
     };

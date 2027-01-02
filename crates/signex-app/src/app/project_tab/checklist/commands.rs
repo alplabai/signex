@@ -80,6 +80,13 @@ pub(super) fn edit_in_tab(
     }
 }
 
+/// `project_run_checklist`: Run checks in the project's tab, or the Run check
+/// of item `only`. `project_checklist` answers with the results once the run
+/// ended.
+fn project_run_checklist(app: &mut Signex, id: ProjectId, only: Option<String>) -> Ran {
+    (CommandOutcome::Ran, app.run_checklist_in_tab(id, only))
+}
+
 /// Run what the core planned for the checklist beside an edit of its items
 /// (`state/commands/checklist.rs`). A built-in template's items are worded in
 /// the app's language, as the tab's Start words them; a saved one is read
@@ -115,14 +122,11 @@ pub(crate) fn run_checklist_plan(
             };
             super::templates::deferred_read(app, project, command, args, then)
         }
-        ChecklistPlan::Run { project, item } => {
-            let checks = app.run_checklist_in_tab(project, item);
-            (CommandOutcome::Ran, checks)
-        }
+        ChecklistPlan::Run { project, item } => project_run_checklist(app, project, item),
         ChecklistPlan::ExportCsv {
             project,
             path,
             replace,
-        } => super::transfer::export_csv(app, command, args, project, &path, replace),
+        } => super::transfer::export_csv(app, command, args, project, path, replace),
     }
 }
