@@ -1,18 +1,29 @@
-//! TrueType board strings whose glyphs are not worked out when a run reads
-//! the board (#4383, `BoardText::glyphs_pending`): the run would measure
-//! their stroke text, not what prints, so it says so and is not complete.
+//! TrueType board texts whose glyphs are not worked out when a run reads
+//! the board (#4383, `BoardText::glyphs_pending`,
+//! `PcbProperty::glyphs_pending`): the run would measure their stroke text,
+//! not what prints, so it says so and is not complete. A board string
+//! counts, and so does a footprint's shown designator or comment.
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 
-/// How many pending strings of `board` lie on a layer a check reads: copper,
+/// How many pending texts of `board` lie on a layer a check reads: copper,
 /// silkscreen or solder mask.
 pub(crate) fn count(board: &PcbBoard) -> usize {
-    (board.texts.iter())
+    let strings = (board.texts.iter())
         .filter(|text| text.glyphs_pending())
         .filter(|text| parse_pcb_layer(&text.layer).is_some_and(is_checked))
-        .count()
+        .count();
+    let footprint_texts: usize = (board.footprints.iter())
+        .map(|footprint| {
+            (pcb_geom::footprint_texts(footprint).into_iter())
+                .filter(|text| footprint.properties[text.index].glyphs_pending())
+                .filter(|text| is_checked(text.layer))
+                .count()
+        })
+        .sum();
+    strings + footprint_texts
 }
 
 fn is_checked(layer: PcbLayer) -> bool {

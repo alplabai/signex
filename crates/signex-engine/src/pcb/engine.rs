@@ -422,8 +422,9 @@ impl BoardEngine {
         self.history.forget();
     }
 
-    /// Set the derived glyphs of the board strings `glyphs` names (#4383,
-    /// `BoardText::drawn_glyphs`). Not an edit: no history step and never
+    /// Set the derived glyphs of the board strings and footprint texts
+    /// `glyphs` names (#4383, `BoardText::drawn_glyphs`,
+    /// `PcbProperty::drawn_glyphs`). Not an edit: no history step and never
     /// dirty, since the glyphs are never saved. The revision moves when a
     /// string's glyphs changed, so what is worked out from the board (the
     /// pour fills, the check, the canvas) is worked out again; the content
@@ -431,7 +432,7 @@ impl BoardEngine {
     /// agent's revision still holds. Whether anything changed.
     pub fn set_drawn_glyphs(
         &mut self,
-        glyphs: Vec<(uuid::Uuid, Option<std::sync::Arc<DrawnGlyphs>>)>,
+        glyphs: Vec<(pcb_geom::GlyphTarget, Option<std::sync::Arc<DrawnGlyphs>>)>,
     ) -> bool {
         let changed = pcb_geom::put_glyphs(&mut self.board, glyphs);
         if changed {

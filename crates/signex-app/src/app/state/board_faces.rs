@@ -213,7 +213,7 @@ impl super::DocumentState {
     pub(crate) fn set_board_glyphs(
         &mut self,
         path: &Path,
-        glyphs: Vec<(uuid::Uuid, Option<Arc<DrawnGlyphs>>)>,
+        glyphs: Vec<(pcb_geom::GlyphTarget, Option<Arc<DrawnGlyphs>>)>,
     ) -> bool {
         let Some(engine) = self.board_engine_mut(path) else {
             return false;

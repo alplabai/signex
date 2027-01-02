@@ -16,7 +16,7 @@ use super::command::BoardCommand;
 use super::placement::{PlacementRefusal, editable_footprints};
 
 /// What to change of the text.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum FootprintTextEdit {
     /// Move its anchor by an offset on the board, mm.
     MoveBy(Point),
@@ -28,6 +28,14 @@ pub enum FootprintTextEdit {
     /// Its cap height, mm.
     Height(f64),
     Justify(HAlign),
+    /// The TrueType family (#4383); blank is the stroke font.
+    Font(String),
+    Bold(bool),
+    Italic(bool),
+    Inverted(bool),
+    /// The inverted box's margin around the glyphs, mm; None returns to
+    /// the default share of the text height.
+    InvertedMargin(Option<f64>),
 }
 
 /// Why the text was left as it is.
@@ -44,6 +52,12 @@ pub enum FootprintTextRefusal {
     Geometry(GeomError),
     #[error("a text height is a length above zero")]
     BadHeight,
+    #[error("an inverted margin is a length from 0 to 100 mm")]
+    BadMargin,
+    /// Bold or italic on a text in the stroke font, which has one weight
+    /// and slant, as for a board string (#4383).
+    #[error("bold and italic need a font: the stroke font has one weight and slant")]
+    NoFamily,
     #[error("the strings of {0} are locked")]
     StringsLocked(String),
 }
@@ -100,6 +114,22 @@ pub fn footprint_text_command(
             property.font_size = Some(height);
         }
         FootprintTextEdit::Justify(justify) => property.justify = justify,
+        FootprintTextEdit::Font(family) => property.face.set_family(&family),
+        FootprintTextEdit::Bold(true) | FootprintTextEdit::Italic(true)
+            if property.face.family().is_none() =>
+        {
+            return Err(FootprintTextRefusal::NoFamily);
+        }
+        FootprintTextEdit::Bold(on) => property.face.bold = on,
+        FootprintTextEdit::Italic(on) => property.face.italic = on,
+        FootprintTextEdit::Inverted(on) => property.face.inverted = on,
+        FootprintTextEdit::InvertedMargin(Some(mm))
+            if !(mm.is_finite()
+                && (0.0..=signex_types::pcb_text_face::MAX_INVERTED_MARGIN_MM).contains(&mm)) =>
+        {
+            return Err(FootprintTextRefusal::BadMargin);
+        }
+        FootprintTextEdit::InvertedMargin(mm) => property.face.inverted_margin = mm,
     }
     if property == fp.properties[index] {
         return Ok(None);

@@ -262,3 +262,66 @@ fn a_typed_board_designator_is_stored_without_the_sign() {
     let fp = board.footprints.iter().find(|f| f.uuid == R1).unwrap();
     assert_eq!(fp.reference, "QAC3");
 }
+
+/// #4383: an agent sets each face field of a designator, as of a board
+/// string, one undo step each; `stroke` clears the family and a bad value is
+/// refused with the fields named.
+#[test]
+fn an_agent_sets_each_face_field_of_a_designator() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let set = |app: &mut Signex, field: &str, value: &str| {
+        let field = format!("field={field}");
+        let value = format!("value={value}");
+        let operands = [
+            document.as_str(),
+            "designator=R1",
+            "text=designator",
+            field.as_str(),
+            value.as_str(),
+        ];
+        headless(app, "set_footprint_text", &operands)
+    };
+    for (field, value) in [
+        ("font", " Roboto "),
+        ("bold", "true"),
+        ("italic", "on"),
+        ("inverted", "true"),
+        ("inverted_margin", "0.3"),
+    ] {
+        let CommandOutcome::Answered(answer) = set(&mut app, field, value) else {
+            panic!("{field} not answered");
+        };
+        assert_eq!(answer["changed"], true, "{field}");
+    }
+    let face = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        let fp = board.footprints.iter().find(|f| f.uuid == R1).unwrap();
+        fp.properties[0].face.clone()
+    };
+    let now = face(&app);
+    assert_eq!(now.font.as_deref(), Some("Roboto"));
+    assert!(now.bold && now.italic && now.inverted);
+    assert_eq!(now.inverted_margin, Some(0.3));
+
+    let CommandOutcome::Answered(answer) = set(&mut app, "font", "stroke") else {
+        panic!("stroke not answered");
+    };
+    assert_eq!(answer["face"].get("font"), None, "{answer}");
+    assert_eq!(face(&app).font, None);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(face(&app).font.as_deref(), Some("Roboto"), "one undo step");
+
+    let refused = set(&mut app, "inverted_margin", "-1");
+    assert!(
+        !matches!(refused, CommandOutcome::Answered(_)),
+        "{refused:?}"
+    );
+    let refused = set(&mut app, "colour", "red");
+    let shown = format!("{refused:?}");
+    assert!(
+        shown.contains("inverted_margin") && shown.contains("justify"),
+        "{shown}"
+    );
+}

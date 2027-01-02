@@ -14,6 +14,7 @@ mod failed_fills;
 pub(crate) mod fixture;
 mod footprint_copper;
 mod footprint_pockets;
+mod footprint_text_faces;
 mod gerber_settings;
 mod ipc2581;
 mod job_drc;

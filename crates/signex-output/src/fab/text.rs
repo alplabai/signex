@@ -23,8 +23,9 @@ struct Line<'a> {
     /// The longest the line may be, mm: a text frame line is condensed to
     /// its box.
     room_mm: Option<f64>,
-    /// A board string or text frame line (#2883), or a footprint's text
-    /// drawing (#2912): conductor on copper.
+    /// A board string or text frame line (#2883), a footprint's text
+    /// drawing (#2912) or its designator or comment (#4383): conductor on
+    /// copper.
     conducts: bool,
     /// The net its conductor is on: a footprint text's own pad's (#2912).
     net: Option<String>,
@@ -44,22 +45,7 @@ pub(crate) fn texts(
         if pcb_geom::Placement::of_footprint(footprint).is_err() {
             continue;
         }
-        for text in pcb_geom::shown_footprint_texts(footprint) {
-            let Ok(text) = text else {
-                tally.skipped += 1;
-                continue;
-            };
-            let line = Line {
-                content: &text.content,
-                at: text.placement,
-                size_mm: text.size_mm,
-                justify: text.justify,
-                room_mm: None,
-                conducts: false,
-                net: None,
-            };
-            write(images, FabLayer::of(text.layer), &line, frame, tally);
-        }
+        footprint_field_texts(images, footprint, stack, frame, tally);
         footprint_text_drawings(images, names, footprint, stack, frame, tally);
     }
     for graphic in &board.graphics {
@@ -106,13 +92,7 @@ pub(crate) fn texts(
         // which would erase whatever ink was drawn under it.
         match pcb_geom::board_text_ink(text) {
             Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
-                let pieces = pcb_geom::hole_free_pieces(&areas);
-                let marks = pieces.into_iter().map(|piece| Mark::Region {
-                    outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
-                    holes: Vec::new(),
-                    attributes: Attributes::default(),
-                });
-                images.entry(layer).or_default().extend(marks);
+                put_regions(images, layer, areas, frame);
                 continue;
             }
             Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
@@ -136,6 +116,60 @@ pub(crate) fn texts(
             }
             Err(_) => tally.skipped += 1,
         }
+    }
+}
+
+/// A footprint's shown designator and comment, on the image of each one's
+/// layer. On copper one is conductor of no net, as a board string is and as
+/// the design rule check reads it (`pcb_geom::footprint_text_copper`); one
+/// that gives no copper is left out whole and named.
+fn footprint_field_texts(
+    images: &mut Images,
+    footprint: &Footprint,
+    stack: &CopperStack,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
+    for text in pcb_geom::shown_footprint_texts(footprint) {
+        let Ok(text) = text else {
+            tally.skipped += 1;
+            continue;
+        };
+        if let Some(FabLayer::Copper(copper)) = FabLayer::of(text.layer)
+            && let Err(fault) = pcb_geom::footprint_text_copper(&text)
+        {
+            let item = DrawnCopperItem::FootprintText {
+                footprint: footprint.uuid,
+                field: text.field,
+            };
+            tally.skip_drawn_copper(item, (copper, stack.order()), fault);
+            continue;
+        }
+        // TrueType glyphs and an inverted box are regions, as a board
+        // string's (#4383); stroke text is written as before.
+        match text.ink() {
+            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+                if let Some(layer) = FabLayer::of(text.layer) {
+                    put_regions(images, layer, areas, frame);
+                }
+                continue;
+            }
+            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+            Err(_) => {
+                tally.skipped += 1;
+                continue;
+            }
+        }
+        let line = Line {
+            content: &text.content,
+            at: text.placement,
+            size_mm: text.size_mm,
+            justify: text.justify,
+            room_mm: None,
+            conducts: true,
+            net: None,
+        };
+        write(images, FabLayer::of(text.layer), &line, frame, tally);
     }
 }
 
@@ -186,6 +220,24 @@ fn footprint_text_drawings(
             Err(_) => tally.skipped += 1,
         }
     }
+}
+
+/// Put a text's filled `areas` on `layer`'s image as dark regions cut into
+/// hole-free pieces: texts are written last, and a hole is clear polarity,
+/// which would erase whatever ink was drawn under it.
+fn put_regions(
+    images: &mut Images,
+    layer: FabLayer,
+    areas: Vec<pcb_geom::Polygon>,
+    frame: FabFrame,
+) {
+    let pieces = pcb_geom::hole_free_pieces(&areas);
+    let marks = pieces.into_iter().map(|piece| Mark::Region {
+        outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
+        holes: Vec::new(),
+        attributes: Attributes::default(),
+    });
+    images.entry(layer).or_default().extend(marks);
 }
 
 fn size_or_default(size: f64) -> f64 {

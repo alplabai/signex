@@ -261,27 +261,35 @@ pcb-board-health-findings = { $count ->
 # A `layout_plan_get`, `layout_plan_set` or `layout_plan_status` run that
 # answered nothing; $why is the reason in words.
 pcb-board-layout-plan-refused = Layout plan not read or changed: { $why }
-# A board string's TrueType family is not in the project's fonts (#4383):
-# its strings are drawn in the stroke font. Said once per board and font.
-pcb-board-text-font-missing = Board strings in { $family } are drawn in the stroke font: the font is not in the project's fonts. Add it to the project's fonts to draw them in it.
-# A board string's font is in the project but drew no glyphs (#4383):
-# $cause is complex (past the bounds a string may take), lacks (the font
-# lacks the characters in $why) or unreadable, with the reader's reason in
-# $why.
-pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: { $cause ->
+# A board text's TrueType family (a string, a designator or a comment) is
+# not in the project's fonts (#4383): its texts are drawn in the stroke font.
+# Said once per board and font.
+pcb-board-text-font-missing = Board texts in { $family } are drawn in the stroke font: the font is not in the project's fonts. Add it to the project's fonts to draw them in it.
+# A board text's font is in the project but drew no glyphs (#4383); $id is
+# a string's id or a footprint's designator and the text's field; $cause is
+# complex (past the bounds a text may take), lacks (the font lacks the
+# characters in $why) or unreadable, with the reader's reason in $why.
+pcb-board-text-font-failed = Board text { $id } is drawn in the stroke font: { $cause ->
     [complex] it is too complex to draw in { $family }. Shorten it.
     [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is drawn as a box.
    *[unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
 }
-# A bold or italic board string whose family has no such face is drawn in
-# the nearest face the family has (#4408); $style is bold or italic. Said
-# once per board, family and style.
+# A bold or italic board text (a string, a designator or a comment) whose
+# family has no such face is drawn in the nearest face the family has
+# (#4408); $style is bold or italic. Said once per board, family and style.
 pcb-board-text-font-nearest = { $style ->
-    [bold] Bold board strings in { $family } are drawn in its nearest face: the project has no bold face of it. Add one to the project's fonts to draw them bold.
-   *[italic] Italic board strings in { $family } are drawn in an upright face: the project has no italic face of it. Add one to the project's fonts to draw them italic.
+    [bold] Bold board texts in { $family } are drawn in its nearest face: the project has no bold face of it. Add one to the project's fonts to draw them bold.
+   *[italic] Italic board texts in { $family } are drawn in an upright face: the project has no italic face of it. Add one to the project's fonts to draw them italic.
 }
 pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
     [margin] its inverted margin is out of bounds (0 to 100 mm). Set its Margin again.
     [extent] it reaches past the board's coordinate range (1 km from the origin). Move it or make it smaller.
+   *[geometry] its shape cannot be worked out ({ $why }).
+}
+# A footprint's designator or comment whose shape is refused: { $id } is
+# the footprint's designator and the text ("U1 comment").
+pcb-board-footprint-text-ink-refused = Footprint text { $id } is not drawn: { $cause ->
+    [margin] its inverted margin is out of bounds (0 to 100 mm). Set its margin again.
+    [extent] it reaches past the board's coordinate range (1 km from the origin). Move the footprint or make the text smaller.
    *[geometry] its shape cannot be worked out ({ $why }).
 }

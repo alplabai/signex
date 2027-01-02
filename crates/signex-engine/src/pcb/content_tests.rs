@@ -1082,6 +1082,23 @@ fn replace_keeps_a_moved_designator_where_the_user_put_it() {
     assert_eq!(reference, &moved, "placement kept, value synced to U1");
 }
 
+/// #4383: a designator's font, weight and inversion are the user's look and
+/// survive a library update, as its size does.
+#[test]
+fn replace_keeps_a_designators_face() {
+    let styled = PcbProperty {
+        face: signex_types::pcb_text_face::BoardTextFace {
+            font: Some("Sans Demo".into()),
+            bold: true,
+            inverted: true,
+            ..Default::default()
+        },
+        ..property("Reference", "U1")
+    };
+    let new = replace_a(vec![styled.clone()], template(NEW_FP));
+    assert_eq!(find_property(&new, "Reference").face, styled.face);
+}
+
 #[test]
 fn replace_keeps_a_hidden_value_hidden() {
     let hidden = PcbProperty {

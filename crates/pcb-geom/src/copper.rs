@@ -117,6 +117,14 @@ pub(crate) fn no_net_copper_near(board: &PcbBoard, bounds: &RectNm) -> Vec<Coppe
             items.extend(no_net_pieces(ItemRef::Text(text.uuid), layers, shapes));
         }
     }
+    // Designators and comments on copper (#4383), as `drawn_copper` lists
+    // them; one that could not reach `bounds` is not laid out.
+    for footprint in &board.footprints {
+        let near = crate::drawn_copper::footprint_text_copper_items(footprint, Some(bounds));
+        for (item, layers, shapes) in near {
+            items.extend(no_net_pieces(item, layers, shapes));
+        }
+    }
     items.retain(|item| item.shape.aabb().intersects(bounds));
     items
 }
@@ -136,24 +144,40 @@ fn no_net_pieces(item: ItemRef, layers: u32, shapes: Vec<Shape>) -> Vec<CopperIt
 /// position as wide every way as its characters set end to end, generous
 /// for any rotation and justification.
 fn text_may_reach(text: &BoardText, bounds: &RectNm) -> bool {
-    let size = text.font_size.abs().max(PCB_DEFAULT_TEXT_SIZE_MM);
-    let chars = text.text.chars().count() as f64 + 2.0;
+    let Ok(at) = PointNm::from_mm(text.position, "text.position") else {
+        return true;
+    };
+    let size = text.font_size.abs();
+    ink_may_reach(at, (&text.text, size), (text.glyphs(), &text.face), bounds)
+}
+
+/// Whether a text anchored `at`, of `content` set `size_mm` high, with its
+/// drawn glyphs and face, could reach `bounds`: the box of
+/// [`text_may_reach`], for a board string and a footprint text alike.
+pub(crate) fn ink_may_reach(
+    at: PointNm,
+    (content, size_mm): (&str, f64),
+    (glyphs, face): (
+        Option<&signex_types::pcb_text_face::DrawnGlyphs>,
+        &signex_types::pcb_text_face::BoardTextFace,
+    ),
+    bounds: &RectNm,
+) -> bool {
+    let size = size_mm.abs().max(PCB_DEFAULT_TEXT_SIZE_MM);
+    let chars = content.chars().count() as f64 + 2.0;
     // TrueType glyphs know their own width, which a wide face may set past
     // the stroke estimate; an inverted box reaches its margin further
     // (#4383).
     let stroked = size * chars * 2.0;
-    let width = (text.glyphs()).map_or(stroked, |glyphs| {
+    let width = glyphs.map_or(stroked, |glyphs| {
         stroked.max((glyphs.width_mm.abs() + size * 2.0) * 2.0)
     });
-    let margin = if text.face.inverted {
-        text.face.inverted_margin_mm(size)
+    let margin = if face.inverted {
+        face.inverted_margin_mm(size)
     } else {
         0.0
     };
     let Ok(reach) = mm_to_nm(width + margin, "text.reach") else {
-        return true;
-    };
-    let Ok(at) = PointNm::from_mm(text.position, "text.position") else {
         return true;
     };
     RectNm::around(at, reach, reach).intersects(bounds)

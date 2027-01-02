@@ -452,7 +452,7 @@ pub(crate) fn carry_would_lose(old: &Footprint, new: &Footprint) -> Option<Board
 
 /// The properties of a replaced footprint: each template property takes the
 /// placement (position, rotation, layer, size, hidden flag, justification)
-/// of the first old property of its key not yet matched, so a moved or
+/// and face of the first old property of its key not yet matched, so a moved or
 /// hidden designator stays as the user left it; a template-only key comes as the template has it; an
 /// old property left unmatched (a user-added MPN, say) is kept after them.
 /// Runs on the board-side template, after any flip.
@@ -472,6 +472,9 @@ fn merge_properties(old: &[PcbProperty], template: Vec<PcbProperty>) -> Vec<PcbP
                 property.font_size = previous.font_size;
                 property.hidden = previous.hidden;
                 property.justify = previous.justify;
+                // #4383: the font, weight, slant and inversion are the
+                // user's look, kept as the size is.
+                property.face.clone_from(&previous.face);
             }
             property
         })

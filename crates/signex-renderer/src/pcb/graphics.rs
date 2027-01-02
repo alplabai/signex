@@ -408,6 +408,15 @@ fn text_areas(text: &BoardText, layer: PcbLayer, dimmed: bool) -> Option<Vec<Gra
         Ok(pcb_geom::BoardTextInk::Strokes { .. }) => return None,
         Err(_) => return Some(Vec::new()),
     };
+    Some(area_inputs(&areas, layer, dimmed))
+}
+
+/// A text's filled `areas` on `layer` as drawings with no pen (#4383).
+pub(super) fn area_inputs(
+    areas: &[pcb_geom::Polygon],
+    layer: PcbLayer,
+    dimmed: bool,
+) -> Vec<GraphicInput> {
     let ring = |points: &[PointNm]| -> Vec<[f32; 2]> { points.iter().map(|&p| xy(p)).collect() };
     let input = |area: &pcb_geom::Polygon| GraphicInput {
         shape: GraphicShapeInput::Area {
@@ -420,7 +429,7 @@ fn text_areas(text: &BoardText, layer: PcbLayer, dimmed: bool) -> Option<Vec<Gra
         dimmed,
         flat_ends: false,
     };
-    Some(areas.iter().map(input).collect())
+    areas.iter().map(input).collect()
 }
 
 fn board_text(text: &BoardText, layer: PcbLayer) -> Option<FootprintTextInput> {

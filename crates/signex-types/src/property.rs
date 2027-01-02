@@ -26,7 +26,7 @@ pub struct SchematicProperty {
 
 /// Captures Standard footprint property metadata while preserving the legacy
 /// footprint `reference` and `value` compatibility fields.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PcbProperty {
     #[serde(default)]
     pub key: String,
@@ -46,6 +46,63 @@ pub struct PcbProperty {
     /// not saved.
     #[serde(default, skip_serializing_if = "is_centred")]
     pub justify: HAlign,
+    /// The designator's or comment's TrueType family, weight, slant and
+    /// inversion, as a board string's (#4383); each key written only when
+    /// set.
+    #[serde(flatten)]
+    pub face: crate::pcb_text_face::BoardTextFace,
+    /// Derived, never saved: the glyphs of `face`'s family, filled by
+    /// `update` and by `signex-batch` as a board string's are (#4383). Read
+    /// through [`PcbProperty::glyphs`]. Not compared.
+    #[serde(skip)]
+    pub drawn_glyphs: Option<std::sync::Arc<crate::pcb_text_face::DrawnGlyphs>>,
+}
+
+impl PartialEq for PcbProperty {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.value == other.value
+            && self.position == other.position
+            && self.rotation == other.rotation
+            && self.layer == other.layer
+            && self.font_size == other.font_size
+            && self.hidden == other.hidden
+            && self.justify == other.justify
+            && self.face == other.face
+    }
+}
+
+impl PcbProperty {
+    /// The glyphs its TrueType family draws, when `update` drew them for
+    /// what the text holds now; None as for [`crate::pcb::BoardText::glyphs`].
+    pub fn glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
+        self.current_glyphs().filter(|glyphs| glyphs.miss.is_none())
+    }
+
+    /// Why the text, in a TrueType family, is drawn in the stroke font,
+    /// when the glyph pass said so for what it holds now.
+    pub fn glyph_miss(&self) -> Option<&crate::pcb_text_face::GlyphMiss> {
+        self.current_glyphs()?.miss.as_ref()
+    }
+
+    /// Whether the text is in a TrueType family and its glyphs are not
+    /// worked out yet for what it holds now, as
+    /// [`crate::pcb::BoardText::glyphs_pending`] says of a string.
+    pub fn glyphs_pending(&self) -> bool {
+        use crate::pcb_text_face::GlyphMiss;
+        self.face.family().is_some()
+            && self
+                .current_glyphs()
+                .is_none_or(|glyphs| glyphs.miss == Some(GlyphMiss::FontsLoading))
+    }
+
+    /// The derived glyphs, or the pass's refusal, when worked out for what
+    /// the text holds now.
+    pub fn current_glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
+        let glyphs = self.drawn_glyphs.as_deref()?;
+        let wanted = crate::pcb_text_face::GlyphSource::of_property(self)?;
+        (glyphs.drawn_for == wanted).then_some(glyphs)
+    }
 }
 
 fn is_centred(justify: &HAlign) -> bool {

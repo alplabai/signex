@@ -143,7 +143,8 @@ fn a_board_with_new_glyphs_before_its_check_lands_is_answered_with_null() {
     let held = app.document_state.pcb_board(&path).expect("the board");
     let source = GlyphSource::of(&held.texts[0]).expect("a TrueType string");
     let glyphs = DrawnGlyphs::missed(source, GlyphMiss::Unreadable("new".into()));
-    let updates = vec![(text, Some(std::sync::Arc::new(glyphs)))];
+    let target = pcb_geom::GlyphTarget::Text(text);
+    let updates = vec![(target, Some(std::sync::Arc::new(glyphs)))];
     assert!(app.document_state.set_board_glyphs(&path, updates));
 
     let reply = settle_pending(&mut app, pending);

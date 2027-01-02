@@ -747,7 +747,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_footprint_position` | Move a component on the board to a point | edit | — | — |
 | `set_footprint_rotation` | Set the rotation of a component on the board | edit | — | — |
 | `set_footprint_side` | Put a component on the top or bottom side of the board | edit | — | — |
-| `set_footprint_text` | Set the place, angle, height or justification of a component's designator or comment | edit | — | — |
+| `set_footprint_text` | Set the place, angle, height, justification or face of a component's designator or comment | edit | — | — |
 | `set_layer_color` | Give one layer its own color, saved with the board, or the palette color again | view | — | — |
 | `set_layer_sizes` | Set the per-layer copper sizes of vias or pads | modify | — | — |
 | `set_layer_stack` | Replace the layer stack of a board | design | — | — |

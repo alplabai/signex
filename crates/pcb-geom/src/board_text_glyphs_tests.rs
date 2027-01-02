@@ -25,7 +25,7 @@ fn miss_of(work: &GlyphWork, id: u128) -> Option<GlyphMiss> {
     let (_, drawn) = work
         .updates
         .iter()
-        .find(|(t, _)| *t == Uuid::from_u128(id))?;
+        .find(|(t, _)| *t == GlyphTarget::Text(Uuid::from_u128(id)))?;
     drawn.as_deref()?.miss.clone()
 }
 
@@ -70,11 +70,25 @@ fn board(texts: Vec<BoardText>) -> PcbBoard {
     }
 }
 
+/// Put `work`'s glyphs on `board`, after checking each update names a text
+/// the board holds: an update for a text that is gone would land nowhere
+/// and the test would read stale glyphs as drawn.
 fn apply(board: &mut PcbBoard, work: &GlyphWork) {
-    for (id, drawn) in &work.updates {
-        let text = board.texts.iter_mut().find(|t| t.uuid == *id).unwrap();
-        text.drawn_glyphs = drawn.clone();
+    for (target, _) in &work.updates {
+        let held = match *target {
+            GlyphTarget::Text(id) => board.texts.iter().any(|t| t.uuid == id),
+            GlyphTarget::Footprint { footprint, field } => board
+                .footprints
+                .iter()
+                .find(|f| f.uuid == footprint)
+                .is_some_and(|f| crate::text::property_index(f, field).is_some()),
+        };
+        assert!(
+            held,
+            "an update for a text the board does not hold: {target:?}"
+        );
     }
+    put_glyphs(board, work.updates.clone());
 }
 
 #[test]
@@ -148,7 +162,10 @@ fn a_string_back_in_the_stroke_font_drops_its_glyphs() {
 
     let work = glyph_work(&board, |_| FaceLookup::Unknown);
 
-    assert_eq!(work.updates, vec![(Uuid::from_u128(2), None)]);
+    assert_eq!(
+        work.updates,
+        vec![(GlyphTarget::Text(Uuid::from_u128(2)), None)]
+    );
 }
 
 #[test]
@@ -349,12 +366,12 @@ fn strings_sharing_a_parse_draw_as_each_parsed_alone() {
             let mut alone = crate::truetype_glyphs::draw_glyphs(font, 0, source).expect("drawn");
             alone.drawn_from = Some(face.id().clone());
             let (_, drawn) = (work.updates.iter())
-                .find(|(id, _)| *id == text.uuid)
+                .find(|(id, _)| *id == GlyphTarget::Text(text.uuid))
                 .expect("an update");
             assert_eq!(drawn.as_deref(), Some(&alone), "{}", text.text);
         }
-        let faults: Vec<Uuid> = work.faults.iter().map(|(id, _)| *id).collect();
-        assert_eq!(faults, [Uuid::from_u128(12)]);
+        let faults: Vec<GlyphTarget> = work.faults.iter().map(|(id, _)| *id).collect();
+        assert_eq!(faults, [GlyphTarget::Text(Uuid::from_u128(12))]);
         assert!(matches!(
             work.faults[0].1,
             GlyphFault::MissingCharacters(ref chars) if chars == &[lacking]
@@ -384,7 +401,10 @@ fn faces_sharing_bytes_parse_once_and_each_string_names_its_file() {
     let work = glyph_work_parsing(&board(texts), lookup, &mut parsed);
     assert_eq!(parsed.parsed(), 1);
     assert_eq!(work.updates.len(), 4);
-    for (id, drawn) in &work.updates {
+    for (target, drawn) in &work.updates {
+        let GlyphTarget::Text(id) = *target else {
+            panic!("a board string: {target:?}");
+        };
         let file = if id.as_u128() < 20 { &first } else { &second };
         let drawn = drawn.as_deref().expect("drawn");
         assert_eq!(drawn.drawn_from.as_ref(), Some(&file.id), "{id}");

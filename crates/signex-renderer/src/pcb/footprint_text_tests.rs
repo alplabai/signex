@@ -131,6 +131,23 @@ fn the_text_moves_with_its_footprint() {
     assert_eq!(designator(&shown).map(|t| t.position), Some([30.0, 6.0]));
 }
 
+/// #4383: a stroke designator whose line may reach past the 1 km coordinate
+/// range is refused, so it draws nothing, as in the Gerber and the PDF.
+#[test]
+fn a_stroke_text_refused_for_its_extent_is_not_drawn() {
+    let mut board = board();
+    board.footprints[0].position = Point::new(999_999.0, 5.0);
+    let fp = &board.footprints[0];
+    let r1 = pcb_geom::footprint_texts(fp)
+        .into_iter()
+        .find(|t| t.content == "R1");
+    let r1 = r1.expect("placed");
+    assert!(!r1.is_filled(), "a stroke text");
+    assert!(r1.refusal().is_some(), "refused for its extent");
+    let shown = texts(&board, &PcbLayerView::default());
+    assert!(designator(&shown).is_none(), "{shown:?}");
+}
+
 #[test]
 fn the_text_keeps_its_justification() {
     let mut board = board();

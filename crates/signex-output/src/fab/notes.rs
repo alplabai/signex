@@ -86,22 +86,49 @@ pub enum FabNote {
         family: String,
         miss: GlyphMiss,
     },
+    /// A footprint's designator or comment in a TrueType family that drew
+    /// no glyphs (#4383): written in the stroke font, as the canvas shows
+    /// it; `miss` says why.
+    FootprintTextInStrokeFont {
+        /// The footprint's designator.
+        designator: String,
+        /// `designator` or `comment`.
+        field: &'static str,
+        family: String,
+        miss: GlyphMiss,
+    },
 }
 
-/// A [`FabNote::TextInStrokeFont`] for each board string of `board` the
-/// glyph pass left without glyphs, with why, in board order. A string the
-/// pass has not reached yet (its budget carried it over) gives no note.
+/// A note for each board string, then each shown footprint designator and
+/// comment, of `board` the glyph pass left without glyphs, with why, in
+/// board order. A text the pass has not reached yet (its budget carried it
+/// over) gives no note.
 pub fn stroke_font_text_notes(board: &PcbBoard) -> Vec<FabNote> {
-    (board.texts.iter())
-        .filter_map(|text| {
-            let miss = text.glyph_miss()?;
-            Some(FabNote::TextInStrokeFont {
-                id: text.uuid,
-                family: text.face.family()?.to_owned(),
+    let strings = (board.texts.iter()).filter_map(|text| {
+        let miss = text.glyph_miss()?;
+        Some(FabNote::TextInStrokeFont {
+            id: text.uuid,
+            family: text.face.family()?.to_owned(),
+            miss: miss.clone(),
+        })
+    });
+    let footprint_texts = board.footprints.iter().flat_map(|footprint| {
+        (pcb_geom::BoardTextField::ALL.into_iter()).filter_map(move |field| {
+            let index = pcb_geom::property_index(footprint, field)?;
+            let property = &footprint.properties[index];
+            if property.hidden || property.value.trim().is_empty() {
+                return None;
+            }
+            let miss = property.glyph_miss()?;
+            Some(FabNote::FootprintTextInStrokeFont {
+                designator: footprint.reference.clone(),
+                field: field.id(),
+                family: property.face.family()?.to_owned(),
                 miss: miss.clone(),
             })
         })
-        .collect()
+    });
+    strings.chain(footprint_texts).collect()
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
@@ -126,6 +153,11 @@ pub enum DrawnCopperItem {
     },
     /// A board string.
     Text { id: Uuid },
+    /// A footprint's designator or comment on copper (#4383).
+    FootprintText {
+        footprint: Uuid,
+        field: pcb_geom::BoardTextField,
+    },
 }
 
 /// The running counts behind the notes.
@@ -262,7 +294,8 @@ impl FabNote {
             | FabNote::PocketImageNotListed { .. }
             | FabNote::StaleStockLand { .. }
             | FabNote::UnknownLayer { .. }
-            | FabNote::TextInStrokeFont { .. } => 1,
+            | FabNote::TextInStrokeFont { .. }
+            | FabNote::FootprintTextInStrokeFont { .. } => 1,
         }
     }
 }

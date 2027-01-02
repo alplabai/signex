@@ -6,20 +6,17 @@ use std::path::Path;
 
 use serde_json::Value;
 use signex_commands::reply::{BoardStringFace, BoardStringReply, reply_data};
-use signex_engine::pcb::primitive_edit::{TextEdit, text_edit_command};
+use signex_engine::pcb::primitive_edit::text_edit_command;
 use signex_i18n_ids::{MessageId, ids};
 use signex_types::pcb::BoardText;
 use uuid::Uuid;
 
 use super::board::{BoardAnswer, labelled_edit};
+use super::string_face::field_edit;
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
-use crate::app::core::typed_mm::parse_number;
 use crate::app::state::DocumentState;
 use crate::app::state::queries::text;
-
-/// The fields `set_board_string` takes, in the order its error lists them.
-const FIELDS: [&str; 5] = ["font", "bold", "italic", "inverted", "inverted_margin"];
 
 impl DocumentState {
     /// Nothing is run when the string already reads so.
@@ -81,29 +78,4 @@ fn field_label(field: &str) -> MessageId {
         "inverted_margin" => ids::PCB_PRIM_STRING_INVERTED_MARGIN,
         _ => ids::PCB_PRIM_STRING_FONT,
     }
-}
-
-/// The edit `field` set to `value` asks for.
-fn field_edit(field: &str, value: &str) -> Result<TextEdit, String> {
-    let switch = || match value.trim() {
-        "true" | "on" => Ok(true),
-        "false" | "off" => Ok(false),
-        _ => Err(format!("`{field}` takes `true` or `false`")),
-    };
-    Ok(match field.trim() {
-        // A required operand is never empty, so `stroke` names the stroke font.
-        "font" if value.trim().eq_ignore_ascii_case("stroke") => TextEdit::Font(String::new()),
-        "font" => TextEdit::Font(value.to_string()),
-        "bold" => TextEdit::Bold(switch()?),
-        "italic" => TextEdit::Italic(switch()?),
-        "inverted" => TextEdit::Inverted(switch()?),
-        // `default` returns to the default share of the height.
-        "inverted_margin" if value.trim().eq_ignore_ascii_case("default") => {
-            TextEdit::InvertedMargin(None)
-        }
-        "inverted_margin" => TextEdit::InvertedMargin(Some(
-            parse_number(value).ok_or("`inverted_margin` is a length in mm or `default`")?,
-        )),
-        _ => return Err(format!("`field` is one of {}", FIELDS.join(", "))),
-    })
 }

@@ -1,10 +1,11 @@
 //! Copper of no net (Caner, 2026-11-24, #2883): a board drawing on a copper
 //! layer is copper along its stroke (a text frame's lines too), and a board
-//! string on a copper layer is copper along the strokes of its glyphs. The
+//! string on a copper layer is copper along the strokes of its glyphs, as is
+//! a footprint's designator or comment on copper (#4383). The
 //! design rule check, the pour fill and the router read this one list, so
 //! they agree with the conductor image the Gerber writes.
 
-use signex_types::pcb::{BoardGraphic, BoardText, PcbBoard};
+use signex_types::pcb::{BoardGraphic, BoardText, Footprint, PcbBoard};
 use signex_types::schematic::HAlign;
 
 use crate::copper::{CopperItem, layer_mask};
@@ -16,6 +17,7 @@ use crate::pick_filter::PickKind;
 use crate::region::Polygon;
 use crate::shape::Shape;
 use crate::stroke_font::{text_stroke_width_mm, text_strokes_within};
+use crate::text::{BoardTextField, property_index, property_text_layer};
 use crate::text_frame::{text_frame_lines, text_frame_size_mm};
 use crate::units::{GeomError, PointNm, mm_to_nm};
 
@@ -68,7 +70,79 @@ pub fn drawn_copper(board: &PcbBoard) -> Vec<CopperItem> {
             push(&mut out, ItemRef::Text(text.uuid), layers, shapes);
         }
     }
+    for (item, layers, shapes) in footprint_texts_on_copper(board) {
+        push(&mut out, item, layers, shapes);
+    }
     out
+}
+
+/// Every footprint designator and comment on a copper layer that converts
+/// to copper, as a board string on copper is (#4383): copper of no net,
+/// one geometry for the Gerber and the design rule check.
+pub(crate) fn footprint_texts_on_copper(
+    board: &PcbBoard,
+) -> impl Iterator<Item = (ItemRef, u32, Vec<Shape>)> + '_ {
+    (board.footprints.iter()).flat_map(|footprint| footprint_text_copper_items(footprint, None))
+}
+
+/// The designators and comments of `footprint` on a copper layer, as
+/// copper items (#4383). The layer is read before a text is laid out, so a
+/// silkscreen text costs nothing; with `near`, a text that could not reach
+/// it is not laid out either (#3498).
+pub(crate) fn footprint_text_copper_items(
+    footprint: &Footprint,
+    near: Option<&crate::rect::RectNm>,
+) -> Vec<(ItemRef, u32, Vec<Shape>)> {
+    let mut out = Vec::new();
+    for field in BoardTextField::ALL {
+        let Some(index) = property_index(footprint, field) else {
+            continue;
+        };
+        let property = &footprint.properties[index];
+        if property.hidden || property.value.trim().is_empty() {
+            continue;
+        }
+        let Some(copper) = property_text_layer(footprint, property).copper() else {
+            continue;
+        };
+        if let Some(bounds) = near
+            && !property_may_reach(footprint, property, bounds)
+        {
+            continue;
+        }
+        let Some(Ok(text)) = crate::text::footprint_text(footprint, field) else {
+            continue;
+        };
+        if let Ok(shapes) = footprint_text_copper(&text) {
+            let item = ItemRef::FootprintText {
+                footprint: footprint.uuid,
+                field,
+            };
+            out.push((item, 1 << crate::copper::layer_bit(copper), shapes));
+        }
+    }
+    out
+}
+
+/// Whether a designator's or comment's ink could reach `bounds`, by the
+/// same generous box a board string's is judged by.
+fn property_may_reach(
+    footprint: &Footprint,
+    property: &signex_types::property::PcbProperty,
+    bounds: &crate::rect::RectNm,
+) -> bool {
+    let Ok(placement) = crate::text::property_text_placement(footprint, property) else {
+        return true;
+    };
+    crate::copper::ink_may_reach(
+        placement.anchor,
+        (
+            &property.value,
+            crate::text::property_text_size_mm(property),
+        ),
+        (property.glyphs(), &property.face),
+        bounds,
+    )
 }
 
 fn push(out: &mut Vec<CopperItem>, item: ItemRef, layers: u32, shapes: Vec<Shape>) {
@@ -110,10 +184,24 @@ pub fn board_graphic_copper(graphic: &BoardGraphic) -> Result<Vec<Shape>, DrawnC
 /// and the Gerber place it: its glyph strokes, or its filled TrueType or
 /// inverted areas (#4383) cut into one-ring pieces.
 pub fn board_text_copper(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFault> {
-    match crate::board_text_shape::board_text_ink(text)? {
+    let size = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
+    ink_copper(crate::board_text_shape::board_text_ink(text)?, size)
+}
+
+/// A footprint designator's or comment's ink, were it on a copper layer, as
+/// [`board_text_copper`] gives a board string's (#4383).
+pub fn footprint_text_copper(
+    text: &crate::text::FootprintText,
+) -> Result<Vec<Shape>, DrawnCopperFault> {
+    ink_copper(text.ink()?, text.size_mm)
+}
+
+/// A text's ink as copper: its strokes with the pen of text `size_mm`
+/// high, or its filled areas cut into one-ring pieces.
+fn ink_copper(ink: crate::BoardTextInk, size_mm: f64) -> Result<Vec<Shape>, DrawnCopperFault> {
+    match ink {
         crate::BoardTextInk::Strokes { strokes, .. } => {
-            let size = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
-            pen_strokes(strokes, size).map_err(DrawnCopperFault::from)
+            pen_strokes(strokes, size_mm).map_err(DrawnCopperFault::from)
         }
         crate::BoardTextInk::Filled(areas) => Ok(filled_pieces(&areas)),
     }

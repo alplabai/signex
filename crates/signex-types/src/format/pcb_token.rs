@@ -429,14 +429,34 @@ fn needs_pad_connect(board: &PcbBoard) -> bool {
     pads.any(|pad| !pad.thermal.connect.is_inherit())
 }
 
+/// Written while a footprint's designator or comment sets a face key in its
+/// property table (#4383, part 2). A build that knows only an older token
+/// would drop keys nested in a footprint's typed property table on save, so
+/// it would write the text back in the stroke font: it opens the board
+/// read-only. A board without one keeps its token, byte for byte. 1.32, the
+/// next free number after the pad connect style took 1.31; the number is
+/// settled at merge, and code and tests name the token only through this
+/// constant.
+pub const SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES: &str = "snxpcb/1.32";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES`]
+/// carries: a footprint's designator or comment with any face key, as the
+/// keys are saved.
+fn needs_footprint_text_faces(board: &PcbBoard) -> bool {
+    (board.footprints.iter())
+        .flat_map(|footprint| &footprint.properties)
+        .any(|property| !property.face.is_default())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a pad's connect style needs [`SNXPCB_FORMAT_PAD_CONNECT`]; a
-/// pour's source fill needs [`SNXPCB_FORMAT_SOURCE_FILLS`]; a
-/// legend clip needs [`SNXPCB_FORMAT_LEGEND_CLIP`]; a keepout with a set
-/// of its own or a footprint's keepout needs
-/// [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a string's face key needs
-/// [`SNXPCB_FORMAT_V1_27`]; a zone's own edge clearance needs
-/// [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
+/// first: a designator's or comment's face key needs
+/// [`SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES`]; a pad's connect style needs
+/// [`SNXPCB_FORMAT_PAD_CONNECT`]; a pour's source fill needs
+/// [`SNXPCB_FORMAT_SOURCE_FILLS`]; a legend clip needs
+/// [`SNXPCB_FORMAT_LEGEND_CLIP`]; a keepout with a set of its own or a
+/// footprint's keepout needs [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a string's
+/// face key needs [`SNXPCB_FORMAT_V1_27`]; a zone's own edge clearance
+/// needs [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
 /// [`SNXPCB_FORMAT_POUR_NECKS`]; a length group's skew needs
 /// [`SNXPCB_FORMAT_V1_24`]; a filled
 /// drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
@@ -474,7 +494,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_pad_connect(board) {
+    if needs_footprint_text_faces(board) {
+        SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
+    } else if needs_pad_connect(board) {
         SNXPCB_FORMAT_PAD_CONNECT
     } else if needs_source_fills(board) {
         SNXPCB_FORMAT_SOURCE_FILLS
@@ -540,7 +562,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_PAD_CONNECT,
+    current: SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -574,6 +596,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_LEGEND_CLIP,
         SNXPCB_FORMAT_SOURCE_FILLS,
         SNXPCB_FORMAT_PAD_CONNECT,
+        SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -606,6 +629,9 @@ mod edge_clearance_token_tests;
 #[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;
+#[cfg(test)]
+#[path = "footprint_text_face_token_tests.rs"]
+mod footprint_text_face_token_tests;
 #[cfg(test)]
 #[path = "graphic_fill_tests.rs"]
 mod graphic_fill_tests;

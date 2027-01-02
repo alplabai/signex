@@ -249,8 +249,22 @@ fn draw_set(
         }
         // The designator and comment (#2368), placed as the board draws them.
         for text in pcb_geom::footprint_texts(fp) {
-            if set.contains(text.layer) {
-                justified_label(s, frame, &text, rgb);
+            if !set.contains(text.layer) {
+                continue;
+            }
+            // Glyphs and an inverted box as filled paths, as a board
+            // string's (#4383); a text the geometry refuses draws nothing,
+            // as on the canvas and in the Gerber.
+            match text.ink() {
+                Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+                    for area in &areas {
+                        fill(s, &polygon_rings(frame, area), rgb);
+                    }
+                }
+                Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {
+                    justified_label(s, frame, &text, rgb);
+                }
+                Err(_) => {}
             }
         }
     }

@@ -193,4 +193,5 @@ define_ids! {
     PCB_BOARD_TEXT_FONT_FAILED = "pcb-board-text-font-failed";
     PCB_BOARD_TEXT_FONT_NEAREST = "pcb-board-text-font-nearest";
     PCB_BOARD_TEXT_INK_REFUSED = "pcb-board-text-ink-refused";
+    PCB_BOARD_FOOTPRINT_TEXT_INK_REFUSED = "pcb-board-footprint-text-ink-refused";
 }

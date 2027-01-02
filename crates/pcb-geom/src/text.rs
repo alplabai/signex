@@ -16,6 +16,11 @@ use signex_types::pcb_layer::{BoardSide, PcbLayer, TechnicalLayer};
 use signex_types::property::PcbProperty;
 use signex_types::schematic::HAlign;
 
+use std::sync::Arc;
+
+use signex_types::pcb_text_face::{BoardTextFace, DrawnGlyphs};
+
+use crate::board_text_shape::{BoardTextInk, TextLine, knockout_rect, text_ink, text_refusal};
 use crate::shape::Shape;
 use crate::stroke_font::{
     justify_start_mm, stroke_text_width_mm, text_stroke_width_mm, text_strokes,
@@ -102,17 +107,96 @@ pub struct FootprintText {
     /// The cap height, mm.
     pub size_mm: f64,
     pub justify: HAlign,
+    /// Its TrueType family, weight, slant and inversion (#4383).
+    pub face: BoardTextFace,
+    /// Its glyphs, when drawn for what it holds now
+    /// ([`PcbProperty::glyphs`]); None draws it in the stroke font.
+    pub glyphs: Option<Arc<DrawnGlyphs>>,
 }
 
 impl FootprintText {
-    /// The strokes that write it ([`text_strokes`]).
+    /// The strokes that write it in the stroke font ([`text_strokes`]),
+    /// whatever its face; [`FootprintText::ink`] is what the board draws.
     pub fn strokes(&self) -> Result<Vec<Vec<PointNm>>, GeomError> {
         text_strokes(&self.content, &self.placement, self.size_mm, self.justify)
     }
 
-    /// The box it fills: what a click picks it on.
+    /// Whether [`FootprintText::ink`] is filled areas, not strokes: it has
+    /// glyphs or is inverted. Cheap, for a drawer that sorts before it inks.
+    pub fn is_filled(&self) -> bool {
+        self.face.inverted || self.glyphs.is_some()
+    }
+
+    /// What it puts on its layer: the stroke font's strokes, or filled areas
+    /// for TrueType glyphs or an inverted box, as a board string's
+    /// ([`text_ink`]).
+    pub fn ink(&self) -> Result<BoardTextInk, GeomError> {
+        if let Some(refused) = self.refusal() {
+            return Err(refused);
+        }
+        text_ink(&self.line(), &self.placement)
+    }
+
+    /// Why [`FootprintText::ink`] refuses it before any geometry is built
+    /// ([`text_refusal`]): cheap, so `update` may ask it of every text.
+    pub fn refusal(&self) -> Option<GeomError> {
+        text_refusal(&self.line(), &self.placement)
+    }
+
+    fn line(&self) -> TextLine<'_> {
+        TextLine {
+            content: &self.content,
+            face: &self.face,
+            glyphs: self.glyphs.as_deref(),
+            size_mm: self.size_mm,
+            justify: self.justify,
+        }
+    }
+
+    /// The box it fills: what a click picks it on. Glyphs set its width; an
+    /// inverted text's box takes its margin, and an inverted TrueType one is
+    /// its knockout's box, which follows the ink (#4541).
     pub fn box_shape(&self) -> Result<Shape, GeomError> {
-        text_box(&self.content, &self.placement, self.size_mm, self.justify)
+        if let Some(knockout) = knockout_rect(&self.line(), &self.placement)? {
+            return Ok(knockout);
+        }
+        let Some(width) = self.glyphs.as_deref().map(|g| g.width_mm) else {
+            let plain = text_box(&self.content, &self.placement, self.size_mm, self.justify)?;
+            return Ok(self.with_margin(plain));
+        };
+        if !(self.size_mm.is_finite() && self.size_mm > 0.0 && width.is_finite()) {
+            return Err(GeomError::Unrepresentable("text.size"));
+        }
+        let boxed = Shape::Rect {
+            center: justified_centre(&self.placement, self.justify, width)?,
+            half_w: mm_to_nm(width / 2.0, "text width")?.abs(),
+            half_h: mm_to_nm(self.size_mm / 2.0, "text height")?.abs(),
+            rotation_deg: self.placement.rotation_deg,
+        };
+        Ok(self.with_margin(boxed))
+    }
+
+    fn with_margin(&self, shape: Shape) -> Shape {
+        let Shape::Rect {
+            center,
+            half_w,
+            half_h,
+            rotation_deg,
+        } = shape
+        else {
+            return shape;
+        };
+        if !self.face.inverted {
+            return shape;
+        }
+        let margin =
+            mm_to_nm(self.face.inverted_margin_mm(self.size_mm), "text margin").map_or(0, i64::abs);
+        Shape::Rect {
+            center,
+            half_w: half_w.saturating_add(margin),
+            half_h: half_h.saturating_add(margin),
+            rotation_deg,
+        }
     }
 }
 
@@ -141,6 +225,12 @@ pub fn footprint_text(
             layer: property_text_layer(footprint, property),
             size_mm: property_text_size_mm(property),
             justify: property.justify,
+            face: property.face.clone(),
+            glyphs: property
+                .glyphs()
+                .is_some()
+                .then(|| property.drawn_glyphs.clone())
+                .flatten(),
         }),
     )
 }

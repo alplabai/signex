@@ -29,9 +29,10 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }
-# Board strings in a TrueType font (#4383) whose glyphs are not worked out,
-# so what they print as was not checked. $count is digits.
-drc-note-strings-not-checked = DRC: board strings in a TrueType font were not checked ({ $count }): their outlines are not drawn yet.
+# Board texts in a TrueType font (#4383: strings, designators and comments)
+# whose glyphs are not worked out, so what they print as was not checked.
+# $count is digits.
+drc-note-strings-not-checked = DRC: board texts in a TrueType font were not checked ({ $count }): their outlines are not drawn yet.
 # A board string on a solder mask layer (#4408), as a converted board may
 # have: the mask checks do not read strings. $id is the string's id, $layer
 # the layer as the board names it.

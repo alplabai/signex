@@ -195,15 +195,7 @@ pub fn apply_text(text: &mut BoardText, edit: &TextEdit) -> Result<(), Primitive
         TextEdit::Rotation(r) => text.rotation = finite(*r)?.rem_euclid(360.0),
         TextEdit::Layer(layer) if layer.takes_text() => text.layer = pcb_layer_token(*layer),
         TextEdit::Layer(_) => return Err(PrimitiveEditRefusal::LayerNotAllowed),
-        TextEdit::Font(family) => {
-            let family = family.trim();
-            text.face.font = (!family.is_empty()).then(|| family.to_string());
-            // The stroke font has one weight and slant.
-            if text.face.font.is_none() {
-                text.face.bold = false;
-                text.face.italic = false;
-            }
-        }
+        TextEdit::Font(family) => text.face.set_family(family),
         TextEdit::Bold(true) | TextEdit::Italic(true) if text.face.family().is_none() => {
             return Err(PrimitiveEditRefusal::NoFamily);
         }

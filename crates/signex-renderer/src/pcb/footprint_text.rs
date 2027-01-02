@@ -10,6 +10,7 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::schematic::HAlign;
 
 use super::PcbSnapshot;
+use super::graphics::{Drawings, area_inputs};
 use super::layer_view::PcbLayerView;
 
 /// One footprint text to draw.
@@ -71,24 +72,54 @@ pub(super) fn footprint_texts(
     footprint: &Footprint,
     view: Option<&PcbLayerView>,
 ) -> Vec<FootprintTextInput> {
+    shown(footprint, view).map(text_input).collect()
+}
+
+/// The texts of `footprint` that `view` shows, drawn: stroke text on the
+/// text layer, TrueType glyphs and an inverted box as filled areas, the ones
+/// the Gerber writes (#4383).
+pub(super) fn footprint_text_drawings(
+    footprint: &Footprint,
+    view: Option<&PcbLayerView>,
+    out: &mut Drawings,
+) {
+    for text in shown(footprint, view) {
+        if !text.is_filled() {
+            // A text the geometry refuses (its extent) draws nothing, as in
+            // the Gerber and the PDF.
+            if text.refusal().is_none() {
+                out.texts.push(text_input(text));
+            }
+            continue;
+        }
+        if let Ok(pcb_geom::BoardTextInk::Filled(areas)) = text.ink() {
+            out.graphics.extend(area_inputs(&areas, text.layer, false));
+        }
+    }
+}
+
+fn shown<'a>(
+    footprint: &'a Footprint,
+    view: Option<&'a PcbLayerView>,
+) -> impl Iterator<Item = pcb_geom::FootprintText> + 'a {
     pcb_geom::footprint_texts(footprint)
         .into_iter()
-        .filter(|text| view.is_none_or(|v| v.is_visible(text.layer)))
-        .map(|text| {
-            let anchor = text.placement.anchor.to_mm();
-            FootprintTextInput {
-                content: text.content,
-                position: [anchor.x as f32, anchor.y as f32],
-                rotation_deg: text.placement.rotation_deg as f32,
-                size_mm: text.size_mm as f32,
-                mirrored: text.placement.mirrored,
-                layer: text.layer,
-                justify: text.justify,
-                designator: text.field == BoardTextField::Designator,
-                face: TextFace::PLAIN,
-            }
-        })
-        .collect()
+        .filter(move |text| view.is_none_or(|v| v.is_visible(text.layer)))
+}
+
+fn text_input(text: pcb_geom::FootprintText) -> FootprintTextInput {
+    let anchor = text.placement.anchor.to_mm();
+    FootprintTextInput {
+        content: text.content,
+        position: [anchor.x as f32, anchor.y as f32],
+        rotation_deg: text.placement.rotation_deg as f32,
+        size_mm: text.size_mm as f32,
+        mirrored: text.placement.mirrored,
+        layer: text.layer,
+        justify: text.justify,
+        designator: text.field == BoardTextField::Designator,
+        face: TextFace::PLAIN,
+    }
 }
 
 impl PcbSnapshot {

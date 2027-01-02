@@ -18,7 +18,7 @@ use super::emit::{
     arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, segment_traces,
     sort_zone_stack, via_from_board_via, zone_from_board_zone,
 };
-use super::footprint_text::footprint_texts;
+use super::footprint_text::footprint_text_drawings;
 use super::graphics::{Drawings, board_drawings, footprint_drawings};
 use super::layer_sets::ShownLayerSet;
 use super::{CopperInk, PadInput, PcbSnapshot};
@@ -645,15 +645,12 @@ impl PcbSnapshot {
             };
             pads.extend(footprint_pads(&frame, view));
         }
-        let mut drawings = Drawings {
-            texts: board
-                .footprints
-                .iter()
-                .filter(|footprint| object(BoardObject::Texts) && !unnamed(&footprint.uuid))
-                .flat_map(|footprint| footprint_texts(footprint, view))
-                .collect(),
-            ..Drawings::default()
-        };
+        let mut drawings = Drawings::default();
+        for footprint in (board.footprints.iter())
+            .filter(|footprint| object(BoardObject::Texts) && !unnamed(&footprint.uuid))
+        {
+            footprint_text_drawings(footprint, view, &mut drawings);
+        }
         board_drawings(board, view, &mut drawings);
         for footprint in &board.footprints {
             let start = drawings.graphics.len();

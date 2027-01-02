@@ -11,7 +11,7 @@
 //! the glyphs or the pen's strokes cut out.
 
 use signex_types::pcb::BoardText;
-use signex_types::pcb_text_face::{DrawnGlyphs, board_text_size_mm};
+use signex_types::pcb_text_face::{BoardTextFace, DrawnGlyphs, board_text_size_mm};
 use signex_types::schematic::HAlign;
 
 use crate::drawn_copper::pen_strokes;
@@ -20,7 +20,7 @@ use crate::rect::RectNm;
 use crate::region::{Polygon, difference, union};
 use crate::shape::Shape;
 use crate::stroke_font::{stroke_text_width_mm, text_stroke_width_mm, text_strokes};
-use crate::text::TextPlacement;
+use crate::text::{TextPlacement, justified_centre};
 use crate::units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 
 /// Points a full turn of a pen stroke's round end is cut into, in an
@@ -70,45 +70,81 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
     }
     let size = board_text_size_mm(text.font_size);
     let at = board_text_placement(text)?;
-    if !text.face.inverted {
-        return match text.glyphs() {
-            Some(glyphs) => Ok(BoardTextInk::Filled(placed(&glyph_areas(glyphs)?, &at)?)),
-            None => Ok(BoardTextInk::Strokes {
-                strokes: text_strokes(&text.text, &at, size, HAlign::Center)?,
-                pen_mm: text_stroke_width_mm(size),
-            }),
-        };
-    }
-    let (ink, boxed) = match text.glyphs() {
-        Some(glyphs) => glyph_knockout(text, glyphs)?,
-        None => {
-            let ink = stroke_areas(&text.text, size)?;
-            let width_mm = stroke_text_width_mm(&text.text, size) + text_stroke_width_mm(size);
-            let line = line_box(width_mm, size)?;
-            let reach = ink_bounds(&ink).map_or(line, |inked| line.union(&inked));
-            let margin = text.face.inverted_margin_mm(size);
-            (
-                ink,
-                reach.inflate(mm_to_nm(margin, "text.inverted_margin")?),
-            )
-        }
+    let line = TextLine {
+        content: &text.text,
+        face: &text.face,
+        glyphs: text.glyphs(),
+        size_mm: size,
+        justify: HAlign::Center,
     };
-    // With margin 0 a solid glyph fills its box, and the cut is empty: the
-    // string then draws nothing, as the source's knockout does.
-    let cut = difference(&[Polygon::new(boxed.corners().to_vec(), Vec::new())], &ink);
-    Ok(BoardTextInk::Filled(placed(&cut, &at)?))
+    text_ink(&line, &at)
 }
 
-/// An inverted TrueType string's glyph areas and its knockout's box in the
+/// A line of text as a board string or a footprint's designator or comment
+/// holds it.
+#[derive(Debug, Clone, Copy)]
+pub struct TextLine<'a> {
+    pub content: &'a str,
+    pub face: &'a BoardTextFace,
+    /// Its glyphs, when drawn for what it holds now.
+    pub glyphs: Option<&'a DrawnGlyphs>,
+    /// The cap height, mm.
+    pub size_mm: f64,
+    pub justify: HAlign,
+}
+
+/// `line`'s ink placed at `at`: the one shape every reader of a board
+/// string or footprint text draws, writes and checks.
+pub fn text_ink(line: &TextLine<'_>, at: &TextPlacement) -> Result<BoardTextInk, GeomError> {
+    let size = line.size_mm;
+    let pen = text_stroke_width_mm(size);
+    // The ink in the text's frame, centred on the anchor, the span its
+    // justification places, and an inverted line's knockout box.
+    let (ink, span_mm, boxed) = match line.glyphs {
+        Some(glyphs) if line.face.inverted => {
+            let (ink, boxed) = glyph_knockout(line, glyphs)?;
+            (ink, glyphs.width_mm, Some(boxed))
+        }
+        Some(glyphs) => (glyph_areas(glyphs)?, glyphs.width_mm, None),
+        None if line.face.inverted => {
+            let ink = stroke_areas(line.content, size)?;
+            let width = stroke_text_width_mm(line.content, size);
+            let spanned = line_box(width + pen, size)?;
+            let reach = ink_bounds(&ink).map_or(spanned, |inked| spanned.union(&inked));
+            let margin = line.face.inverted_margin_mm(size);
+            let boxed = reach.inflate(mm_to_nm(margin, "text.inverted_margin")?);
+            (ink, width, Some(boxed))
+        }
+        None => {
+            return Ok(BoardTextInk::Strokes {
+                strokes: text_strokes(line.content, at, size, line.justify)?,
+                pen_mm: pen,
+            });
+        }
+    };
+    let centre = TextPlacement {
+        anchor: justified_centre(at, line.justify, span_mm)?,
+        ..*at
+    };
+    let Some(boxed) = boxed else {
+        return Ok(BoardTextInk::Filled(placed(&ink, &centre)?));
+    };
+    // With margin 0 a solid glyph fills its box, and the cut is empty: the
+    // line then draws nothing, as the source's knockout does.
+    let cut = difference(&[Polygon::new(boxed.corners().to_vec(), Vec::new())], &ink);
+    Ok(BoardTextInk::Filled(placed(&cut, &centre)?))
+}
+
+/// An inverted TrueType line's glyph areas and its knockout's box in the
 /// text's frame (#4541): [`glyph_reach`] grown by the margin.
 fn glyph_knockout(
-    text: &BoardText,
+    line: &TextLine<'_>,
     glyphs: &DrawnGlyphs,
 ) -> Result<(Vec<Polygon>, RectNm), GeomError> {
-    let size = board_text_size_mm(text.font_size);
+    let size = line.size_mm;
     let ink = glyph_areas(glyphs)?;
-    let reach = glyph_reach(&text.text, &ink, glyphs.width_mm, size)?;
-    let margin = text.face.inverted_margin_mm(size);
+    let reach = glyph_reach(line.content, &ink, glyphs.width_mm, size)?;
+    let margin = line.face.inverted_margin_mm(size);
     Ok((
         ink,
         reach.inflate(mm_to_nm(margin, "text.inverted_margin")?),
@@ -120,13 +156,39 @@ fn glyph_knockout(
 /// where the knockout is drawn (#4541). None for a blank string, one that
 /// is not inverted, and one with no glyphs drawn.
 pub(crate) fn inverted_glyph_rect(text: &BoardText) -> Result<Option<Shape>, GeomError> {
-    let glyphs = match text.glyphs() {
-        Some(glyphs) if text.face.inverted && !text.text.trim().is_empty() => glyphs,
-        _ => return Ok(None),
+    let line = TextLine {
+        content: &text.text,
+        face: &text.face,
+        glyphs: text.glyphs(),
+        size_mm: board_text_size_mm(text.font_size),
+        justify: HAlign::Center,
     };
-    let (_, boxed) = glyph_knockout(text, glyphs)?;
-    let at = board_text_placement(text)?;
-    let centre = at.offset_mm(
+    if !has_glyph_knockout(&line) {
+        return Ok(None);
+    }
+    knockout_rect(&line, &board_text_placement(text)?)
+}
+
+/// Whether `line` draws a knockout cut by its TrueType glyphs.
+fn has_glyph_knockout(line: &TextLine<'_>) -> bool {
+    line.glyphs.is_some() && line.face.inverted && !line.content.trim().is_empty()
+}
+
+/// [`inverted_glyph_rect`] for a line placed at `at`, a board string's or a
+/// footprint text's alike.
+pub(crate) fn knockout_rect(
+    line: &TextLine<'_>,
+    at: &TextPlacement,
+) -> Result<Option<Shape>, GeomError> {
+    let Some(glyphs) = line.glyphs.filter(|_| has_glyph_knockout(line)) else {
+        return Ok(None);
+    };
+    let (_, boxed) = glyph_knockout(line, glyphs)?;
+    let placed_at = TextPlacement {
+        anchor: justified_centre(at, line.justify, glyphs.width_mm)?,
+        ..*at
+    };
+    let centre = placed_at.offset_mm(
         nm_to_mm(boxed.min.x) / 2.0 + nm_to_mm(boxed.max.x) / 2.0,
         nm_to_mm(boxed.min.y) / 2.0 + nm_to_mm(boxed.max.y) / 2.0,
     )?;
@@ -134,7 +196,7 @@ pub(crate) fn inverted_glyph_rect(text: &BoardText) -> Result<Option<Shape>, Geo
         center: centre,
         half_w: boxed.width() / 2,
         half_h: boxed.height() / 2,
-        rotation_deg: text.rotation,
+        rotation_deg: at.rotation_deg,
     }))
 }
 
@@ -148,32 +210,51 @@ pub fn board_text_refusal(text: &BoardText) -> Option<GeomError> {
     if text.text.trim().is_empty() {
         return None;
     }
-    if text.face.inverted && !text.face.has_usable_margin() {
-        return Some(GeomError::Unrepresentable("text.inverted_margin"));
-    }
-    if let Err(refused) = board_text_placement(text) {
-        return Some(refused);
-    }
-    (!fits_the_range(text)).then_some(GeomError::Unrepresentable("text.extent"))
+    let at = match board_text_placement(text) {
+        Ok(at) => at,
+        Err(refused) => return Some(refused),
+    };
+    let line = TextLine {
+        content: &text.text,
+        face: &text.face,
+        glyphs: text.glyphs(),
+        size_mm: board_text_size_mm(text.font_size),
+        justify: HAlign::Center,
+    };
+    text_refusal(&line, &at)
 }
 
-/// Whether every point `text` may ink is inside the coordinate range: its
-/// anchor plus a reach no part of the line passes, at any rotation (the
-/// whole width, twice the size for the cap height, pen and glyph overhang,
-/// and the inverted margin).
-fn fits_the_range(text: &BoardText) -> bool {
-    let size = board_text_size_mm(text.font_size);
-    let width = (text.glyphs()).map_or(0.0, |glyphs| glyphs.width_mm.abs());
-    let width = width.max(stroke_text_width_mm(&text.text, size));
-    let margin = if text.face.inverted {
-        text.face.inverted_margin_mm(size)
+/// Why [`text_ink`] cannot draw `line` at `at`, from the cheap checks a
+/// board string and a footprint text share: an inverted margin out of
+/// bounds, or a line that may reach past the coordinate range. None for a
+/// blank line.
+pub fn text_refusal(line: &TextLine<'_>, at: &TextPlacement) -> Option<GeomError> {
+    if line.content.trim().is_empty() {
+        return None;
+    }
+    if line.face.inverted && !line.face.has_usable_margin() {
+        return Some(GeomError::Unrepresentable("text.inverted_margin"));
+    }
+    (!fits_the_range(line, at)).then_some(GeomError::Unrepresentable("text.extent"))
+}
+
+/// Whether every point `line` may ink at `at` is inside the coordinate
+/// range: its anchor plus a reach no part of the line passes, at any
+/// rotation or justification (the whole width, twice the size for the cap
+/// height, pen and glyph overhang, and the inverted margin).
+fn fits_the_range(line: &TextLine<'_>, at: &TextPlacement) -> bool {
+    let size = line.size_mm;
+    let width = (line.glyphs).map_or(0.0, |glyphs| glyphs.width_mm.abs());
+    let width = width.max(stroke_text_width_mm(line.content, size));
+    let margin = if line.face.inverted {
+        line.face.inverted_margin_mm(size)
     } else {
         0.0
     };
     let reach = width + 2.0 * size + margin;
     let limit = (MAX_ABS_NM / NM_PER_MM) as f64;
     let inside = |at: f64| at.is_finite() && at.abs() + reach <= limit;
-    reach.is_finite() && inside(text.position.x) && inside(text.position.y)
+    reach.is_finite() && inside(nm_to_mm(at.anchor.x)) && inside(nm_to_mm(at.anchor.y))
 }
 
 /// The glyph areas in the text's frame, nm.

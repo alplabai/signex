@@ -99,6 +99,9 @@ fn an_older_build_opens_a_1_29_board_read_only() {
     assert!(older.refuse_save(SNXPCB_FORMAT_LEGEND_CLIP).is_err());
     // The source fill (#4540) came after it: this build reads 1.29 as its
     // own.
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_PAD_CONNECT);
+    assert_eq!(
+        SNXPCB_VERSION.current,
+        super::SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
+    );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_LEGEND_CLIP));
 }

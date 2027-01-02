@@ -349,6 +349,35 @@ fn a_designator_prints_on_its_overlay_unless_hidden() {
     assert_eq!(hidden, before);
 }
 
+/// #4383: an inverted designator whose margin the geometry refuses prints
+/// nothing, as the canvas and the Gerber draw nothing: no stroke text in
+/// its box's place.
+#[test]
+fn an_inverted_designator_with_a_refused_margin_prints_nothing() {
+    let board = fixture();
+    let inverted = |margin: f64| {
+        let mut with = board.clone();
+        let part = (with.footprints.iter_mut())
+            .find(|f| f.reference == "R1")
+            .expect("R1");
+        part.properties.push(signex_types::property::PcbProperty {
+            key: "Reference".into(),
+            value: "R1".into(),
+            justify: signex_types::schematic::HAlign::Left,
+            face: signex_types::pcb_text_face::BoardTextFace {
+                inverted: true,
+                inverted_margin: Some(margin),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        top_page_ops(&with)
+    };
+    let before = top_page_ops(&board);
+    assert_ne!(inverted(0.2), before, "a usable margin prints its box");
+    assert_eq!(inverted(-1.0), before, "a refused margin prints nothing");
+}
+
 #[test]
 fn a_one_to_one_board_larger_than_the_page_is_flagged() {
     let mut board = fixture();

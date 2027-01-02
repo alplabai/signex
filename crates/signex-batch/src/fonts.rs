@@ -59,12 +59,13 @@ pub(crate) fn fill_board_glyphs(
             for wanted in &work.missing {
                 let family = spelled(board, &wanted.family);
                 say(format!(
-                    "signex-batch: board strings in {family} are drawn in the stroke font: the font is not in the project's fonts"
+                    "signex-batch: board texts in {family} are drawn in the stroke font: the font is not in the project's fonts"
                 ));
             }
-            for (id, fault) in &work.faults {
+            for (target, fault) in &work.faults {
+                let label = target.label(board);
                 say(format!(
-                    "signex-batch: board string {id} is drawn in the stroke font: its font drew no glyphs ({fault})"
+                    "signex-batch: board text {label} is drawn in the stroke font: its font drew no glyphs ({fault})"
                 ));
             }
         },
@@ -72,7 +73,7 @@ pub(crate) fn fill_board_glyphs(
     notes.extend(said);
     if owed {
         notes.push(format!(
-            "signex-batch: board strings past {MAX_GLYPH_PASSES} glyph passes are drawn in the stroke font"
+            "signex-batch: board texts past {MAX_GLYPH_PASSES} glyph passes are drawn in the stroke font"
         ));
     }
 }
@@ -113,10 +114,16 @@ fn project_files(files: &dyn ProjectFiles, project: &Project) -> BTreeMap<String
     listed
 }
 
-/// `family` (lower case) as a string on `board` spells it.
+/// `family` (lower case) as a text on `board` spells it.
 fn spelled(board: &PcbBoard, family: &str) -> String {
-    (board.texts.iter())
-        .filter_map(|text| text.face.family())
+    (board.texts.iter().map(|text| &text.face))
+        .chain(
+            board
+                .footprints
+                .iter()
+                .flat_map(|fp| fp.properties.iter().map(|p| &p.face)),
+        )
+        .filter_map(|face| face.family())
         .find(|named| named.to_lowercase() == family)
         .unwrap_or(family)
         .to_string()

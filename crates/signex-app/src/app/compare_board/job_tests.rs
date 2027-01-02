@@ -753,7 +753,8 @@ fn an_apply_at_the_checked_revision_runs_when_only_glyphs_moved() {
 
     let glyphs = DrawnGlyphs::missed(source, GlyphMiss::TooComplex);
     let docs = &mut rig.app.document_state;
-    assert!(docs.set_board_glyphs(&rig.board, vec![(text_id, Some(glyphs.into()))]));
+    let target = pcb_geom::GlyphTarget::Text(text_id);
+    assert!(docs.set_board_glyphs(&rig.board, vec![(target, Some(glyphs.into()))]));
     let engine = docs.board_engine(&rig.board).expect("open");
     assert!(engine.revision() > checked, "control: the revision moved");
     assert!(
@@ -819,7 +820,8 @@ fn a_report_goes_stale_on_a_board_edit_not_on_glyphs() {
 
     let glyphs = DrawnGlyphs::missed(source, GlyphMiss::TooComplex);
     let docs = &mut rig.app.document_state;
-    assert!(docs.set_board_glyphs(&rig.board, vec![(text_id, Some(glyphs.into()))]));
+    let target = pcb_geom::GlyphTarget::Text(text_id);
+    assert!(docs.set_board_glyphs(&rig.board, vec![(target, Some(glyphs.into()))]));
     assert!(!stale(&rig), "glyphs only");
 
     let r1 = board_footprint(&rig, FP_R1).expect("R1 on the board");

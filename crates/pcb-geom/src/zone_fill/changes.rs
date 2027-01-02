@@ -14,13 +14,14 @@ use uuid::Uuid;
 
 use crate::bare_hole::{is_unplated, landless_layers};
 use crate::copper::{layer_mask, pad_pieces, via_pieces};
-use crate::drawn_copper::{board_graphic_copper, board_text_copper};
+use crate::drawn_copper::{board_graphic_copper, board_text_copper, footprint_text_copper_items};
 use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_copper_drawings;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
 use crate::rect::RectNm;
 use crate::shape::Shape;
+use crate::text::property_text_layer;
 
 /// Copper that changed, at one of its places.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +97,12 @@ impl Changes {
                 self.shape(drawing.layers, shape);
             }
         }
+        // Its designator and comment on copper (#4383).
+        for (_, layers, shapes) in footprint_text_copper_items(footprint, None) {
+            for shape in &shapes {
+                self.shape(layers, shape);
+            }
+        }
         Some(())
     }
 }
@@ -117,7 +124,16 @@ pub(super) fn copper_changes(before: &PcbBoard, after: &PcbBoard) -> Option<Chan
         return None;
     }
     let mut out = Changes::default();
-    for fp in changed(&before.footprints, &after.footprints, |f| f.uuid)? {
+    // A designator's or comment's drawn glyphs are not part of its
+    // equality, but on copper they are of its copper (#4383), as for a
+    // string; glyphs landing on a silkscreen text change no copper.
+    let same_part = |a: &Footprint, b: &Footprint| {
+        a == b
+            && (a.properties.iter()).zip(&b.properties).all(|(p, q)| {
+                property_text_layer(a, p).copper().is_none() || p.glyphs() == q.glyphs()
+            })
+    };
+    for fp in changed_by(&before.footprints, &after.footprints, |f| f.uuid, same_part)? {
         out.footprint(fp)?;
     }
     let frame = free_pad_frame();

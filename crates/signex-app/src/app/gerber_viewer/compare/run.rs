@@ -229,14 +229,12 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     if read {
         fill_read_board(&mut board, &job.faces);
     }
-    if is_loose(&board.path, &job.faces)
-        && (board.board.texts.iter()).any(|text| text.face.family().is_some())
-    {
+    if is_loose(&board.path, &job.faces) && names_a_family(&board.board) {
         return Err(CompareFailure::NotInProject {
             path: board.path.clone(),
         });
     }
-    if board.board.texts.iter().any(|text| text.glyphs_pending()) {
+    if board_glyphs_pending(&board.board) {
         return Err(CompareFailure::FontsNotRead {
             path: board.path.clone(),
         });
@@ -295,6 +293,25 @@ fn fill_read_board(board: &mut Arc<LoadedBoard>, faces: &[(PathBuf, DiskBoardFac
 /// was given for it.
 fn is_loose(path: &Path, faces: &[(PathBuf, DiskBoardFaces)]) -> bool {
     (faces.iter()).any(|(file, faces)| file == path && matches!(faces, DiskBoardFaces::Loose))
+}
+
+/// Whether a string, or a footprint's shown designator or comment, names a
+/// TrueType family.
+fn names_a_family(board: &PcbBoard) -> bool {
+    board.texts.iter().any(|text| text.face.family().is_some())
+        || (board.footprints.iter()).any(|footprint| {
+            (pcb_geom::footprint_texts(footprint).iter()).any(|text| text.face.family().is_some())
+        })
+}
+
+/// Whether a TrueType string, or a footprint's shown designator or
+/// comment, still owes its glyphs: what it prints is not known yet.
+fn board_glyphs_pending(board: &PcbBoard) -> bool {
+    board.texts.iter().any(|text| text.glyphs_pending())
+        || (board.footprints.iter()).any(|footprint| {
+            (pcb_geom::footprint_texts(footprint).iter())
+                .any(|text| footprint.properties[text.index].glyphs_pending())
+        })
 }
 
 fn read_first(candidates: &BoardFiles) -> Result<LoadedBoard, CompareFailure> {

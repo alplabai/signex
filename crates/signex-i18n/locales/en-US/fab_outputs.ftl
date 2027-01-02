@@ -193,7 +193,8 @@ fab-outputs-note-skipped = { $count ->
 }
 # A board drawing or string on copper left out of the copper images whole
 # (#2883): the design rule check sees no copper there either. $kind is
-# line, arc, circle, rectangle, text-frame, string or other; $fault is
+# line, arc, circle, rectangle, text-frame, string, designator or comment
+# (a footprint's, #4383; $id is then <footprint>/<field>) or other; $fault is
 # unknown-kind, missing-points, unrepresentable (with $field, a model
 # field's name) or other (with $why).
 fab-outputs-note-drawn-copper = { $kind ->
@@ -203,6 +204,8 @@ fab-outputs-note-drawn-copper = { $kind ->
     [rectangle] The copper rectangle
     [text-frame] The copper text frame
     [string] The copper string
+    [designator] The copper designator
+    [comment] The copper comment
    *[other] The copper drawing
 } { $id } on { $layer } was left out of the copper: { $fault ->
     [unknown-kind] its kind is not one this build draws.
@@ -250,6 +253,20 @@ fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-s
 # reader's reason when the font could not be read, or the characters it
 # lacks.
 fab-outputs-note-text-stroke-font = Board string { $id } is written in the stroke font: { $cause ->
+    [unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
+    [complex] it is too complex to draw in { $family }. Shorten it.
+    [loading] the project's fonts were still being read. Write the outputs again once they are read.
+    [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is written as a box.
+   *[missing] its font { $family } is not in the project's fonts. Add it to the project's fonts.
+}
+# A footprint's designator or comment in a TrueType family that drew no
+# glyphs (#4383): it is written in the stroke font. $designator is the
+# footprint's designator, $field which text, $family the font, $cause and
+# $why as for a board string.
+fab-outputs-note-footprint-text-stroke-font = The { $field ->
+    [comment] comment
+   *[designator] designator
+} of { $designator } is written in the stroke font: { $cause ->
     [unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
     [complex] it is too complex to draw in { $family }. Shorten it.
     [loading] the project's fonts were still being read. Write the outputs again once they are read.

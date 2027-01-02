@@ -15,7 +15,8 @@ use crate::fab::marks::Mark;
 use crate::fab::notes::Tally;
 use crate::fab::{FabExtras, FabNote, stroke_font_text_notes};
 
-const ROBOTO: &[u8] = include_bytes!("../../../../signex-app/assets/fonts/Roboto-Regular.ttf");
+pub(super) const ROBOTO: &[u8] =
+    include_bytes!("../../../../signex-app/assets/fonts/Roboto-Regular.ttf");
 
 fn string(id: u128, layer: &str, face: BoardTextFace) -> BoardText {
     BoardText {
@@ -46,7 +47,7 @@ fn drawn(mut text: BoardText) -> BoardText {
 }
 
 /// The (regions, strokes) on `layer`'s image of `board`.
-fn marks_on(board: &PcbBoard, layer: FabLayer) -> (usize, usize) {
+pub(super) fn marks_on(board: &PcbBoard, layer: FabLayer) -> (usize, usize) {
     let extras = FabExtras::default();
     let stack = CopperStack::of(board, collect::used_copper(board, &extras).into_iter());
     let mut tally = Tally::default();
@@ -64,7 +65,7 @@ fn marks_on(board: &PcbBoard, layer: FabLayer) -> (usize, usize) {
     (regions, strokes)
 }
 
-fn legend() -> FabLayer {
+pub(super) fn legend() -> FabLayer {
     FabLayer::of_token("TopSilkscreen").expect("a fab layer")
 }
 

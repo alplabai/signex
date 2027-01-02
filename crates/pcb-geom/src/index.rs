@@ -67,8 +67,10 @@ pub enum ItemRef {
         kind: PickKind,
     },
     /// A footprint's designator or comment (#2368), on the box it fills.
-    /// Only the selection index holds it, and only a click picks it: a box
-    /// or Select All takes the footprint it belongs to.
+    /// Of the indexes only the selection index holds it, and only a click
+    /// picks it: a box or Select All takes the footprint it belongs to. On a
+    /// copper layer it also names the text's copper of no net (#4383,
+    /// `drawn_copper`).
     FootprintText {
         footprint: Uuid,
         field: BoardTextField,

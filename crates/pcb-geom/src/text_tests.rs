@@ -34,6 +34,8 @@ fn designator(position: Option<Point>, rotation: f64) -> PcbProperty {
         font_size: None,
         hidden: false,
         justify: HAlign::Center,
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 
@@ -203,4 +205,38 @@ fn a_non_finite_text_is_refused() {
     let text = designator(Some(Point::new(f64::INFINITY, 0.0)), 0.0);
     assert!(property_text_placement(&footprint(0.0, "TopCopper"), &text).is_err());
     assert!(local_text_rotation(&footprint(0.0, "TopCopper"), f64::NAN).is_err());
+}
+
+/// #4383: a designator whose line may reach past the coordinate range is
+/// refused up front, by the same check a board string takes, and its ink
+/// says the same; one well inside the range is not.
+#[test]
+fn a_designator_reaching_past_the_range_is_refused_up_front() {
+    let mut fp = footprint(0.0, "TopCopper");
+    fp.properties.push(designator(None, 0.0));
+    let near = &footprint_texts(&fp)[0];
+    assert!(near.refusal().is_none());
+    assert!(near.ink().is_ok());
+
+    fp.position = Point::new(999_999.0, 0.0);
+    let far = &footprint_texts(&fp)[0];
+    let extent = GeomError::Unrepresentable("text.extent");
+    assert_eq!(far.refusal(), Some(extent));
+    assert_eq!(far.ink().err(), Some(extent));
+}
+
+/// #4383: an inverted designator with a margin out of bounds is refused
+/// up front.
+#[test]
+fn an_inverted_designator_with_a_bad_margin_is_refused_up_front() {
+    let mut fp = footprint(0.0, "TopCopper");
+    let mut text = designator(None, 0.0);
+    text.face.inverted = true;
+    text.face.inverted_margin = Some(f64::NAN);
+    fp.properties.push(text);
+    let refused = footprint_texts(&fp)[0].refusal();
+    assert_eq!(
+        refused,
+        Some(GeomError::Unrepresentable("text.inverted_margin"))
+    );
 }

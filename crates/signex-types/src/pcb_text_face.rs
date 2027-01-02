@@ -56,6 +56,17 @@ impl BoardTextFace {
             .filter(|family| !family.is_empty())
     }
 
+    /// Ask for `family`, trimmed; a blank one is the stroke font, which has
+    /// one weight and slant, so bold and italic go with it.
+    pub fn set_family(&mut self, family: &str) {
+        let family = family.trim();
+        self.font = (!family.is_empty()).then(|| family.to_string());
+        if self.font.is_none() {
+            self.bold = false;
+            self.italic = false;
+        }
+    }
+
     /// The inverted box's margin for a text `size_mm` high, mm: the
     /// string's own when it is finite and 0 or more, else the default share.
     pub fn inverted_margin_mm(&self, size_mm: f64) -> f64 {
@@ -89,13 +100,26 @@ pub struct GlyphSource {
 impl GlyphSource {
     /// What `text`'s glyphs are drawn from; None for stroke text.
     pub fn of(text: &crate::pcb::BoardText) -> Option<Self> {
-        let family = text.face.family()?;
+        Self::of_parts(&text.text, &text.face, board_text_size_mm(text.font_size))
+    }
+
+    /// What a footprint's designator or comment `property` is drawn from;
+    /// None for stroke text.
+    pub fn of_property(property: &crate::property::PcbProperty) -> Option<Self> {
+        let size_mm = property
+            .font_size
+            .map_or(crate::pcb::PCB_DEFAULT_TEXT_SIZE_MM, board_text_size_mm);
+        Self::of_parts(&property.value, &property.face, size_mm)
+    }
+
+    fn of_parts(content: &str, face: &BoardTextFace, size_mm: f64) -> Option<Self> {
+        let family = face.family()?;
         Some(Self {
-            content: text.text.clone(),
+            content: content.to_owned(),
             family: family.to_owned(),
-            bold: text.face.bold,
-            italic: text.face.italic,
-            size_mm: board_text_size_mm(text.font_size),
+            bold: face.bold,
+            italic: face.italic,
+            size_mm,
         })
     }
 }
@@ -198,13 +222,21 @@ impl DrawnGlyphs {
 }
 
 impl crate::pcb::PcbBoard {
-    /// Whether the strings of `other` carry the same derived glyphs, string
-    /// for string. `==` leaves them out
-    /// ([`crate::pcb::BoardText::drawn_glyphs`]), so a cache of what was
-    /// worked out from a board's copper asks this too (#4383).
+    /// Whether the strings and the footprints' designators and comments of
+    /// `other` carry the same derived glyphs, text for text. `==` leaves
+    /// them out ([`crate::pcb::BoardText::drawn_glyphs`],
+    /// [`crate::property::PcbProperty::drawn_glyphs`]), so a cache of what
+    /// was worked out from a board's copper asks this too (#4383).
     pub fn has_same_drawn_glyphs(&self, other: &Self) -> bool {
-        let ours = self.texts.iter().map(|text| &text.drawn_glyphs);
-        ours.eq(other.texts.iter().map(|text| &text.drawn_glyphs))
+        type Slot = Option<std::sync::Arc<DrawnGlyphs>>;
+        fn strings(board: &crate::pcb::PcbBoard) -> impl Iterator<Item = &Slot> {
+            board.texts.iter().map(|text| &text.drawn_glyphs)
+        }
+        fn properties(board: &crate::pcb::PcbBoard) -> impl Iterator<Item = &Slot> {
+            (board.footprints.iter())
+                .flat_map(|footprint| footprint.properties.iter().map(|p| &p.drawn_glyphs))
+        }
+        strings(self).eq(strings(other)) && properties(self).eq(properties(other))
     }
 }
 

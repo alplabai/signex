@@ -1455,8 +1455,8 @@ read by the mask checks, so a DRC run names it as not checked (#4408,
 
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
-strings in <family> are drawn in the stroke font ... Add it to the
-project's fonts"), and the fab outputs note each such string with its
+texts in <family> are drawn in the stroke font ... Add it to the
+project's fonts"), and the fab outputs note each such text with its
 cause: not in the project's fonts, could not be read (with the reason),
 too complex to draw, the characters the font lacks, or the fonts still
 being read. A bold or italic string whose family has no such face is
@@ -1582,6 +1582,33 @@ filled outlines of a TrueType or inverted string, and the pen strokes of
 a plain stroke string, the pen's width included (#4409), as the Gerber
 writes them. A TrueType string drawn in the stroke font is measured by its
 strokes. A string that draws nothing is not measured.
+
+A footprint's designator and comment take the same face (#4383;
+`PcbProperty::face`, saved in the footprint's property table from
+`snxpcb/1.32`, a token of its own: an older build would drop the keys).
+`set_footprint_text document=<board> designator=<ref>
+text=designator|comment field=<field> value=<v>` sets it with the same
+fields and values as `set_board_string`, one undo step each; the
+Component panel has no face rows yet. The glyphs are worked out, read
+and drawn as a board string's: the same filled outlines reach the canvas,
+the 3D legend, the Gerber files and the PDF, placed by the text's own
+justification. A family the project does not carry is drawn in the
+stroke font, said once per family in Messages, and the fab outputs note
+each such designator or comment. A designator or comment whose shape
+cannot be worked out (a margin out of bounds, or a line past the
+coordinate range) draws nothing, by the same cheap check a string takes,
+and Messages names it by the footprint's designator once. A hidden text
+owes no glyphs. A library
+update keeps a text's face with its placement. On a copper layer a
+designator or comment is copper of no net, as a string on copper is: the
+design rule check measures it against every net's copper, the pour fill and
+the router keep clear of it, and a pour refills when it moves or its glyphs
+land. In the Gerber a stroke text is drawn with the conductor function; a
+filled one (glyphs or an inverted box) is dark regions, which carry no
+function in these files, as a pour fill's do not. One that gives no copper
+is left out and named in a fab note. Not yet:
+the assembly drawing's designators keep the drawing font, and a designator
+shown under another designator standard draws its stored text in the family.
 
 ## Arc
 

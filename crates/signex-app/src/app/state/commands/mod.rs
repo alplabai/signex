@@ -130,6 +130,7 @@ pub(crate) mod sheet_targets;
 mod sheet_text_fonts;
 pub(crate) mod sheet_variables;
 pub(crate) mod split_wire;
+mod string_face;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;

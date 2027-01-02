@@ -7,12 +7,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use signex_types::pcb::{BoardText, PcbBoard};
+use signex_types::pcb::PcbBoard;
 use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
 use ttf_parser::Face;
 use uuid::Uuid;
 
 use crate::glyph_parts::FaceOutlines;
+use crate::text::{BoardTextField, property_index};
 use crate::truetype_glyphs::{
     GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within,
 };
@@ -127,28 +128,68 @@ pub enum FaceLookup<'a> {
     Unknown,
 }
 
+/// A text whose glyphs the board owes: a board string, or a footprint's
+/// designator or comment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GlyphTarget {
+    Text(Uuid),
+    Footprint {
+        footprint: Uuid,
+        field: BoardTextField,
+    },
+}
+
+impl GlyphTarget {
+    /// The family `board` names for this text; None when the text is gone
+    /// or in the stroke font.
+    pub fn family(self, board: &PcbBoard) -> Option<&str> {
+        match self {
+            GlyphTarget::Text(id) => board.texts.iter().find(|t| t.uuid == id)?.face.family(),
+            GlyphTarget::Footprint { footprint, field } => {
+                let fp = board.footprints.iter().find(|f| f.uuid == footprint)?;
+                fp.properties[property_index(fp, field)?].face.family()
+            }
+        }
+    }
+
+    /// How a note names this text: a string's id, or a footprint's
+    /// designator and the field (`R1 designator`).
+    pub fn label(self, board: &PcbBoard) -> String {
+        match self {
+            GlyphTarget::Text(id) => id.to_string(),
+            GlyphTarget::Footprint { footprint, field } => {
+                let reference = (board.footprints.iter())
+                    .find(|f| f.uuid == footprint)
+                    .map_or_else(|| footprint.to_string(), |f| f.reference.clone());
+                format!("{reference} {}", field.id())
+            }
+        }
+    }
+}
+
 /// The glyph work a board owes.
 #[derive(Debug, Default)]
 pub struct GlyphWork {
-    /// New derived glyphs per string, for `BoardEngine::set_drawn_glyphs`:
+    /// New derived glyphs per text, for `BoardEngine::set_drawn_glyphs`:
     /// None drops glyphs that no longer apply.
-    pub updates: Vec<(Uuid, Option<Arc<DrawnGlyphs>>)>,
-    /// Faces to look for before the strings that need them can be drawn.
+    pub updates: Vec<(GlyphTarget, Option<Arc<DrawnGlyphs>>)>,
+    /// Faces to look for before the texts that need them can be drawn.
     pub wanted: BTreeSet<FaceWanted>,
-    /// Strings whose face is at hand but drew no glyphs.
-    pub faults: Vec<(Uuid, GlyphFault)>,
-    /// Faces looked for and not there: their strings draw in the stroke
+    /// Texts whose face is at hand but drew no glyphs.
+    pub faults: Vec<(GlyphTarget, GlyphFault)>,
+    /// Faces looked for and not there: their texts draw in the stroke
     /// font.
     pub missing: BTreeSet<FaceWanted>,
-    /// The pass's point budget ran out before every string was drawn: the
+    /// The pass's point budget ran out before every text was drawn: the
     /// rest are owed to the next pass. Not a fault, and nothing is said.
     pub deferred: bool,
 }
 
 /// The glyph work of `board`, with `face` saying what is known of each
-/// face. Every string's face is looked up on every pass, so glyphs drawn
-/// from a face the project no longer holds are dropped; a string whose
-/// glyphs came from the face found now is left alone, so running this
+/// face: its strings, then each footprint's shown designator and comment.
+/// Every text's face is looked up on every pass, so glyphs drawn from a
+/// face the project no longer holds are dropped; a text whose glyphs, or
+/// refusal, came from the face found now is left alone, so running this
 /// again on an unchanged board finds nothing to do.
 pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup<'a>) -> GlyphWork {
     glyph_work_parsing(board, face, &mut ParsedFaces::default())
@@ -192,33 +233,97 @@ fn glyph_work_parsing<'a>(
     face: impl Fn(&FaceWanted) -> FaceLookup<'a>,
     parsed: &mut ParsedFaces<'a>,
 ) -> GlyphWork {
-    let mut work = GlyphWork::default();
-    // One pass's glyph work is bounded for the whole board, not per string.
-    let mut points_left = MAX_BOARD_GLYPH_POINTS;
+    let mut pass = Pass {
+        work: GlyphWork::default(),
+        // One pass's glyph work is bounded for the whole board, not per text.
+        points_left: MAX_BOARD_GLYPH_POINTS,
+        parsed,
+    };
     for text in &board.texts {
-        let Some(source) = GlyphSource::of(text) else {
-            if text.drawn_glyphs.is_some() {
-                work.updates.push((text.uuid, None));
+        let owed = Owed {
+            source: GlyphSource::of(text),
+            drawn: text.drawn_glyphs.as_ref(),
+        };
+        pass.visit(GlyphTarget::Text(text.uuid), owed, &face);
+    }
+    for footprint in &board.footprints {
+        for field in BoardTextField::ALL {
+            let Some(index) = property_index(footprint, field) else {
+                continue;
+            };
+            let property = &footprint.properties[index];
+            // A hidden text is not drawn: its glyphs wait until it shows.
+            if property.hidden {
+                continue;
             }
-            continue;
+            let owed = Owed {
+                source: GlyphSource::of_property(property),
+                drawn: property.drawn_glyphs.as_ref(),
+            };
+            let target = GlyphTarget::Footprint {
+                footprint: footprint.uuid,
+                field,
+            };
+            pass.visit(target, owed, &face);
+        }
+    }
+    pass.work
+}
+
+/// What one text holds of its glyphs.
+struct Owed<'b> {
+    /// What its glyphs are drawn from; None for stroke text.
+    source: Option<GlyphSource>,
+    /// The derived glyphs, or refusal, it holds, current or not.
+    drawn: Option<&'b Arc<DrawnGlyphs>>,
+}
+
+impl Owed<'_> {
+    /// Whether its glyphs, or its refusal, came from `face` for what it
+    /// holds now: nothing to draw again.
+    fn is_current(&self, source: &GlyphSource, face: &FaceBytes) -> bool {
+        self.drawn.is_some_and(|drawn| {
+            drawn.drawn_for == *source && drawn.drawn_from.as_ref() == Some(face.id())
+        })
+    }
+}
+
+struct Pass<'p, 'a> {
+    work: GlyphWork,
+    points_left: usize,
+    parsed: &'p mut ParsedFaces<'a>,
+}
+
+impl<'a> Pass<'_, 'a> {
+    fn visit(
+        &mut self,
+        target: GlyphTarget,
+        owed: Owed<'_>,
+        face: &impl Fn(&FaceWanted) -> FaceLookup<'a>,
+    ) {
+        let Some(source) = owed.source.clone() else {
+            if owed.drawn.is_some() {
+                self.work.updates.push((target, None));
+            }
+            return;
         };
         let wanted = FaceWanted::of(&source);
         let missed = |miss| Some(Arc::new(DrawnGlyphs::missed(source.clone(), miss)));
         let drawn = match face(&wanted) {
             FaceLookup::Unknown => {
-                work.wanted.insert(wanted);
+                self.work.wanted.insert(wanted);
                 missed(GlyphMiss::FontsLoading)
             }
             FaceLookup::Missing => {
-                work.missing.insert(wanted);
+                self.work.missing.insert(wanted);
                 missed(GlyphMiss::NotInProject)
             }
-            FaceLookup::Ready(bytes) if is_current(text, bytes) => continue,
+            FaceLookup::Ready(bytes) if owed.is_current(&source, bytes) => return,
             FaceLookup::Ready(bytes) => {
-                match draw_within(bytes, parsed, source.clone(), &mut points_left) {
+                match draw_within(bytes, self.parsed, source.clone(), &mut self.points_left) {
                     Drawn::Glyphs(glyphs) => Some(glyphs),
                     Drawn::Owed => {
-                        work.deferred = true;
+                        self.work.deferred = true;
                         // Glyphs left from another face or an older value
                         // go, so what is drawn meanwhile is the stroke text.
                         None
@@ -231,10 +336,10 @@ fn glyph_work_parsing<'a>(
                             }
                             ref other => GlyphMiss::Unreadable(other.to_string()),
                         };
-                        work.faults.push((text.uuid, fault));
-                        // The refusal names its face: final until the
-                        // string or the face changes, so it is not drawn,
-                        // nor charged, again on every pass.
+                        self.work.faults.push((target, fault));
+                        // The refusal names its face: final until the text
+                        // or the face changes, so it is not drawn, nor
+                        // charged, again on every pass.
                         let mut refused = DrawnGlyphs::missed(source.clone(), miss);
                         refused.drawn_from = Some(bytes.id().clone());
                         Some(Arc::new(refused))
@@ -242,24 +347,13 @@ fn glyph_work_parsing<'a>(
                 }
             }
         };
-        if drawn.as_deref() != text.drawn_glyphs.as_deref() {
-            work.updates.push((text.uuid, drawn));
+        if drawn.as_deref() != owed.drawn.map(|d| &**d) {
+            self.work.updates.push((target, drawn));
         }
     }
-    work
 }
 
-/// Whether `text`'s glyphs, or its refusal, came from `face` for what it
-/// holds now: nothing to draw again.
-fn is_current(text: &BoardText, face: &FaceBytes) -> bool {
-    let Some(drawn) = text.drawn_glyphs.as_deref() else {
-        return false;
-    };
-    GlyphSource::of(text).is_some_and(|source| drawn.drawn_for == source)
-        && drawn.drawn_from.as_ref() == Some(face.id())
-}
-
-/// What drawing one string from its face gave.
+/// What drawing one text from its face gave.
 enum Drawn {
     Glyphs(Arc<DrawnGlyphs>),
     /// The pass's budget is spent: drawn on the next pass.
@@ -283,8 +377,8 @@ fn draw_within<'a>(
     if *points_left == 0 {
         return Drawn::Owed;
     }
-    // Less left than one string may take: a string too complex for what
-    // is left may still fit a whole budget, so it is owed, not refused.
+    // Less left than one text may take: a text too complex for what is
+    // left may still fit a whole budget, so it is owed, not refused.
     let short = *points_left < MAX_GLYPH_POINTS;
     let drawn = match parsed.of(face) {
         Some(parsed) => draw_glyphs_within(parsed, outlines, source, *points_left),
@@ -308,8 +402,8 @@ fn draw_within<'a>(
             | GlyphFault::Cff2Outlines
             | GlyphFault::CffTooLarge),
         ) => Drawn::Refused(fault),
-        // A refused string may have walked up to its bound: it is charged
-        // the whole of it.
+        // A refused text may have walked up to its bound: it is charged the
+        // whole of it.
         Err(fault) => {
             *points_left = points_left.saturating_sub(MAX_GLYPH_POINTS);
             Drawn::Refused(fault)
@@ -375,22 +469,43 @@ pub fn fill_glyphs<'a>(
     owed
 }
 
-/// Put `updates` (from [`glyph_work`]) on `board`'s strings; an update for
-/// a string not on the board is dropped. Whether any string changed.
-pub fn put_glyphs(board: &mut PcbBoard, updates: Vec<(Uuid, Option<Arc<DrawnGlyphs>>)>) -> bool {
+/// Put `updates` (from [`glyph_work`]) on `board`'s texts; an update for a
+/// text not on the board is dropped. Whether any text changed.
+pub fn put_glyphs(
+    board: &mut PcbBoard,
+    updates: Vec<(GlyphTarget, Option<Arc<DrawnGlyphs>>)>,
+) -> bool {
     let mut changed = false;
-    for (id, drawn) in updates {
-        let Some(text) = board.texts.iter_mut().find(|t| t.uuid == id) else {
+    for (target, drawn) in updates {
+        let Some(slot) = glyph_slot(board, target) else {
             continue;
         };
-        if text.drawn_glyphs.as_deref() != drawn.as_deref() {
-            text.drawn_glyphs = drawn;
+        if slot.as_deref() != drawn.as_deref() {
+            *slot = drawn;
             changed = true;
         }
     }
     changed
 }
 
+/// Where `target`'s derived glyphs are kept on `board`.
+fn glyph_slot(board: &mut PcbBoard, target: GlyphTarget) -> Option<&mut Option<Arc<DrawnGlyphs>>> {
+    match target {
+        GlyphTarget::Text(id) => {
+            let text = board.texts.iter_mut().find(|t| t.uuid == id)?;
+            Some(&mut text.drawn_glyphs)
+        }
+        GlyphTarget::Footprint { footprint, field } => {
+            let fp = board.footprints.iter_mut().find(|f| f.uuid == footprint)?;
+            let index = property_index(fp, field)?;
+            Some(&mut fp.properties[index].drawn_glyphs)
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "footprint_text_glyphs_tests.rs"]
+mod footprint_tests;
 #[cfg(test)]
 #[path = "board_text_glyphs_tests.rs"]
 mod tests;

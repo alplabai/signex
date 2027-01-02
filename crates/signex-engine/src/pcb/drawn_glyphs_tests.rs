@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use pcb_geom::GlyphTarget;
 use signex_types::pcb::{BoardText, PcbBoard, Point};
 use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
 use uuid::Uuid;
@@ -57,7 +58,10 @@ fn setting_glyphs_moves_the_revision_but_makes_no_step_and_no_dirt() {
     let mut engine = BoardEngine::new(board(), 10);
     let start = engine.revision();
 
-    let changed = engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    let changed = engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
 
     assert!(changed);
     assert_eq!(engine.revision(), start + 1);
@@ -70,10 +74,16 @@ fn setting_glyphs_moves_the_revision_but_makes_no_step_and_no_dirt() {
 #[test]
 fn the_same_glyphs_again_change_nothing() {
     let mut engine = BoardEngine::new(board(), 10);
-    engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
     let after = engine.revision();
 
-    let changed = engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    let changed = engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
 
     assert!(!changed);
     assert_eq!(engine.revision(), after);
@@ -84,7 +94,10 @@ fn glyphs_for_a_string_not_on_the_board_are_dropped() {
     let mut engine = BoardEngine::new(board(), 10);
     let start = engine.revision();
 
-    let changed = engine.set_drawn_glyphs(vec![(Uuid::from_u128(99), Some(glyphs(2.0)))]);
+    let changed = engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(99)),
+        Some(glyphs(2.0)),
+    )]);
 
     assert!(!changed);
     assert_eq!(engine.revision(), start);
@@ -94,10 +107,13 @@ fn glyphs_for_a_string_not_on_the_board_are_dropped() {
 #[test]
 fn clearing_glyphs_counts_as_a_change() {
     let mut engine = BoardEngine::new(board(), 10);
-    engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
     let after = engine.revision();
 
-    let changed = engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), None)]);
+    let changed = engine.set_drawn_glyphs(vec![(GlyphTarget::Text(Uuid::from_u128(TEXT)), None)]);
 
     assert!(changed);
     assert_eq!(engine.revision(), after + 1);
@@ -111,7 +127,10 @@ fn glyphs_move_the_revision_but_not_the_content_revision() {
     let mut engine = BoardEngine::new(board(), 10);
     let taken = engine.revision();
 
-    engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
 
     assert!(engine.revision() > taken);
     assert_eq!(engine.content_revision(), taken);
@@ -129,7 +148,10 @@ fn glyphs_move_the_revision_but_not_the_content_revision() {
 fn an_edit_after_the_glyphs_moves_the_content_revision() {
     let mut engine = BoardEngine::new(board(), 10);
     let taken = engine.revision();
-    engine.set_drawn_glyphs(vec![(Uuid::from_u128(TEXT), Some(glyphs(2.0)))]);
+    engine.set_drawn_glyphs(vec![(
+        GlyphTarget::Text(Uuid::from_u128(TEXT)),
+        Some(glyphs(2.0)),
+    )]);
 
     let delete = super::BoardCommand::DeleteItems {
         items: vec![super::BoardItemId::Text(Uuid::from_u128(TEXT))],

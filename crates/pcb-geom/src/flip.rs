@@ -180,6 +180,8 @@ mod tests {
             font_size: None,
             hidden: false,
             justify: Default::default(),
+            face: Default::default(),
+            drawn_glyphs: None,
         };
         let mut fp = footprint(0.0, "TopCopper");
         fp.properties = vec![
@@ -282,6 +284,8 @@ mod tests {
             font_size: None,
             hidden: false,
             justify: Default::default(),
+            face: Default::default(),
+            drawn_glyphs: None,
         });
         let layers = |fp: &Footprint| -> Vec<String> {
             fp.graphics.iter().map(|g| g.layer.clone()).collect()

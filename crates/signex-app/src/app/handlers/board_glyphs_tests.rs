@@ -250,6 +250,64 @@ fn a_string_reaching_past_the_range_is_said_in_messages() {
     assert_eq!(lines, 1);
 }
 
+/// A footprint's designator whose line reaches past the coordinate range
+/// is said in Messages under the footprint's designator, once.
+#[test]
+fn a_designator_reaching_past_the_range_is_said_in_messages() {
+    let caught = OwnLines::begin();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("far_part.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("far_part.snxpcb".into());
+    let mut board = board("unused");
+    board.texts.clear();
+    board.footprints.push(far_footprint());
+    app.open_pcb_tab(path, "board".into(), board);
+
+    let _task = app.update(Message::noop());
+    let _task = app.sync_board_glyphs();
+    let _task = app.update(Message::noop());
+
+    // A Messages line isolates each argument in bidi marks (U+2068,
+    // U+2069); the words are matched without them.
+    let lines = (caught.messages().iter())
+        .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|message| {
+            message.contains("Footprint text U7 designator") && message.contains("coordinate range")
+        })
+        .count();
+    assert_eq!(lines, 1);
+}
+
+/// A footprint `U7` placed 999.999 m from the origin, with its designator.
+fn far_footprint() -> signex_types::pcb::Footprint {
+    signex_types::pcb::Footprint {
+        uuid: Uuid::from_u128(0x47),
+        reference: "U7".into(),
+        value: String::new(),
+        footprint_id: String::new(),
+        position: Point::new(999_999.0, 0.0),
+        rotation: 0.0,
+        layer: "TopCopper".into(),
+        locked: false,
+        pads: Vec::new(),
+        graphics: Vec::new(),
+        properties: vec![signex_types::property::PcbProperty {
+            key: "Reference".into(),
+            value: "U7".into(),
+            layer: Some("TopSilkscreen".into()),
+            ..Default::default()
+        }],
+        cutouts: Vec::new(),
+        keepouts: Vec::new(),
+        schematic_link: None,
+        library_ref: None,
+        component: Default::default(),
+        unknown: Default::default(),
+        unknown_columns: Default::default(),
+    }
+}
+
 #[test]
 fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
     // Glyphs are worked out at the end of `update`, on this thread.
@@ -315,7 +373,7 @@ fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
     assert!(!glyphs_drawn(&app, &path));
     assert_eq!(miss(&app, &path), Some(GlyphMiss::FontsLoading));
     assert_eq!(
-        lines_naming(&caught, "Board strings in Roboto"),
+        lines_naming(&caught, "Board texts in Roboto"),
         0,
         "not missing: owed"
     );
@@ -394,7 +452,7 @@ fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
         (caught.lines().iter())
             .filter(|entry| {
                 let line = plain(&entry.message);
-                line.contains(&format!("{style} board strings in Roboto")) && line.contains("no ")
+                line.contains(&format!("{style} board texts in Roboto")) && line.contains("no ")
             })
             .count()
     };
@@ -430,7 +488,7 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     let _task = app.update(Message::noop());
     let said = || {
         (caught.lines().iter())
-            .filter(|entry| plain(&entry.message).contains("Bold board strings in ROBOTO"))
+            .filter(|entry| plain(&entry.message).contains("Bold board texts in ROBOTO"))
             .count()
     };
     assert!(

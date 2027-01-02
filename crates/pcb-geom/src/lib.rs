@@ -95,10 +95,12 @@ mod zone_fill;
 pub use area_touch::shape_meets_area;
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
 pub use board_text_glyphs::{
-    FaceBytes, FaceLookup, FaceWanted, GlyphWork, MAX_GLYPH_PASSES, fill_glyphs, glyph_work,
-    pick_face, put_glyphs,
+    FaceBytes, FaceLookup, FaceWanted, GlyphTarget, GlyphWork, MAX_GLYPH_PASSES, fill_glyphs,
+    glyph_work, pick_face, put_glyphs,
 };
-pub use board_text_shape::{BoardTextInk, board_text_ink, board_text_refusal};
+pub use board_text_shape::{
+    BoardTextInk, TextLine, board_text_ink, board_text_refusal, text_ink, text_refusal,
+};
 pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};
 pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
@@ -109,6 +111,7 @@ pub use copper::{
 };
 pub use drawn_copper::{
     DrawnCopperFault, board_graphic_copper, board_text_copper, board_text_silk, drawn_copper,
+    footprint_text_copper,
 };
 pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};

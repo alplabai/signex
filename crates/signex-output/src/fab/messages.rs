@@ -244,6 +244,20 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("cause", cause)
                 .arg("why", why)
         }
+        FabNote::FootprintTextInStrokeFont {
+            designator,
+            field,
+            family,
+            miss,
+        } => {
+            let (cause, why) = stroke_font_cause(miss);
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_FOOTPRINT_TEXT_STROKE_FONT)
+                .arg("designator", designator.as_str())
+                .arg("field", *field)
+                .arg("family", family.as_str())
+                .arg("cause", cause)
+                .arg("why", why)
+        }
     }
 }
 
@@ -268,7 +282,11 @@ fn drawn_copper_message(
     fault: DrawnCopperFault,
 ) -> FabMessage {
     let (kind, id) = match item {
-        DrawnCopperItem::Text { id } => ("string", id),
+        DrawnCopperItem::Text { id } => ("string", id.to_string()),
+        // Named as the design rule check names it: `<footprint>/<field>`.
+        DrawnCopperItem::FootprintText { footprint, field } => {
+            (field.id(), format!("{footprint}/{}", field.id()))
+        }
         DrawnCopperItem::Drawing { id, kind } => (
             match kind {
                 Some(BoardGraphicKind::Line) => "line",
@@ -278,13 +296,13 @@ fn drawn_copper_message(
                 Some(BoardGraphicKind::TextFrame) => "text-frame",
                 None => "other",
             },
-            id,
+            id.to_string(),
         ),
     };
     let (fault, field, why) = fault_args(fault);
     FabMessage::new(ids::FAB_OUTPUTS_NOTE_DRAWN_COPPER)
         .arg("kind", kind)
-        .arg("id", id.to_string())
+        .arg("id", id)
         .arg("layer", copper_layer_name(layer, number))
         .arg("fault", fault)
         .arg("field", field)

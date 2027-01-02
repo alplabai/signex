@@ -22,14 +22,45 @@ use signex_types::schematic::HAlign;
 use uuid::Uuid;
 
 use super::board::{BoardAnswer, BoardPlan, refused_under};
+use super::string_face;
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::parse_number;
 use crate::app::state::DocumentState;
 use crate::app::state::queries::text;
 
-/// The fields `set_footprint_text` takes, in the order its error lists them.
+/// The placement fields `set_footprint_text` takes, in the order its error
+/// lists them, before the face fields of `set_board_string` (#4383).
 const TEXT_FIELDS: [&str; 5] = ["x", "y", "rotation", "height", "justify"];
+
+/// The face edit `field=value` asks for, read as `set_board_string` reads
+/// it; None for a field that is not a face field.
+fn face_edit(field: &str, value: &str) -> Option<Result<FootprintTextEdit, String>> {
+    use signex_engine::pcb::primitive_edit::TextEdit;
+    if !string_face::FIELDS.contains(&field.trim()) {
+        return None;
+    }
+    Some(
+        string_face::field_edit(field, value).and_then(|edit| match edit {
+            TextEdit::Font(family) => Ok(FootprintTextEdit::Font(family)),
+            TextEdit::Bold(on) => Ok(FootprintTextEdit::Bold(on)),
+            TextEdit::Italic(on) => Ok(FootprintTextEdit::Italic(on)),
+            TextEdit::Inverted(on) => Ok(FootprintTextEdit::Inverted(on)),
+            TextEdit::InvertedMargin(mm) => Ok(FootprintTextEdit::InvertedMargin(mm)),
+            _ => Err(format!("`{field}` is not a text field")),
+        }),
+    )
+}
+
+/// Every field `set_footprint_text` takes, for its error.
+fn every_text_field() -> String {
+    TEXT_FIELDS
+        .iter()
+        .chain(string_face::FIELDS.iter())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 impl DocumentState {
     /// `set_footprint_rotation document=<board> id=<uuid> degrees=<deg>`:
@@ -291,6 +322,9 @@ fn text_edit(
     field: &str,
     value: &str,
 ) -> Result<FootprintTextEdit, String> {
+    if let Some(edit) = face_edit(field, value) {
+        return edit;
+    }
     let origin = board.options.origin;
     let number =
         || parse_number(value).ok_or_else(|| format!("`{value}` is not a number for `{field}`"));
@@ -311,7 +345,7 @@ fn text_edit(
         other => {
             return Err(format!(
                 "`{other}` is not a text field (one of {})",
-                TEXT_FIELDS.join(", ")
+                every_text_field()
             ));
         }
     })
@@ -338,6 +372,7 @@ fn text_answer(
         "justify": justify_id(text.justify),
         "mirrored": text.placement.mirrored,
         "layer": signex_types::format::pcb_layer_token(text.layer),
+        "face": serde_json::to_value(&text.face).unwrap_or(Value::Null),
         "designator": designator,
     })
 }

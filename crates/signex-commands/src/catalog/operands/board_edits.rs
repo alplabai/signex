@@ -185,10 +185,10 @@ pub const BOARD_DIMENSION_ADD: &[Operand] = &[
     optional("precision", OperandKind::Text),
 ];
 /// `set_footprint_text` (#2368): one `field` (`x`, `y`, `rotation`,
-/// `height`, `justify`) of the `text` (`designator` or `comment`) of the
-/// component `designator` set to `value`; X and Y in mm from the board origin
-/// with Y up, as Properties shows them, `justify` one of `left`, `center`,
-/// `right`.
+/// `height`, `justify`, or a face field of `set_board_string`, #4383) of
+/// the `text` (`designator` or `comment`) of the component `designator` set
+/// to `value`; X and Y in mm from the board origin with Y up, as Properties
+/// shows them, `justify` one of `left`, `center`, `right`.
 pub const FOOTPRINT_TEXT_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("designator", OperandKind::Text),

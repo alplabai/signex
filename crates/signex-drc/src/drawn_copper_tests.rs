@@ -2,7 +2,7 @@
 //! measures it against every net's copper.
 
 use pcb_geom::{ItemRef, PickKind};
-use signex_types::pcb::{BoardGraphic, BoardText, Point};
+use signex_types::pcb::{BoardGraphic, BoardText, PcbBoard, Point};
 
 use super::tests::{board, id, track};
 use super::*;
@@ -126,5 +126,43 @@ fn an_inverted_strings_box_on_copper_is_checked() {
     let report = run(&b, &rules);
     let found = text_findings(&report);
     assert_eq!(found.len(), 1, "the box reaches the track: {found:?}");
+    assert_eq!(found[0].nets, (1, 0), "the box has no net");
+}
+
+/// #4383: a designator on copper is copper of no net, as a board string
+/// is: inverted, its box reaches a pad of a net and the check reports it,
+/// where its strokes alone keep clear.
+#[test]
+fn an_inverted_designator_on_copper_touching_a_pad_is_reported() {
+    use super::tests::{footprint, pad};
+    use signex_types::pcb::PadType;
+    let rules = DrcRules::new(MM);
+    let mut part = footprint(1, vec![pad(1, (10.0, 0.0), 1, PadType::Smd, "TopCopper")]);
+    part.properties.push(signex_types::property::PcbProperty {
+        key: "Reference".into(),
+        value: "A1".into(),
+        position: Some(Point::new(5.0, 0.0)),
+        layer: Some("TopCopper".into()),
+        font_size: Some(1.0),
+        ..Default::default()
+    });
+    let mut b = board(vec![part], vec![], vec![]);
+    let designator = ItemRef::FootprintText {
+        footprint: b.footprints[0].uuid,
+        field: pcb_geom::BoardTextField::Designator,
+    };
+    let findings = |b: &PcbBoard| {
+        let report = run(b, &rules);
+        (report.violations.iter())
+            .filter(|v| v.items.contains(&designator))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert!(findings(&b).is_empty(), "the strokes alone keep clear");
+    b.footprints[0].properties[0].face.inverted = true;
+    b.footprints[0].properties[0].face.inverted_margin = Some(4.0);
+    let found = findings(&b);
+    assert_eq!(found.len(), 1, "the box reaches the pad: {found:?}");
+    assert_eq!(found[0].kind, ViolationKind::Short);
     assert_eq!(found[0].nets, (1, 0), "the box has no net");
 }

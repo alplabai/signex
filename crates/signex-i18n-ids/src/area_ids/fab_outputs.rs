@@ -90,6 +90,7 @@ define_ids! {
     FAB_OUTPUTS_NOTE_POCKET_IMAGE = "fab-outputs-note-pocket-image";
     FAB_OUTPUTS_NOTE_STALE_STOCK_LAND = "fab-outputs-note-stale-stock-land";
     FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT = "fab-outputs-note-text-stroke-font";
+    FAB_OUTPUTS_NOTE_FOOTPRINT_TEXT_STROKE_FONT = "fab-outputs-note-footprint-text-stroke-font";
     FAB_OUTPUTS_NOTE_UNKNOWN_LAYER = "fab-outputs-note-unknown-layer";
     FAB_OUTPUTS_NOTE_HOLES = "fab-outputs-note-holes";
     FAB_OUTPUTS_NOTE_POCKETS = "fab-outputs-note-pockets";

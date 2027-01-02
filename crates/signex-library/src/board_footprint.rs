@@ -678,6 +678,8 @@ fn text_property(key: &str, layer: TechnicalLayer) -> PcbProperty {
         font_size: None,
         hidden: false,
         justify: Default::default(),
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 

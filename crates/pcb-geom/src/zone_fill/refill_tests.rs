@@ -313,6 +313,99 @@ fn rule_a_a_drill_wider_than_its_pad_moved_next_to_a_pour_fills_it_again() {
     assert_eq!(refilled(&next, &board), BTreeSet::from([0]), "off");
 }
 
+/// [`one_pour`] with the part's designator on top copper, set 25 mm off the
+/// part so it sits on the pour while the pad stays far off it (#4383).
+fn copper_designator(face: signex_types::pcb_text_face::BoardTextFace) -> PcbBoard {
+    let mut board = one_pour();
+    board.footprints[0]
+        .properties
+        .push(signex_types::property::PcbProperty {
+            key: "Reference".into(),
+            value: "U10".into(),
+            position: Some(Point::new(-25.0, -25.0)),
+            layer: Some("TopCopper".into()),
+            font_size: Some(1.0),
+            face,
+            ..Default::default()
+        });
+    board
+}
+
+/// A designator on copper is copper the fill keeps clear of: moving it
+/// fills the pour it sits on again (#4383).
+#[test]
+fn a_moved_copper_designator_fills_its_pour_again() {
+    let board = copper_designator(Default::default());
+    let after = moved(&board, 10, (31.0, 30.0));
+    assert_ne!(
+        zone_fills(&after),
+        zone_fills(&board),
+        "the text cuts the fill"
+    );
+    assert_eq!(refilled(&board, &after), BTreeSet::from([0]));
+}
+
+/// Glyphs landing on a designator after the board opened change its copper
+/// though the part compares equal: the pour fills again (#4383).
+#[test]
+fn glyphs_landing_on_a_copper_designator_fill_its_pour_again() {
+    const ROBOTO: &[u8] = include_bytes!("../../../signex-app/assets/fonts/Roboto-Regular.ttf");
+    let face = crate::FaceBytes::checked(
+        "assets/fonts/a.ttf",
+        std::sync::Arc::new(ROBOTO.to_vec()),
+        0,
+    )
+    .expect("a font");
+    let before = copper_designator(signex_types::pcb_text_face::BoardTextFace {
+        font: Some("Roboto".into()),
+        ..Default::default()
+    });
+    let mut after = before.clone();
+    let work = crate::glyph_work(&after, |_| crate::FaceLookup::Ready(&face));
+    assert_eq!(work.updates.len(), 1, "the designator owes glyphs");
+    crate::put_glyphs(&mut after, work.updates);
+    assert_eq!(
+        after.footprints, before.footprints,
+        "the part compares equal"
+    );
+    assert_ne!(
+        zone_fills(&after),
+        zone_fills(&before),
+        "the glyphs cut otherwise"
+    );
+    assert_eq!(
+        zone_fills_after(&before, &zone_fills(&before), &after),
+        zone_fills(&after)
+    );
+}
+
+/// Glyphs landing on a silkscreen designator change no copper: the part
+/// counts as kept and no pour fills again (#4383).
+#[test]
+fn glyphs_landing_on_a_silkscreen_designator_refill_nothing() {
+    const ROBOTO: &[u8] = include_bytes!("../../../signex-app/assets/fonts/Roboto-Regular.ttf");
+    let face = crate::FaceBytes::checked(
+        "assets/fonts/a.ttf",
+        std::sync::Arc::new(ROBOTO.to_vec()),
+        0,
+    )
+    .expect("a font");
+    let mut before = copper_designator(signex_types::pcb_text_face::BoardTextFace {
+        font: Some("Roboto".into()),
+        ..Default::default()
+    });
+    before.footprints[0].properties[0].layer = Some("TopSilkscreen".into());
+    let mut after = before.clone();
+    let work = crate::glyph_work(&after, |_| crate::FaceLookup::Ready(&face));
+    assert_eq!(work.updates.len(), 1, "the designator owes glyphs");
+    crate::put_glyphs(&mut after, work.updates);
+    assert!(
+        after.footprints[0].properties[0].glyphs().is_some(),
+        "the glyphs landed"
+    );
+    assert!(refilled(&before, &after).is_empty(), "no pour fills again");
+}
+
 #[test]
 fn fills_of_another_board_are_not_kept() {
     let board = one_pour();
