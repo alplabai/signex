@@ -210,9 +210,10 @@ fn sheets_waited_for(app: &Signex, args: &CommandArgs) -> Option<WholeRead> {
 /// close button does. Closing another tab leaves the active one as it was;
 /// closing the active one moves the active tab to a neighbour, as that button
 /// does (a headless run opens a document and closes it by name). A close the
-/// tab survives (a refused board sketch bake) is refused with the reason, and
-/// so is an agent's close of a sheet holding the person's title-block,
-/// page-settings or timing source draft.
+/// tab survives (a refused board sketch bake or text typed in place) is
+/// refused with the reason, and so is an agent's close of a sheet holding the
+/// person's title-block, page-settings or timing source draft, or text typed
+/// in place.
 pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
     let entry = match named(app, args) {
         Ok(entry) => entry,
@@ -267,13 +268,26 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
                 entry.name
             ));
         }
+        // So is text typed in place on it (#4571).
+        if app.sheet_of_typed_text().as_ref() == Some(&tab_path) {
+            return refused(format!(
+                "{} holds text the person typed in place; it stays open until they enter or drop it",
+                entry.name
+            ));
+        }
         app.close_background_tab_parking_dirty(index)
     } else {
         app.close_tab_parking_dirty(index)
     };
-    // A refused board sketch bake keeps the tab open (#2234).
+    // A refused board sketch bake (#2234) or refused typed text (#4571)
+    // keeps the tab open.
     if tab_of(app).is_some() {
-        return refused(app.board_sketch_held_reason(&tab_path));
+        let is_sheet = matches!(key, DocumentKey::Schematic(_));
+        return refused(if is_sheet {
+            app.typed_text_held_reason(&tab_path)
+        } else {
+            app.board_sketch_held_reason(&tab_path)
+        });
     }
     ran(task)
 }

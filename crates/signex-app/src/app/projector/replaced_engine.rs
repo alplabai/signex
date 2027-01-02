@@ -49,7 +49,9 @@ impl Signex {
     /// just now or in the next step. Inline text, a pending move and the
     /// selection point into the old document, so they must not outlive it.
     pub(crate) fn discard_state_of_replaced_engine(&mut self) {
-        self.interaction_state.editing_text = None;
+        if !self.has_text_typed_elsewhere() {
+            self.interaction_state.editing_text = None;
+        }
         self.cancel_move_pick();
         self.interaction_state.active_canvas_mut().selected.clear();
         self.update_selection_info();

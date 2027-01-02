@@ -61,11 +61,11 @@ impl Signex {
         true
     }
 
+    /// Run by every caller about to change `active_tab`, once nothing refuses
+    /// the change: text typed in place goes to the sheet still in view
+    /// (#4571). The engines stay where they are, keyed by path.
     pub(crate) fn park_active_schematic_session(&mut self) {
-        // HashMap storage means engines never move — every schematic
-        // tab's engine lives keyed by its on-disk path regardless of
-        // which tab is active. Kept as an API seam so callers about to
-        // swap `active_tab` don't need to know the storage changed.
+        self.leave_text_edit();
     }
 
     pub(crate) fn active_tab_path(&self) -> Option<PathBuf> {
@@ -256,7 +256,7 @@ impl Signex {
     }
 
     pub(crate) fn sync_visible_document_from_active_tab(&mut self) {
-        self.interaction_state.editing_text = None;
+        self.end_untyped_text_edit();
 
         // Schematic tabs store their engine in `document_state.engines`,
         // keyed by the tab's path. A PCB tab's board is read through the

@@ -48,6 +48,7 @@ mod place_harness_preview_tests;
 mod region_grip_tests;
 #[cfg(test)]
 mod shape_grip_tests;
+mod typed_text;
 pub(crate) use crate::app::state::commands::directives::{
     blanket_directive, compile_mask_directive, parse_value,
 };

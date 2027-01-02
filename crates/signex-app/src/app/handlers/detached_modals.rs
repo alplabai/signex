@@ -389,7 +389,7 @@ fn close_transient_ui_for_lock(app: &mut Signex) {
     interaction.active_bar_menu = None;
     interaction.grid_picker = None;
     interaction.zoom_presets_open = false;
-    interaction.editing_text = None;
+    app.apply_text_edit();
 }
 
 fn locking_confirm_window(app: &Signex) -> Option<iced::window::Id> {

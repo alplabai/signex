@@ -207,8 +207,11 @@ fn handle_canvas_clicked(
     }
     // A click outside the inline editor commits its current value
     // and returns to normal selection — same convention as most
-    // IDEs (Escape cancels, click elsewhere confirms).
-    if let Some(state) = app.interaction_state.editing_text.take() {
+    // IDEs (Escape cancels, click elsewhere confirms). An editor on a sheet
+    // that is not in view is not on this canvas.
+    if !app.has_text_typed_elsewhere()
+        && let Some(state) = app.interaction_state.editing_text.take()
+    {
         app.commit_text_edit(state);
         return Task::none();
     }

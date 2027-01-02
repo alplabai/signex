@@ -336,8 +336,10 @@ fn descend_to_child_sheet(
 fn record_descent_placement(app: &mut Signex, path: PathBuf, placement: Option<InstancePath>) {
     let switched = app.document_view.tab_placements.get(&path) != placement.as_ref();
     app.document_view.tab_placements.record(&path, placement);
-    // Jumping within the shown placement keeps an open edit's text.
-    if switched {
+    // Jumping within the shown placement keeps an open edit's text, and so
+    // does a switch of another sheet's (#4571).
+    let typed = app.sheet_of_typed_text();
+    if switched && typed.is_none_or(|sheet| sheet == path) {
         app.close_text_edit("the sheet is shown through another placement now");
     }
     // The canvas draws the designators of the placement just recorded.

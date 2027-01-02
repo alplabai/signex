@@ -107,6 +107,66 @@ fn behind_false_brings_the_opened_sheet_to_the_front() {
     );
 }
 
+/// The person typing in place over the value of the first part of `sheet`.
+fn type_in_place(app: &mut Signex, sheet: &Path) {
+    let part = app.document_state.engines[sheet].document().symbols[0].uuid;
+    app.interaction_state.editing_text = Some(crate::app::TextEditState {
+        uuid: part,
+        kind: signex_types::schematic::SelectedKind::SymbolValField,
+        text: "LM324".into(),
+        original_text: "LM358".into(),
+        world_x: 20.0,
+        world_y: 20.0,
+        sheet: Some(sheet.to_path_buf()),
+        placement: None,
+    });
+}
+
+fn value_on(app: &Signex, sheet: &Path) -> String {
+    let engine = &app.document_state.engines[sheet];
+    engine.document().symbols[0].value.clone()
+}
+
+/// An open behind leaves the text the person types in place (#4571); one
+/// that comes to the front applies it to its own sheet first.
+#[test]
+fn an_open_keeps_the_text_the_person_types_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_with_closed_documents(dir.path());
+    let (typed_on, sheet) = (dir.path().join("b.snxsch"), dir.path().join("c.snxsch"));
+    type_in_place(&mut app, &typed_on);
+
+    let opened = open(&mut app, &dir.path().join("P.snxpcb"), None);
+    assert_eq!(opened["status"], "ran", "{opened}");
+    let editor = app.interaction_state.editing_text.as_ref();
+    assert_eq!(editor.map(|edit| edit.text.as_str()), Some("LM324"));
+    assert_eq!(value_on(&app, &typed_on), "LM358", "not entered yet");
+
+    let opened = open(&mut app, &sheet, Some(false));
+    assert_eq!(opened["status"], "ran", "{opened}");
+    assert_eq!(app.sheet_in_view(), Some(sheet.as_path()), "in front");
+    assert!(app.interaction_state.editing_text.is_none(), "it closed");
+    assert_eq!(value_on(&app, &typed_on), "LM324", "on its own sheet");
+}
+
+/// A client's close of a sheet behind leaves it open while it holds text the
+/// person typed in place.
+#[test]
+fn a_close_of_a_sheet_behind_waits_for_the_persons_typed_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let behind = dir.path().join("a.snxsch");
+    type_in_place(&mut app, &behind);
+
+    let args = json!({"document": behind.display().to_string()});
+    let closed = call(&mut app, "close_active_document", args);
+
+    assert_ne!(closed["status"], "ran", "{closed}");
+    assert!(closed.to_string().contains("typed in place"), "{closed}");
+    assert!(has_tab(&app, &behind), "still open");
+    assert!(app.interaction_state.editing_text.is_some(), "still typed");
+}
+
 /// `behind=false` on a board: its tab is the active one.
 #[test]
 fn behind_false_brings_the_opened_board_to_the_front() {

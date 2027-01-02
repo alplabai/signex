@@ -221,7 +221,6 @@ fn handle_document_file_opened(app: &mut Signex, path: Option<PathBuf>) -> iced:
 }
 
 fn open_path_reported(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>, String> {
-    app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
 
     app.open_document_path(path.clone()).map_err(|error| {
@@ -254,7 +253,6 @@ fn start_new_project(
     path: PathBuf,
     plan: NewProjectPlan,
 ) -> Result<iced::Task<Message>, String> {
-    app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
     // A create command names its path here, not in an operand (#4064).
     app.document_state.bind_command_refusal(&path);

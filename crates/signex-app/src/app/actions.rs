@@ -149,7 +149,10 @@ impl Signex {
         // Drop any configured pre-placement defaults so the next tool
         // session starts fresh instead of inheriting the previous one.
         self.document_view.panel_ctx.pre_placement = None;
-        self.interaction_state.editing_text = None;
+        // Text typed on another sheet is not on screen to be dropped (#4571).
+        if !self.has_text_typed_elsewhere() {
+            self.interaction_state.editing_text = None;
+        }
         // Escape / right-click also cancels the net-colour pen, the
         // z-order reference picker, and any in-flight lasso —
         // Altium-parity "one terminator kills every armed mode".

@@ -16,6 +16,8 @@ notice-delete-refused = Delete Refused
 notice-exclude-refused = Exclude Refused
 # A quit was held because a rename or delete is still running.
 notice-quit-held = App Not Closed
+# A close, a quit or a save waits for text typed into a sheet.
+notice-typed-text-held-title = Typed Text Not Applied Yet
 notice-replace-refused = Replace Refused
 notice-library-change-refused = Library Change Not Applied
 notice-recovery-failed = Recovery Failed
@@ -196,6 +198,10 @@ notice-quit-held-rewrite = Annotate or Reset Duplicate Designators is still runn
 notice-quit-held-path-op = A rename or delete is still running, so the app was not closed. Try again once it finishes.
 # The quit goes on by itself, so there is nothing to try again.
 notice-quit-held-export = An export is still running. The app closes once it finishes.
+# $sheet is the path of the sheet the text was typed on.
+notice-typed-text-refused = The text typed on { $sheet } was not applied and stays in its editor. Change it there, or press Esc to drop it.
+# $sheet is the path of the sheet the text was typed on.
+notice-typed-text-waits = The power net name typed on { $sheet } is still being applied to its project. Try again in a moment.
 # $reason is why the rename failed, in English.
 notice-rename-failed-why = Rename failed: { $reason }
 

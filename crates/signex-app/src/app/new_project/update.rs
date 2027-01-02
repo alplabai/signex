@@ -40,7 +40,7 @@ impl Signex {
 
     /// File > New Project: open the setup dialog. Writes nothing.
     pub(crate) fn open_new_project_dialog(&mut self) -> Task<Message> {
-        self.interaction_state.editing_text = None;
+        self.apply_text_edit();
         self.interaction_state.context_menu = None;
         if self.ui_state.new_project.is_some() {
             // Already open: raise its window and focus the name field.

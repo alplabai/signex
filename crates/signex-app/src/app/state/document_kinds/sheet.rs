@@ -162,11 +162,15 @@ impl OpenDocumentKind for SheetKind {
     }
 
     /// The person's own close takes this sheet's typed drafts, so it parks
-    /// dirty like any other edit; another sheet's stay pending. A save takes
+    /// dirty like any other edit; another sheet's stay pending. Text typed in
+    /// place that the sheet refuses keeps the tab open (#4571). A save takes
     /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
     /// save writes the sheet as it is (#2172).
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
         if why.lands_typed_values() {
+            if !app.settle_text_edit_on(path) {
+                return Err(app.typed_text_held_reason(path));
+            }
             app.commit_title_block_drafts_where(|sheet| sheet == path);
         }
         Ok(())
@@ -179,8 +183,12 @@ impl OpenDocumentKind for SheetKind {
         }
     }
 
-    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
-        true
+    /// The in-place text editor holds its text apart from its sheet (#4571).
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
+        let Some(sheet) = app.sheet_of_typed_text() else {
+            return true;
+        };
+        !scope.covers(&app.document_state, &sheet) || app.settle_text_edit_on(&sheet)
     }
 
     fn begin_save(
