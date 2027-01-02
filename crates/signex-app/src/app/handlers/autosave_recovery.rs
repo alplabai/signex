@@ -15,7 +15,7 @@ use signex_i18n::Translatable;
 use super::autosave_filing::file_copy_to;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
-use crate::app::state::{CheckEnd, CopyPlace, CopyRead, ErrorNotice, RecoveryAnswer};
+use crate::app::state::{CheckEnd, CopyNotTaken, CopyPlace, CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
@@ -158,7 +158,8 @@ impl Signex {
                 self.discard_state_of_replaced_engine();
                 if !self.apply_loaded_schematic(Some(*sheet), true, false, true) {
                     // The sheet already open was kept; Messages says why.
-                    let text = self.document_state.copy_not_taken(&path, offer);
+                    let why = CopyNotTaken::NotLoaded;
+                    let text = self.document_state.copy_not_taken(&path, offer, why);
                     self.report_recovery_failure(text);
                     return Task::none();
                 }
@@ -172,7 +173,8 @@ impl Signex {
                 self.mark_active_document_dirty();
             }
             Err(_) => {
-                let text = self.document_state.copy_not_taken(&path, offer);
+                let why = CopyNotTaken::OfAnotherKind;
+                let text = self.document_state.copy_not_taken(&path, offer, why);
                 self.report_recovery_failure(text);
                 return Task::none();
             }

@@ -36,6 +36,15 @@ pub(crate) enum CopyPlace {
     NoTab(Translatable),
 }
 
+/// Why a copy that was read and fits did not go in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CopyNotTaken {
+    /// The kind of its document does not read what it holds.
+    OfAnotherKind,
+    /// No engine could be started on it; the open document was kept.
+    NotLoaded,
+}
+
 impl DocumentState {
     /// Whether the copy `offer` names goes into the document at `path`.
     /// `holder` is the line of the extension that holds the document. It is
@@ -62,15 +71,22 @@ impl DocumentState {
         place
     }
 
-    /// The kind that reads the copy of `path` did not take it, so it stays on
+    /// The copy of `path` did not go in, because of `why`, so it stays on
     /// offer: it may be all that is left of the edits. What to say.
-    pub(crate) fn copy_not_taken(&mut self, path: &Path, offer: RecoveryOffer) -> Translatable {
+    pub(crate) fn copy_not_taken(
+        &mut self,
+        path: &Path,
+        offer: RecoveryOffer,
+        why: CopyNotTaken,
+    ) -> Translatable {
         self.offer_copy_again(offer);
-        let reason = format!(
-            "the recovery copy of {} holds no {}",
-            path.display(),
-            copy_kind(path).noun()
-        );
+        let (file, noun) = (path.display(), copy_kind(path).noun());
+        let reason = match why {
+            CopyNotTaken::OfAnotherKind => format!("the recovery copy of {file} holds no {noun}"),
+            CopyNotTaken::NotLoaded => format!(
+                "the {noun} in the recovery copy of {file} could not be loaded; Messages says why"
+            ),
+        };
         Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason)
     }
 

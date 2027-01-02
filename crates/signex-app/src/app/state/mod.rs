@@ -304,7 +304,7 @@ pub use quit_profile_writes::{
 };
 pub(crate) use quit_unsaved::{QuitHolds, QuitUnsaved, ShownQuit};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
-pub(crate) use recovery_install::CopyPlace;
+pub(crate) use recovery_install::{CopyNotTaken, CopyPlace};
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
 pub(crate) use row_save_refusals::{

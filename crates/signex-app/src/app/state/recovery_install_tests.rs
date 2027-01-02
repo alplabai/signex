@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use signex_engine::pcb::BoardEngine;
 use signex_engine::{NetClassCommand, ProjectGeneralCommand};
+use signex_i18n::RenderTranslatable as _;
 use signex_library::{Footprint, RowId, Symbol};
 use signex_types::net_class::NetClass;
 
@@ -92,6 +93,25 @@ fn a_holder_is_named_before_a_missing_tab_and_the_copy_stays() {
     let none = docs.place_copy(&path, &offer, None);
     assert!(matches!(none, CopyPlace::NoTab(_)));
     assert_eq!(docs.autosave.current_offer(), Some(&offer));
+}
+
+/// A copy of the right kind that no engine started on is not said to hold
+/// something else. Either way it is on offer again.
+#[test]
+fn a_copy_that_did_not_go_in_says_which_reason_it_was() {
+    for (why, said) in [
+        (CopyNotTaken::OfAnotherKind, "holds no symbol"),
+        (CopyNotTaken::NotLoaded, "could not be loaded"),
+    ] {
+        let (mut docs, path) = with_symbol();
+        let offer = answered(&mut docs, &path);
+        let text = docs.copy_not_taken(&path, offer.clone(), why);
+        let text = text.render_en_us();
+        assert!(text.contains(said), "{why:?}: {text}");
+        let names_another = text.contains("holds no");
+        assert_eq!(names_another, why == CopyNotTaken::OfAnotherKind, "{text}");
+        assert_eq!(docs.autosave.current_offer(), Some(&offer), "{why:?}");
+    }
 }
 
 #[test]
