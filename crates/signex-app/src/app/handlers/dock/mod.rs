@@ -25,6 +25,7 @@ pub(crate) use harness_panel::HARNESS_FACT_BUILDS;
 mod keymap_quit_wait;
 #[cfg(test)]
 mod keymap_quit_wait_tests;
+pub(crate) mod last_quit_wait;
 #[cfg(test)]
 mod last_quit_wait_tests;
 mod layout_persist;

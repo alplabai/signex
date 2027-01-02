@@ -339,6 +339,32 @@ fn a_quit_called_off_after_discard_all_keeps_the_draft() {
     assert!(!app.has_kept_keymap_draft(), "the draft is dropped");
 }
 
+/// Cancel takes an earlier Discard All back, also when that quit's wait for
+/// a rule profile write still runs: the next quit lists the draft (#4567).
+#[test]
+fn a_cancel_during_an_earlier_wait_takes_the_discard_back() {
+    let _root = IsolatedConfigRoot::new();
+    let (mut driver, mut app) = kept_with_preferences_open();
+    driver.send(&mut app, quit()).expect("the quit asked");
+    let _worker = app.persist_machine_rules();
+    let _wait = app.update(choose(ProjectCloseChoice::DiscardAll));
+    assert!(app.ui_state.app_quit_confirm.is_none(), "fixture: it waits");
+    let edited = std::path::PathBuf::from("/p/edited-in-the-wait.snxsch");
+    app.document_state.mark_document_dirty(&edited);
+    let _ = app.update(quit());
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: a second quit asks");
+    assert!(!confirm.keymap_draft, "the draft was answered");
+
+    let _ = app.update(choose(ProjectCloseChoice::Cancel));
+    let _ = app.update(quit());
+
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm is up");
+    assert!(confirm.keymap_draft, "the draft is listed again");
+    assert!(app.has_kept_keymap_draft());
+}
+
 /// A write that saves at quit: the quit goes on and exits, asking nothing.
 #[test]
 fn a_write_saving_at_quit_goes_on_to_exit() {

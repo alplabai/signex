@@ -1,0 +1,54 @@
+//! How far the end of a quit with the main window open has come (#4567), and
+//! the keyboard shortcuts draft it may drop. The steps are in
+//! `handlers/dock/last_quit_wait.rs`.
+
+use crate::keymap::KeymapEditorModel;
+
+#[derive(Debug, Default)]
+pub(crate) struct QuitEnd {
+    /// The last wait before the window closes runs.
+    is_waiting: bool,
+    /// The windows are told to close: the quit cannot be called off.
+    is_final: bool,
+    /// The kept shortcuts draft as Discard All was answered for it. It stays
+    /// on the page until the quit is final.
+    agreed_draft: Option<KeymapEditorModel>,
+}
+
+impl QuitEnd {
+    pub(crate) fn start_wait(&mut self) {
+        self.is_waiting = true;
+    }
+
+    /// The last wait is over: whether one ran.
+    pub(crate) fn end_wait(&mut self) -> bool {
+        std::mem::take(&mut self.is_waiting)
+    }
+
+    pub(crate) fn make_final(&mut self) {
+        self.is_final = true;
+    }
+
+    pub(crate) fn is_final(&self) -> bool {
+        self.is_final
+    }
+
+    /// The quit under way goes on without being asked: a further request, or
+    /// the end of an earlier wait, starts nothing.
+    pub(crate) fn goes_on_by_itself(&self) -> bool {
+        self.is_waiting || self.is_final
+    }
+
+    pub(crate) fn agree_to_drop(&mut self, draft: KeymapEditorModel) {
+        self.agreed_draft = Some(draft);
+    }
+
+    /// Whether `draft` is the one agreed to go; an edit to it since is not.
+    pub(crate) fn has_agreed_to_drop(&self, draft: &KeymapEditorModel) -> bool {
+        self.agreed_draft.as_ref() == Some(draft)
+    }
+
+    pub(crate) fn forget_agreed_draft(&mut self) {
+        self.agreed_draft = None;
+    }
+}

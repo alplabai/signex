@@ -196,7 +196,14 @@ through `handle_app_quit_requested`, which opens the confirm or, when it is
 already open, raises its window instead of stacking another; the main
 window never exits behind it. Save All settles against the live dirty set
 (`SaveAllNext::Quit`), Discard All closes the main window, Cancel leaves
-everything open, and closing the confirm's own window is Cancel. The main
+everything open, and closing the confirm's own window is Cancel. Before the
+main window closes the quit waits for the document, preference and library
+writes and then looks for unsaved work once more (#4567,
+`handlers/dock/last_quit_wait.rs`): an edit made in that wait opens the
+confirm again. What Discard All was answered for is only noted until that
+look has passed; the recovery copies, the shortcuts draft and the rule
+profile changes are dropped after it, and every window closes. The journals,
+agent connections, locks and import preview end after that. The main
 window's own close event (`SecondaryWindowClosed(main)`) is still the one
 that ends the app.
 

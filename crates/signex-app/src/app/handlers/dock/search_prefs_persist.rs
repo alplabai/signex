@@ -173,6 +173,16 @@ fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message
     flush_document_writes_then(app, next)
 }
 
+/// The writes a quit waits for while the main window is still open (#4567):
+/// those of the documents, the preferences and the libraries. The app may
+/// stay open after them. The shortcuts and rule profile writes have waits of
+/// their own before this one, which ask about a write that failed.
+pub(super) fn wait_for_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    let next = app.wait_for_library_writes_then(next);
+    let next = wait_for_pref_writes_then(next);
+    flush_document_writes_then(app, next)
+}
+
 /// The writes of the open documents and what goes with them, in this order:
 /// the dock layout, the document saves, their recovery copies, the search
 /// boxes and the board views. Nothing here is given up or let go, so the app

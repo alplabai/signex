@@ -529,6 +529,7 @@ impl Signex {
                 quit_wait_unsaved: None,
                 quit_profile_writes: None,
                 running_exports: Default::default(),
+                quit_end: Box::default(),
                 quit_prompt_unsaved: None,
                 agreed_discards: Box::default(),
                 preferences_dirty: false,

@@ -170,6 +170,7 @@ pub mod rich_note;
 // #3522, mockup #m231: timing diagrams on a sheet, drawn in tasks.
 pub mod timing;
 pub use timing::TimingMsg;
+mod quit_end;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;

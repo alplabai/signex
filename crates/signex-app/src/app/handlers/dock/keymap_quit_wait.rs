@@ -9,6 +9,7 @@ use std::time::Duration;
 use iced::Task;
 use signex_i18n::{RenderTranslatable, Translatable, shortcut_ids as sids};
 
+use super::last_quit_wait::LastLook;
 use super::quit_prompt_mark::work_of;
 use crate::app::state::{QuitWaitUnsaved, WriteEnded, WriteWaited};
 use crate::app::{Message, PreferencesMsg, Signex};
@@ -104,6 +105,16 @@ fn wait_for_keymap_write_before_quit(app: &mut Signex) -> Option<Task<Message>> 
 }
 
 fn resume_quit_after_wait(app: &mut Signex) -> Task<Message> {
+    go_on_after_wait(app, LastLook::Owed)
+}
+
+/// [`Signex::resume_quit_after_wait`], with whether the quit looked for
+/// unsaved work in its last wait already.
+pub(super) fn go_on_after_wait(app: &mut Signex, look: LastLook) -> Task<Message> {
+    // The quit is past this wait: its last wait keeps its own mark.
+    if app.ui_state.quit_end.goes_on_by_itself() {
+        return Task::none();
+    }
     if !app.ui_state.main_window_opened {
         app.ui_state.quit_wait_unsaved = None;
         return Task::none();
@@ -121,10 +132,7 @@ fn resume_quit_after_wait(app: &mut Signex) -> Task<Message> {
     if app.ask_before_quitting_with_held_drafts() {
         return Signex::decline_quit();
     }
-    // What is still unsaved was discarded: a recovery copy the autosave
-    // wrote of it in the wait goes too.
-    let cleanup = app.autosave_discard_all();
-    cleanup.chain(app.close_main_window_now())
+    app.close_main_window_after(look)
 }
 
 fn edited_during_quit_wait(app: &mut Signex) -> bool {
@@ -135,7 +143,7 @@ fn edited_during_quit_wait(app: &mut Signex) -> bool {
 fn unsaved_with_revisions(app: &mut Signex) -> QuitWaitUnsaved {
     app.document_state.track_document_revisions();
     let unsaved = app.unsaved_set();
-    let keymap_draft = app.has_kept_keymap_draft();
+    let keymap_draft = app.asks_about_keymap_draft();
     work_of(app, &unsaved, keymap_draft)
 }
 

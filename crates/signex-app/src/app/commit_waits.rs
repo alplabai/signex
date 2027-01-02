@@ -15,6 +15,7 @@ use signex_io::StoreKey;
 use super::agent::journal::queue::BindHold;
 use super::contracts::CommitWaitMsg;
 use super::core::version_queue::RepoFile;
+use super::handlers::dock::last_quit_wait::look_once_more;
 use super::handlers::document_files::{admit_commit, say_not_committed};
 use super::root_binding::folder_key;
 use super::state::ProjectId;
@@ -149,6 +150,7 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
         CommitWaitMsg::QuitCommitsEnded => app.resume_quit_after_wait(),
         CommitWaitMsg::QuitCommitsTimedOut => give_up_on_commits(app),
         CommitWaitMsg::QuitLooksAtExports => app.look_at_exports_again(),
+        CommitWaitMsg::QuitWritesEnded => look_once_more(app),
         CommitWaitMsg::QuitOver => end_quit_wait(app),
     }
 }

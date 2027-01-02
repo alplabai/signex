@@ -57,6 +57,10 @@ pub struct QuitProfileWrites {
     /// them again (its flush still does, with its limit). A write made since
     /// is waited for.
     pub discarded: Vec<u64>,
+    /// The rows Discard All was answered for. They are not listed again in
+    /// this quit, and are given up when it can no longer be called off; the
+    /// next quit lists them again (#4567).
+    pub agreed: Vec<(QuitProfileWrite, NotSavedAtQuit)>,
     /// A quit's wait runs; a second quit request does not start another.
     pub waiting: bool,
     /// The writes this quit already waited for. The queue lists a write
@@ -100,11 +104,47 @@ impl QuitProfileWrites {
         self.asking && !self.rows.is_empty()
     }
 
+    /// A new quit starts: an earlier Discard All no longer holds, and the
+    /// writes are waited for again.
+    pub fn start_quit(&mut self) {
+        self.agreed.append(&mut self.rows);
+        self.rows = std::mem::take(&mut self.agreed);
+        self.discarded.clear();
+        self.waited.clear();
+    }
+
+    /// Discard All was answered: the rows the Exit confirm listed are agreed
+    /// to go. Rows it did not list stay, to be tried again and asked about.
+    pub fn agree_to_discard(&mut self) {
+        if self.is_asking() {
+            self.discarded.extend(self.rows.iter().map(|(w, _)| w.seq));
+            self.agreed.append(&mut self.rows);
+        }
+        self.asking = false;
+    }
+
+    /// A late run of a write agreed to go ended, `failed` or landed: whether
+    /// `seq` is one.
+    fn record_agreed(&mut self, seq: u64, failed: bool) -> bool {
+        let Some(at) = self.agreed.iter().position(|(row, _)| row.seq == seq) else {
+            return false;
+        };
+        if failed {
+            self.agreed[at].1 = NotSavedAtQuit::Failed;
+        } else {
+            self.agreed.remove(at);
+        }
+        true
+    }
+
     /// A run of `writes` ended: those whose order number is in `failed` did
     /// not save, every other one did (it landed, or another runner landed
     /// it), so its row goes.
     pub fn record_run(&mut self, writes: &[QuitProfileWrite], failed: &[u64]) {
         for write in writes {
+            if self.record_agreed(write.seq, failed.contains(&write.seq)) {
+                continue;
+            }
             self.rows.retain(|(row, _)| row.seq != write.seq);
             if failed.contains(&write.seq) {
                 self.rows.push((write.clone(), NotSavedAtQuit::Failed));
