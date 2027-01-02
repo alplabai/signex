@@ -18,6 +18,15 @@ pub(crate) enum SecondBoard {
     Open { held: PathBuf, is_named: bool },
 }
 
+/// The file a new board of `project` is made at: the board it names, else
+/// `asked`, else the one named after the project.
+pub(crate) fn new_board_target(project: &LoadedProject, asked: Option<&Path>) -> PathBuf {
+    project
+        .board_path()
+        .or_else(|| asked.map(Path::to_path_buf))
+        .unwrap_or_else(|| new_board_path(&project.path))
+}
+
 /// Why a new sheet may not have a name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SheetNameRefusal {
@@ -47,9 +56,7 @@ impl DocumentState {
             return Err(SecondBoard::Named(named.clone()));
         }
         let is_named = named.is_some();
-        let path = named
-            .or_else(|| asked.map(Path::to_path_buf))
-            .unwrap_or_else(|| new_board_path(&project.path));
+        let path = new_board_target(project, asked);
         match self.board_holding(&path, is_opening) {
             Some(held) => Err(SecondBoard::Open { held, is_named }),
             None => Ok(()),

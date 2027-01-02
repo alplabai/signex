@@ -18,6 +18,7 @@ use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::state::{
     ProjectId, SecondBoard, SheetNameRefusal, listed_sheet_names, name_new_sheet, named_board_path,
+    new_board_target,
 };
 use crate::app::{Message, ProjectMsg, Signex};
 
@@ -93,6 +94,7 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
         },
         None => None,
     };
+    let path = new_board_target(loaded, asked.as_deref());
     let plan = (app.document_state).plan_new_board(loaded, asked.as_deref(), &|board| {
         app.is_board_opening(board)
     });

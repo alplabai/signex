@@ -272,7 +272,7 @@ pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub(crate) use library_hold::{LibraryHold, LibraryWrites};
 pub(crate) use new_documents::{
     SecondBoard, SheetNameRefusal, listed_sheet_names, name_new_sheet, named_board_path,
-    new_board_path,
+    new_board_path, new_board_target,
 };
 pub(crate) use new_library_file::{NewFileAnswers, NotCreated};
 pub(crate) use notebook_reads::{
