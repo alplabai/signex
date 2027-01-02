@@ -5,6 +5,7 @@
 use iced::Task;
 use signex_library::ComponentRow;
 
+use crate::app::state::{RowHolder, refuse_held_row};
 use crate::app::{Message, Signex};
 use crate::library::access::{LibraryAsker, asker_of, library_parts};
 use crate::library::edit_locks::open::{RowOpen, open_task};
@@ -346,15 +347,11 @@ fn release_row_locks_then(app: &mut Signex, next: Task<Message>) -> Task<Message
 }
 
 fn refuse_row_while_blocked(app: &Signex, address: &EditorAddress) -> anyhow::Result<()> {
-    match app.library.database.locks.blocked(address) {
-        None => Ok(()),
-        Some(Block::Refused { holder }) => Err(anyhow::anyhow!(
-            "this row is being edited by {holder}; it is open read-only"
-        )),
-        Some(Block::Lost { holder }) => Err(anyhow::anyhow!(
-            "this row's edit lock was lost and {holder} holds it now; your edits are kept"
-        )),
-    }
+    let blocked = app.library.database.locks.blocked(address);
+    refuse_held_row(blocked.map(|block| match block {
+        Block::Refused { holder } => RowHolder::SinceTheOpen(holder),
+        Block::Lost { holder } => RowHolder::SinceAnEdit(holder),
+    }))
 }
 
 fn row_is_read_only_for_lock(app: &Signex, address: &EditorAddress) -> bool {

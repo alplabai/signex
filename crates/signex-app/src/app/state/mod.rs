@@ -149,6 +149,7 @@ mod restore_landing;
 mod revisions;
 mod root_binds;
 mod row_retable;
+mod row_save_refusals;
 mod row_saves;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
@@ -299,6 +300,10 @@ pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_install::CopyPlace;
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
+pub(crate) use row_save_refusals::{
+    ModelHome, ModelWritePlan, RowHolder, is_table_renaming, mounted_for_model, plan_model_write,
+    refuse_held_row,
+};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ParentRewrite, ProjectWriteEnd, SaveEnd};

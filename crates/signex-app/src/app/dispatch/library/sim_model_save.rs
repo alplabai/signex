@@ -14,6 +14,7 @@ use signex_library::{PrimitiveRef, SimModel};
 
 use super::editor::{OtherLibrary, cascade_saved_model, other_library};
 use super::*;
+use crate::app::state::{ModelHome, ModelWritePlan, mounted_for_model, plan_model_write};
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
     CascadedElsewhere, ModelDebt, ModelWrite, MovedRows, OtherLibrariesCascade, Turn,
@@ -142,35 +143,24 @@ fn model_write_of(
     sim_ref: PrimitiveRef,
     asked_by: &Subject,
 ) -> anyhow::Result<ModelWrite> {
-    let name = sim.name.clone();
-    let Some(root) = app.model_root(sim_ref) else {
-        anyhow::bail!(
-            "the SPICE model \"{name}\" lives in a library that is not open, so the \
-                 component was not saved; open that library and save again"
-        );
+    let home = app.model_root(sim_ref).map(|root| ModelHome {
+        read_only: app.read_only_write_error(&root),
+        root,
+    });
+    let root = match plan_model_write(&sim.name, row_library, home)? {
+        ModelWritePlan::WithTheRow(root) => {
+            return Ok(ModelWrite {
+                sim,
+                base,
+                library: None,
+                cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library, asked_by)),
+            });
+        }
+        ModelWritePlan::InItsLibrary(root) => root,
     };
-    if let Some(error) = app.read_only_write_error(&root) {
-        anyhow::bail!(
-            "the SPICE model \"{name}\" cannot be saved ({error:#}), so the component was \
-                 not saved"
-        );
-    }
-    if root == row_library {
-        return Ok(ModelWrite {
-            sim,
-            base,
-            library: None,
-            cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library, asked_by)),
-        });
-    }
     app.refuse_while_path_op(&root, "saved")?;
     let mut permit = app.admit_library_write(&root, asked_by.clone())?;
-    let Some(library) = permit.library.take() else {
-        anyhow::bail!(
-            "the SPICE model \"{name}\" lives in a library that is not mounted, so the \
-                 component was not saved"
-        );
-    };
+    let library = mounted_for_model(&sim.name, permit.library.take())?;
     let turn = app.library.writes.library_write_turn(&root, permit);
     Ok(ModelWrite {
         sim,
