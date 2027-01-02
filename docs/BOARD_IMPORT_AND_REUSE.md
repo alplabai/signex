@@ -61,7 +61,9 @@ nothing there does IO.
   counted in the summary.
 - Units: the header's `$INSUNITS` (inches, feet, mm, cm, m, microinches,
   mils, microns, decimetres); a file without it, or unitless, is read as
-  mm. Other units are refused.
+  mm. Other units are refused. The schematic Import Graphics reader takes
+  its scales from the same table (`signex_engine::dxf_units`) and refuses
+  with the same words; it does not read microinches (#4001).
 - Mirrored entities: an arc, circle or polyline whose extrusion points
   down Z (code `230` negative, as CAD tools store a mirrored drawing) is
   read in its own plane and mirrored back in X, its sweep reversed. The

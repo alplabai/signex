@@ -6,6 +6,7 @@ use signex_types::pcb::Point;
 
 use super::DxfError;
 use crate::dxf_plane::plane_x_sign;
+use crate::dxf_units::{UnitsRefusal, mm_per_unit};
 
 /// One drawing entity, in millimetres in the file's own axes (y up).
 #[derive(Debug, Clone, PartialEq)]
@@ -134,33 +135,18 @@ fn groups(text: &str) -> Result<Vec<Group<'_>>, DxfError> {
         .collect()
 }
 
-/// The factor from the file's `$INSUNITS` to mm; a file without one, or
-/// unitless, is read as mm.
+/// The factor from the file's `$INSUNITS` to mm, by the table Import
+/// Graphics reads too; a file without one, or unitless, is read as mm.
 fn units_to_mm(groups: &[Group<'_>]) -> Result<f64, DxfError> {
-    let Some(at) = groups
+    let stated = groups
         .iter()
         .position(|g| g.code == 9 && g.value == "$INSUNITS")
-    else {
-        return Ok(1.0);
-    };
-    let Some(units) = groups.get(at + 1).filter(|g| g.code == 70) else {
-        return Ok(1.0);
-    };
-    let code: i32 = units
-        .value
-        .parse()
-        .map_err(|_| DxfError::UnsupportedUnits(units.value.to_string()))?;
-    Ok(match code {
-        0 | 4 => 1.0,
-        1 => 25.4,
-        2 => 304.8,
-        5 => 10.0,
-        6 => 1000.0,
-        8 => 25.4e-6,
-        9 => 0.0254,
-        13 => 1.0e-3,
-        14 => 100.0,
-        _ => return Err(DxfError::UnsupportedUnits(code.to_string())),
+        .and_then(|at| groups.get(at + 1))
+        .filter(|g| g.code == 70)
+        .map(|g| g.value);
+    mm_per_unit(stated).map_err(|refusal| match refusal {
+        UnitsRefusal::Unreadable(value) => DxfError::UnsupportedUnits(value),
+        UnitsRefusal::Unsupported(code) => DxfError::UnsupportedUnits(code.to_string()),
     })
 }
 
