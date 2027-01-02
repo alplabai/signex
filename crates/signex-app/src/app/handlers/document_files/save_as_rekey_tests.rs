@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use super::save_async_tests::save_ended;
+use super::save_async_tests::{empty_board, save_ended};
 use crate::app::state::{RememberedPageSetup, WindowKind};
-use crate::app::{Signex, TabInfo, TabKind};
-use crate::persist::{DocumentSaveDone, SaveOutcome};
+use crate::app::{Message, Signex, TabInfo, TabKind};
+use crate::persist::{ContentHash, DocumentSaveDone, SaveOutcome};
 
 /// An active, dirty schematic tab at `dir/a.snxsch` with a remembered page
 /// setup. Returns the app, the old and the new path, and the revision.
@@ -36,6 +36,25 @@ fn app_with_dirty_sheet(dir: &Path) -> (Signex, PathBuf, PathBuf, u64) {
         RememberedPageSetup::capture(&signex_output::PdfOptions::default()),
     );
     (app, from, to, revision)
+}
+
+/// The end of the write of a copy of `from`, as it was at `revision`, to `to`.
+fn copy_ended(
+    app: &Signex,
+    (from, to): (&Path, &Path),
+    revision: u64,
+    result: Result<SaveOutcome, String>,
+) -> Message {
+    let done = DocumentSaveDone {
+        path: to.to_path_buf(),
+        revision,
+        save_as_from: Some(from.to_path_buf()),
+        bytes: std::sync::Arc::new(b"saved".to_vec()),
+        sequence: 0,
+        result,
+        recovery_hold: None,
+    };
+    save_ended(app, done)
 }
 
 fn active_tab(app: &Signex) -> &TabInfo {
@@ -144,4 +163,78 @@ fn a_panicking_save_as_keeps_the_engine_at_its_old_path() {
     assert_eq!(active_tab(&app).path, from);
     assert_eq!(active_tab(&app).title, "a");
     assert!(app.document_state.is_document_dirty(&from));
+}
+
+/// A copy that was not written moves nothing: the document, its tab, its
+/// mark, the version it is compared with and its page setup stay with the
+/// old file.
+#[test]
+fn a_failed_save_as_leaves_the_sheet_unsaved_at_its_own_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, from, to, revision) = app_with_dirty_sheet(dir.path());
+    let known = ContentHash::of(b"as it was read");
+    (app.document_state.document_saves).set_baseline(from.clone(), known);
+
+    let ended = copy_ended(&app, (&from, &to), revision, Err("disk full".into()));
+    let _ = app.update(ended);
+
+    let docs = &app.document_state;
+    assert!(!docs.engines.contains_key(&to));
+    assert_eq!(docs.engines[&from].path(), Some(from.as_path()));
+    assert_eq!(docs.engines[&from].revision(), revision);
+    assert_eq!(active_tab(&app).path, from);
+    assert_eq!(active_tab(&app).title, "a");
+    assert_eq!(docs.active_path.as_deref(), Some(from.as_path()));
+    assert!(docs.is_document_dirty(&from) && !docs.is_document_dirty(&to));
+    assert_eq!(docs.document_saves.baseline(&from), Some(known));
+    assert!(app.document_view.page_setup_memory.contains_key(&from));
+    assert!(!app.document_view.page_setup_memory.contains_key(&to));
+    assert!(app.document_view.error_notice.is_some());
+}
+
+/// The edit made while the copy was written is in no file yet.
+#[test]
+fn a_sheet_edited_during_its_save_as_is_unsaved_in_the_copy() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, from, to, revision) = app_with_dirty_sheet(dir.path());
+    let typed = signex_engine::Command::SetTitleBlockField {
+        key: "drawn_by".into(),
+        value: "X".into(),
+    };
+    let landed = app.document_state.land_typed_value(&from, typed);
+    assert_eq!(landed.dropped, None);
+    assert_ne!(app.document_state.engines[&from].revision(), revision);
+
+    let ended = copy_ended(&app, (&from, &to), revision, Ok(SaveOutcome::Written));
+    let _ = app.update(ended);
+
+    let docs = &app.document_state;
+    assert!(docs.engines.contains_key(&to) && !docs.engines.contains_key(&from));
+    assert_eq!(docs.active_path.as_deref(), Some(to.as_path()));
+    assert!(docs.is_document_dirty(&to) && !docs.is_document_dirty(&from));
+    assert!(!docs.engines[&to].is_at_save_point());
+}
+
+/// A board whose copy was not written keeps its path, its mark and the
+/// version it is compared with.
+#[test]
+fn a_failed_save_as_leaves_the_board_unsaved_at_its_own_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _boot) = Signex::new();
+    let (from, to) = (dir.path().join("a.snxpcb"), dir.path().join("b.snxpcb"));
+    let engine = signex_engine::pcb::BoardEngine::new(empty_board(), 1);
+    (app.document_state)
+        .push_pcb_tab("a".into(), from.clone(), None, engine)
+        .expect("the path holds no board");
+    app.document_state.mark_document_dirty(&from);
+    let known = ContentHash::of(b"as it was read");
+    (app.document_state.document_saves).set_baseline(from.clone(), known);
+
+    let ended = copy_ended(&app, (&from, &to), 1, Err("disk full".into()));
+    let _ = app.update(ended);
+
+    let docs = &app.document_state;
+    assert!(docs.holds_pcb(&from) && !docs.holds_pcb(&to));
+    assert!(docs.is_document_dirty(&from) && !docs.is_document_dirty(&to));
+    assert_eq!(docs.document_saves.baseline(&from), Some(known));
 }

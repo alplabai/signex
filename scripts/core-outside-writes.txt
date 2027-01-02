@@ -138,9 +138,10 @@ group accessors 2
 #   its document (#2326). 62 once app/state/document_open.rs says what an open
 #   does and counts a block diagram as being read (#2326). 59 once a written
 #   diagram, Export Job and report lands in app/state/diagram_save.rs,
-#   output_job_saves.rs and page_saves.rs (#2326).
+#   output_job_saves.rs and page_saves.rs (#2326). 57 once
+#   app/state/save_as_landing.rs moves a sheet to its copy (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 59
+group documents 57
 field documents document_ids
 field documents engines
 field documents boards
@@ -347,7 +348,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 103: a written diagram lands in
+# evidence: 102: a sheet that moved to its copy drops its old failure in
+#   app/state/save_as_landing.rs (#2326).
+#   103: a written diagram lands in
 #   app/state/diagram_save.rs (#2326).
 #   104: what a symbol's or footprint's write leaves is settled
 #   in app/state/primitive_landing.rs (#2326).
@@ -390,7 +393,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 103
+group owed_work 102
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

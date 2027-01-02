@@ -32,12 +32,10 @@ impl Signex {
         self.active_pcb()
     }
 
-    /// Move the active schematic to `to` once a Save As wrote it there.
-    /// `finish` settles the engine where it is and returns whether the
-    /// document is still dirty; only then is the engine moved, with no other
-    /// code between its removal and its reinsertion, so a panic in `finish`
-    /// leaves it at its old path. `false`, with nothing changed, when there
-    /// is no active schematic tab.
+    /// Move the active schematic to `to` once a Save As wrote it there
+    /// ([`DocumentState::move_sheet`], which `finish` is for); the views of
+    /// it follow before it is marked. `false`, with nothing changed, when
+    /// there is no active schematic tab.
     pub(crate) fn rekey_active_schematic(
         &mut self,
         to: PathBuf,
@@ -46,43 +44,11 @@ impl Signex {
         let Some(old_path) = self.document_state.active_path.clone() else {
             return false;
         };
-        if self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .is_none()
-        {
-            return false;
-        }
-        let was_dirty = self.document_state.is_document_dirty(&old_path);
-        let Some(engine) = self.document_state.engines.get_mut(&old_path) else {
+        let tab = self.document_state.active_tab;
+        let Some(moved) = (self.document_state).move_sheet(&old_path, tab, &to, finish) else {
             return false;
         };
-        let dirty = finish(engine);
-        let Some(mut engine) = self.document_state.engines.remove(&old_path) else {
-            return false;
-        };
-        engine.set_path(Some(to.clone()));
-        self.document_state.insert_engine(to.clone(), engine);
-
-        if let Some(tab) = self
-            .document_state
-            .tabs
-            .get_mut(self.document_state.active_tab)
-        {
-            tab.title = to
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().to_string())
-                .unwrap_or_else(|| "Schematic".to_string());
-            tab.path = to.clone();
-        }
-        if to != old_path {
-            // The old key no longer has an engine, so a lingering dirty
-            // marker would make every later Save All fail on it.
-            self.document_state.clear_document_dirty(&old_path);
-            self.document_state.rekey_undo_sheets(&old_path, &to);
-            self.document_state.rekey_preview(&old_path, &to);
-            self.document_state.forget_parked_mark(&to);
+        if moved.left_old_path {
             self.rekey_page_setup(&old_path, &to);
             // The new file is not what any sheet symbol places.
             self.document_view.tab_placements.forget(&old_path);
@@ -90,16 +56,7 @@ impl Signex {
             self.rekey_message_links(&old_path, &to);
             self.rekey_canvas_marks(&old_path, &to);
         }
-        // Write back only a change `finish` made: a dirty mark re-written
-        // here would count as one from outside the history and keep undo
-        // from ever clearing it.
-        if to != old_path || dirty != was_dirty {
-            if dirty {
-                self.document_state.mark_document_dirty(&to);
-            } else {
-                self.document_state.mark_document_clean(&to);
-            }
-        }
+        self.document_state.mark_moved_sheet(&to, moved);
         self.document_state.active_path = Some(to);
         true
     }

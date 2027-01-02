@@ -156,6 +156,7 @@ pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 mod save_all;
 mod save_as;
+mod save_as_landing;
 mod save_asked;
 mod save_landing;
 mod save_plan;
@@ -310,6 +311,7 @@ pub(crate) use row_save_refusals::{
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_as::{CardSaveAs, CopyAsked, TabInView};
+pub(crate) use save_as_landing::{SheetCopyEnd, settle_copied_sheet};
 pub(crate) use save_asked::{
     DraftFile, DraftSave, HeldSave, InView, NamedSave, SavePressed, TabSaveStep, named_save,
     plan_draft_save,
