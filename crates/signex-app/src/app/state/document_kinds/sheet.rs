@@ -230,9 +230,8 @@ impl OpenDocumentKind for SheetKind {
         Some(open_schematic_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxsch")
-            .then_some(open_sheet_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_sheet_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
