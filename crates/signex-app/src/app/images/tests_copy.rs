@@ -655,7 +655,7 @@ fn a_failed_copy_keeps_a_closed_tab_unsaved_for_the_quit_prompt() {
     }
 
     assert!(app.document_state.engines.contains_key(&sheet));
-    assert!(app.unsaved_set().paths().contains(&sheet));
+    assert!(app.unsaved_set().files.contains(&sheet));
     assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
 }
 

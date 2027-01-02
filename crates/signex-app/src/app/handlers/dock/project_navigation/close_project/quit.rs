@@ -5,7 +5,7 @@ use crate::app::document::unsaved_elsewhere;
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
-use crate::app::state::{QuitUnsaved, ShownQuit};
+use crate::app::state::{QuitHolds, QuitUnsaved, ShownQuit};
 
 impl Signex {
     /// Entry point for every app-exit request — chrome ✕, File ▸ Exit,
@@ -193,33 +193,33 @@ fn decline_quit() -> Task<Message> {
 }
 
 fn prune_settled_quit_confirm(app: &mut Signex) -> Task<Message> {
-    if app.ui_state.app_quit_confirm.is_none() {
-        return Task::none();
-    }
-    let live = app.unsaved_set();
-    let live_paths = live.paths();
-    let live_keymap_draft = app.has_kept_keymap_draft();
-    // The extension stage stays up with nothing unsaved (#3897).
-    let unreviewed = app.extensions.close_check.shown(CloseTarget::App).is_some();
-    let profile_writes = profile_quit_wait::is_asking(app);
-    let Some(confirm) = app.ui_state.app_quit_confirm.as_mut() else {
+    let Some(confirm) = &app.ui_state.app_quit_confirm else {
         return Task::none();
     };
-    confirm.dirty_paths.retain(|p| live_paths.contains(p));
-    confirm.dirty_rows.retain(|r| live.rows.contains(r));
-    confirm.keymap_draft &= live_keymap_draft;
-    let settled = confirm.dirty_paths.is_empty()
-        && confirm.dirty_rows.is_empty()
-        && !confirm.keymap_draft
-        && !profile_writes;
-    if settled && !unreviewed {
-        close_check::forget(app, CloseTarget::App);
-        app.ui_state.app_quit_confirm = None;
-        app.ui_state.quit_confirm_refreshed = false;
-        app.ui_state.quit_prompt_unsaved = None;
-        return Signex::decline_quit();
+    let shown = ShownQuit {
+        files: &confirm.dirty_paths,
+        rows: &confirm.dirty_rows,
+        keymap_draft: confirm.keymap_draft,
+    };
+    let holds = QuitHolds {
+        unreviewed: app.extensions.close_check.shown(CloseTarget::App).is_some(),
+        profile_writes: profile_quit_wait::is_asking(app),
+    };
+    let left = app.document_state.quit_still_lists(
+        &shown,
+        unsaved_elsewhere(app),
+        app.has_kept_keymap_draft(),
+        holds,
+    );
+    if let Some(left) = left {
+        app.ui_state.app_quit_confirm = Some(quit_prompt_of(left));
+        return Task::none();
     }
-    Task::none()
+    close_check::forget(app, CloseTarget::App);
+    app.ui_state.app_quit_confirm = None;
+    app.ui_state.quit_confirm_refreshed = false;
+    app.ui_state.quit_prompt_unsaved = None;
+    Signex::decline_quit()
 }
 
 fn close_main_window_now(app: &mut Signex) -> Task<Message> {

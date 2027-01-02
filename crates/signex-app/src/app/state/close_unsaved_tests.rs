@@ -9,8 +9,8 @@ use super::super::unsaved_work::tests::{
 };
 use super::super::{DocumentState, QuitWaitUnsaved, UnsavedDocuments};
 use super::{
-    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ReadOnlyDiscard, SaveableFiles,
-    ShownClose, ShownLibraryClose,
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, OfferedAnswer, ReadOnlyDiscard,
+    RefusedAnswer, SaveableFiles, SavedClose, ShownClose, ShownLibraryClose,
 };
 use crate::library::state::EditorAddress;
 
@@ -330,6 +330,149 @@ fn a_read_only_discard_says_whether_anything_else_was_shown() {
     assert_eq!(docs.read_only_discard(&[p(PROJECT)], 0), discard(true));
     assert_eq!(docs.read_only_discard(&[p(PROJECT)], 1), discard(false));
     assert_eq!(docs.read_only_discard(&unsaved(), 0), discard(false));
+}
+
+/// What a Close Project comes to after its Save All, for a prompt that said
+/// it keeps `kept` open.
+fn saved(docs: &DocumentState, kept: &[PathBuf], rows: &[EditorAddress]) -> SavedClose {
+    let id = docs.projects[0].id;
+    docs.saved_close(id, &refs(docs), kept, &library(rows), &[])
+}
+
+const ASKS_AGAIN: SavedClose = SavedClose::AsksAgain {
+    are_settings_left: false,
+};
+
+/// The project closes once nothing of it is unsaved; the loose sheet, which
+/// is not its, does not hold it. A row, a draft or a sheet does.
+#[test]
+fn a_saved_project_closes_only_with_nothing_of_it_unsaved() {
+    let mut docs = docs();
+    for path in [PROJECT, SHEET] {
+        assert_eq!(saved(&docs, &[], &[]), ASKS_AGAIN);
+        docs.mark_document_clean(&p(path));
+    }
+    assert_eq!(docs.unsaved_files(), [p(LOOSE), p(SYMBOL)]);
+    assert_eq!(saved(&docs, &[], &[]), ASKS_AGAIN, "the draft is left");
+    docs.mark_document_clean(&p(SYMBOL));
+    assert_eq!(saved(&docs, &[], &[row(OTHER_LIBRARY)]), SavedClose::Closes);
+    assert_eq!(saved(&docs, &[], &[row(LIBRARY)]), ASKS_AGAIN);
+}
+
+/// What stays open must be what the prompt said, in any order.
+#[test]
+fn a_saved_project_closes_only_with_the_kept_files_it_showed() {
+    let mut docs = docs();
+    for path in [PROJECT, SHEET, SYMBOL] {
+        docs.mark_document_clean(&p(path));
+    }
+    let (first, second) = (p("/w/p/unlisted_a.snxsch"), p("/w/p/unlisted_b.snxsch"));
+    docs.mark_document_dirty(&first);
+    docs.mark_document_dirty(&second);
+    let scan = asks(&docs, &[], &[]);
+    assert!(!scan.asks());
+    assert_eq!(scan.kept, [first.clone(), second.clone()]);
+
+    let turned = [second, first.clone()];
+    assert_eq!(saved(&docs, &turned, &[]), SavedClose::Closes);
+    assert_eq!(saved(&docs, &[first], &[]), ASKS_AGAIN);
+    assert_eq!(saved(&docs, &[], &[]), ASKS_AGAIN);
+}
+
+/// References that no longer describe the workspace, or a project that is no
+/// longer open, close nothing.
+#[test]
+fn a_saved_project_does_not_close_on_stale_references() {
+    let mut docs = docs();
+    for path in [PROJECT, SHEET, SYMBOL] {
+        docs.mark_document_clean(&p(path));
+    }
+    let (id, refs) = (docs.projects[0].id, refs(&docs));
+    let now = |docs: &DocumentState| docs.saved_close(id, &refs, &[], &library(&[]), &[]);
+    assert_eq!(now(&docs), SavedClose::Closes);
+    docs.mark_document_dirty(&p("/w/elsewhere/new.snxsch"));
+    assert_eq!(now(&docs), ASKS_AGAIN);
+
+    docs.projects.clear();
+    assert_eq!(now(&docs), ASKS_AGAIN);
+}
+
+/// A read-only project's settings stay unsaved after a Save All: they are
+/// named, unless their discard was agreed to, which lets the project close.
+#[test]
+fn a_saved_read_only_project_asks_about_its_settings() {
+    let mut docs = docs();
+    open_read_only(&mut docs);
+    for path in [SHEET, SYMBOL] {
+        docs.mark_document_clean(&p(path));
+    }
+    let agreed = [docs.agree_discard(&p(PROJECT))];
+    let now = |docs: &DocumentState, agreed: &[AgreedDiscard]| {
+        let id = docs.projects[0].id;
+        docs.saved_close(id, &refs(docs), &[], &library(&[]), agreed)
+    };
+    let settings_left = SavedClose::AsksAgain {
+        are_settings_left: true,
+    };
+    assert_eq!(now(&docs, &[]), settings_left);
+    assert_eq!(now(&docs, &agreed), SavedClose::Closes);
+
+    docs.mark_document_dirty(&p(SHEET));
+    assert_eq!(now(&docs, &agreed), ASKS_AGAIN, "the sheet, not them");
+    docs.mark_document_dirty(&p(PROJECT));
+    assert_eq!(now(&docs, &agreed), settings_left, "edited since");
+}
+
+/// A deferred Close Library goes through only when neither a row nor a draft
+/// of it is unsaved; another library's row does not hold it.
+#[test]
+fn a_library_close_has_nothing_to_ask_once_its_work_is_saved() {
+    let mut docs = docs();
+    let asks = |docs: &DocumentState, rows: &[EditorAddress]| {
+        let asked = docs.library_close_asks(&p(LIBRARY), &library(rows));
+        !asked.is_empty()
+    };
+    assert!(asks(&docs, &[]), "the draft");
+    docs.mark_document_clean(&p(SYMBOL));
+    assert!(!asks(&docs, &[row(OTHER_LIBRARY)]));
+    assert!(asks(&docs, &[row(LIBRARY)]));
+}
+
+/// With a read-only project's settings listed, Discard All is refused, and
+/// Save All too when nothing else is listed; their own discard and Save
+/// Project As are refused when none are.
+#[test]
+fn a_prompt_refuses_the_answers_it_does_not_offer() {
+    let mut docs = docs();
+    let refused = |docs: &DocumentState, files: &[PathBuf], rows| {
+        [
+            OfferedAnswer::SaveAll,
+            OfferedAnswer::DiscardAll,
+            OfferedAnswer::DiscardReadOnly,
+            OfferedAnswer::SaveProjectAs,
+        ]
+        .map(|answer| docs.refused_answer(answer, files, rows))
+    };
+    let writable = || {
+        let nothing = Some(RefusedAnswer::NothingToDiscard);
+        [None, None, nothing, Some(RefusedAnswer::NothingToSaveAs)]
+    };
+    assert_eq!(refused(&docs, &unsaved(), 0), writable());
+
+    open_read_only(&mut docs);
+    let names = || vec!["ProjectA".to_string()];
+    let discards_more = || Some(RefusedAnswer::DiscardsMore(names()));
+    let alone = [
+        Some(RefusedAnswer::NothingSaves(names())),
+        discards_more(),
+        None,
+        None,
+    ];
+    assert_eq!(refused(&docs, &[p(PROJECT)], 0), alone);
+    let with_more = || [None, discards_more(), None, None];
+    assert_eq!(refused(&docs, &[p(PROJECT)], 1), with_more());
+    assert_eq!(refused(&docs, &unsaved(), 0), with_more());
+    assert_eq!(refused(&docs, &[p(SHEET)], 0), writable());
 }
 
 /// The shared part of a discard: the sheet and its mark go, the others stay.

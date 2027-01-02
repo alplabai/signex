@@ -223,7 +223,8 @@ pub use bom_columns::{
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use close_unsaved::{
-    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose, ShownLibraryClose,
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, OfferedAnswer, ReadOnlyOffer,
+    RefusedAnswer, SavedClose, ShownClose, ShownLibraryClose,
 };
 pub(crate) use copy_filing::RefileEnd;
 pub(crate) use diagram_save::{DiagramSaveEnd, DiagramSaveWrite};
@@ -301,7 +302,7 @@ pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
-pub(crate) use quit_unsaved::{QuitUnsaved, ShownQuit};
+pub(crate) use quit_unsaved::{QuitHolds, QuitUnsaved, ShownQuit};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_install::CopyPlace;
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};

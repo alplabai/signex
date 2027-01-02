@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::app::document::library_answers;
 use crate::library::access::library_parts;
 
 impl Signex {
@@ -106,11 +107,8 @@ fn close_tabs_of_unmounted_libraries(app: &mut Signex) -> Task<Message> {
 
 fn finish_deferred_close(app: &mut Signex, root: &Path) {
     let name = app.library.library_label(root);
-    let dirty = app
-        .library
-        .dirty_editors_for_library(&app.document_state.row_drafts, root);
-    let dirty_files = app.dirty_primitive_paths_of_library(root);
-    if dirty.is_empty() && dirty_files.is_empty() {
+    let unsaved = (app.document_state).library_close_asks(root, &library_answers(app));
+    if unsaved.is_empty() {
         app.drop_symbol_delete_held_by(root);
         let (library, drafts, asker) = library_parts(app);
         library.close_library_with_drafts(root, drafts, &asker);
@@ -120,13 +118,13 @@ fn finish_deferred_close(app: &mut Signex, root: &Path) {
     app.library.cancel_close(root);
     crate::diagnostics::log_warning(format!(
         "Close Library of {name} stopped: {} editor(s) opened while it waited have unsaved edits.",
-        dirty.len() + dirty_files.len()
+        unsaved.rows.len() + unsaved.files.len()
     ));
     // Another library's prompt stays up; this close is simply cancelled
     // and the user can ask again, so a Remove from Signex waiting on it
     // is dropped too.
     if app.library.close_library_confirm.is_none() {
-        app.raise_close_library_prompt(root.to_path_buf(), dirty);
+        app.raise_close_library_prompt(root.to_path_buf(), unsaved.rows);
     } else {
         app.drop_library_removal(root);
     }

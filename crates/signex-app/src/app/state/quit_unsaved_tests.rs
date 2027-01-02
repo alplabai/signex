@@ -8,7 +8,7 @@ use super::super::unsaved_work::tests::{
     BOARD, LIBRARY, LOOSE, PROJECT, SHEET, SYMBOL, docs, p, row,
 };
 use super::super::{DocumentState, UnsavedDocuments};
-use super::{QuitUnsaved, ShownQuit};
+use super::{QuitHolds, QuitUnsaved, ShownQuit};
 use crate::library::state::EditorAddress;
 
 /// What the interface holds: a sketch the board owes, and `rows`.
@@ -80,6 +80,67 @@ fn an_exit_discards_only_what_it_showed() {
 
     let less = docs.quit_asks(UnsavedDocuments::default(), false, &[]);
     assert!(!less.asks_again(&all, false), "the sketch and the row went");
+}
+
+const NO_HOLDS: QuitHolds = QuitHolds {
+    unreviewed: false,
+    profile_writes: false,
+};
+
+/// Work saved behind the prompt leaves its lists, in the order it showed;
+/// work that became unsaved since is not added.
+#[test]
+fn an_exit_prompt_drops_only_what_was_saved_behind_it() {
+    let mut docs = docs();
+    let (kept, saved_row) = (row(LIBRARY), row(LIBRARY));
+    let (files, rows) = ([SYMBOL, SHEET, BOARD].map(p), [saved_row, kept.clone()]);
+    let shown = ShownQuit {
+        files: &files,
+        rows: &rows,
+        keymap_draft: true,
+    };
+    docs.mark_document_clean(&p(SHEET));
+    let now = elsewhere(&[kept.clone(), row(LIBRARY)]);
+    let left = docs.quit_still_lists(&shown, now, false, NO_HOLDS);
+    let left = left.expect("work is left");
+    assert_eq!(left.documents.files, [SYMBOL, BOARD].map(p));
+    assert_eq!(left.documents.rows, [kept]);
+    assert!(!left.keymap_draft);
+}
+
+/// The prompt closes when all it listed is saved, whatever else is unsaved;
+/// an unreviewed extension or an unsaved rule profile holds it up, empty.
+#[test]
+fn an_exit_prompt_closes_once_nothing_holds_it() {
+    let mut docs = docs();
+    let files = [p(SHEET)];
+    let left = |docs: &DocumentState, shown_draft, draft, holds| {
+        let shown = ShownQuit {
+            files: &files,
+            rows: &[],
+            keymap_draft: shown_draft,
+        };
+        docs.quit_still_lists(&shown, UnsavedDocuments::default(), draft, holds)
+    };
+    assert!(left(&docs, false, false, NO_HOLDS).is_some());
+    docs.mark_document_clean(&p(SHEET));
+    assert!(docs.is_document_dirty(&p(LOOSE)));
+    assert_eq!(left(&docs, false, false, NO_HOLDS), None);
+    assert_eq!(left(&docs, false, true, NO_HOLDS), None, "not listed");
+    assert!(left(&docs, true, true, NO_HOLDS).is_some());
+
+    let unreviewed = QuitHolds {
+        unreviewed: true,
+        ..NO_HOLDS
+    };
+    let profile_writes = QuitHolds {
+        profile_writes: true,
+        ..NO_HOLDS
+    };
+    for holds in [unreviewed, profile_writes] {
+        let left = left(&docs, false, false, holds).expect("it is held up");
+        assert!(left.is_empty());
+    }
 }
 
 /// The mark holds each file at its revision, so a further edit of a file
