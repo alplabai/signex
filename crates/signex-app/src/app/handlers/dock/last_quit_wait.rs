@@ -10,7 +10,7 @@ use iced::Task;
 
 use super::keymap_quit_wait::go_on_after_wait;
 use super::search_prefs_persist::wait_for_quit_writes_then;
-use crate::app::commit_waits::commit_wait;
+use crate::app::commit_waits::{commit_wait, exit_after_messages};
 use crate::app::contracts::CommitWaitMsg;
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::{Message, Signex};
@@ -53,7 +53,7 @@ pub(super) fn finish(app: &mut Signex) -> Task<Message> {
     let cleanup = app.autosave_discard_all();
     let main = app.ui_state.main_window_id;
     let Some(main) = main.filter(|_| app.ui_state.main_window_opened) else {
-        let close = main.map_or_else(iced::exit, iced::window::close);
+        let close = main.map_or_else(exit_after_messages, iced::window::close);
         return cleanup.chain(app.flush_quit_writes_then(close));
     };
     app.ui_state.quit_end.make_final();

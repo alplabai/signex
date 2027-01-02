@@ -500,6 +500,8 @@ pub enum CommitWaitMsg {
     CloseTimedOut(crate::app::state::ProjectId),
     /// The quit's time for the journal and these commits ended.
     QuitOver,
+    /// The quit's flush ended and what it said was handled: the process exits.
+    QuitExits,
 }
 
 /// Why a project-git commit did not happen.

@@ -11,7 +11,7 @@ use std::time::Duration;
 use iced::Task;
 use signex_i18n::ids;
 
-use crate::app::commit_waits::commit_wait;
+use crate::app::commit_waits::{commit_wait, exit_after_messages};
 use crate::app::contracts::CommitWaitMsg;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::ErrorNotice;
@@ -49,7 +49,7 @@ impl Signex {
 fn exit_once_exports_ended(app: &mut Signex) -> Task<Message> {
     match app.wait_for_exports_before_quit(QuitStep::Exit) {
         Some(wait) => wait,
-        None => app.flush_quit_writes_then(iced::exit()),
+        None => app.flush_quit_writes_then(exit_after_messages()),
     }
 }
 
@@ -103,7 +103,7 @@ fn look_at_exports_again(app: &mut Signex) -> Task<Message> {
     }
     match end_export_wait(app) {
         Some(QuitStep::CloseWindow) => app.resume_quit_after_wait(),
-        Some(QuitStep::Exit) => app.flush_quit_writes_then(iced::exit()),
+        Some(QuitStep::Exit) => app.flush_quit_writes_then(exit_after_messages()),
         None => Task::none(),
     }
 }

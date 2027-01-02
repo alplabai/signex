@@ -152,7 +152,16 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
         CommitWaitMsg::QuitLooksAtExports => app.look_at_exports_again(),
         CommitWaitMsg::QuitWritesEnded => look_once_more(app),
         CommitWaitMsg::QuitOver => end_quit_wait(app),
+        CommitWaitMsg::QuitExits => iced::exit(),
     }
+}
+
+/// The last step of a quit's flush: exit, once every message the flush sent
+/// before it was handled. `iced::exit()` ends the event loop at once and
+/// drops the messages still queued, and with them the lines that name what
+/// was not written or committed (#4567).
+pub(crate) fn exit_after_messages() -> Task<Message> {
+    Task::done(commit_wait(CommitWaitMsg::QuitExits))
 }
 
 /// The quit waited for the commits as long as it may: it goes on, and its
