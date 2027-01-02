@@ -273,6 +273,7 @@ mod tests {
                 position: None,
                 rotation: 0.0,
                 fill: String::new(),
+                text_style: Default::default(),
             });
         }
         fp.properties.push(signex_types::property::PcbProperty {

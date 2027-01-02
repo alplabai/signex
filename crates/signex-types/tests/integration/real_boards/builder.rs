@@ -262,6 +262,7 @@ impl Builder {
             position: Some(part.label_at),
             rotation: 0.0,
             fill: String::new(),
+            text_style: Default::default(),
         });
         let mut footprint = Footprint {
             uuid: fp_uuid,

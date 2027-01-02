@@ -191,11 +191,11 @@ fn an_older_build_opens_a_designator_face_read_only() {
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES));
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert_eq!(
         SNXPCB_VERSION.readable.last(),
-        Some(&super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR)
+        Some(&super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT)
     );
 }
 

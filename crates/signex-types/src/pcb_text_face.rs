@@ -83,6 +83,47 @@ impl BoardTextFace {
     }
 }
 
+/// How a footprint's free text is written (#4582): a text drawing of the
+/// footprint's own, not its designator or comment. Its face and inversion
+/// are the same keys, with the same meaning, as a board string's; its own
+/// mirror is a board string's `mirrored` (#4503), read against the
+/// footprint's side. Each key is written only when set, so a text that
+/// sets none keeps its bytes and is stroke text, not inverted, mirrored
+/// when its footprint sits on the bottom side.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FreeTextStyle {
+    #[serde(flatten)]
+    pub face: BoardTextFace,
+    /// Whether the text reads mirrored whatever its footprint's side; None
+    /// follows the side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
+    /// Derived, never saved: the glyphs of `face`'s family, drawn as a
+    /// board string's are. Not compared.
+    #[serde(skip)]
+    pub drawn_glyphs: Option<std::sync::Arc<DrawnGlyphs>>,
+}
+
+impl PartialEq for FreeTextStyle {
+    fn eq(&self, other: &Self) -> bool {
+        // Destructured so a new field fails to build until it is compared
+        // (or, like the derived glyphs, said to be left out).
+        let FreeTextStyle {
+            face,
+            mirrored,
+            drawn_glyphs: _,
+        } = self;
+        *face == other.face && *mirrored == other.mirrored
+    }
+}
+
+impl FreeTextStyle {
+    /// Whether nothing is set: the text writes no key.
+    pub fn is_default(&self) -> bool {
+        self.face.is_default() && self.mirrored.is_none()
+    }
+}
+
 /// What a string's glyphs are drawn from: change any of it and they are
 /// drawn again. Where the string sits, its turn, side and inversion are
 /// not in it: the glyphs are kept in the text's own frame.

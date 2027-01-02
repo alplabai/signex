@@ -306,6 +306,11 @@ pub struct FpGraphic {
     pub rotation: f64,
     #[serde(default)]
     pub fill: String,
+    /// A text drawing's face, inversion and own mirror (#4582), as keys in
+    /// the drawing's own table, each written only when set
+    /// (`snxpcb/1.34`). Other drawings set none.
+    #[serde(flatten)]
+    pub text_style: crate::pcb_text_face::FreeTextStyle,
 }
 
 // ---------------------------------------------------------------------------

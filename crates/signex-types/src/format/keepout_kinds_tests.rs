@@ -224,7 +224,7 @@ fn a_keepout_token_board_opens_read_only_in_a_1_27_reader() {
     assert!(older.refuse_save(SNXPCB_FORMAT_KEEPOUT_KINDS).is_err());
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_KEEPOUT_KINDS));
     assert_eq!(token_of(&save(&empty_board())), SNXPCB_FORMAT_V1);

@@ -154,7 +154,7 @@ fn an_older_build_opens_a_1_27_board_read_only() {
     // this build reads 1.27 as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_27));
 }

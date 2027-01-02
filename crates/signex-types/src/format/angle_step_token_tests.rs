@@ -177,7 +177,7 @@ fn an_older_build_opens_a_1_22_board_read_only_and_refuses_its_save() {
     // Later tokens came after it: this build reads 1.22 as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_22));
     assert!(SNXPCB_VERSION.is_newer_minor("snxpcb/1.99"));

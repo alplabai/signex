@@ -96,6 +96,6 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_23));
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
 }

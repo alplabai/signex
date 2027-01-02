@@ -191,7 +191,7 @@ fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
 }
 

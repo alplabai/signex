@@ -107,6 +107,7 @@ fn graphic(kind: &str, layer: &str, width: f64) -> FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

@@ -39,6 +39,7 @@ fn courtyard(width: f64) -> FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

@@ -108,10 +108,12 @@ fn an_older_build_opens_a_strings_own_mirror_read_only() {
             "{older_current}"
         );
     }
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_BOARD_TEXT_MIRROR);
+    // The footprint free text (#4582) came after it: this build reads the
+    // string mirror token as its own.
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_BOARD_TEXT_MIRROR));
     assert_eq!(
-        SNXPCB_VERSION.readable.last(),
-        Some(&SNXPCB_FORMAT_BOARD_TEXT_MIRROR)
+        SNXPCB_VERSION.current,
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
 }
 

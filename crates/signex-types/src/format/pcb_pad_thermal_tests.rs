@@ -106,7 +106,7 @@ fn a_connect_style_round_trips_and_needs_its_token() {
     // this build reads the connect style token as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_PAD_CONNECT));
 }

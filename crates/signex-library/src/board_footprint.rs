@@ -571,6 +571,7 @@ fn graphic(kind: &str, layer: PcbLayer, width: f64) -> pcb::FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

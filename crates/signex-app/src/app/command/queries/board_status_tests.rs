@@ -186,6 +186,7 @@ fn off_board_counts_a_courtyard_across_the_edge() {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     };
     let part = |n: u128, x: f64| -> Footprint {
         let mut fp: Footprint = serde_json::from_value(serde_json::json!({

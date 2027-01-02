@@ -68,6 +68,7 @@ fn courtyard_rect(from: (f64, f64), to: (f64, f64)) -> FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

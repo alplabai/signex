@@ -433,6 +433,7 @@ fn courtyard(half_w: f64, half_h: f64) -> signex_types::pcb::FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

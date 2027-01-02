@@ -112,7 +112,7 @@ fn an_older_build_opens_a_pour_necks_board_read_only() {
     // this build reads 1.25 as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+        super::SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_POUR_NECKS));
 }

@@ -233,6 +233,7 @@ impl BaseRule {
                         position: None,
                         rotation: 0.0,
                         fill: String::new(),
+                        text_style: Default::default(),
                     }]
                 };
                 b.footprints = vec![
@@ -395,6 +396,7 @@ fn line(layer: &str, a: (f64, f64), b: (f64, f64)) -> FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

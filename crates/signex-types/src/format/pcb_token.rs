@@ -463,8 +463,27 @@ fn needs_board_text_mirror(board: &PcbBoard) -> bool {
     board.texts.iter().any(|text| text.mirrored.is_some())
 }
 
+/// Written while a footprint's free text sets a face, inversion or mirror
+/// key (#4582). A build that knows only an older token would drop the keys
+/// nested in the footprint's drawing on save, so it opens the board
+/// read-only. A board without any keeps its token, byte for byte. 1.34, the
+/// next free number after the board string mirror took 1.33; code and
+/// tests name the token only through this constant.
+pub const SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT: &str = "snxpcb/1.34";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT`]
+/// carries: a footprint drawing with any free-text key, as the keys are
+/// saved.
+fn needs_footprint_free_text(board: &PcbBoard) -> bool {
+    (board.footprints.iter())
+        .flat_map(|footprint| &footprint.graphics)
+        .any(|graphic| !graphic.text_style.is_default())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a string's own mirror needs [`SNXPCB_FORMAT_BOARD_TEXT_MIRROR`];
+/// first: a footprint free text's key needs
+/// [`SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT`]; a string's own mirror needs
+/// [`SNXPCB_FORMAT_BOARD_TEXT_MIRROR`];
 /// a designator's or comment's face key needs
 /// [`SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES`]; a pad's connect style needs
 /// [`SNXPCB_FORMAT_PAD_CONNECT`]; a pour's source fill needs
@@ -510,7 +529,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_board_text_mirror(board) {
+    if needs_footprint_free_text(board) {
+        SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT
+    } else if needs_board_text_mirror(board) {
         SNXPCB_FORMAT_BOARD_TEXT_MIRROR
     } else if needs_footprint_text_faces(board) {
         SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
@@ -580,7 +601,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_BOARD_TEXT_MIRROR,
+    current: SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -616,6 +637,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_PAD_CONNECT,
         SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES,
         SNXPCB_FORMAT_BOARD_TEXT_MIRROR,
+        SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -651,6 +673,9 @@ mod edge_clearance_token_tests;
 #[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;
+#[cfg(test)]
+#[path = "footprint_free_text_token_tests.rs"]
+mod footprint_free_text_token_tests;
 #[cfg(test)]
 #[path = "footprint_text_face_token_tests.rs"]
 mod footprint_text_face_token_tests;

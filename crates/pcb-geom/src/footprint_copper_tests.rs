@@ -30,6 +30,7 @@ fn drawing(kind: &str, layer: &str) -> FpGraphic {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     }
 }
 

@@ -141,6 +141,7 @@ fn a_circle_extends_a_footprint_to_its_rim() {
         position: None,
         rotation: 0.0,
         fill: String::new(),
+        text_style: Default::default(),
     };
     let footprint = Footprint {
         uuid: uuid::Uuid::from_u128(1),
