@@ -23,9 +23,14 @@ const NOT_READ: &str = "the rule profiles are not read yet; they are being read,
 fn run_whole(app: &mut Signex, id: &str, operands: &[&str]) -> Ran {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
-    match app.run_query(&command, &args) {
+    run_args(app, id, &args)
+}
+
+fn run_args(app: &mut Signex, id: &str, args: &CommandArgs) -> Ran {
+    let command = AppCommandId::new(id).expect("a catalog id");
+    match app.run_query(&command, args) {
         Some(ran) => ran,
-        None => app.run_operands(&command, &args),
+        None => app.run_operands(&command, args),
     }
 }
 
@@ -90,26 +95,37 @@ fn a_refused_preset_command_says_why_and_records_no_step() {
     let (mut app, id) = app_with_board(&dir);
     let before = dsl(&app);
 
-    // A query is refused for a missing operand before it is asked.
-    for missing in ["document", "preset"] {
-        let given = match missing {
-            "document" => vec![],
-            _ => vec![project_operand(&app)],
-        };
-        let given: Vec<&str> = given.iter().map(String::as_str).collect();
-        let (outcome, _) = run_whole(&mut app, "rules_preset_diff", &given);
-        let why = format!("`rules_preset_diff` needs the operand `{missing}`");
-        assert_eq!(words(outcome), why);
+    // A script or an agent is refused when its operands are read, before
+    // either command is asked.
+    let project = project_operand(&app);
+    let cases: [(&[&str], &str); 3] = [
+        (&[], "document"),
+        (&["preset=tier:nope"], "document"),
+        (&[project.as_str()], "preset"),
+    ];
+    for id in BOTH {
+        let command = AppCommandId::new(id).expect("a catalog id");
+        for (given, missing) in cases {
+            let refused = (app.parse_operands(&command, given)).expect_err("an operand is missing");
+            let why = format!("`{id}` needs the operand `{missing}`");
+            assert_eq!(refused.render_en_us(), why, "{given:?}");
+        }
     }
-    let (outcome, _) = run_whole(&mut app, "rules_preset_apply", &["preset=tier:nope"]);
-    assert_eq!(
-        words(outcome),
-        "needs the operand `document`: the project or one of its documents"
-    );
-    assert_eq!(
-        refusal(&mut app, "rules_preset_apply", &[]),
-        "needs the operand `preset`"
-    );
+    // A call that gives none at all is refused by the command itself.
+    let none = CommandArgs::none();
+    for (id, why) in [
+        (
+            "rules_preset_diff",
+            "`rules_preset_diff` needs the operand `document`",
+        ),
+        (
+            "rules_preset_apply",
+            "needs the operand `document`: the project or one of its documents",
+        ),
+    ] {
+        let (outcome, _) = run_args(&mut app, id, &none);
+        assert_eq!(words(outcome), why, "{id}");
+    }
     for id in BOTH {
         let gone = format!("document={}", dir.path().join("gone.snxsch").display());
         let (outcome, _) = run_whole(&mut app, id, &[&gone, "preset=tier:nope"]);
