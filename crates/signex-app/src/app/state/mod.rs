@@ -107,6 +107,7 @@ pub(crate) mod parent_references;
 mod paste_numbering;
 mod pasted_pictures;
 mod path_op_cover;
+pub(crate) mod path_op_ends;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;

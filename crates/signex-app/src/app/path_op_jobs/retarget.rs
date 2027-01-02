@@ -21,6 +21,7 @@ use crate::app::handlers::document_files::version_of;
 use crate::app::parent_reference_disk::{ParentDisk, ParentDiskOutcomes, Renamed, repoint_parent};
 use crate::app::path_ops::{ParentSheets, ReferenceRewrite, RenameIoError};
 use crate::app::project_entry_disk::{EntryPatch, patch_entry, repoint_entries};
+use crate::app::state::path_op_ends::{ParentEnd, is_changed_outside, parent_end};
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::persist::ContentHash;
 
@@ -213,13 +214,14 @@ impl RetargetJob {
                 }
                 Err(why) => ParentDisk::Unchecked(why),
             };
-            if let ParentDisk::Written(_, read) = &outcome
-                && let Err(changed) = self.expect_known(parent, *read)
-            {
-                if self.is_move {
-                    return Err(changed);
+            if let ParentDisk::Written(_, read) = &outcome {
+                match parent_end(self.known.get(parent), *read, self.is_move) {
+                    ParentEnd::Follows => {}
+                    ParentEnd::Stops => return Err(RenameIoError::ChangedOutside(parent.clone())),
+                    ParentEnd::LeftOut => {
+                        outcome = ParentDisk::Skipped("was changed by another program".into());
+                    }
                 }
-                outcome = ParentDisk::Skipped("was changed by another program".into());
             }
             outcomes.insert(parent.clone(), outcome);
         }
@@ -238,10 +240,10 @@ impl RetargetJob {
     }
 
     fn expect_known(&self, path: &Path, held: ContentHash) -> Result<(), RenameIoError> {
-        match self.known.get(path) {
-            Some(known) if *known != held => Err(RenameIoError::ChangedOutside(path.to_path_buf())),
-            _ => Ok(()),
+        if is_changed_outside(self.known.get(path), held) {
+            return Err(RenameIoError::ChangedOutside(path.to_path_buf()));
         }
+        Ok(())
     }
 
     /// What the store's `outcome` made of the planned `patch` and parents.

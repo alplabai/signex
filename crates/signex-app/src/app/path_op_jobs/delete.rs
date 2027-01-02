@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use signex_io::{
-    DiskState, EndReason, Failure, Listed, NotDone, OperationOutcome, RemoveEntry, Rewrite,
-    StoreKey, ToBin,
+    DiskState, EndReason, Listed, OperationOutcome, RemoveEntry, Rewrite, StoreKey, ToBin,
 };
 
 use super::retarget::{said, warn_unflushed};
@@ -19,6 +18,9 @@ use crate::app::handlers::document_files::version_of;
 use crate::app::library_delete::{self, LibraryRemoval};
 use crate::app::path_ops::DeleteIo;
 use crate::app::project_entry_disk::{EntryPatch, patch_entry, remove_entries};
+use crate::app::state::path_op_ends::{
+    NotDeleted, is_changed_outside, may_delete, why_not_deleted,
+};
 use crate::app::state::scope::CaseFold;
 use crate::io_ports::BinRefusal;
 use crate::persist::ContentHash;
@@ -149,7 +151,7 @@ impl DeleteJob {
         })
         .map_err(|error| error.to_string())?;
         match &patch {
-            EntryPatch::Patched(_, read) if self.known.is_some_and(|known| known != *read) => {
+            EntryPatch::Patched(_, read) if is_changed_outside(self.known.as_ref(), *read) => {
                 Err("another program changed it".into())
             }
             _ => Ok(patch),
@@ -170,43 +172,35 @@ impl DeleteJob {
     /// Why the target, `first` of the plan, is still there, and what became
     /// of the project's entry.
     fn not_deleted(&self, outcome: &OperationOutcome, first: &StoreKey) -> DeleteIo {
-        let (stopped, why) = match &outcome.ended {
-            EndReason::Stopped { key, why } => (key, why),
-            EndReason::Unsupported => return DeleteIo::NotBinned(BinRefusal::NoBin),
-            EndReason::Done => return DeleteIo::Failed("the store did not remove it".into()),
-        };
         let project = key_of(&self.project_file).ok();
-        if project.as_ref() == Some(stopped) {
-            if *outcome.state(stopped) != DiskState::Unknown {
-                return not_written(&said(why));
+        match why_not_deleted(outcome, first, project.as_ref()) {
+            NotDeleted::NoBin => DeleteIo::NotBinned(BinRefusal::NoBin),
+            NotDeleted::BinRefused(reason) => {
+                DeleteIo::NotBinned(BinRefusal::Failed(reason.to_string()))
             }
-            return DeleteIo::FailedProjectStale(format!(
+            NotDeleted::NotRemoved => DeleteIo::Failed("the store did not remove it".into()),
+            NotDeleted::ProjectNotWritten(why) => not_written(&said(why)),
+            NotDeleted::ProjectUnknown(why) => DeleteIo::FailedProjectStale(format!(
                 "nothing was deleted; the project file {} could not be read back after it was \
                  written ({}) and may no longer list it. Save the project to list it again",
                 self.project_file.display(),
                 said(why)
-            ));
-        }
-        let not_back = (outcome.kept.iter()).find(|(key, _)| Some(key) == project.as_ref());
-        if let Some((_, back)) = not_back {
-            return DeleteIo::FailedProjectStale(format!(
+            )),
+            NotDeleted::EntryNotBack { why, back } => DeleteIo::FailedProjectStale(format!(
                 "it could not be moved to the bin ({}), so nothing was deleted; the project file \
                  {} no longer lists it and could not be restored ({}). Save the project to list \
                  it again",
                 said(why),
                 self.project_file.display(),
                 said(back)
-            ));
-        }
-        match why {
-            NotDone::Failed(Failure::NoBin) => DeleteIo::NotBinned(BinRefusal::NoBin),
-            NotDone::Failed(Failure::Io(reason)) => {
-                DeleteIo::NotBinned(BinRefusal::Failed(reason.clone()))
-            }
-            _ if stopped == first => {
+            )),
+            NotDeleted::Stopped { other: None, why } => {
                 DeleteIo::Failed(format!("{}; nothing was deleted", said(why)))
             }
-            _ => DeleteIo::Failed(format!("{stopped}: {}; nothing was deleted", said(why))),
+            NotDeleted::Stopped {
+                other: Some(stopped),
+                why,
+            } => DeleteIo::Failed(format!("{stopped}: {}; nothing was deleted", said(why))),
         }
     }
 
@@ -215,11 +209,11 @@ impl DeleteJob {
             .project_file
             .parent()
             .is_some_and(|root| is_inside_project_root(&self.target, root));
-        contained
-            && !self
-                .shared_libraries
+        may_delete(contained, || {
+            self.shared_libraries
                 .iter()
                 .any(|library| same_path(library, &self.target))
+        })
     }
 
     /// The target is in the bin; what of a library is still there is listed.

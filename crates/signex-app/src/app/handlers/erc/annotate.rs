@@ -429,7 +429,11 @@ fn refuse_annotate_while_path_op<'a>(
     sheets: impl IntoIterator<Item = &'a std::path::Path>,
     what: &str,
 ) -> bool {
-    let Err(refusal) = app.refuse_project_wide_while_path_op(sheets, "rewritten") else {
+    // Also for a run that names a sheet of another project.
+    let project = crate::app::sheet_in_view::project_of_sheet_in_view(app);
+    let refused =
+        (app.document_state).refuse_project_wide_while_path_op(project, sheets, "rewritten");
+    let Err(refusal) = refused else {
         return false;
     };
     let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)

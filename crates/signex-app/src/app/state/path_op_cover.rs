@@ -1,17 +1,46 @@
 //! Which held documents a rename, a delete or an exclusion of files covers,
-//! and what goes with the files that are gone, as core operations of
-//! [`DocumentState`]. The tabs, windows and typed values that show them are
-//! the shell's (`handlers/dock/project_navigation`).
+//! what goes with the files that are gone, and which project-wide rewrite
+//! waits for one, as core operations of [`DocumentState`]. The tabs, windows
+//! and typed values that show them are the shell's
+//! (`handlers/dock/project_navigation`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use anyhow::{Result, anyhow};
+
 use super::document_kinds::{PathTest, document_kinds, draft_kinds};
-use super::{CaseFold, DocumentState, ProjectId};
-use crate::app::core::project::paths::{path_is_under, path_key_with};
+use super::{CaseFold, DocumentState, LoadedProject, ProjectId};
+use crate::app::core::project::paths::{path_is_under, path_key_with, project_pages};
 use crate::app::core::undo_groups::UndoGroupSheets;
+use crate::app::path_ops::refusal;
 
 impl DocumentState {
+    /// Refuse a project-wide rewrite (Annotate, project Replace) while a
+    /// rename or delete touches one of `sheets`, a declared page of
+    /// `project`, or anything under its folder: a sheet the worker has
+    /// already moved is in neither the scanned set nor its unreadable list.
+    pub(crate) fn refuse_project_wide_while_path_op<'a>(
+        &self,
+        project: Option<&LoadedProject>,
+        sheets: impl IntoIterator<Item = &'a Path>,
+        outcome: &str,
+    ) -> Result<()> {
+        for path in sheets {
+            self.refuse_while_path_op(path, outcome)?;
+        }
+        for path in project_pages(project) {
+            self.refuse_while_path_op(&path, outcome)?;
+        }
+        let Some(dir) = project.map(LoadedProject::dir) else {
+            return Ok(());
+        };
+        match self.pending_path_ops.blocking_start(dir) {
+            Some(conflict) => Err(anyhow!(refusal(&conflict, dir, outcome))),
+            None => Ok(()),
+        }
+    }
+
     /// The symbol and footprint drafts open at or under `root`.
     pub(crate) fn draft_paths_under(&self, root: &Path, fold: CaseFold) -> Vec<PathBuf> {
         draft_kinds()
@@ -90,6 +119,40 @@ pub(crate) fn names_one_of(docs: &[PathBuf], fold: CaseFold) -> impl Fn(&Path) -
 mod tests {
     use super::*;
     use crate::app::Signex;
+    use crate::app::handlers::menu::export::tests::app_workspace;
+    use crate::app::path_ops::PathOpKind;
+
+    /// The sheets asked for, then the pages the project lists, then the rest
+    /// of its folder; each is named as it was met.
+    #[test]
+    fn a_project_wide_rewrite_waits_for_an_operation_in_its_project() {
+        let mut docs = app_workspace("/w/foo", &["top.snxsch"]).document_state;
+        let asked = Path::new("/w/other/a.snxsch");
+        let refused = |docs: &DocumentState, project: Option<&LoadedProject>| {
+            docs.refuse_project_wide_while_path_op(project, [asked], "rewritten")
+                .err()
+                .map(|why| why.to_string())
+        };
+        assert_eq!(refused(&docs, docs.projects.first()), None);
+        for (moving, start) in [
+            ("/w/other/a.snxsch", "A delete of a.snxsch"),
+            ("/w/foo/top.snxsch", "A delete of top.snxsch"),
+            (
+                "/w/foo/sub/c.snxsch",
+                "A delete of c.snxsch is still running, so foo ",
+            ),
+        ] {
+            let paths = vec![PathBuf::from(moving)];
+            let fold = CaseFold::PRESERVE;
+            let op = (docs.pending_path_ops).begin(PathOpKind::Delete, paths, fold);
+            let why = refused(&docs, docs.projects.first()).expect(moving);
+            assert!(why.starts_with(start), "{moving}: {why}");
+            // With no project only the sheets asked for are looked at.
+            let is_asked = Path::new(moving) == asked;
+            assert_eq!(refused(&docs, None).is_some(), is_asked, "{moving}");
+            docs.pending_path_ops.finish(op);
+        }
+    }
 
     fn docs_with_jobs(paths: &[&str]) -> DocumentState {
         let mut docs = Signex::new().0.document_state;
