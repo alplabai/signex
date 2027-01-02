@@ -980,7 +980,7 @@ The path rules in `X` do not see `#[cfg(test)]` items inside production files or
 ## 6. Edits and refusals no counter sees
 
 - **Tree of this section:** `844ec13ae3` (`origin/trunk`, 2027-01-01), not the revision of the sections above. Every file:line reference in it was read there.
-- **What it records:** the decision of Hakan of 2027-01-01. An edit of what a document holds belongs to the command area of its subject, with its rules, and moves inside slice 6. The ADR text for that decision is in #4499 and waits for Caner; until he approves it, the conditions that stood before it stay in force.
+- **What it records:** the decision of Hakan of 2027-01-01. An edit of what a document holds belongs to the command area of its subject, with its rules, and moves inside slice 6. The ADR text for that decision (ADR-0006, amendment of 2027-01-01) is in force since 2027-01-02 by Hakan's decision; Caner's view is asked on #2326 and not given yet.
 - **What it proposes:** that an area ends only when its rows here are gone. That is a proposal for the maintainers, not a rule. This section changes no condition of the ADR, no guard and no baseline.
 - **Method:** static reading of the handlers of each document kind, and a search of `crates/signex-commands/src/catalog/` by name for each edit. The application was neither built nor run; the counted lines come from `scripts/check_core_outside_writes.sh --list`. "No id" means the search found none.
 
