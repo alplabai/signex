@@ -80,6 +80,7 @@ fn a_long_library_name_keeps_the_close_prompt_footer_in_its_window() {
             library_name: LONG.repeat(2),
             dirty_editors: Vec::new(),
             dirty_paths: vec!["l.snxlib".into()],
+            shown_work: Default::default(),
         });
         let _ = app.sync_detached_modals();
         let id = window_of(&app, ModalId::LibraryCloseConfirm);
@@ -131,6 +132,7 @@ fn a_short_name_leaves_the_close_and_delete_windows_at_their_base_height() {
         library_name: name.into(),
         dirty_editors: Vec::new(),
         dirty_paths: vec!["l.snxlib".into()],
+        shown_work: Default::default(),
     };
     // Written out on its own, not through the sizing code: the fixed window
     // with its longest list swapped for a one-draft list (mockup row 136), the note
@@ -184,6 +186,7 @@ fn the_close_library_window_follows_its_drafts_up_to_the_list_cap() {
             dirty_paths: (0..drafts)
                 .map(|i| PathBuf::from(format!("/libs/l/symbols/s{i}.snxsym")))
                 .collect(),
+            shown_work: Default::default(),
         });
         app.modal_window_size_of(ModalId::LibraryCloseConfirm, None)
             .height
@@ -200,6 +203,7 @@ fn the_close_library_window_follows_its_drafts_up_to_the_list_cap() {
             dirty_paths: (0..3)
                 .map(|i| PathBuf::from(format!("/libs/l/symbols/s{i}.snxsym")))
                 .collect(),
+            shown_work: Default::default(),
         });
         let _ = app.sync_detached_modals();
         let id = window_of(&app, ModalId::LibraryCloseConfirm);
@@ -277,6 +281,7 @@ fn the_kit_footer_dialogs_keep_their_footer_in_their_window() {
             project_id,
             project_name: "P".into(),
             dirty_paths: vec!["/p/a.snxsch".into()],
+            shown_work: Default::default(),
             dirty_rows: Vec::new(),
             kept_paths: Vec::new(),
             sheet_refs: Default::default(),

@@ -18,6 +18,8 @@ use signex_i18n::RenderTranslatable;
 mod confirm;
 #[cfg(test)]
 mod deferred_tests;
+#[cfg(test)]
+mod edited_behind_tests;
 mod quit;
 mod save;
 mod unreviewed;
@@ -329,11 +331,13 @@ fn handle_close_refs_resolved(
             crate::diagnostics::log_warning(format!("Close Project '{project_name}': {reason}"));
             app.refresh_panel_ctx();
         }
+        let shown_work = app.listed_work(&scan.mine, &scan.mine_rows);
         app.ui_state.project_close_confirm = Some(Box::new(crate::app::ProjectCloseConfirmState {
             project_id,
             project_name,
             dirty_paths: scan.mine,
             dirty_rows: scan.mine_rows,
+            shown_work,
             kept_paths: scan.kept,
             sheet_refs,
         }));

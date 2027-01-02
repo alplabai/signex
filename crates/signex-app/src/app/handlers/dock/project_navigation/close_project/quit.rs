@@ -174,6 +174,19 @@ fn quit_prompt_of(unsaved: QuitUnsaved) -> crate::app::AppQuitConfirmState {
     }
 }
 
+/// The Exit prompt comes back with the work that is `unsaved` now, because it
+/// is not what the prompt showed.
+fn ask_quit_again(app: &mut Signex, unsaved: QuitUnsaved) -> Task<Message> {
+    crate::diagnostics::log_warning(
+        "Exit: unsaved edits changed since the prompt; review the list and \
+         confirm again. Nothing was discarded",
+    );
+    app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
+    app.ui_state.quit_confirm_refreshed = true;
+    app.mark_quit_prompt();
+    Task::none()
+}
+
 fn decline_quit() -> Task<Message> {
     crate::diagnostics::log_info("Quit: not quitting, Signex stays open");
     iced::system::cancel_quit()
@@ -322,14 +335,7 @@ fn handle_app_quit_confirm(
                 keymap_draft: state.keymap_draft,
             };
             if unsaved.asks_again(&shown, edited_since) {
-                crate::diagnostics::log_warning(
-                    "Exit: unsaved edits changed since the prompt; review the list and \
-                         confirm again. Nothing was discarded",
-                );
-                app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
-                app.ui_state.quit_confirm_refreshed = true;
-                app.mark_quit_prompt();
-                return Task::none();
+                return ask_quit_again(app, unsaved);
             }
             app.discard_kept_keymap_draft();
             profile_quit_wait::discard(app);
@@ -361,7 +367,17 @@ fn handle_app_quit_confirm(
                 crate::app::contracts::SaveAllNext::Quit,
             )
         }
-        ProjectCloseChoice::DiscardReadOnly => app.discard_read_only_then_quit(&state),
+        ProjectCloseChoice::DiscardReadOnly => {
+            // Settings changed behind the prompt were not shown (#4561).
+            let dropped = (app.document_state)
+                .read_only_discard(&state.dirty_paths, state.dirty_rows.len())
+                .files;
+            if app.any_edited_behind_quit_prompt(&dropped) {
+                let unsaved = unsaved_to_ask(app);
+                return ask_quit_again(app, unsaved);
+            }
+            app.discard_read_only_then_quit(&state)
+        }
         // The extension stage's buttons are not this stage's: it stays up.
         ProjectCloseChoice::Review | ProjectCloseChoice::CloseAnyway => {
             app.ui_state.app_quit_confirm = Some(state);

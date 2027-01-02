@@ -137,6 +137,7 @@ mod tests {
             library_name: "Lib".into(),
             dirty_editors: Vec::new(),
             dirty_paths: Vec::new(),
+            shown_work: Default::default(),
         });
         let in_main = step_of(app.picker_arrow_message(InputTarget::Main, &down));
         assert_eq!(in_main, None, "a confirm paints above the picker");

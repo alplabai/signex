@@ -125,6 +125,7 @@ pub(crate) fn open(app: &mut Signex, modal: ModalId) {
                     project_id,
                     project_name: "p".into(),
                     dirty_paths: vec!["/p/a.snxsch".into()],
+                    shown_work: Default::default(),
                     dirty_rows: Vec::new(),
                     kept_paths: Vec::new(),
                     sheet_refs: Default::default(),
@@ -156,6 +157,7 @@ pub(crate) fn open(app: &mut Signex, modal: ModalId) {
                     library_name: "l".into(),
                     dirty_editors: Vec::new(),
                     dirty_paths: Vec::new(),
+                    shown_work: Default::default(),
                 })
         }
         ModalId::LibraryRecovery => {

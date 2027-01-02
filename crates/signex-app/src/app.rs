@@ -389,8 +389,8 @@ pub use state::project_case::CaseProbeOutcome;
 pub(crate) use state::project_case::undecided_identity_fold;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
-    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,
-    UiState,
+    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId,
+    QuitWaitUnsaved, Signex, UiState,
 };
 pub use symbol_draft::SymbolDraft;
 pub use symbol_history::SymbolHistorySnapshot;

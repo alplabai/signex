@@ -240,6 +240,7 @@ mod tests {
             library_name: "passives".into(),
             dirty_editors: Vec::new(),
             dirty_paths: vec!["/libs/passives/symbols/resistor.snxsym".into()],
+            shown_work: Default::default(),
         }
     }
 

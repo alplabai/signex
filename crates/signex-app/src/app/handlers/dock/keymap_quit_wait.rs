@@ -9,7 +9,7 @@ use std::time::Duration;
 use iced::Task;
 use signex_i18n::{RenderTranslatable, Translatable, shortcut_ids as sids};
 
-use crate::app::state::document_kinds::document_kinds;
+use super::quit_prompt_mark::work_of;
 use crate::app::state::{QuitWaitUnsaved, WriteEnded, WriteWaited};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::keymap::LOCK_DEADLINE;
@@ -136,11 +136,7 @@ fn unsaved_with_revisions(app: &mut Signex) -> QuitWaitUnsaved {
     app.document_state.track_document_revisions();
     let unsaved = app.unsaved_set();
     let keymap_draft = app.has_kept_keymap_draft();
-    let mut mark = app.document_state.unsaved_mark(&unsaved, keymap_draft);
-    for kind in document_kinds() {
-        kind.mark_unsaved(app, &unsaved, &mut mark);
-    }
-    mark
+    work_of(app, &unsaved, keymap_draft)
 }
 
 /// [`Signex::wait_for_keymap_write_then`] for the write `ended` belongs to,

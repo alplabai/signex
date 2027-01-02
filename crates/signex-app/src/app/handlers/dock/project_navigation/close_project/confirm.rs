@@ -79,6 +79,7 @@ fn handle_project_close_confirm(
     if answer.lands_typed_values() {
         settle_typed_drafts(app, SettleScope::Project(state.project_id));
     }
+    let work_now = app.listed_work(&state.dirty_paths, &state.dirty_rows);
     let confirmed = app.document_state.confirmed_close(
         closing,
         answer,
@@ -86,6 +87,8 @@ fn handle_project_close_confirm(
             files: &state.dirty_paths,
             rows: &state.dirty_rows,
             kept: &state.kept_paths,
+            work: &state.shown_work,
+            work_now: &work_now,
         },
         &state.sheet_refs,
         &library_answers(app),

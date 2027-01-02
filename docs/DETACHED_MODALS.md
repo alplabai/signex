@@ -221,7 +221,11 @@ shortcuts write wait keeps too): each file with its revision, each Component
 row with its work, the sketch copy a board owes. Discard All first commits a
 value still typed in a box, as a quit does, then asks again for a new unsaved
 item or a further edit to a listed file, row or board sketch; with no edit
-since it exits without a second prompt (#3996).
+since it exits without a second prompt (#3996). Close Project and Close Library
+keep the same mark of the work they list in their own prompt state
+(`shown_work`), and a discard there compares it first (#4561). Discard
+'<project>' compares only the settings it drops. Save All writes the edit, so
+it compares nothing.
 
 ## Accepted: in-window fallbacks paint above the lock
 

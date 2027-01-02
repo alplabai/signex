@@ -223,7 +223,7 @@ pub use bom_columns::{
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use close_unsaved::{
-    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose,
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose, ShownLibraryClose,
 };
 pub(crate) use copy_filing::RefileEnd;
 pub(crate) use diagram_save::{DiagramSaveEnd, DiagramSaveWrite};

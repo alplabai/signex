@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::scope::{CaseFold, ReachSets, owning_libraries, path_key_with};
 use super::sheet_refs::{CloseScan, SheetRefs, StaleRefs};
 use super::unsaved_work::UnsavedDocuments;
-use super::{DocumentState, LoadedProject};
+use super::{DocumentState, LoadedProject, QuitWaitUnsaved};
 use crate::library::state::EditorAddress;
 
 /// What the app says of the open libraries.
@@ -53,6 +53,44 @@ pub(crate) struct ShownClose<'a> {
     pub(crate) files: &'a [PathBuf],
     pub(crate) rows: &'a [EditorAddress],
     pub(crate) kept: &'a [PathBuf],
+    /// The listed work as it was when the prompt was shown (#4561).
+    pub(crate) work: &'a QuitWaitUnsaved,
+    /// The same work as it is now.
+    pub(crate) work_now: &'a QuitWaitUnsaved,
+}
+
+impl ShownClose<'_> {
+    /// Whether work `answer` would discard was edited behind the prompt. A
+    /// save writes the edit too, and work no mark holds counts as edited.
+    fn is_edited_behind(&self, answer: CloseAnswer, docs: &DocumentState) -> bool {
+        match answer {
+            CloseAnswer::SavesAll => false,
+            CloseAnswer::Discards => self.work.changed_by(self.work_now),
+            CloseAnswer::DiscardsReadOnly => (docs.read_only_unsaved(self.files).iter())
+                .any(|project| self.work.file_changed_by(self.work_now, &project.path)),
+        }
+    }
+}
+
+/// What a Close Library prompt showed.
+pub(crate) struct ShownLibraryClose<'a> {
+    pub(crate) files: &'a [PathBuf],
+    pub(crate) rows: &'a [EditorAddress],
+    /// The listed work as it was when the prompt was shown (#4561).
+    pub(crate) work: &'a QuitWaitUnsaved,
+}
+
+impl ShownLibraryClose<'_> {
+    /// Whether Discard All asks again: `unsaved`, the library's work now,
+    /// holds what was not shown, or `work_now`, its mark, says that what was
+    /// shown was edited since. Work that was saved since is no reason.
+    pub(crate) fn asks_again(
+        &self,
+        unsaved: &UnsavedDocuments,
+        work_now: &QuitWaitUnsaved,
+    ) -> bool {
+        unsaved.has_unseen(self.files, self.rows) || self.work.changed_by(work_now)
+    }
 }
 
 /// What an answered Close Project prompt comes to.
@@ -187,7 +225,8 @@ impl DocumentState {
     /// this order: a project opened since the references were read has
     /// children nobody resolved, so they are read again; an edit since the
     /// prompt can move a document between what is saved and what is kept, so
-    /// other lists than the `shown` ones are asked about again; and a discard
+    /// other lists than the `shown` ones are asked about again, and so is
+    /// shown work a discard would drop that was edited since; and a discard
     /// needs every sheet read.
     pub(crate) fn confirmed_close(
         &self,
@@ -205,7 +244,9 @@ impl DocumentState {
             return ConfirmedClose::ReadsAgain(stale);
         }
         let now = self.project_close_asks(closing, sheet_refs, &reach, library, agreed);
-        if now.mine != shown.files || now.kept != shown.kept || now.mine_rows != shown.rows {
+        let is_listed =
+            now.mine == shown.files && now.kept == shown.kept && now.mine_rows == shown.rows;
+        if !is_listed || shown.is_edited_behind(answer, self) {
             return ConfirmedClose::AsksAgain;
         }
         match sheet_refs.discard_blocked_reason() {

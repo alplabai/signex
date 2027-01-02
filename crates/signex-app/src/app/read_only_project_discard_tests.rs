@@ -343,6 +343,59 @@ fn a_setting_changed_behind_the_second_exit_prompt_is_asked_about() {
     assert!(fx.exit_lists(&fx.path("P")), "the prompt lists it now");
 }
 
+/// A setting of `P` changed by an agent behind the Close Project prompt that
+/// already lists it is not dropped by Discard 'P' unseen (#4561). A read-only
+/// project has no recovery copy, so memory is the only place it is in.
+#[test]
+fn a_setting_changed_behind_the_close_prompt_is_asked_about_before_its_discard() {
+    let mut fx = opened(&["P"]);
+    fx.describe("P", CHANGED);
+    fx.close_project();
+    fx.describe("P", "changed again");
+
+    fx.answer_close(ProjectCloseChoice::DiscardReadOnly);
+
+    assert!(fx.close_lists(&fx.path("P")), "the prompt is back");
+    assert_eq!(fx.project("P").1.as_deref(), Some("changed again"));
+    assert!(fx.is_unsaved("P"));
+
+    fx.answer_close(ProjectCloseChoice::DiscardReadOnly);
+    fx.assert_closed_and_reopens_as_its_file();
+}
+
+/// Only what Discard 'P' drops is compared: a sheet edited behind the prompt
+/// is asked about next anyway.
+#[test]
+fn a_sheet_edited_behind_the_close_prompt_does_not_repeat_the_discard_of_the_settings() {
+    let mut fx = edited_project_and_sheet();
+    fx.close_project();
+    fx.edit_sheet("P");
+
+    fx.answer_close(ProjectCloseChoice::DiscardReadOnly);
+
+    assert!(fx.close_lists(&fx.sheet("P")), "the sheet is asked next");
+    assert!(!fx.close_lists(&fx.path("P")), "P was answered");
+}
+
+/// The same behind the Exit prompt.
+#[test]
+fn a_setting_changed_behind_the_exit_prompt_is_asked_about_before_its_discard() {
+    let mut fx = opened(&["P"]);
+    fx.describe("P", CHANGED);
+    fx.exit();
+    fx.describe("P", "changed again");
+
+    fx.answer_exit(ProjectCloseChoice::DiscardReadOnly);
+
+    assert!(!fx.driver.has_exited(), "the new change was not shown yet");
+    assert!(fx.exit_lists(&fx.path("P")), "the prompt is back");
+    assert_eq!(fx.project("P").1.as_deref(), Some("changed again"));
+    assert!(fx.is_unsaved("P"));
+
+    fx.answer_exit(ProjectCloseChoice::DiscardReadOnly);
+    assert!(fx.driver.has_exited());
+}
+
 /// Both answers given: Signex exits without asking about the project twice,
 /// and both files are as they were.
 #[test]

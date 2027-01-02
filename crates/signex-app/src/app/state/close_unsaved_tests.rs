@@ -1,16 +1,16 @@
 //! What Close Project and Close Library ask about, and what an answered
 //! prompt may still do.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::super::DocumentState;
 use super::super::sheet_refs::{CloseScan, SheetRefs, StaleRefs, UnreadableSheet};
 use super::super::unsaved_work::tests::{
     CLEAN_SHEET, LIBRARY, LOOSE, PROJECT, SHEET, SYMBOL, docs, p, row, unsaved,
 };
+use super::super::{DocumentState, QuitWaitUnsaved, UnsavedDocuments};
 use super::{
     AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ReadOnlyDiscard, SaveableFiles,
-    ShownClose,
+    ShownClose, ShownLibraryClose,
 };
 use crate::library::state::EditorAddress;
 
@@ -85,6 +85,16 @@ fn an_agreed_discard_covers_the_changes_it_was_given_for() {
     assert!(docs.agreed_to_go(&agreed).is_empty());
 }
 
+/// The mark of `files` as they are now.
+fn mark(docs: &DocumentState, files: &[PathBuf]) -> QuitWaitUnsaved {
+    let listed = UnsavedDocuments {
+        files: files.to_vec(),
+        rows: Vec::new(),
+    };
+    docs.unsaved_mark(&listed, false)
+}
+
+/// The answer to a prompt whose work nobody edited since.
 fn confirmed(
     docs: &DocumentState,
     answer: CloseAnswer,
@@ -92,12 +102,92 @@ fn confirmed(
     refs: &SheetRefs,
     rows: &[EditorAddress],
 ) -> ConfirmedClose {
+    let work = mark(docs, &shown.mine);
+    confirmed_over(docs, answer, shown, &work, refs, rows)
+}
+
+/// The answer to a prompt that marked `work` when it was shown.
+fn confirmed_over(
+    docs: &DocumentState,
+    answer: CloseAnswer,
+    shown: &CloseScan,
+    work: &QuitWaitUnsaved,
+    refs: &SheetRefs,
+    rows: &[EditorAddress],
+) -> ConfirmedClose {
     let shown = ShownClose {
         files: &shown.mine,
         rows: &shown.mine_rows,
         kept: &shown.kept,
+        work,
+        work_now: &mark(docs, &shown.mine),
     };
     docs.confirmed_close(0, answer, &shown, refs, &library(rows), &[])
+}
+
+/// A listed sheet edited again behind the prompt leaves the lists as they
+/// were: a discard asks again, a save writes the edit, and the discard of a
+/// read-only project's settings does not drop it (#4561).
+#[test]
+fn a_listed_sheet_edited_behind_the_prompt_asks_again_only_for_a_discard() {
+    let mut docs = docs();
+    open_read_only(&mut docs);
+    let (refs, shown) = (refs(&docs), asks(&docs, &[], &[]));
+    let work = mark(&docs, &shown.mine);
+    let now =
+        |docs: &DocumentState, answer| confirmed_over(docs, answer, &shown, &work, &refs, &[]);
+    assert_eq!(now(&docs, CloseAnswer::Discards), ConfirmedClose::GoesOn);
+
+    docs.mark_document_dirty(&p(SHEET));
+
+    assert_eq!(asks(&docs, &[], &[]).mine, shown.mine, "the same list");
+    assert_eq!(now(&docs, CloseAnswer::Discards), ConfirmedClose::AsksAgain);
+    assert_eq!(now(&docs, CloseAnswer::SavesAll), ConfirmedClose::GoesOn);
+    let read_only = CloseAnswer::DiscardsReadOnly;
+    assert_eq!(now(&docs, read_only), ConfirmedClose::GoesOn);
+
+    docs.mark_document_dirty(&p(PROJECT));
+    assert_eq!(now(&docs, read_only), ConfirmedClose::AsksAgain);
+}
+
+/// A prompt with no mark of what it showed never says that nothing changed.
+#[test]
+fn a_discard_with_no_mark_asks_again() {
+    let mut docs = docs();
+    open_read_only(&mut docs);
+    let (refs, shown) = (refs(&docs), asks(&docs, &[], &[]));
+    let none = QuitWaitUnsaved::default();
+    for answer in [CloseAnswer::Discards, CloseAnswer::DiscardsReadOnly] {
+        let confirmed = confirmed_over(&docs, answer, &shown, &none, &refs, &[]);
+        assert_eq!(confirmed, ConfirmedClose::AsksAgain);
+    }
+}
+
+/// Close Library's Discard All asks again for a listed draft edited since,
+/// and with no mark; not for one that was saved since (#4561).
+#[test]
+fn a_library_discard_asks_again_for_a_listed_draft_edited_since() {
+    let mut docs = docs();
+    let asked = |docs: &DocumentState| docs.library_close_asks(&p(LIBRARY), &library(&[]));
+    let files = [p(SYMBOL)];
+    assert_eq!(asked(&docs).files, files);
+    let asks_again = |docs: &DocumentState, work: &QuitWaitUnsaved| {
+        let (unsaved, shown) = (
+            asked(docs),
+            ShownLibraryClose {
+                files: &files,
+                rows: &[],
+                work,
+            },
+        );
+        shown.asks_again(&unsaved, &mark(docs, &unsaved.files))
+    };
+    let work = mark(&docs, &files);
+    assert!(!asks_again(&docs, &work));
+    assert!(asks_again(&docs, &QuitWaitUnsaved::default()));
+
+    docs.mark_document_dirty(&p(SYMBOL));
+    assert!(asks_again(&docs, &work));
 }
 
 /// Close Project acts on exactly the lists it showed: one file or row more,

@@ -83,6 +83,7 @@ fn open_close_project(app: &mut Signex) {
         project_id,
         project_name: "P".into(),
         dirty_paths: vec![std::path::PathBuf::from("a.snxsch")],
+        shown_work: Default::default(),
         dirty_rows: Vec::new(),
         kept_paths: Vec::new(),
         sheet_refs: Default::default(),

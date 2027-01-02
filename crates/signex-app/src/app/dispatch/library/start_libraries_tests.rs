@@ -211,6 +211,7 @@ fn cancelling_the_close_prompt_removes_nothing() {
         library_name: "Parts".into(),
         dirty_editors: Vec::new(),
         dirty_paths: Vec::new(),
+        shown_work: Default::default(),
     });
 
     let task = app.update(Message::Library(LibraryMessage::CloseLibraryConfirm(
