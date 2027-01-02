@@ -7,12 +7,14 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use signex_library::{Footprint, FootprintFile, FpGrid};
 use signex_notebook::NotebookDocument;
 use signex_types::project::parse_project;
 
 use super::plan::plan_copy;
 use super::tests::{newer_project, put};
 use super::write::{CopyOutcome, others_stay, write_copy};
+use crate::app::FootprintDocument;
 use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::handlers::menu::export::tests::app_workspace;
 
@@ -63,6 +65,37 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     signex_types::output_job::parse_output_job(&kept).expect("an export job");
     assert!(!diagram.exists(), "the original folder is only read");
     assert_eq!(caught.count(&said), 1, "{said}");
+}
+
+/// #4576: a footprint file whose snap grids alone changed is carried with
+/// them, and with the time of the copy.
+#[test]
+fn a_footprint_with_changed_grids_alone_is_stamped_in_the_copy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, _) = newer_project(tmp.path());
+    let data = parse_project(&dir.join("P.snxprj")).expect("parse");
+    let path = dir.join("libs/footprints/f.snxfpt");
+    let long_ago = chrono::DateTime::from_timestamp(0, 0).expect("a time");
+    let mut file = FootprintFile::from_footprint(Footprint::empty("F"));
+    file.updated = long_ago;
+    let mut app = app_workspace(&dir.to_string_lossy(), &[]);
+    let mut editor = FootprintDocument::new(path.clone(), file);
+    assert!(!editor.is_dirty(), "as its file");
+    let grids = vec![FpGrid::base(), FpGrid::base()];
+    editor.draft.file.grids.clone_from(&grids);
+    editor.mark_dirty();
+    let docs = &mut app.document_state;
+    docs.footprint_editors.insert(path.clone(), editor);
+    docs.mark_document_dirty(&path);
+
+    let unsaved = app.unsaved_copies(&data, &dir).expect("they encode");
+    let [(rel, bytes)] = unsaved.as_slice() else {
+        panic!("the footprint alone is unsaved");
+    };
+    assert_eq!(dir.join(rel), path);
+    let copy = FootprintFile::from_bytes(bytes).expect("it reads");
+    assert_eq!(copy.grids, grids);
+    assert!(copy.updated > long_ago, "{}", copy.updated);
 }
 
 /// #4217 (Caner, 2026-12-30): the copy writes a relative shared or global
