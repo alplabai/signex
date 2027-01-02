@@ -56,6 +56,9 @@ pub struct CourtyardParts {
     pub a: String,
     pub b: String,
     pub overlap_mm: String,
+    /// Whether the courtyards overlap at all: an overlap under 1 µm still
+    /// overlaps, whatever its text rounds to.
+    pub overlaps: bool,
 }
 
 /// What the panel shows of the active board's last check.
@@ -220,7 +223,7 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         ViolationKind::PocketCopper => t!(i18n, ids::DRC_DETAIL_POCKET_COPPER),
         // #4116: the two parts, and how far they overlap.
         ViolationKind::CourtyardOverlap => {
-            (row.courtyard.as_ref()).map_or_else(&gap, |pair| courtyard_text(i18n, row, pair))
+            (row.courtyard.as_ref()).map_or_else(gap, |pair| courtyard_text(i18n, row, pair))
         }
         ViolationKind::HoleToHole
         | ViolationKind::EdgeClearance
@@ -288,7 +291,7 @@ fn courtyard_text(i18n: &I18n, row: &DrcRow, pair: &CourtyardParts) -> Localized
             "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
         );
     }
-    if is_zero_mm(&pair.overlap_mm) {
+    if !pair.overlaps {
         return t!(
             i18n, ids::DRC_DETAIL_COURTYARD_TOUCH, "a" => a, "b" => b,
             "required" => row.required_mm.clone()
@@ -569,7 +572,7 @@ mod tests {
     #[test]
     fn a_courtyard_row_names_its_parts_and_the_overlap() {
         let i18n = I18n::en_us();
-        let row = |measured: &str, overlap: Option<&str>| DrcRow {
+        let row = |measured: &str, overlap: Option<(&str, bool)>| DrcRow {
             index: 0,
             kind: ViolationKind::CourtyardOverlap,
             a: String::new(),
@@ -586,27 +589,37 @@ mod tests {
             severity: None,
             objects: 2,
             waiver: None,
-            courtyard: overlap.map(|overlap| CourtyardParts {
+            courtyard: overlap.map(|(overlap, overlaps)| CourtyardParts {
                 a: "C1".into(),
                 b: "C2".into(),
                 overlap_mm: overlap.into(),
+                overlaps,
             }),
         };
-        let text = |measured: &str, overlap: Option<&str>| {
+        let text = |measured: &str, overlap: Option<(&str, bool)>| {
             let (kind, detail, _) = row_text(&i18n, &row(measured, overlap));
             format!("{} | {}", kind.into_string(), detail.into_string())
                 .replace(['\u{2068}', '\u{2069}'], "")
         };
         assert_eq!(
-            text("0.000", Some("0.500")),
+            text("0.000", Some(("0.500", true))),
             "Courtyard overlap | C1 and C2 overlap by 0.500 mm"
         );
         assert_eq!(
-            text("0.000", Some("0.000")),
+            text("0.000", Some(("0.000", false))),
             "Courtyard overlap | C1 and C2 touch, needs 0.250 mm apart"
         );
+        // An overlap under 1 µm overlaps: the flag decides, not the text.
         assert_eq!(
-            text("0.100", Some("0.000")),
+            text("0.000", Some(("0.0004", true))),
+            "Courtyard overlap | C1 and C2 overlap by 0.0004 mm"
+        );
+        assert_eq!(
+            text("0.000", Some(("0.000", true))),
+            "Courtyard overlap | C1 and C2 overlap by 0.000 mm"
+        );
+        assert_eq!(
+            text("0.100", Some(("0.000", false))),
             "Courtyard overlap | C1 and C2 are 0.100 mm apart, needs 0.250 mm"
         );
         assert_eq!(

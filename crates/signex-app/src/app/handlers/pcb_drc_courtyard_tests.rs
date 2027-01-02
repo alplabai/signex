@@ -60,6 +60,7 @@ fn a_courtyard_row_names_both_parts_and_the_overlap_depth() {
             a: "C1".into(),
             b: "C2".into(),
             overlap_mm: "0.500".into(),
+            overlaps: true,
         })
     );
     let i18n = signex_i18n::I18n::en_us();
@@ -77,4 +78,32 @@ fn a_courtyard_row_names_both_parts_and_the_overlap_depth() {
         line.contains("courtyards of C1 and C2 overlap by 0.5 mm"),
         "{line}"
     );
+}
+
+/// An overlap under 1 µm still reads as an overlap, by the depth Messages
+/// gives, never as two parts that touch.
+#[test]
+fn a_sub_micron_courtyard_overlap_reads_as_an_overlap() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = overlapping();
+    board.footprints[1].position.x = 1.9996;
+    let (mut app, path) = board_app_with(&dir, board);
+    run_drc(&mut app);
+    let row = courtyard_row(&app);
+    let parts = row.courtyard.clone().expect("the two parts");
+    assert!(parts.overlaps, "{parts:?}");
+    let i18n = signex_i18n::I18n::en_us();
+    let (_, detail, _) = crate::panels::drc_row_text(&i18n, &row);
+    let detail = detail.into_string().replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        detail,
+        format!("C1 and C2 overlap by {} mm", parts.overlap_mm)
+    );
+    let done = app.document_state.pcb_drc.done_for(&path).expect("ran");
+    let board = app.document_state.pcb_board(&path).expect("open");
+    let v = &done.report.violations[row.index];
+    let line = signex_drc::findings::messages_line(v, Some(board), &done.net_names);
+    let words = format!("courtyards of C1 and C2 overlap by {} mm", parts.overlap_mm);
+    assert!(line.contains(&words), "{line} / {detail}");
 }
