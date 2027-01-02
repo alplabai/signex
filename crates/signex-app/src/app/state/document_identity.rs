@@ -173,7 +173,9 @@ impl DocumentState {
 
     /// The open sheet at `path` is the copy a Save As wrote as `bytes`: it
     /// takes the id in them (#2172). The id it had and the new one, when
-    /// waivers may name the old one.
+    /// waivers may name the old one. Its recovery copy needs no outdated
+    /// mark: the landed save drops it in the same update
+    /// (`autosave_after_landed_save`).
     pub(crate) fn take_saved_copy_id(&mut self, path: &Path, bytes: &[u8]) -> Option<(Uuid, Uuid)> {
         let id = document_id_in_header("snxsch", bytes)?.as_uuid();
         let engine = self.engines.get_mut(path)?;
