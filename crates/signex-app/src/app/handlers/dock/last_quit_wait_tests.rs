@@ -13,6 +13,7 @@ use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::library::import_dialog::ImportDialogState;
 use crate::panels::{DrawingFieldId, PanelMsg};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 use super::quit_prompt_mark_tests::{
     booted_with_a_sheet_open, discard_all, edit_then_quit, panel, quit,
@@ -185,6 +186,29 @@ fn a_quit_called_off_in_the_last_wait_keeps_the_journal_queue_and_the_import_pre
     assert_eq!(app.agent.lists_projects, lists_projects);
     assert_eq!(preview_folder(&app).as_deref(), Some(preview.as_path()));
     assert!(preview.is_dir(), "the preview is still there to import");
+}
+
+/// Library rows that still await an update are named while the window that
+/// shows Messages is open, and once.
+#[test]
+fn owed_library_updates_are_named_before_the_window_closes() {
+    const NAMED: &str = "Quit with rows still awaiting an update from: Opamp";
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut driver, mut app, _path) = booted_with_a_sheet_open(dir.path());
+    let owing = dir.path().join("Opamp.snxsym");
+    (app.library.owed_cascades).set(&owing, &[uuid::Uuid::now_v7()]);
+    let lines = OwnLines::begin();
+
+    let last_wait = app.update(quit());
+
+    assert!(app.ui_state.main_window_opened);
+    assert_eq!(lines.count(NAMED), 1, "named with the window open");
+    driver
+        .settle(&mut app, last_wait)
+        .expect("the quit settled");
+    assert!(driver.has_exited());
+    assert_eq!(lines.count(NAMED), 1, "named once");
 }
 
 /// With another window open the quit closes it with the main window, so no
