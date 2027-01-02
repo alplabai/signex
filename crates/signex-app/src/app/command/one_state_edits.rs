@@ -87,7 +87,7 @@ pub(super) fn start_edit(
     // A run that waits stays with this sheet, whatever is in view later.
     let named = match args.operand("document") {
         Some(_) => None,
-        None => args.with_document(command, target),
+        None => args.with_document(app.commands.catalog(), command, target),
     };
     let later = named.as_ref().unwrap_or(args);
     let read = (app.document_state).whole_read_of(target, ProjectReads::Sheets);

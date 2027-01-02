@@ -316,13 +316,19 @@ impl CommandArgs {
 
     /// These arguments of `command`, which name no document, with the one at
     /// `file` that the command took for itself: for a run that starts again
-    /// and must not take another. `None` when `command` takes none.
-    pub(crate) fn with_document(&self, command: &AppCommandId, file: &Path) -> Option<Self> {
+    /// and must not take another. `None` when the row of `command` in
+    /// `catalog` takes none.
+    pub(crate) fn with_document(
+        &self,
+        catalog: &InstalledCatalog,
+        command: &AppCommandId,
+        file: &Path,
+    ) -> Option<Self> {
         let given = self.operand_texts().iter();
         let mut texts: Vec<String> = given.map(|(name, text)| format!("{name}={text}")).collect();
         texts.push(format!("document={}", file.display()));
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let named = Self::parse_operands(command, &texts).ok()?;
+        let named = Self::parse_operands_in(catalog, command, &texts).ok()?;
         Some(Self {
             context: self.context.clone(),
             ..named

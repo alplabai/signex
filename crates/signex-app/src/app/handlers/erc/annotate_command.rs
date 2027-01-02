@@ -79,7 +79,7 @@ fn naming_the_sheet_in_view(app: &Signex, args: &CommandArgs, id: &str) -> Optio
         return None;
     }
     let sheet = app.sheet_in_view()?;
-    args.with_document(&AppCommandId::new(id).ok()?, sheet)
+    args.with_document(app.commands.catalog(), &AppCommandId::new(id).ok()?, sheet)
 }
 
 /// The loaded sheet `document` names; `None` when the operand is left out.
