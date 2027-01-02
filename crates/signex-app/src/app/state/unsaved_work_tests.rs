@@ -128,7 +128,7 @@ fn save_all_writes_every_file_and_row_once_all_settled() {
     let row = row(LIBRARY);
     let work = docs.save_all_work(true, vec![row.clone()]).expect("work");
     assert_eq!(work.files, unsaved());
-    assert_eq!(work.rows, [row.clone()]);
+    assert_eq!(work.rows, std::slice::from_ref(&row));
     assert_eq!(docs.save_all_work(false, vec![row.clone()]), None);
 
     for path in unsaved() {
