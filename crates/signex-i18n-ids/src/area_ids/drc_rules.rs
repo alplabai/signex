@@ -33,6 +33,9 @@ define_ids! {
     DRC_DETAIL_HEIGHT = "drc-detail-height";
     DRC_DETAIL_GAP = "drc-detail-gap";
     DRC_DETAIL_OVERLAP = "drc-detail-overlap";
+    DRC_DETAIL_COURTYARD_OVERLAP = "drc-detail-courtyard-overlap";
+    DRC_DETAIL_COURTYARD_TOUCH = "drc-detail-courtyard-touch";
+    DRC_DETAIL_COURTYARD_GAP = "drc-detail-courtyard-gap";
     DRC_DETAIL_NO_NET = "drc-detail-no-net";
     DRC_BASE_RULES = "drc-base-rules";
     DRC_BASE_CLEARANCE = "drc-base-clearance";

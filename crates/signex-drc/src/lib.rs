@@ -67,6 +67,7 @@ pub use check::{
     run_known, run_on, run_with_bodies,
 };
 pub use checklist::RuleResult;
+pub use courtyard::{CourtyardPair, courtyard_pair};
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};

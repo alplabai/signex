@@ -227,6 +227,7 @@ fn drc_row(index: usize) -> DrcRow {
         severity: Some(signex_types::violation::Severity::Error),
         objects: 2,
         waiver: None,
+        courtyard: None,
     }
 }
 

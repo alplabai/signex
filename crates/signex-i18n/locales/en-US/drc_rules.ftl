@@ -40,6 +40,11 @@ drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 # A gap under a rule's minimum; at 0 the two touch or overlap.
 drc-detail-gap = { $measured } mm apart, needs { $required } mm
 drc-detail-overlap = Touching or overlapping, needs { $required } mm apart
+# A courtyard finding names its two parts (#4116): how far their courtyards
+# overlap, that they touch, or how far apart they are, in mm.
+drc-detail-courtyard-overlap = { $a } and { $b } overlap by { $depth } mm
+drc-detail-courtyard-touch = { $a } and { $b } touch, needs { $required } mm apart
+drc-detail-courtyard-gap = { $a } and { $b } are { $measured } mm apart, needs { $required } mm
 # The net cell of a finding on an object of no net.
 drc-detail-no-net = No net
 

@@ -25,6 +25,7 @@ fn row(index: usize, kind: ViolationKind, rule: &str, waiver: Option<&str>) -> D
         severity: Some(Severity::Error),
         objects: 2,
         waiver: waiver.map(str::to_string),
+        courtyard: None,
     }
 }
 

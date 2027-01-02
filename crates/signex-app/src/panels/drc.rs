@@ -44,6 +44,18 @@ pub struct DrcRow {
     pub objects: usize,
     /// The note of its waiver, when the board waives it.
     pub waiver: Option<String>,
+    /// A courtyard finding's two parts and overlap (#4116), as
+    /// `signex_drc::courtyard_pair` measures them; `None` for any other.
+    pub courtyard: Option<CourtyardParts>,
+}
+
+/// The two parts of a courtyard row and how far their courtyards overlap,
+/// in mm text (`0.000` when they touch or for a gap).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CourtyardParts {
+    pub a: String,
+    pub b: String,
+    pub overlap_mm: String,
 }
 
 /// What the panel shows of the active board's last check.
@@ -206,12 +218,15 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         // #3201: a pocket's findings have no measure.
         ViolationKind::PocketOverlap => t!(i18n, ids::DRC_DETAIL_POCKET_OVERLAP),
         ViolationKind::PocketCopper => t!(i18n, ids::DRC_DETAIL_POCKET_COPPER),
+        // #4116: the two parts, and how far they overlap.
+        ViolationKind::CourtyardOverlap => {
+            (row.courtyard.as_ref()).map_or_else(&gap, |pair| courtyard_text(i18n, row, pair))
+        }
         ViolationKind::HoleToHole
         | ViolationKind::EdgeClearance
         | ViolationKind::ViaInPad
         | ViolationKind::SilkToPad
         | ViolationKind::SilkToSilk
-        | ViolationKind::CourtyardOverlap
         | ViolationKind::BodyClearance => gap(),
         // #2939: how tall the part is.
         ViolationKind::ComponentHeight => t!(
@@ -261,6 +276,28 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
     };
     let place = t!(i18n, ids::DRC_LOCATION, "x" => row.x_mm.clone(), "y" => row.y_mm.clone());
     (kind, detail, place)
+}
+
+/// A courtyard row's detail: `U1 and U2 overlap by 0.500 mm`, or that they
+/// touch, or how far apart they are, against the rule's minimum.
+fn courtyard_text(i18n: &I18n, row: &DrcRow, pair: &CourtyardParts) -> Localized {
+    let (a, b) = (pair.a.clone(), pair.b.clone());
+    if !is_zero_mm(&row.measured_mm) {
+        return t!(
+            i18n, ids::DRC_DETAIL_COURTYARD_GAP, "a" => a, "b" => b,
+            "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
+        );
+    }
+    if is_zero_mm(&pair.overlap_mm) {
+        return t!(
+            i18n, ids::DRC_DETAIL_COURTYARD_TOUCH, "a" => a, "b" => b,
+            "required" => row.required_mm.clone()
+        );
+    }
+    t!(
+        i18n, ids::DRC_DETAIL_COURTYARD_OVERLAP, "a" => a, "b" => b,
+        "depth" => pair.overlap_mm.clone()
+    )
 }
 
 /// The Kind cell of a row.
@@ -455,6 +492,7 @@ mod tests {
             severity: None,
             objects: 0,
             waiver: None,
+            courtyard: None,
         };
         let text = |kind, over| {
             let (kind, detail, _) = row_text(&i18n, &row(kind, over));
@@ -508,6 +546,7 @@ mod tests {
             severity: None,
             objects: 1,
             waiver: None,
+            courtyard: None,
         };
         let text = |measured: &str| {
             let (kind, detail, _) = row_text(&i18n, &row(measured));
@@ -521,6 +560,58 @@ mod tests {
         assert_eq!(
             text("0.000"),
             "Part outside board | Crosses the board outline"
+        );
+    }
+
+    /// #4116: a courtyard row names its two parts and how far they overlap,
+    /// that they touch, or how far apart they are; without the parts it
+    /// reads as a plain gap.
+    #[test]
+    fn a_courtyard_row_names_its_parts_and_the_overlap() {
+        let i18n = I18n::en_us();
+        let row = |measured: &str, overlap: Option<&str>| DrcRow {
+            index: 0,
+            kind: ViolationKind::CourtyardOverlap,
+            a: String::new(),
+            b: String::new(),
+            measured_mm: measured.into(),
+            required_mm: "0.250".into(),
+            over_maximum: false,
+            x_mm: "0".into(),
+            y_mm: "0".into(),
+            layer: None,
+            layers: Vec::new(),
+            key: String::new(),
+            rule: String::new(),
+            severity: None,
+            objects: 2,
+            waiver: None,
+            courtyard: overlap.map(|overlap| CourtyardParts {
+                a: "C1".into(),
+                b: "C2".into(),
+                overlap_mm: overlap.into(),
+            }),
+        };
+        let text = |measured: &str, overlap: Option<&str>| {
+            let (kind, detail, _) = row_text(&i18n, &row(measured, overlap));
+            format!("{} | {}", kind.into_string(), detail.into_string())
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(
+            text("0.000", Some("0.500")),
+            "Courtyard overlap | C1 and C2 overlap by 0.500 mm"
+        );
+        assert_eq!(
+            text("0.000", Some("0.000")),
+            "Courtyard overlap | C1 and C2 touch, needs 0.250 mm apart"
+        );
+        assert_eq!(
+            text("0.100", Some("0.000")),
+            "Courtyard overlap | C1 and C2 are 0.100 mm apart, needs 0.250 mm"
+        );
+        assert_eq!(
+            text("0.000", None),
+            "Courtyard overlap | Touching or overlapping, needs 0.250 mm apart"
         );
     }
 
@@ -551,6 +642,7 @@ mod tests {
                     severity: None,
                     objects: 0,
                     waiver: None,
+                    courtyard: None,
                 }],
                 ..DrcPanel::default()
             });
