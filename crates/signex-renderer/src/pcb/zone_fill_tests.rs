@@ -64,8 +64,8 @@ fn a_pour_draws_its_fill_with_the_clearance_cut_and_strokes_its_outline() {
     assert_eq!(copper.len(), 1, "one fill piece");
     assert_eq!(copper[0].holes.len(), 1, "cut around the pad");
     assert!(copper[0].stroke_color.is_none());
-    // 10 x 10 less the pad grown by 0.5 mm (2 x 2 with round corners).
-    let cut = 4.0 - (4.0 - std::f32::consts::PI) * 0.25;
+    // 10 x 10 less the pad grown by 0.5 mm (2 x 2 with square corners, #4556).
+    let cut = 4.0;
     let area = fill_area(copper[0]);
     assert!((area - (100.0 - cut)).abs() < 0.05, "{area}");
 
