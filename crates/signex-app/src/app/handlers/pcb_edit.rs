@@ -12,6 +12,7 @@ use signex_renderer::pcb::PcbSnapshot;
 
 use crate::app::Signex;
 use crate::app::document_lease::step_kind;
+use crate::app::state::StepLease;
 use crate::app::state::pcb_edit::{BoardEditError, CheckedStep};
 use crate::extension::EditKind;
 
@@ -151,16 +152,9 @@ fn step_board_history(app: &mut Signex, path: &Path, undo: bool) -> bool {
 }
 
 fn step_board_once(app: &mut Signex, path: &Path, undo: bool) -> bool {
-    if app.refuse_if_leased(path, step_kind(undo)).is_some() {
-        return false;
-    }
+    let held = app.refuse_if_leased(path, step_kind(undo)).is_some();
     let before = app.drc_waiver_step_start(path);
-    let result = if undo {
-        app.document_state.undo_board(path)
-    } else {
-        app.document_state.redo_board(path)
-    };
-    match result {
+    match (app.document_state).take_board_step(path, undo, StepLease::of(!held)) {
         Ok(true) => {
             app.carry_drc_over_waiver_step(path, before);
             app.drop_pcb_footprint_draft_of(path);

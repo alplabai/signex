@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{Translatable, ids};
 
 use crate::app::Signex;
-use crate::app::state::document_kinds::recorded_members;
 use crate::extension::{EditKind, EditRequest};
 
 impl Signex {
@@ -183,10 +182,8 @@ impl Signex {
         if self.extensions.is_empty() {
             return None;
         }
-        let mut paths: Vec<PathBuf> = self.document_state.active_path.iter().cloned().collect();
-        if let Some(recorded) = self.document_state.undo_groups.get(&group) {
-            paths.extend(recorded_members(recorded));
-        }
+        let in_view = self.document_state.active_path.as_deref();
+        let paths = (self.document_state).documents_of_group_step(in_view, group);
         self.refuse_if_any_leased(&paths, step_kind(undo))
     }
 }

@@ -1,7 +1,6 @@
 //! A block diagram: held by its slice (`app/block_diagram`), which keeps the
 //! editor of a tab closed dirty.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,7 +29,6 @@ use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
-use crate::library::state::{EditorAddress, RowEditorView};
 
 pub(super) struct BlockDiagramKind;
 
@@ -375,7 +373,6 @@ impl KeptRevisions for BlockDiagramKind {
     fn restore(
         &self,
         docs: &mut DocumentState,
-        _views: &mut HashMap<EditorAddress, RowEditorView>,
         key: &DocumentKey,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {

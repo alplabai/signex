@@ -417,14 +417,11 @@ fn notebook_at_path(app: &Signex, path: &Path) -> Option<ProjectId> {
 }
 
 fn sync_notebook_path(app: &mut Signex, id: ProjectId) -> Option<PathBuf> {
-    let now = app.notebook_path_of(id)?;
-    let tab = app.document_state.notebooks.get_mut(&id)?;
-    if tab.path != now {
-        let old = std::mem::replace(&mut tab.path, now.clone());
-        app.document_state.rekey_document_dirty(&old, &now);
-        if let Some(idx) = app.notebook_tab_index(id) {
-            app.document_state.tabs[idx].path = now.clone();
-        }
+    let now = app.document_state.follow_notebook_folder(id)?;
+    if now.has_moved
+        && let Some(idx) = app.notebook_tab_index(id)
+    {
+        app.document_state.tabs[idx].path = now.path.clone();
     }
-    Some(now)
+    Some(now.path)
 }

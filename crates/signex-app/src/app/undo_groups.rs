@@ -26,6 +26,7 @@ use signex_i18n::RenderTranslatable;
 use crate::app::agent::as_step_events;
 use crate::app::core::undo_groups::file_names;
 pub use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
+use crate::app::state::StepLease;
 use crate::app::state::document_kinds::{GroupMove, SteppedMembers, group_steppers};
 use crate::app::state::undo_group_step::MixedGroupRefusal;
 
@@ -118,11 +119,10 @@ impl Signex {
         group: signex_engine::UndoGroupId,
         undo: bool,
     ) -> bool {
-        if self.refuse_if_group_leased(group, undo).is_some() {
-            return false;
-        }
+        let held = self.refuse_if_group_leased(group, undo).is_some();
         let step = GroupMove { group, undo };
-        let plan = match self.document_state.plan_mixed_group(step) {
+        let plan = (self.document_state).plan_mixed_group(step, StepLease::of(!held));
+        let plan = match plan {
             Ok(plan) => plan,
             Err(refusal) => {
                 log_mixed_refusal(refusal, undo);
@@ -198,7 +198,8 @@ fn log_mixed_refusal(refusal: MixedGroupRefusal, undo: bool) {
         MixedGroupRefusal::OutOfReach(line) => {
             crate::diagnostics::log_warning(line.render_en_us());
         }
-        MixedGroupRefusal::NothingToStep => {}
+        // The lease hook's own line is in Messages.
+        MixedGroupRefusal::Held | MixedGroupRefusal::NothingToStep => {}
     }
 }
 

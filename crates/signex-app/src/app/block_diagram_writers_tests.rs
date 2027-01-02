@@ -30,7 +30,8 @@ const HISTORY: &str = "app/handlers/document_files/history.rs";
 #[rustfmt::skip]
 const WRITERS: &[(&str, &str, Cover)] = &[
     (EDIT, "edit_block_diagram", Asked(EDIT, "edit_block_diagram")),
-    (EDIT, "try_step_block_diagram", Asked(EDIT, "try_step_block_diagram")),
+    ("app/state/step_lease.rs", "take_block_diagram_step",
+        Asked(EDIT, "try_step_block_diagram")),
     ("app/block_diagram/review.rs", "apply_review",
         Asked("app/block_diagram/review.rs", "apply_review")),
     ("app/block_diagram_sync/tab_merge.rs", "merge_into_tab",

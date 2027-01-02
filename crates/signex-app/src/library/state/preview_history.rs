@@ -15,7 +15,6 @@ use signex_engine::{
 use signex_history::History;
 use signex_library::ComponentRow;
 
-use super::preview::PinMapInlineState;
 use super::{RowDraft, RowEditor, RowEditorMut};
 
 /// Depth cap of the undo and redo stacks.
@@ -226,84 +225,85 @@ impl RowDraft {
         crate::library::preview_rebase::rebase_onto_cascade(&mut self.row, stored);
         self.history.rebase_onto_cascade(stored);
     }
-}
 
-impl RowEditor<'_> {
-    /// Whether Undo has something to do: an edit, or half-typed text to drop.
-    pub fn can_undo_step(&self) -> bool {
-        self.draft.history.can_undo() || !self.gui.params_edit_buf.is_empty()
+    /// `(can_undo, can_redo)`. `has_typed_text`: the row's view holds
+    /// half-typed text. Undo drops that first; Redo waits for it.
+    pub(crate) fn steps(&self, has_typed_text: bool) -> (bool, bool) {
+        (
+            self.history.can_undo() || has_typed_text,
+            self.history.can_redo() && !has_typed_text,
+        )
     }
 
-    /// Whether Redo has something to do: never with half-typed text.
-    pub fn can_redo_step(&self) -> bool {
-        self.draft.history.can_redo() && self.gui.params_edit_buf.is_empty()
-    }
-}
-
-impl RowEditorMut<'_> {
-    fn clear_edit_buffers(&mut self) {
-        let gui = &mut *self.gui;
-        gui.params_edit_buf.clear();
-        gui.params_prefix.clear();
-        gui.params_slot.clear();
-        gui.params_error.clear();
-        gui.params_note.clear();
-        gui.pin_map_state = PinMapInlineState::default();
-    }
-
-    /// Undo or redo one edit. `false` when there is nothing to step to.
-    /// Versions, pins and the base revision stay the current row's: only the
-    /// edits move.
-    pub fn step_history(&mut self, undo: bool) -> bool {
+    /// Undo or redo one edit; `has_typed_text` as in [`Self::steps`].
+    /// `false` when there is nothing to step to; else the view drops what is
+    /// typed into it. Versions, pins and the base revision stay the current
+    /// row's: only the edits move.
+    pub(crate) fn step(&mut self, undo: bool, has_typed_text: bool) -> bool {
         // Half-typed text is not an edit yet: an undo only drops it, and a
         // redo (which re-applies an undone step) leaves it alone.
-        if !self.gui.params_edit_buf.is_empty() {
-            if !undo {
-                return false;
+        if has_typed_text {
+            if undo {
+                self.note_edit();
             }
-            self.clear_edit_buffers();
-            self.draft.note_edit();
-            return true;
+            return undo;
         }
-        let draft = &mut *self.draft;
-        let Some(mut target) = draft.history.step(draft.row.clone(), undo) else {
+        let Some(mut target) = self.history.step(self.row.clone(), undo) else {
             return false;
         };
-        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &draft.row);
-        draft.row = target;
-        // The buffers hold state set against the row that was just replaced.
-        // `params_edit_buf` is empty here (the branch above returned), so what
-        // this clears is the rest: a picked SI prefix and slot with no typed
-        // number (a later commit would scale by that prefix), the field
-        // errors and notes, and an open pin-map override edit (its Save
-        // would apply the buffered pad to the stepped row). Pinned by
-        // `a_step_closes_an_open_override_edit_and_forgets_a_picked_prefix`.
-        self.clear_edit_buffers();
-        self.draft.note_edit();
-        self.draft.sync_dirty();
+        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &self.row);
+        self.row = target;
+        self.note_edit();
+        self.sync_dirty();
         true
     }
 
     /// Put the row back to the state it held at `revision` (#3894), as one
     /// undo step: as on a step, versions, pins and the base revision stay
-    /// the current row's. `Ok(false)` when it still holds it. Half-typed
-    /// text is the caller's to refuse first: this drops it.
-    pub fn restore_revision(&mut self, revision: u64) -> Result<bool, RevisionDropped> {
-        let Some(mut target) = self.draft.history.state_at(revision)? else {
+    /// the current row's. `Ok(false)` when it still holds it; else the view
+    /// drops what is typed into it, which the caller refuses first.
+    pub(crate) fn restore_revision(&mut self, revision: u64) -> Result<bool, RevisionDropped> {
+        let Some(mut target) = self.history.state_at(revision)? else {
             return Ok(false);
         };
-        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &self.draft.row);
-        if target == self.draft.row {
+        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &self.row);
+        if target == self.row {
             return Ok(false);
         }
-        let before = std::mem::replace(&mut self.draft.row, target);
-        self.draft.history.record(before);
-        // The buffers hold state set against the row that was replaced.
-        self.clear_edit_buffers();
-        self.draft.note_edit();
-        self.draft.sync_dirty();
-        self.draft.prune_staged_datasheets();
+        let before = std::mem::replace(&mut self.row, target);
+        self.history.record(before);
+        self.note_edit();
+        self.sync_dirty();
+        self.prune_staged_datasheets();
         Ok(true)
+    }
+}
+
+impl RowEditor<'_> {
+    /// Whether Undo has something to do: an edit, or half-typed text to drop.
+    pub fn can_undo_step(&self) -> bool {
+        self.draft.steps(self.gui.has_typed_text()).0
+    }
+
+    /// Whether Redo has something to do: never with half-typed text.
+    pub fn can_redo_step(&self) -> bool {
+        self.draft.steps(self.gui.has_typed_text()).1
+    }
+}
+
+impl RowEditorMut<'_> {
+    /// Undo or redo one edit ([`RowDraft::step`]). `false` when there is
+    /// nothing to step to.
+    pub fn step_history(&mut self, undo: bool) -> bool {
+        let has_stepped = self.draft.step(undo, self.gui.has_typed_text());
+        if has_stepped {
+            // Besides typed text this drops a picked SI prefix and slot with
+            // no typed number (a later commit would scale by that prefix),
+            // the field errors and notes, and an open pin-map override edit
+            // (its Save would apply the buffered pad to the stepped row).
+            self.gui.clear_edit_buffers();
+        }
+        has_stepped
     }
 }
 
@@ -316,7 +316,7 @@ mod tests {
     use crate::library::component_preview::apply_inline_edit;
     use crate::library::component_preview::test_row;
     use crate::library::messages::EditorMsg;
-    use crate::library::state::ComponentPreviewState;
+    use crate::library::state::{ComponentPreviewState, PinMapInlineState};
 
     fn preview() -> ComponentPreviewState {
         ComponentPreviewState::from_row(test_row())

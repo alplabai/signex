@@ -6,11 +6,13 @@ use anyhow::{Context, Result};
 use signex_commands::admission::Subject;
 
 use super::super::super::*;
+use super::save_start::may_save_start;
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
+use crate::app::state::save_order;
 
 /// Messages trims an entry to this many bytes.
 const MESSAGES_ENTRY_BYTES: usize = 160;
@@ -404,8 +406,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
 /// file runs: asked before a Save As dialog could open for a path that is
 /// only missing because it is being renamed.
 pub(crate) fn refuse_tab_save(app: &Signex, path: &std::path::Path) -> Result<()> {
-    app.refuse_save_while_path_op(path)?;
-    app.refuse_save_while_restoring(path)
+    may_save_start(app, path, save_order::ASKED, None)
 }
 
 /// Ctrl+S on the tab at `path` of a kind with no save of its own: the active
@@ -549,8 +550,7 @@ fn begin_document_path_save(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> Result<iced::Task<Message>> {
-    app.refuse_save_while_path_op(path)?;
-    app.refuse_save_while_restoring(path)?;
+    may_save_start(app, path, save_order::ASKED, None)?;
     let Some(kind) = document_kind_at(app, path) else {
         return Err(not_saved_by_path());
     };

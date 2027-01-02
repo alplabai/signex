@@ -5,7 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::{NotebookFileError, NotebookLoad};
+use signex_notebook::{
+    DesignIndex, NotebookFileError, NotebookLoad, references, resolve_references,
+};
 
 use super::{DocumentState, ProjectId};
 use crate::persist::{ContentHash, DocumentSaveJob, QueuedAfter, SeenVersion};
@@ -41,7 +43,47 @@ pub(crate) enum HeldPage {
     Report,
 }
 
+/// Where a held notebook's file is now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NotebookPlace {
+    pub(crate) path: PathBuf,
+    /// Its project folder moved since the notebook last had its path.
+    pub(crate) has_moved: bool,
+}
+
 impl DocumentState {
+    /// Follow a project folder that moved: `id`'s notebook and its dirty
+    /// mark take the path the project puts it at now, so a save never writes
+    /// into the old folder. `None` when the project or the notebook is
+    /// closed.
+    pub(crate) fn follow_notebook_folder(&mut self, id: ProjectId) -> Option<NotebookPlace> {
+        let path = self.notebook_path_of(id)?;
+        let doc = self.notebooks.get_mut(&id)?;
+        let has_moved = doc.path != path;
+        if has_moved {
+            let old = std::mem::replace(&mut doc.path, path.clone());
+            self.rekey_document_dirty(&old, &path);
+        }
+        Some(NotebookPlace { path, has_moved })
+    }
+
+    /// Before a save, the header of `id`'s notebook keeps the id of every
+    /// reference found in `design`, the project's last notebook read
+    /// (mockup row 196). With no design read, nothing changes.
+    pub(crate) fn store_notebook_reference_ids(&mut self, id: ProjectId, design: &DesignIndex) {
+        if design.parts().is_empty() && design.nets().is_empty() {
+            return;
+        }
+        let Some(doc) = self.notebooks.get_mut(&id) else {
+            return;
+        };
+        let (Some(body), Some(file)) = (&doc.body, &mut doc.file) else {
+            return;
+        };
+        let report = resolve_references(&references(body), &file.header, design);
+        let _changed = report.store_ids(&mut file.header);
+    }
+
     /// The save of `id`'s notebook to `path`, or why there is none: one save
     /// runs at a time, and a file a newer Signex wrote is refused. It expects
     /// the file as it was read or saved; the first save of a new notebook

@@ -677,10 +677,7 @@ fn load_or_activate_project(
     // A parameter named `pi` (#2684) and a setting this build cannot read
     // (#4210) keep their values and are said once.
     crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
-    // A project an older build wrote has no id yet: it gets one now and
-    // the next save writes it (#2172). Not an edit, so not dirty.
-    data.document_id
-        .get_or_insert_with(signex_types::document_id::DocumentId::new);
+    crate::app::state::give_read_project_an_id(&mut data);
     let id = app.document_state.mint_project_id();
     // Auto-mount every library referenced by `Project::libraries`
     // so the project tree picks them up before the panel rebuild

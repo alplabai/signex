@@ -18,7 +18,8 @@ use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::version_queue::OnMerge;
-use crate::app::handlers::document_files::CommitRequest;
+use crate::app::handlers::document_files::{CommitRequest, may_save_start};
+use crate::app::state::{PrimitiveAsk, PrimitiveStart, save_order};
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
 };
@@ -432,18 +433,10 @@ fn save_primitive_tab_asked(
     agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
     app.refuse_save_while_restoring(path)?;
-    if app.document_state.document_saves.is_saving(path) {
-        let Some(asker) = app.primitive_save_generation(path) else {
-            anyhow::bail!(
-                "no open editor backs {}; close the tab and reopen it",
-                path.display()
-            );
-        };
-        if app.document_state.document_saves.queue_follow_up_asked(
-            path.to_path_buf(),
-            asker,
-            agent_asked,
-        ) {
+    let ask = PrimitiveAsk::Save { agent_asked };
+    let start = (app.document_state).plan_primitive_save(path, ask)?;
+    if let PrimitiveStart::AfterTheRunning { is_news } = start {
+        if is_news {
             crate::diagnostics::log_info(format!(
                 "[save] {} is still being written; it saves again when that write finishes",
                 path.display()
@@ -460,12 +453,7 @@ fn save_primitive_tab_replacing(
     origin: SaveAsOrigin,
 ) -> anyhow::Result<Task<Message>> {
     app.refuse_save_while_restoring(path)?;
-    if app.document_state.document_saves.is_saving(path) {
-        anyhow::bail!(
-            "{}: a save is still running; try again once it finishes",
-            path.display()
-        );
-    }
+    (app.document_state).plan_primitive_save(path, PrimitiveAsk::SaveAs)?;
     app.begin_primitive_save(
         path,
         ContainerWrite::Replace,
@@ -532,15 +520,10 @@ fn prepare_primitive_save(
     asked_by: &Subject,
     stamp: Option<Admitted>,
 ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
-    // A rename or delete still moving this file would recreate it (#859).
-    app.refuse_while_path_op(path, "saved")?;
-    app.refuse_save_while_restoring(path)?;
-    // A write into a project whose folder is being renamed races the
-    // move: it can land in the old folder before the re-key and never
+    // A rename or delete still moving this file would recreate it (#859); a
+    // write into a folder being renamed can land in the old one and never
     // reach the new one.
-    app.refuse_while_project_moves(path, "save")?;
-    // A checkout still running would be raced by the write.
-    app.refuse_during_branch_switch(path)?;
+    may_save_start(app, path, save_order::PRIMITIVE, None)?;
     // The editors write the container file themselves, bypassing the
     // adapter, so the read-only mount is enforced here (#329). A library on
     // a server keeps no container files: a save aimed into its folder would
@@ -685,17 +668,7 @@ fn snapshot_primitive(
 }
 
 fn primitive_save_generation(app: &Signex, path: &std::path::Path) -> Option<u64> {
-    let document = &app.document_state;
-    document
-        .symbol_editors
-        .get(path)
-        .map(|editor| editor.draft.save_generation)
-        .or_else(|| {
-            document
-                .footprint_editors
-                .get(path)
-                .map(|editor| editor.draft.save_generation)
-        })
+    app.document_state.primitive_save_generation(path)
 }
 
 fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Message> {

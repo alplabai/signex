@@ -69,7 +69,7 @@ pub(crate) fn library_key(projects: &[LoadedProject], path: &Path) -> Option<Sto
     if let Some(project) = project_owning(projects, path) {
         // A project opened as `../board/x.snxprj` keeps the `..` in its folder.
         let dir = normalize_clamped(project.dir());
-        return super::dispatch::library::key_in_project(&dir, path);
+        return super::state::key_in_project(&dir, path);
     }
     let path = normalize_clamped(path);
     if path.is_relative() && !path.has_root() {

@@ -84,7 +84,7 @@ fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
 
 #[test]
 fn commit_now_while_the_folder_is_being_bound_says_the_changes_stay_saved() {
-    let binding = super::super::save_admission::NotLetIn::Binding.reason();
+    let binding = crate::app::state::NotLetIn::Binding.reason();
     let caught = OwnLines::begin();
     let mut f = uncommitted();
     let file = f.file.clone();

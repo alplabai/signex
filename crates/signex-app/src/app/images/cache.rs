@@ -135,14 +135,12 @@ impl ImageCache {
 }
 
 impl Signex {
-    /// The folder a sheet's image paths are relative to: its project's, or
-    /// for a sheet in no project, its own.
+    /// See [`crate::app::DocumentState::image_root`].
     pub(crate) fn image_root(&self, sheet: &Path) -> PathBuf {
-        root_in(self.document_state.document_project(sheet), sheet)
+        self.document_state.image_root(sheet)
     }
 
-    /// [`Self::image_root`] of every open sheet, from one read of the
-    /// ownership index: a read per sheet made a scan O(sheets²) (#3749).
+    /// See [`crate::app::DocumentState::image_roots`].
     pub(crate) fn image_roots(&self) -> HashMap<PathBuf, PathBuf> {
         image_roots(self)
     }
@@ -181,16 +179,7 @@ impl Signex {
 }
 
 fn image_roots(app: &Signex) -> HashMap<PathBuf, PathBuf> {
-    let docs = &app.document_state;
-    let index = docs.ownership_index();
-    (docs.engines.keys())
-        .map(|path| {
-            (
-                path.clone(),
-                root_in(index.owner(&docs.projects, path), path),
-            )
-        })
-        .collect()
+    app.document_state.image_roots()
 }
 
 fn request_image_loads(app: &mut Signex) -> Task<Message> {
@@ -407,12 +396,4 @@ fn picture_undecodable(app: &mut Signex, key: ImageKey, sheet: &Path, error: &st
         t!(i18n, ids::IMAGES_UNDECODABLE, "sheet" => name, "file" => key.file, "error" => error)
             .into_string(),
     );
-}
-
-/// The folder `sheet`'s image paths are relative to, `project` owning it.
-fn root_in(project: Option<&crate::app::state::LoadedProject>, sheet: &Path) -> PathBuf {
-    match project {
-        Some(project) => project.dir().to_path_buf(),
-        None => sheet.parent().map(Path::to_path_buf).unwrap_or_default(),
-    }
 }

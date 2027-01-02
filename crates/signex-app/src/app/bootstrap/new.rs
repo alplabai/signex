@@ -2,6 +2,7 @@
 
 use super::super::*;
 
+use super::first_run_tour::first_run_tour_boot;
 use super::main_window::main_window_settings;
 use crate::app::core::ports::admission::Admission;
 use crate::canvas::CanvasSlot;
@@ -559,7 +560,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
-                waiting_file_writes: Vec::new(),
+                waiting_file_writes: Default::default(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -747,6 +748,7 @@ impl Signex {
                 notebooks: std::collections::HashMap::new(),
                 generated_reports: std::collections::HashMap::new(),
                 output_jobs: Default::default(),
+                output_job_saves: Default::default(),
                 image_copies: Vec::new(),
                 pasted_pictures: Vec::new(),
                 save_as_landed_copies: Vec::new(),
@@ -1176,26 +1178,6 @@ pub(crate) fn desktop_admission() -> (Admission, signex_io::ActorId) {
 /// here holds (ADR-0008 D6).
 pub(super) fn standalone_member() -> (signex_commands::admission::Membership, signex_io::ActorId) {
     signex_commands::admission::unrestricted()
-}
-
-/// Whether this launch shows the first-run tour card, and the write that
-/// makes it the only launch that does: the card is shown once, so the pref is
-/// set as soon as it opens, even if the user never closes it (#1994).
-pub(in crate::app) fn first_run_tour_boot(
-    prefs: Option<&serde_json::Value>,
-) -> (bool, iced::Task<Message>) {
-    if crate::fonts::read_first_run_tour_dismissed_from(prefs) {
-        return (false, iced::Task::none());
-    }
-    // Built when the runtime runs the task, not here: the write takes a slot
-    // of the in-flight preference-write count when it is made, and a boot that
-    // only builds the app must not leave that count raised.
-    (
-        true,
-        // `Task::done` reports zero units in the fork; `future` reports one.
-        iced::Task::future(std::future::ready(()))
-            .then(|()| crate::app::dispatch::dismiss_first_run_tour_task()),
-    )
 }
 
 #[cfg(test)]

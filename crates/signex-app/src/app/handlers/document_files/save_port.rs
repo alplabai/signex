@@ -28,7 +28,7 @@ use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::run_effect;
 use crate::app::state::document_kinds::{document_kind_at, not_saved_by_path, waiting_save_of};
 use crate::app::state::{AdmittedSave, SavePlan};
-pub(crate) use crate::app::state::{SavePlace, UnboundSave};
+pub(crate) use crate::app::state::{SavePlace, UnboundSave, no_store};
 use crate::app::{FileMsg, Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::io_ports::TimeLimit;
@@ -186,11 +186,6 @@ impl Signex {
     }
 }
 
-/// Why a shell that installed no ports saves nothing.
-pub(super) fn no_store() -> anyhow::Error {
-    anyhow::anyhow!("nothing was written: no document store is installed")
-}
-
 fn store_route(
     app: &mut Signex,
     path: &Path,
@@ -239,42 +234,13 @@ impl StoreSave {
     }
 }
 
-/// The stamp under which `asked_by` replaces the open document's file at
-/// `path` with other content. Refused while it is not known what the write
-/// would replace or whether it may write.
+/// [`DocumentState::admit_replace`](crate::app::state::DocumentState::admit_replace)
+/// of a write that runs through the installed ports.
 pub(super) fn admit_replace(app: &Signex, path: &Path, asked_by: Subject) -> Result<StoreSave> {
     let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    let place = app.document_state.save_place(path, None);
-    let binds = &app.agent.journal_binds_running;
-    anyhow::ensure!(
-        !(place.project).is_some_and(|project| binds.contains(&project)),
-        "its project folder is still being bound; try again in a moment"
-    );
-    let lost = (app.document_state.document_saves).lost_store_write(path);
-    anyhow::ensure!(
-        lost.is_none(),
-        "its last write was not answered, so what its file holds is not known; save it first, \
-         then restore"
-    );
-    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact)
-}
-
-/// The stamp of `asked_by`'s write of `path`, a file no open document's save
-/// writes; `None` while its project's folder is being bound.
-pub(super) fn file_write_stamp(
-    app: &Signex,
-    path: &Path,
-    asked_by: &Subject,
-) -> Result<Option<StoreSave>> {
-    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    let place = app.document_state.save_place(path, None);
-    let is_binding =
-        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
-    if is_binding {
-        return Ok(None);
-    }
-    let asked_by = asked_by.clone();
-    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact).map(Some)
+    let is_binding = |project| app.agent.journal_binds_running.contains(&project);
+    let save = (app.document_state).admit_replace(path, asked_by, is_binding)?;
+    Ok(StoreSave::new(ports, save))
 }
 
 /// [`DocumentState::admit_save`](crate::app::state::DocumentState::admit_save)

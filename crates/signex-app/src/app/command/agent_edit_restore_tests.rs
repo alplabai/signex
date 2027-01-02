@@ -183,9 +183,8 @@ fn a_restore_across_sheets_is_one_step_undo_reverses_on_both() {
 
 /// A library document is put back through its own history.
 fn restored(app: &mut Signex, key: &DocumentKey, revision: u64) -> bool {
-    let docs = &mut app.document_state;
-    let views = &mut app.library.editors;
-    docs.restore_library_revision(key, views, revision)
+    (app.document_state)
+        .restore_library_revision(key, revision)
         .expect("open")
         .expect("kept")
 }

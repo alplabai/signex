@@ -574,12 +574,7 @@ fn library_under_project_folder(app: &Signex, idx: usize) -> Option<PathBuf> {
 }
 
 fn path_is_in_moving_project(app: &Signex, path: &Path) -> bool {
-    let ds = &app.document_state;
-    !ds.project_folder_renames.is_empty()
-        && ds.projects.iter().any(|p| {
-            ds.project_folder_renames.contains(&p.id)
-                && crate::app::state::scope::path_is_under(path, p.dir(), p.case_fold)
-        })
+    app.document_state.is_in_moving_project(path)
 }
 
 fn begin_project_write(app: &mut Signex, target: &Path) {
@@ -593,21 +588,28 @@ fn end_project_write(app: &mut Signex, target: &Path) {
     }
 }
 
-fn refuse_while_project_moves(app: &Signex, path: &Path, what: &str) -> anyhow::Result<()> {
+/// The folder a finished rename moved away from `path`, for the core to
+/// decide on: the one place that looks at the disk for it. While a rename
+/// still runs that is the answer, and nothing is looked at.
+pub(crate) fn folder_moved_away<'app>(
+    app: &'app Signex,
+    path: &Path,
+) -> Option<&'app crate::app::state::MovedProjectDir> {
     if app.path_is_in_moving_project(path) {
-        anyhow::bail!(
-            "Cannot {what} {} while its project folder is being renamed. Try again once the rename has finished.",
-            path.display()
-        );
+        return None;
     }
     if let Some(moved) = app.moved_project_dir_holding(path) {
-        anyhow::bail!(
-            "Cannot {what} {}: its project folder was renamed to {}. Choose the location again.",
-            path.display(),
-            moved.new.display()
-        );
+        return Some(moved);
     }
-    Ok(())
+    None
+}
+
+fn refuse_while_project_moves(app: &Signex, path: &Path, what: &str) -> anyhow::Result<()> {
+    let moved_away = folder_moved_away(app, path);
+    match app.document_state.folder_moves(path, moved_away) {
+        Some(moves) => Err(anyhow::anyhow!(moves.line(path, what))),
+        None => Ok(()),
+    }
 }
 
 fn refuse_with_notice_while_project_moves(
@@ -628,18 +630,12 @@ fn moved_project_dir_holding<'app>(
     app: &'app Signex,
     path: &Path,
 ) -> Option<&'app crate::app::state::MovedProjectDir> {
-    use crate::app::state::scope::path_is_under;
     let ds = &app.document_state;
-    ds.moved_project_dirs
-        .iter()
-        .filter(|m| path_is_under(path, &m.old, m.fold))
-        .find(|m| {
-            !ds.projects
-                    .iter()
-                    .any(|p| path_is_under(p.dir(), &m.old, m.fold))
-                    // One stat, cheap enough for the update thread.
-                    && !m.old.is_dir()
-        })
+    ds.moved_project_dirs.iter().find(|m| {
+        ds.is_left_by_rename(m, path)
+            // One stat, cheap enough for the update thread.
+            && !m.old.is_dir()
+    })
 }
 
 fn record_moved_project_dir(

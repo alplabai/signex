@@ -248,11 +248,5 @@ fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
 
 /// Wait `copy` for the next save, unless the same file is already waiting.
 pub(super) fn queue_image_copy(app: &mut Signex, copy: PendingImageCopy) {
-    let copies = &mut app.document_state.image_copies;
-    if !copies
-        .iter()
-        .any(|known| known.writes(&copy.root, &copy.file, &copy.hash))
-    {
-        copies.push(copy);
-    }
+    app.document_state.owe_image_copy(copy);
 }

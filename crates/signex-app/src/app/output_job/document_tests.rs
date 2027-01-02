@@ -124,8 +124,8 @@ fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
     settle(&mut app, run);
     assert_eq!(app.document_state.output_jobs[&job].history.len(), 1);
     assert_eq!(
-        app.output_jobs().saves[&job].again,
-        Some(app.window_subject()),
+        app.document_state.output_job_saves.waits_for(&job),
+        Some(&app.window_subject()),
         "the write after the save carries the record, for the run's person"
     );
     assert_eq!(
@@ -136,7 +136,7 @@ fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
 
     settle(&mut app, saving);
     assert_eq!(read_output_job(&job).unwrap().history.len(), 1);
-    assert!(!app.output_jobs().saves.contains_key(&job));
+    assert!(!app.document_state.has_output_job_save(&job));
     assert!(!app.document_state.is_document_dirty(&job));
 }
 
@@ -157,8 +157,8 @@ fn a_save_asked_during_a_write_waits_for_its_own_write() {
     let waiting = app.wait_for_command(&command, &CommandArgs::default());
     let queued = app.write_output_job_draft(&job, Some(waiting));
     settle(&mut app, queued);
-    let slot = &app.output_jobs().saves[&job];
-    assert_eq!((slot.waiting.len(), slot.queued.len()), (0, 1));
+    let calls = &app.output_jobs().save_calls[&job];
+    assert_eq!((calls.waiting.len(), calls.queued.len()), (0, 1));
 
     // The first write lands; the write after it is not run yet.
     let landed = TaskDriver::new().outputs(running).unwrap();
@@ -166,12 +166,14 @@ fn a_save_asked_during_a_write_waits_for_its_own_write() {
     let follow_up = iced::Task::batch(follow_ups);
     assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
     assert_eq!(
-        app.output_jobs().saves[&job].waiting.len(),
+        app.output_jobs().save_calls[&job].waiting.len(),
         1,
         "still waiting: its changes are not written yet"
     );
     settle(&mut app, follow_up);
-    assert!(!app.output_jobs().saves.contains_key(&job), "answered");
+    let calls = &app.output_jobs().save_calls;
+    assert!(!calls.contains_key(&job), "answered");
+    assert!(!app.document_state.has_output_job_save(&job));
     assert!(read_output_job(&job).unwrap().outputs[0].enabled);
 }
 
@@ -361,7 +363,7 @@ fn a_read_from_before_a_run_record_is_taken_again() {
     // The tab's read is in flight; what it read is `before`.
     let _reading = app.open_output_job_tab(job.clone());
 
-    app.output_jobs_mut().begin_recording(&job);
+    app.document_state.output_job_record_begun(&job);
 
     let write = record_on_disk(&job);
     let recorded = app.update(
@@ -415,7 +417,7 @@ fn a_read_landing_during_a_record_write_is_taken_again_once_the_record_lands() {
     let before = read_output_job_hashed(&job).unwrap();
     // The tab's read is in flight; what it read is `before`.
     let _reading = app.open_output_job_tab(job.clone());
-    app.output_jobs_mut().begin_recording(&job);
+    app.document_state.output_job_record_begun(&job);
 
     let loaded = app.update(
         JobDocMsg::Loaded {

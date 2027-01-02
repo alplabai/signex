@@ -14,10 +14,11 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::save_port::{SaveRoute, SheetSave};
+use super::save_start::may_save_start;
 use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
-use crate::app::state::{DiskCheck, SaveEnd};
+use crate::app::state::{DiskCheck, SaveEnd, save_order};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
 
@@ -368,9 +369,7 @@ fn refuse_while_files_move(
     queued_before: Option<PathOpId>,
 ) -> Result<()> {
     for path in [source, target] {
-        app.refuse_save_while_path_op_before(path, queued_before)?;
-        app.refuse_while_project_moves(path, "save")?;
-        app.refuse_during_branch_switch(path)?;
+        may_save_start(app, path, save_order::SHEET, queued_before)?;
     }
     Ok(())
 }
@@ -657,7 +656,7 @@ fn adopt_saved_copy_id(
             owner,
             old,
             id.as_uuid(),
-            crate::app::document_ids::Follow::Move,
+            crate::app::state::WaiverFollow::Move,
         );
     }
 }

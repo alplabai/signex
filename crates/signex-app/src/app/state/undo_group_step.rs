@@ -12,6 +12,7 @@ use signex_i18n_ids::Translatable;
 
 use super::DocumentState;
 use super::document_kinds::{GroupMove, GroupSteps, MemberPlace, group_steppers};
+use super::step_lease::StepLease;
 use crate::app::undo_groups::{StepDirection, step_sheet_run};
 
 /// The members of a mixed group a step moves, all of them or none.
@@ -24,6 +25,8 @@ pub(crate) struct MixedGroupPlan {
 /// Why a mixed group does not step. Nothing moved.
 #[derive(Debug)]
 pub(crate) enum MixedGroupRefusal {
+    /// The lease hook refused one of its documents (#3076).
+    Held,
     /// These `files` have a later step above the group's; `noun` names it.
     Blocked {
         noun: &'static str,
@@ -49,12 +52,16 @@ pub(crate) struct MixedSheetSteps {
 }
 
 impl DocumentState {
-    /// Which members of the group `step` moves, or why it moves none: a later
-    /// step on any member, then a member out of reach.
+    /// Which members of the group `step` moves, or why it moves none: a held
+    /// document, a later step on any member, then a member out of reach.
     pub(crate) fn plan_mixed_group(
         &self,
         step: GroupMove,
+        lease: StepLease,
     ) -> Result<MixedGroupPlan, MixedGroupRefusal> {
+        if lease.is_held() {
+            return Err(MixedGroupRefusal::Held);
+        }
         let Some(recorded) = self.undo_groups.get(&step.group) else {
             return Err(MixedGroupRefusal::NothingToStep);
         };

@@ -4,7 +4,10 @@
 use std::path::PathBuf;
 
 use signex_notebook::generate::{GenerateStatus, GenerateSummary, GeneratedNotebook};
-use signex_notebook::{NotebookDocument, NotebookLoad};
+use signex_notebook::{
+    DesignIndex, DesignPart, NotebookDocument, NotebookFile, NotebookLoad, Reference,
+};
+use uuid::Uuid;
 
 use super::{HeldPage, PageExpect, PagePlan};
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -55,6 +58,84 @@ fn hold_report(docs: &mut DocumentState, id: ProjectId) -> PathBuf {
     };
     docs.generated_reports.insert(id, report);
     docs.generated_report_path(id).expect("its path")
+}
+
+/// A design holding one part, `R7`.
+fn design() -> DesignIndex {
+    let part = DesignPart {
+        designator: "R7".into(),
+        id: Uuid::from_u128(7),
+        value: String::new(),
+        description: String::new(),
+        footprint: String::new(),
+        sheet: "top.snxsch".into(),
+        fitted_in: Vec::new(),
+        variant_count: 0,
+        pins: Vec::new(),
+    };
+    DesignIndex::new(vec![part], Vec::new())
+}
+
+#[test]
+fn a_save_keeps_the_ids_of_the_references_the_design_holds() {
+    let (mut docs, id, path) = with_notebook();
+    let body = "= Power\n#component(\"R7\") and #component(\"R8\")\n";
+    notebook(&mut docs, id).body = Some(body.into());
+    docs.store_notebook_reference_ids(id, &design());
+
+    let of = |name: &str| Reference::Component(name.into());
+    let file = notebook(&mut docs, id).file.as_ref().expect("its file");
+    assert_eq!(file.header.id_of(&of("R7")), Some(Uuid::from_u128(7)));
+    assert_eq!(file.header.id_of(&of("R8")), None, "not in the design");
+    let plan = docs.plan_notebook_save(id, &path, false).expect("a save");
+    let written = NotebookFile::parse(&plan.text).expect("parses");
+    assert_eq!(written.header.id_of(&of("R7")), Some(Uuid::from_u128(7)));
+}
+
+#[test]
+fn a_save_with_no_design_read_changes_no_stored_id() {
+    let (mut docs, id, _) = with_notebook();
+    let unused = Reference::Component("R9".into());
+    let header = |docs: &mut DocumentState| {
+        let file = notebook(docs, id).file.as_mut().expect("its file");
+        file.header.id_of(&unused)
+    };
+    let file = notebook(&mut docs, id).file.as_mut().expect("its file");
+    file.header.set_id(&unused, Some(Uuid::from_u128(9)));
+
+    docs.store_notebook_reference_ids(id, &DesignIndex::default());
+    assert_eq!(header(&mut docs), Some(Uuid::from_u128(9)), "kept");
+    docs.store_notebook_reference_ids(id, &design());
+    assert_eq!(header(&mut docs), None, "the text no longer names it");
+}
+
+#[test]
+fn a_notebook_follows_its_project_folder_with_its_unsaved_mark() {
+    let (mut docs, id, old) = with_notebook();
+    docs.mark_document_dirty(&old);
+    let place = docs.follow_notebook_folder(id).expect("held");
+    assert!(!place.has_moved);
+    assert_eq!(place.path, old);
+    assert!(docs.is_document_dirty(&old));
+
+    docs.projects[0].path = PathBuf::from("/w/moved/ProjectA.snxprj");
+    let place = docs.follow_notebook_folder(id).expect("held");
+    assert!(place.has_moved);
+    assert_ne!(place.path, old);
+    assert_eq!(docs.notebook_path_of(id).as_ref(), Some(&place.path));
+    assert_eq!(notebook(&mut docs, id).path, place.path);
+    assert!(docs.is_document_dirty(&place.path) && !docs.is_document_dirty(&old));
+}
+
+#[test]
+fn a_closed_notebook_or_project_has_no_place() {
+    let (mut docs, id, _) = with_notebook();
+    let held = docs.notebooks.remove(&id).expect("held");
+    assert_eq!(docs.follow_notebook_folder(id), None, "no notebook");
+
+    docs.notebooks.insert(id, held);
+    docs.projects.clear();
+    assert_eq!(docs.follow_notebook_folder(id), None, "no project");
 }
 
 #[test]

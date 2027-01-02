@@ -32,6 +32,7 @@ mod disk_reload;
 pub(crate) mod disk_watch;
 mod document;
 mod document_close;
+mod document_identity;
 pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
@@ -73,7 +74,9 @@ pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod output_job_saves;
 mod output_jobs;
+pub(crate) mod owed_pictures;
 mod owed_sketch;
 pub(crate) mod ownership_index;
 mod page_saves;
@@ -124,6 +127,7 @@ pub(crate) mod rules_history;
 mod save_all;
 mod save_landing;
 mod save_plan;
+mod save_start;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
@@ -133,6 +137,7 @@ mod sheet_in_view_tests;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
+mod step_lease;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
@@ -148,10 +153,12 @@ pub(crate) mod window_hierarchies;
 mod window_scales;
 mod window_sizes;
 mod window_tab;
+mod write_start;
 
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
+pub(crate) use crate::app::core::output_job_saves::WaitedJobSave;
 pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::CallSteps;
@@ -170,6 +177,7 @@ pub use bom_columns::{
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
+pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -185,6 +193,7 @@ pub use page_saves::PageExpect;
 pub(crate) use page_saves::{HeldPage, PagePlan};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
+pub(crate) use pasted_pictures::AfterPastedRead;
 #[cfg(test)]
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
@@ -209,7 +218,7 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
-pub(crate) use project_steps::ProjectStep;
+pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
@@ -219,11 +228,16 @@ pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
 pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
+pub(crate) use save_start::{Check, SaveStart, save_order};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
+pub(crate) use step_lease::StepLease;
 pub use tab_placements::{TabPlacements, default_placement};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
+pub(crate) use write_start::{
+    FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
+};
 
 pub struct Signex {
     pub ui_state: UiState,
@@ -835,6 +849,8 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, signex_notebook::generate::GeneratedNotebook>,
     /// Export Jobs open as tabs, or closed with unsaved edits (#1299).
     pub output_jobs: std::collections::BTreeMap<PathBuf, signex_types::output_job::OutputJob>,
+    /// The writes of Export Jobs that run, and the saves that wait for them.
+    pub(crate) output_job_saves: crate::app::core::output_job_saves::OutputJobSaves,
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,

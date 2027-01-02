@@ -19,7 +19,7 @@ use signex_types::output_job::{
 };
 
 use super::auto::AutoRuns;
-use super::document::SaveSlots;
+use super::document::SaveCalls;
 use super::pipeline::RunBook;
 use crate::app::{Message, Signex};
 
@@ -76,14 +76,13 @@ pub struct JobTabUi {
 }
 
 /// Everything the Export Job slice keeps outside the documents: the tabs'
-/// view state, the runs, the writes in flight and the automation.
+/// view state, the runs, the calls that wait on a write and the automation.
 #[derive(Default)]
 pub struct OutputJobUi {
     pub tabs: HashMap<PathBuf, JobTabUi>,
     pub runs: RunBook,
-    pub(crate) saves: SaveSlots,
-    /// Run records being added to job files, per job: a save waits for them.
-    pub(crate) recording: HashMap<PathBuf, usize>,
+    /// The calls that wait on the writes of a job.
+    pub(crate) save_calls: HashMap<PathBuf, SaveCalls>,
     pub auto: AutoRuns,
 }
 

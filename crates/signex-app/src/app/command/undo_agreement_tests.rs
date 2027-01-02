@@ -574,7 +574,7 @@ fn the_erc_dialog_buttons_read_the_same_predicate_as_the_menu() {
 /// Rule undo is capped (it was unbounded before #661).
 #[test]
 fn rules_history_keeps_the_newest_hundred_steps() {
-    let mut history = crate::app::state::rules_history::RulesHistory::default();
+    let mut history = crate::app::core::rules_history::RulesHistory::default();
     for _ in 0..101 {
         history.record(None);
     }

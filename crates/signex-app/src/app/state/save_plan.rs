@@ -19,7 +19,6 @@ use super::DocumentState;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::core::unbound_save::UnboundSave;
-use crate::app::path_ops::PathOpId;
 use crate::app::read_only_project::ReadOnlyProjectSave;
 use crate::app::root_binding::folder_key;
 use crate::app::state::ProjectId;
@@ -27,7 +26,7 @@ use crate::library::NewLibraryDefaults;
 use crate::persist::{ContentHash, ProjectWritePlan};
 
 /// The catalog row a save is admitted as.
-const SAVE_DOCUMENT: &str = "save_document";
+pub(super) const SAVE_DOCUMENT: &str = "save_document";
 
 /// What refuses every save of a held board.
 enum BoardSaveRefusal {
@@ -408,15 +407,13 @@ impl DocumentState {
         })
     }
 
-    /// Refuse a save project `project_id` may not have now; a refused save
-    /// writes and creates nothing.
+    /// Refuse a save of project `project_id` that may start now
+    /// (`save_order::PROJECT`) but not write its file or a library it still
+    /// has to create; a refused save writes and creates nothing.
     pub(crate) fn refuse_project_save(&self, project_id: ProjectId) -> Result<()> {
         let project = self
             .project_by_id(project_id)
             .with_context(|| format!("project {project_id:?} is no longer loaded"))?;
-        self.refuse_while_path_op(&project.path, "saved")?;
-        self.refuse_project_while_delete_pending(project_id, "saved")?;
-        self.refuse_during_branch_switch(&project.path)?;
         // Before any pending library is created, so a refused save writes
         // nothing.
         match self.lasting_project_refusal(project_id) {
@@ -458,77 +455,6 @@ impl DocumentState {
             ProjectSaveRefusal::BehindDisk => SaveRefusal::StaleContent,
             ProjectSaveRefusal::NewerFormat(refusal) => newer_format(refusal.source),
         })
-    }
-
-    /// Refuse a save of `path` while a rename or delete of it, or of a
-    /// directory above it, runs; with `queued_before`, only operations
-    /// registered before that id refuse (a save queued then).
-    pub(crate) fn refuse_save_while_path_op_before(
-        &self,
-        path: &Path,
-        queued_before: Option<PathOpId>,
-    ) -> Result<()> {
-        let blocking = match queued_before {
-            Some(next) => self.pending_path_ops.blocking_save_before(path, next),
-            None => self.pending_path_ops.blocking_save(path),
-        };
-        match blocking {
-            Some(conflict) => {
-                anyhow::bail!(crate::app::path_ops::refusal(&conflict, path, "saved"))
-            }
-            None => Ok(()),
-        }
-    }
-
-    /// Refuse to write `path` (`outcome` is "saved", "restored", ...) while a
-    /// rename or delete of it, or of a directory above it, is in flight.
-    pub(crate) fn refuse_while_path_op(&self, path: &Path, outcome: &str) -> Result<()> {
-        match self.pending_path_ops.blocking_write(path) {
-            Some(conflict) => {
-                anyhow::bail!(crate::app::path_ops::refusal(&conflict, path, outcome))
-            }
-            None => Ok(()),
-        }
-    }
-
-    /// Why the project at `project_id` cannot be saved or closed now, when a
-    /// delete under its folder is pending: its entry is pruned when the delete
-    /// finishes, and the project file would meanwhile still list the file.
-    pub(crate) fn refuse_project_while_delete_pending(
-        &self,
-        project_id: ProjectId,
-        outcome: &str,
-    ) -> Result<()> {
-        let Some(project) = self.projects.iter().find(|p| p.id == project_id) else {
-            return Ok(());
-        };
-        match self.pending_path_ops.delete_under(project.dir()) {
-            Some(path) => anyhow::bail!(
-                "A delete of {} is still running, so the project {} was not {outcome}. \
-                 Try again once it finishes.",
-                crate::app::path_ops::leaf(&path),
-                project.data.name
-            ),
-            None => Ok(()),
-        }
-    }
-
-    /// Refuse a write of `path` while the branch switch of a repository that
-    /// holds it runs: it would race the checkout. Compared under the identity
-    /// rule, so another spelling of the repository's folder is refused too.
-    pub(crate) fn refuse_during_branch_switch(&self, path: &Path) -> Result<()> {
-        let under = |root: &Path| {
-            let key = self.document_path_key(path);
-            Path::new(&key).starts_with(Path::new(&self.document_path_key(root)))
-        };
-        match &self.branch_switch {
-            Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-                "A branch switch of {} is still running, so {} was left alone",
-                root.display(),
-                path.display()
-            ),
-            _ => Ok(()),
-        }
     }
 
     /// The refusal a save of project `project_id` meets when it is read-only;
@@ -575,23 +501,10 @@ impl DocumentState {
             })
             .map(|p| p.id)
     }
-
-    /// Refuse a save of `path` while a branch switch of its folder or a
-    /// History restore of it runs.
-    pub(crate) fn refuse_save_while_restoring(&self, path: &Path) -> Result<()> {
-        self.refuse_during_branch_switch(path)?;
-        if !self.pending_restores.contains(path) {
-            return Ok(());
-        }
-        anyhow::bail!(
-            "A History restore of {} is still running, so the save was refused",
-            super::sheet_refs::file_label(path)
-        )
-    }
 }
 
 /// Whether a root the stamp may write holds `key`.
-fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
+pub(super) fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
     let roots = admitted.scope().confine().write();
     roots.iter().any(|root| key.starts_with(root))
 }

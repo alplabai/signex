@@ -1,7 +1,6 @@
 //! What the editors of a symbol and a footprint keep of their files: the
 //! save point and the unsaved flag, and the revisions their steps go back to.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use signex_engine::RevisionDropped;
@@ -11,7 +10,6 @@ use super::{KeptRevisions, SavedMarks};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
-use crate::library::state::{EditorAddress, RowEditorView};
 
 /// The editor keeps the save point and sets its flag at every step itself.
 impl SavedMarks for SymbolKind {
@@ -63,7 +61,6 @@ impl KeptRevisions for SymbolKind {
     fn restore(
         &self,
         docs: &mut DocumentState,
-        _views: &mut HashMap<EditorAddress, RowEditorView>,
         key: &DocumentKey,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {
@@ -88,7 +85,6 @@ impl KeptRevisions for FootprintKind {
     fn restore(
         &self,
         docs: &mut DocumentState,
-        _views: &mut HashMap<EditorAddress, RowEditorView>,
         key: &DocumentKey,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {

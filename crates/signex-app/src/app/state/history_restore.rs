@@ -4,7 +4,6 @@
 //! step" and "Restoring revisions". Also a refused Apply's sheet entries taken
 //! back with nothing to redo (#4146).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_engine::{Command, DocumentPatch, EngineError, RevisionDropped, UndoGroupId};
@@ -18,7 +17,6 @@ use crate::app::core::event::{Notice, engine_notices};
 use crate::app::core::origin::Origin;
 use crate::app::core::undo_groups::BOARDS_TURN;
 use crate::app::{UndoGroupKind, UndoGroupSheets};
-use crate::library::state::{EditorAddress, RowEditorView};
 
 /// What [`DocumentState::discard_sheet_group_top`] did to one sheet.
 #[derive(Debug, Default)]
@@ -139,15 +137,14 @@ impl DocumentState {
 
     /// Put the document `key` names back to `revision` as one undo step
     /// (#3894): a symbol or footprint file, a block diagram or a component
-    /// row (`views` holds the rows' views). `Ok(false)` when it still is at
-    /// that revision, `None` when it is not open or not one of those kinds.
-    /// A block diagram's tab view and dirty mark are the caller's.
+    /// row. `Ok(false)` when it still is at that revision, `None` when it is
+    /// not open or not one of those kinds. A row's view and a block
+    /// diagram's tab view and dirty mark are the caller's.
     pub(crate) fn restore_library_revision(
         &mut self,
         key: &DocumentKey,
-        views: &mut HashMap<EditorAddress, RowEditorView>,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {
-        kept_revisions().find_map(|kind| kind.restore(self, views, key, revision))
+        kept_revisions().find_map(|kind| kind.restore(self, key, revision))
     }
 }

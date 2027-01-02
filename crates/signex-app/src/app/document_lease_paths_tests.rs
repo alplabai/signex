@@ -283,7 +283,7 @@ fn new_pcb_on_a_held_project_file_names_and_opens_no_board() {
 /// project file keeps them under the old id, and a free one takes the new.
 #[test]
 fn waivers_follow_a_new_sheet_id_only_on_a_free_project_file() {
-    use crate::app::document_ids::Follow;
+    use crate::app::state::WaiverFollow;
     let (mut app, book) = held_at_work();
     let (id, file) = project(&app);
     let (old, new) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
@@ -302,12 +302,12 @@ fn waivers_follow_a_new_sheet_id_only_on_a_free_project_file() {
         rules.expect("rules").erc_waivers[0].objects.clone()
     };
     hold(&book, &file);
-    app.follow_waivers(Some(id), old, new, Follow::Move);
+    app.follow_waivers(Some(id), old, new, WaiverFollow::Move);
     assert_eq!(objects(&app), [format!("net:GND@{old}")]);
     assert!(!app.document_state.is_document_dirty(&file));
 
     book.lock().expect("the book").held.clear();
-    app.follow_waivers(Some(id), old, new, Follow::Move);
+    app.follow_waivers(Some(id), old, new, WaiverFollow::Move);
     assert_eq!(objects(&app), [format!("net:GND@{new}")]);
     assert!(app.document_state.is_document_dirty(&file));
 }

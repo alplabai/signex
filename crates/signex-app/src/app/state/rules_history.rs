@@ -2,7 +2,6 @@
 //! `app::core::rules_history`.
 
 pub use crate::app::core::rule_state::RuleState;
-pub use crate::app::core::rules_history::RulesHistory;
 
 use super::{DocumentState, ProjectId};
 

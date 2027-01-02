@@ -263,6 +263,21 @@ impl RowEditorView {
         }
     }
 
+    /// Whether a number field holds text that has not parsed yet.
+    pub(crate) fn has_typed_text(&self) -> bool {
+        !self.params_edit_buf.is_empty()
+    }
+
+    /// Drop what was typed or picked against the row before it was replaced.
+    pub(crate) fn clear_edit_buffers(&mut self) {
+        self.params_edit_buf.clear();
+        self.params_prefix.clear();
+        self.params_slot.clear();
+        self.params_error.clear();
+        self.params_note.clear();
+        self.pin_map_state = PinMapInlineState::default();
+    }
+
     /// Replace the resolved footprint and rebuild its preview model. The
     /// last Match by name report named the old pads, so it goes (#3550).
     pub fn set_footprint(&mut self, footprint: Option<Footprint>) {

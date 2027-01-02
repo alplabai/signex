@@ -194,7 +194,10 @@ fn a_waiting_job_save_runs_for_the_person_once_they_ask() {
     toggle_pdf(&mut app, &job);
     let person = app.window_subject();
     let agent = app.agent_subject();
-    let again = |app: &Signex| app.output_jobs().saves[&job].again.clone();
+    let again = |app: &Signex| {
+        let saves = &app.document_state.output_job_saves;
+        saves.waits_for(&job).cloned()
+    };
 
     let first = app.begin_output_job_save(&job, person.clone(), None);
     let queued = app.begin_output_job_save(&job, agent.clone(), None);

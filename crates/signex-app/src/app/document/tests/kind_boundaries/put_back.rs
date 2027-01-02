@@ -27,8 +27,7 @@ fn a_library_document_is_put_back_by_its_own_history() {
         let key = world.key(doc);
         let app = &mut world.app;
         let now = signex_engine::latest_revision();
-        let views = &mut app.library.editors;
-        let put_back = (app.document_state).restore_library_revision(&key, views, now);
+        let put_back = (app.document_state).restore_library_revision(&key, now);
         assert_eq!(put_back.is_some(), PUT_BACK.contains(&doc), "{doc:?}");
     }
 }

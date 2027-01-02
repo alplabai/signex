@@ -274,34 +274,10 @@ pub(crate) fn refusal(conflict: &PathOpConflict, path: &Path, outcome: &str) -> 
     }
 }
 
-fn refuse_save_while_path_op_before(
-    app: &crate::app::Signex,
-    path: &Path,
-    queued_before: Option<PathOpId>,
-) -> anyhow::Result<()> {
-    (app.document_state).refuse_save_while_path_op_before(path, queued_before)
-}
-
 impl crate::app::Signex {
     /// [`crate::app::state::DocumentState::refuse_while_path_op`].
     pub(crate) fn refuse_while_path_op(&self, path: &Path, outcome: &str) -> anyhow::Result<()> {
         self.document_state.refuse_while_path_op(path, outcome)
-    }
-
-    /// As [`Self::refuse_while_path_op`] for saving an open document, which a
-    /// project read lets through (see [`PendingPathOps::blocking_save`]).
-    pub(crate) fn refuse_save_while_path_op(&self, path: &Path) -> anyhow::Result<()> {
-        self.refuse_save_while_path_op_before(path, None)
-    }
-
-    /// As [`Self::refuse_save_while_path_op`]; with `queued_before`, only
-    /// operations registered before that id refuse (a save queued then).
-    pub(crate) fn refuse_save_while_path_op_before(
-        &self,
-        path: &Path,
-        queued_before: Option<PathOpId>,
-    ) -> anyhow::Result<()> {
-        refuse_save_while_path_op_before(self, path, queued_before)
     }
 
     /// [`crate::app::state::DocumentState::refuse_project_while_delete_pending`].

@@ -1,27 +1,19 @@
 //! The project's ERC waivers follow a sheet whose document id changes
 //! (#2172): a net-level waiver names its sheet by id, so a Save As or a
-//! repaired duplicate would otherwise orphan it.
+//! repaired duplicate would otherwise orphan it. Which waivers change is
+//! decided in `state/document_identity.rs`; here the document lease is asked.
 
 use std::path::Path;
 
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::state::ProjectId;
-
-/// How the waivers of the old id reach the new one.
-#[derive(Clone, Copy)]
-pub(crate) enum Follow {
-    /// Save As: the copy replaces the sheet in the project, so they move.
-    Move,
-    /// A repaired duplicate: another sheet still holds the old id, so both keep them.
-    Copy,
-}
+use crate::app::state::{ProjectId, WaiverFollow};
 
 impl Signex {
     /// The project that lists the sheet at `sheet`, to re-key its waivers.
     pub(crate) fn waiver_owner_of(&self, sheet: &Path) -> Option<ProjectId> {
-        self.document_state.document_project(sheet).map(|p| p.id)
+        waiver_owner_of(self, sheet)
     }
 
     /// Make the waivers of `project` filed under the sheet id `old` hold for
@@ -33,47 +25,40 @@ impl Signex {
         project: Option<ProjectId>,
         old: Uuid,
         new: Uuid,
-        how: Follow,
+        how: WaiverFollow,
     ) {
-        let Some(id) = project else {
-            return;
-        };
-        let Some(mut waivers) = self
-            .document_state
-            .project_by_id(id)
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|rules| rules.erc_waivers.clone())
-        else {
-            return;
-        };
-        let changed = match how {
-            Follow::Move => signex_erc::waivers::violation::rekey_sheet(&mut waivers, old, new),
-            Follow::Copy => {
-                signex_erc::waivers::violation::copy_sheet_waivers(&mut waivers, old, new)
-            }
-        };
-        if changed == 0 {
-            return;
-        }
-        if self
-            .refuse_if_project_leased(id, crate::extension::EditKind::Edit)
-            .is_some()
-        {
-            crate::diagnostics::log_warning(format!(
-                "{changed} ERC waiver(s) still name a sheet's old id: the project file is held"
-            ));
-            return;
-        }
-        let Some(project) = self.document_state.project_by_id_mut(id) else {
-            return;
-        };
-        if let Some(rules) = project.data.rules.as_mut() {
-            rules.erc_waivers = waivers;
-        }
-        let project_path = project.path.clone();
-        self.document_state.mark_document_dirty(&project_path);
-        crate::diagnostics::log_info(format!(
-            "{changed} ERC waiver(s) now hold for a sheet's new id; save the project to keep them"
-        ));
+        rekey_unless_held(self, project, old, new, how)
     }
+}
+
+fn waiver_owner_of(app: &Signex, sheet: &Path) -> Option<ProjectId> {
+    app.document_state.document_project(sheet).map(|p| p.id)
+}
+
+fn rekey_unless_held(
+    app: &mut Signex,
+    project: Option<ProjectId>,
+    old: Uuid,
+    new: Uuid,
+    how: WaiverFollow,
+) {
+    let Some(rekeyed) = project.and_then(|id| app.document_state.rekey_waivers(id, old, new, how))
+    else {
+        return;
+    };
+    let changed = rekeyed.changed;
+    // Asked only when a waiver would change: a refusal is said in Messages.
+    if app
+        .refuse_if_project_leased(rekeyed.project, crate::extension::EditKind::Edit)
+        .is_some()
+    {
+        crate::diagnostics::log_warning(format!(
+            "{changed} ERC waiver(s) still name a sheet's old id: the project file is held"
+        ));
+        return;
+    }
+    app.document_state.store_rekeyed_waivers(rekeyed);
+    crate::diagnostics::log_info(format!(
+        "{changed} ERC waiver(s) now hold for a sheet's new id; save the project to keep them"
+    ));
 }

@@ -93,8 +93,8 @@ fn start_disk_card_recheck(app: &mut Signex) -> Task<Message> {
         return Task::none();
     };
     let path = path.to_path_buf();
-    let jobs = app.output_jobs();
-    if jobs.saves.contains_key(&path) || jobs.recording.contains_key(&path) {
+    let docs = &app.document_state;
+    if docs.has_output_job_save(&path) || docs.is_output_job_recording(&path) {
         return Task::none();
     }
     let Some(baseline) = app.document_state.document_saves.baseline(&path) else {
@@ -175,7 +175,7 @@ fn overwrite_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message
 
 fn reload_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     let draft = app.document_state.output_jobs.get(path)?.clone();
-    if app.output_jobs().saves.contains_key(path) {
+    if app.document_state.has_output_job_save(path) {
         crate::diagnostics::log_warning(format!(
             "Export Job {} is still saving; reload it once the write finishes",
             file_name(path)
@@ -215,7 +215,7 @@ fn output_job_reloaded(
         }
     };
     let unchanged = app.document_state.output_jobs.get(&path) == Some(&draft);
-    if !unchanged || app.output_jobs().saves.contains_key(&path) {
+    if !unchanged || app.document_state.has_output_job_save(&path) {
         crate::diagnostics::log_warning(format!(
             "Export Job {name} was edited or saved while it reloaded; the edits were kept, \
                  nothing was reloaded"

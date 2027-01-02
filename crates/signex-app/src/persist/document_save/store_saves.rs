@@ -32,6 +32,10 @@ pub type AskedSave = (PathBuf, Subject);
 /// What a store found at a file: its content, `None` when nothing was there.
 pub type SeenVersion = Option<ContentHash>;
 
+/// Stands for one waiting file write, whose bytes its caller keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileWriteTicket(pub(super) u64);
+
 /// The store saves still to end, per file.
 #[derive(Default)]
 pub(super) struct PortSaves {
@@ -49,6 +53,10 @@ pub(super) struct PortSaves {
     /// What the last refused save of each file found there, per spelling:
     /// what the card's Overwrite may replace (write-ledger.md, B4).
     pub(super) seen: HashMap<PathBuf, SeenVersion>,
+    /// The file writes that wait for another write or a bind, in the order
+    /// they were asked, and the number of the last ticket given.
+    pub(super) file_writes: Vec<FileWriteTicket>,
+    pub(super) last_file_write: u64,
 }
 
 /// How a store write that ended leaves the save queued behind it.

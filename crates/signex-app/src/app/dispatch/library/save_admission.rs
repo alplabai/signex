@@ -9,19 +9,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::{OriginClass, StoreKey};
+use signex_commands::admission::Subject;
+use signex_io::OriginClass;
 
 use crate::app::Signex;
-use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
-use crate::app::handlers::document_files::UnboundSave;
-use crate::app::root_binding::folder_key;
-use crate::app::state::scope::rebase_under;
+use crate::app::core::ports::admission::Admitted;
+use crate::app::handlers::document_files::{UnboundSave, may_save_start};
+use crate::app::state::{NotLetIn, save_order};
 use crate::library::access::LibraryAsker;
 use crate::library::writes::WritePermit;
-
-/// The catalog row a library write is admitted as.
-const SAVE_DOCUMENT: &str = "save_document";
 
 impl Signex {
     /// Leave for `asked_by` to write the library at `library_path`, or why
@@ -82,9 +78,7 @@ fn admit_library_write(
     library_path: &Path,
     asked_by: Subject,
 ) -> anyhow::Result<WritePermit> {
-    app.refuse_save_while_path_op(library_path)?;
-    app.refuse_while_project_moves(library_path, "save")?;
-    app.refuse_during_branch_switch(library_path)?;
+    may_save_start(app, library_path, save_order::SHEET, None)?;
     let stamp = app.admit_into_project_folder(library_path, &asked_by)?;
     let docs = &app.document_state;
     let claim =
@@ -113,48 +107,6 @@ fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePe
     Err(format!("{error:#}"))
 }
 
-/// Why a file is not let into its project's folder.
-pub(super) enum NotLetIn {
-    /// The folder's bind has not come back yet.
-    Binding,
-    NoKey,
-    Unbound(UnboundSave),
-    Refused(NotAdmitted),
-}
-
-impl NotLetIn {
-    /// The reason alone, for a job on a file that is already saved.
-    pub(super) fn reason(&self) -> String {
-        match self {
-            Self::Binding => {
-                "its project folder is still being bound, try again in a moment".to_owned()
-            }
-            Self::NoKey => "it cannot be named as a store key".to_owned(),
-            Self::Unbound(unbound) => format!(
-                "its project folder {} is not bound for writing ({})",
-                unbound.folder.display(),
-                unbound.why()
-            ),
-            Self::Refused(refused) => refused.to_string(),
-        }
-    }
-
-    /// What a refused save of the file at `path` says.
-    fn of_save(self, path: &Path) -> anyhow::Error {
-        let path = path.display();
-        match self {
-            Self::Binding => anyhow::anyhow!(
-                "{path} was not saved: its project folder is still being bound. Save again in a moment."
-            ),
-            Self::NoKey => anyhow::anyhow!("{path} cannot be named as a store key"),
-            Self::Unbound(unbound) => unbound.into(),
-            Self::Refused(refused) => {
-                anyhow::anyhow!("{path} was not saved: it was not admitted: {refused}")
-            }
-        }
-    }
-}
-
 fn admit_into_project_folder(
     app: &Signex,
     path: &Path,
@@ -173,46 +125,6 @@ pub(super) fn let_into_project_folder(
     if app.effect_ports.is_none() {
         return Ok(None);
     }
-    let Some(project) = app.document_state.project_owning(path) else {
-        return Ok(None);
-    };
-    let id = project.id;
-    if app.agent.journal_binds_running.contains(&id) {
-        return Err(NotLetIn::Binding);
-    }
-    let key = key_in_project(project.dir(), path).ok_or(NotLetIn::NoKey)?;
-    let admission = &app.document_state.admission;
-    let admitted = admission.admit(
-        asked_by,
-        &Action::of(crate::command::catalog::metadata_for_str(SAVE_DOCUMENT)),
-        None,
-        Some(id),
-        ScopeTarget::ProjectReference,
-        EffectTarget::Exact(key.clone()),
-    );
-    match admitted {
-        // A whole-store scope is made of every bound root: one of them must
-        // hold this file.
-        Ok(admitted)
-            if (admitted.scope().confine().write().iter()).any(|root| key.starts_with(root)) =>
-        {
-            Ok(Some(admitted))
-        }
-        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => {
-            Err(NotLetIn::Unbound(UnboundSave {
-                project: Some(id),
-                sheet: path.to_path_buf(),
-                folder: project.dir().to_path_buf(),
-                reason: admission.project_refusal(id).cloned(),
-            }))
-        }
-        Err(refused) => Err(NotLetIn::Refused(refused)),
-    }
-}
-
-/// The key a file at `path`, which `project_owning` found in the open project
-/// of `dir`, is admitted under. `dir` is spelled as given: a library opened
-/// under another case, or through a `..`, is still in the bound folder.
-pub(crate) fn key_in_project(dir: &Path, path: &Path) -> Option<StoreKey> {
-    folder_key(&rebase_under(path, dir, dir))
+    let is_binding = |project| app.agent.journal_binds_running.contains(&project);
+    (app.document_state).let_into_project_folder(path, asked_by, is_binding)
 }

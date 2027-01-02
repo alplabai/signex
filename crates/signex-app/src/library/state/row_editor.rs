@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use super::row_draft::unsaved_rows;
 use super::{ComponentPreviewState, EditorAddress, RowDraft, RowEditorView};
 
 /// Both halves of an open row, for reading.
@@ -73,15 +74,16 @@ impl<'a> RowEditor<'a> {
     /// Unsaved work: the dirty flag, or a half-typed numeric value still in
     /// an edit buffer (those do not set `dirty` until they parse).
     pub fn has_unsaved_edits(&self) -> bool {
-        has_unsaved_work(self.draft, Some(self.gui))
+        self.draft.has_unsaved_work(self.gui.has_typed_text())
     }
 }
 
-/// The one answer to "does this row hold unsaved work": the draft's dirty
-/// flag, or text typed into its view that has not parsed yet (#2132). A row
-/// with no view is judged on its draft alone, never read as clean.
-fn has_unsaved_work(draft: &RowDraft, view: Option<&RowEditorView>) -> bool {
-    draft.dirty || view.is_some_and(|view| !view.params_edit_buf.is_empty())
+/// Whether the view of the row at `address` holds text that has not parsed
+/// yet. No view holds none: the row is then judged on its draft alone.
+pub(crate) fn has_typed_text(views: &RowViews, address: &EditorAddress) -> bool {
+    views
+        .get(address)
+        .is_some_and(RowEditorView::has_typed_text)
 }
 
 impl RowEditorMut<'_> {
@@ -145,7 +147,7 @@ pub(crate) fn row_has_unsaved_edits(
 ) -> bool {
     drafts
         .get(address)
-        .is_some_and(|draft| has_unsaved_work(draft, views.get(address)))
+        .is_some_and(|draft| draft.has_unsaved_work(has_typed_text(views, address)))
 }
 
 /// Make the views follow the drafts: drop a view whose draft is gone and
@@ -182,25 +184,13 @@ pub(crate) fn close_row_editor(
 }
 
 /// Unsaved work in every open row `include` accepts, sorted by address: the
-/// rows a prompt or a refusal has to account for. Asks
-/// [`row_has_unsaved_edits`] for each.
+/// rows a prompt or a refusal has to account for.
 pub(crate) fn dirty_rows(
     drafts: &RowDrafts,
     views: &RowViews,
     include: impl Fn(&EditorAddress) -> bool,
 ) -> Vec<EditorAddress> {
-    let mut keys: Vec<EditorAddress> = drafts
-        .keys()
-        .filter(|key| row_has_unsaved_edits(drafts, views, key) && include(key))
-        .cloned()
-        .collect();
-    keys.sort_by(|a, b| {
-        a.library_path
-            .cmp(&b.library_path)
-            .then_with(|| a.table.cmp(&b.table))
-            .then_with(|| a.row_id.cmp(&b.row_id))
-    });
-    keys
+    unsaved_rows(drafts, |address| has_typed_text(views, address), include)
 }
 
 /// Drop the rows of the library at `root`, draft and view.

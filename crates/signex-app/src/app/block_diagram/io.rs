@@ -24,9 +24,11 @@ use super::refusal::Refusal;
 use super::state::BlockDiagramEditor;
 use super::{BlockDiagramMsg, file_name};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::handlers::document_files::{FileContent, FileSave, FileWrite, SaveExpect};
+use crate::app::handlers::document_files::{
+    FileContent, FileSave, FileWrite, SaveExpect, may_save_start,
+};
 use crate::app::path_ops::PathOpId;
-use crate::app::state::{DocumentState, ErrorNotice};
+use crate::app::state::{ErrorNotice, save_order};
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
@@ -144,12 +146,13 @@ pub(super) fn begin_block_diagram_write(
     queued_before: Option<PathOpId>,
     expect: SaveExpect,
 ) -> Result<Task<Message>, Refusal> {
-    app.refuse_save_while_files_move(path, queued_before)
-        .map_err(|why| Refusal::Unwritable {
+    may_save_start(app, path, save_order::DRAWING, queued_before).map_err(|why| {
+        Refusal::Unwritable {
             file: file_name(path),
             reason: why.to_string(),
-        })?;
-    let editor = savable_editor(&app.document_state, path)?;
+        }
+    })?;
+    let editor = app.document_state.savable_diagram(path)?;
     let is_new = editor.is_new();
     let (written, bytes) = encoded_diagram(editor, path)?;
     let hash = ContentHash::of(&bytes);
@@ -178,30 +181,6 @@ pub(super) fn begin_block_diagram_write(
             Ok(task)
         }
     }
-}
-
-/// The open diagram at `path`, when nothing keeps it from being saved.
-fn savable_editor<'a>(
-    docs: &'a DocumentState,
-    path: &Path,
-) -> Result<&'a BlockDiagramEditor, Refusal> {
-    let file = file_name(path);
-    let Some(editor) = docs.block_diagrams.editors.get(path) else {
-        return Err(Refusal::NotOpen { file });
-    };
-    if editor.save_refusal().is_some() {
-        let token = editor.token.clone();
-        return Err(Refusal::ReadOnly { file, token });
-    }
-    if docs.block_diagrams.saving.contains(path) {
-        return Err(Refusal::Saving { file });
-    }
-    // The restore's rewrite and re-read would race this write, as on a
-    // sheet (`refuse_save_while_restoring`).
-    if docs.pending_restores.contains(path) {
-        return Err(Refusal::Restoring { file });
-    }
-    Ok(editor)
 }
 
 /// The diagram a save writes, and its file's bytes.

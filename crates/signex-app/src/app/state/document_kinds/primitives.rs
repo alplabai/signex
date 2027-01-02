@@ -30,7 +30,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, QuitWaitUnsaved, StepLease};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -967,9 +967,9 @@ impl StepHistory for SymbolKind {
         let DocumentKey::Symbol(path) = key else {
             return None;
         };
-        let moved = app.editor_step_allowed(path, undo)
-            && (app.document_state.symbol_editors.get_mut(path))
-                .is_some_and(|e| if undo { e.undo() } else { e.redo() });
+        // A library being deleted refuses it too, in its own words.
+        let lease = StepLease::of(app.editor_step_allowed(path, undo));
+        let moved = (app.document_state).take_symbol_step(path, undo, lease);
         if moved {
             app.refresh_panel_ctx();
         }

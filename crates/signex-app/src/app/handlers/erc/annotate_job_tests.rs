@@ -343,7 +343,9 @@ fn a_rename_or_delete_of_the_runs_sheets_is_refused_until_it_ends() {
     let read = app.handle_annotate(ResetAndRenumber);
     let while_reading = (
         app.refuse_start_while_path_op(&root, "renamed").is_err(),
-        app.refuse_save_while_path_op(&root).is_err(),
+        (app.document_state.pending_path_ops)
+            .blocking_save(&root)
+            .is_some(),
     );
 
     let refresh = app.update(completion(read));

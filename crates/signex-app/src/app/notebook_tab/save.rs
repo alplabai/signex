@@ -19,7 +19,7 @@ use std::time::SystemTime;
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_notebook::{NotebookDocument, references, resolve_references};
+use signex_notebook::NotebookDocument;
 
 use crate::app::handlers::document_files::{
     PageFile, PageLanded, PageRefused, PageRoute, begin_page_save,
@@ -61,13 +61,6 @@ impl Signex {
     /// `path`; `None` when the notebook was read from or saved to it.
     fn notebook_appeared_reason(&self, id: ProjectId, path: &Path) -> Option<String> {
         notebook_appeared_reason(self, id, path)
-    }
-
-    /// The header keeps the id of every reference the project's last
-    /// notebook read resolved (mockup row 196): with no design read,
-    /// nothing changes.
-    fn store_reference_ids(&mut self, id: ProjectId) {
-        store_reference_ids(self, id)
     }
 
     /// Start the write of `id`'s notebook for the person at the window. A
@@ -130,7 +123,8 @@ fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<W
         .ok_or_else(|| "the project is no longer open".to_string())?;
     app.refuse_during_branch_switch(&path)
         .map_err(|why| why.to_string())?;
-    app.store_reference_ids(id);
+    let design = app.notebook_design(id);
+    (app.document_state).store_notebook_reference_ids(id, &design);
     settle_lost_write(app, id, &path);
 
     let replaces_shown = check == DiskCheck::Overwrite;
@@ -200,25 +194,6 @@ fn notebook_appeared_reason(app: &Signex, id: ProjectId, path: &Path) -> Option<
             .localized(&app.ui_state.i18n)
             .into_string()
     })
-}
-
-fn store_reference_ids(app: &mut Signex, id: ProjectId) {
-    let design = app.notebook_design(id);
-    if design.parts().is_empty() && design.nets().is_empty() {
-        return;
-    }
-    let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
-        return;
-    };
-    let Some(body) = doc.body.clone() else {
-        return;
-    };
-    let Some(file) = doc.file.as_mut() else {
-        return;
-    };
-    let found = references(&body);
-    let report = resolve_references(&found, &file.header, &design);
-    let _changed = report.store_ids(&mut file.header);
 }
 
 fn start_notebook_save(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Task<Message> {

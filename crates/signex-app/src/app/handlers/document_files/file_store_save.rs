@@ -8,6 +8,7 @@
 //! edit reads the file, changes it and writes it over exactly the version it
 //! read, so it never replaces another writer's change.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
@@ -16,19 +17,18 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, file_write_stamp, no_store,
-    run_queued, written_by_the_store,
+    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, no_store, run_queued,
+    written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::path_ops::PathOpId;
-use crate::app::state::{CaseFold, FileWriteLanding};
+use crate::app::state::{CaseFold, FileWriteLanding, FileWritePlan};
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
-use crate::persist::{ContentHash, DocumentSaveJob, SaveOutcome};
+use crate::persist::{ContentHash, DocumentSaveJob, FileWriteTicket, SaveOutcome};
 
 /// Makes a file's new bytes from the ones it holds; `Err` writes nothing.
 pub(crate) type FileEdit = Box<dyn FnOnce(Vec<u8>) -> Result<Vec<u8>, String> + Send>;
@@ -95,8 +95,8 @@ impl FileRead {
 }
 
 /// Writes that wait for another write of their file, or for their project's
-/// folder to be bound; in the order they were asked.
-pub(crate) type WaitingFileWrites = Vec<FileWrite>;
+/// folder to be bound, under the tickets the core keeps in order.
+pub(crate) type WaitingFileWrites = HashMap<FileWriteTicket, FileWrite>;
 
 /// How a write ended.
 #[derive(Debug, Clone)]
@@ -187,30 +187,10 @@ impl Signex {
         admit_file_read(self, path, asked_by)
     }
 
-    /// Why the open document at `path` may not be saved now: its folder or
-    /// its repository is being changed, or its own path is.
-    pub(crate) fn refuse_save_while_files_move(
-        &self,
-        path: &Path,
-        queued_before: Option<PathOpId>,
-    ) -> anyhow::Result<()> {
-        refuse_save_while_files_move(self, path, queued_before)
-    }
-
     /// Begin the writes that waited; one that still must wait is kept.
     pub(super) fn run_waiting_file_writes(&mut self) -> Task<Message> {
         run_waiting_file_writes(self)
     }
-}
-
-fn refuse_save_while_files_move(
-    app: &Signex,
-    path: &Path,
-    queued_before: Option<PathOpId>,
-) -> anyhow::Result<()> {
-    app.refuse_during_branch_switch(path)?;
-    app.refuse_save_while_path_op_before(path, queued_before)?;
-    app.refuse_while_project_moves(path, "save")
 }
 
 fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSave> {
@@ -226,10 +206,10 @@ fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
     {
         return Task::done((write.done)(FileWriteEnd::open_in_tab()));
     }
-    match write_stamp(app, &write.path, &write.asked_by) {
-        Ok(Some(save)) => run_file_write(app, save, write, false),
-        Ok(None) => {
-            app.ui_state.waiting_file_writes.push(write);
+    match file_write_route(app, &write.path, &write.asked_by) {
+        Ok(FileWriteRoute::Store(save)) => run_file_write(app, *save, write, false),
+        Ok(FileWriteRoute::Waits(ticket)) => {
+            app.ui_state.waiting_file_writes.insert(ticket, write);
             Task::none()
         }
         Err(why) => Task::done((write.done)(FileWriteEnd::refused(format!("{why:#}")))),
@@ -259,29 +239,37 @@ fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Res
     }
 }
 
-/// The stamp of a write of `path` now; `None` while it must wait.
-fn write_stamp(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<Option<StoreSave>> {
+/// How a write goes, as the core plans it ([`FileWritePlan`]).
+enum FileWriteRoute {
+    Store(Box<StoreSave>),
+    Waits(FileWriteTicket),
+}
+
+fn file_write_route(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> anyhow::Result<FileWriteRoute> {
     app.refuse_while_project_moves(path, "write")?;
-    let saves = &app.document_state.document_saves;
-    if saves.is_store_write_overdue(path) {
-        anyhow::bail!(
-            "{} was not written: the store has not answered the last write of that file yet",
-            path.display()
-        );
-    }
-    if saves.is_store_writing(path) {
-        return Ok(None);
-    }
-    file_write_stamp(app, path, asked_by)
+    let ports = app.effect_ports.clone();
+    let binds = &app.agent.journal_binds_running;
+    let is_binding = |project| binds.contains(&project);
+    let plan = (app.document_state).plan_file_write(path, asked_by, ports.is_some(), is_binding)?;
+    Ok(match plan {
+        FileWritePlan::Waits(ticket) => FileWriteRoute::Waits(ticket),
+        FileWritePlan::Write(save) => {
+            let ports = ports.ok_or_else(no_store)?;
+            FileWriteRoute::Store(Box::new(StoreSave::new(ports, *save)))
+        }
+    })
 }
 
 fn run_waiting_file_writes(app: &mut Signex) -> Task<Message> {
-    let waiting = std::mem::take(&mut app.ui_state.waiting_file_writes);
-    Task::batch(
-        waiting
-            .into_iter()
-            .map(|write| begin_file_write(app, write)),
-    )
+    let waiting = app.document_state.take_waiting_file_writes();
+    Task::batch(waiting.into_iter().filter_map(|ticket| {
+        let write = app.ui_state.waiting_file_writes.remove(&ticket)?;
+        Some(begin_file_write(app, write))
+    }))
 }
 
 /// Run the admitted `write` on a worker: its job holds its token and its
