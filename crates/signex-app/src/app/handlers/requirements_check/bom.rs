@@ -13,7 +13,8 @@ use signex_types::pcb::PcbBoard;
 use crate::app::Signex;
 use crate::app::project_bom::{BomPlan, Boms};
 use crate::app::project_sheets::{
-    OpenSheets, assemble_project_sheets_guarded_from, open_sheets_snapshot, project_pages,
+    OpenSheets, assemble_project_sheets_guarded_from, confined_guard, open_sheets_snapshot,
+    project_pages,
 };
 use crate::app::state::LoadedProject;
 use crate::app::state::scope::CaseFold;
@@ -60,12 +61,7 @@ pub(crate) fn project_boms(
     confine: Option<&Path>,
 ) -> Result<Boms, String> {
     let root = inputs.plan.root()?;
-    let guard = |path: &Path| {
-        confine.map_or(Ok(()), |dir| {
-            crate::app::document_ids::confined_read(dir, path)
-                .map_err(|why| format!("is not read: {why}"))
-        })
-    };
+    let guard = |path: &Path| confined_guard(confine, path);
     let set = assemble_project_sheets_guarded_from(
         &inputs.open,
         &inputs.pages,

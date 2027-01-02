@@ -471,9 +471,9 @@ impl ProjectSheetPlan {
             // The read says what is wrong with such a place.
             Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => Ok(()),
             Err(why) => {
-                let said = why.to_string();
+                let refused = SheetUnreadable::new(refusal_cause(&why), why.to_string());
                 kept_out.borrow_mut().insert(path.to_path_buf(), why);
-                Err(said)
+                Err(refused)
             }
         };
         let open = open_sheets_inside(&self.open, Some(dir));
@@ -610,7 +610,42 @@ pub(crate) fn assemble_from_seeds(
 }
 
 /// Why a sheet that is not open may not be read from disk, or `Ok`.
-type ReadGuard<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
+type ReadGuard<'a> = &'a dyn Fn(&Path) -> Result<(), SheetUnreadable>;
+
+/// The cause a read guard's refusal `why` gives a sheet (#4122).
+pub(crate) fn refusal_cause(why: &NotReadable) -> UnreadableCause {
+    match why {
+        NotReadable::Outside(_) => UnreadableCause::RefusedOutside,
+        NotReadable::TooLarge { bytes, .. } => UnreadableCause::RefusedOverLimit { bytes: *bytes },
+        NotReadable::NoFolder(_)
+        | NotReadable::Unresolved(_)
+        | NotReadable::NotThere(_)
+        | NotReadable::NotAFile(_) => UnreadableCause::Refused,
+    }
+}
+
+/// Why a run confined to folder `dir` may not read `path`. A place that is
+/// not there or cannot be looked at passes, as in
+/// `document_ids::confined_read`: the read gives the system's own reason.
+fn refused_in(dir: &Path, path: &Path) -> Option<NotReadable> {
+    match readable_in(dir, path) {
+        Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => None,
+        Err(why) => Some(why),
+    }
+}
+
+/// The read guard of a run under `confine` (a headless or agent run): a sheet
+/// outside that folder, not a regular file or over the size limit is refused
+/// with its cause. A person's run (`None`) refuses nothing.
+pub(crate) fn confined_guard(confine: Option<&Path>, path: &Path) -> Result<(), SheetUnreadable> {
+    match confine.and_then(|dir| refused_in(dir, path)) {
+        None => Ok(()),
+        Some(why) => Err(SheetUnreadable::new(
+            refusal_cause(&why),
+            format!("is not read: {why}"),
+        )),
+    }
+}
 
 /// The text of a sheet that is not open, `None` when it is not there, or
 /// why it is not read.
@@ -648,14 +683,18 @@ fn read_any(path: &Path) -> Result<Option<String>, SheetUnreadable> {
 }
 
 /// [`read_any`] under `confine` (headless or agent run): only a file inside that folder, decided
-/// on the opened file (#3080, #3443); a refusal (kind `Other`) is `Refused`.
+/// on the opened file (#3080, #3443). A refusal of the path has its cause
+/// (#4122); one of the opened file (kind `Other`) is `Refused`.
 pub(crate) fn read_confined(
     confine: Option<&Path>,
     path: &Path,
 ) -> Result<Option<String>, SheetUnreadable> {
     use UnreadableCause::{ReadFailed, Refused};
-    if confine.is_none() {
+    let Some(dir) = confine else {
         return read_any(path);
+    };
+    if let Some(why) = refused_in(dir, path) {
+        return Err(SheetUnreadable::new(refusal_cause(&why), why.to_string()));
     }
     let bytes = match crate::app::document_ids::read_file_in(confine, path) {
         Ok(bytes) => bytes,
@@ -686,7 +725,7 @@ pub(crate) fn assemble_project_sheets_guarded_from(
     guard: ReadGuard<'_>,
 ) -> ProjectSheetSet {
     let read = |path: &Path| -> Result<Option<String>, SheetUnreadable> {
-        guard(path).map_err(|why| SheetUnreadable::new(UnreadableCause::Refused, why))?;
+        guard(path)?;
         read_sheet(path)
     };
     let held = |p: &Path| open.get(p).cloned();
@@ -1320,9 +1359,117 @@ mod tests {
         assert_eq!(confined.unreadable[0].0, child);
         assert_eq!(
             confined.unreadable_causes.get(&child),
-            Some(&UnreadableCause::Refused)
+            Some(&UnreadableCause::RefusedOutside)
         );
         assert!(person.sheets.contains_key(&child));
         assert!(person.unreadable.is_empty());
+    }
+
+    /// A sheet file over the headless size limit, without writing its bytes.
+    fn over_the_limit(path: &Path) -> u64 {
+        let bytes = crate::headless::MAX_FILE_BYTES + 1;
+        std::fs::File::create(path)
+            .and_then(|file| file.set_len(bytes))
+            .expect("a large file");
+        bytes
+    }
+
+    /// #4122: a guarded walk names why each page was refused: outside the
+    /// project folder, over the size limit, or any other refusal.
+    #[test]
+    fn a_guarded_walk_says_which_refusal_kept_a_page_out() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let outside = tempfile::tempdir().expect("tempdir");
+        let dir = project.path();
+        write_to_disk(dir, "root.snxsch", &sheet_with("R1", &[]));
+        write_to_disk(outside.path(), "far.snxsch", &sheet_with("R2", &[]));
+        let big = dir.join("big.snxsch");
+        let bytes = over_the_limit(&big);
+        std::fs::create_dir(dir.join("dir.snxsch")).expect("a folder");
+        let far = outside.path().join("far.snxsch");
+        let pages = [far.clone(), big.clone(), dir.join("dir.snxsch")];
+        let root = dir.join("root.snxsch");
+        let guard = |path: &Path| confined_guard(Some(dir), path);
+
+        let set = assemble_project_sheets_guarded_from(
+            &OpenSheets::new(),
+            &pages,
+            &root,
+            CaseFold::host_default(),
+            &guard,
+        );
+
+        let cause = |path: &Path| set.unreadable_causes.get(path).copied();
+        assert_eq!(cause(&far), Some(UnreadableCause::RefusedOutside));
+        assert_eq!(
+            cause(&big),
+            Some(UnreadableCause::RefusedOverLimit { bytes })
+        );
+        assert_eq!(
+            cause(&dir.join("dir.snxsch")),
+            Some(UnreadableCause::Refused)
+        );
+        let (_, far_said) = set.unreadable.iter().find(|(p, _)| *p == far).expect("far");
+        assert!(far_said.starts_with("is not read: "), "{far_said}");
+        assert!(set.sheets.contains_key(&root));
+    }
+
+    /// #4122: the guard of a person's run refuses nothing.
+    #[test]
+    fn a_persons_guard_refuses_nothing() {
+        let outside = tempfile::tempdir().expect("tempdir");
+        let far = outside.path().join("far.snxsch");
+        std::fs::write(&far, "x").expect("write");
+        assert!(confined_guard(None, &far).is_ok());
+        let project = tempfile::tempdir().expect("tempdir");
+        assert!(confined_guard(Some(project.path()), &project.path().join("gone.snxsch")).is_ok());
+    }
+
+    /// #4122: a confined read of a file over the size limit says so, with
+    /// its size; one outside the folder says that.
+    #[test]
+    fn a_confined_read_names_the_refusal() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let outside = tempfile::tempdir().expect("tempdir");
+        let dir = project.path();
+        let big = dir.join("big.snxsch");
+        let bytes = over_the_limit(&big);
+        let far = outside.path().join("far.snxsch");
+        std::fs::write(&far, "x").expect("write");
+
+        let over = read_confined(Some(dir), &big).expect_err("too large");
+        let out = read_confined(Some(dir), &far).expect_err("outside");
+
+        assert_eq!(over.cause, UnreadableCause::RefusedOverLimit { bytes });
+        assert_eq!(out.cause, UnreadableCause::RefusedOutside);
+        assert!(
+            out.detail.contains("outside the project folder"),
+            "{}",
+            out.detail
+        );
+    }
+
+    /// Each refusal of the confined rule keeps its own cause.
+    #[test]
+    fn every_refusal_has_its_cause() {
+        let at = PathBuf::from("/p/a.snxsch");
+        let over = NotReadable::TooLarge {
+            path: at.clone(),
+            bytes: 7,
+        };
+        assert_eq!(
+            refusal_cause(&NotReadable::Outside(at.clone())),
+            UnreadableCause::RefusedOutside
+        );
+        assert_eq!(
+            refusal_cause(&over),
+            UnreadableCause::RefusedOverLimit { bytes: 7 }
+        );
+        for other in [
+            NotReadable::NotAFile(at.clone()),
+            NotReadable::NoFolder("gone".into()),
+        ] {
+            assert_eq!(refusal_cause(&other), UnreadableCause::Refused);
+        }
     }
 }

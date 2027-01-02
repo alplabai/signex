@@ -16,6 +16,14 @@ pub enum UnreadableCause {
     /// The text is not a sheet this build reads, or the file has no sheet's
     /// name.
     NotASheet,
-    /// The caller's read guard did not allow the read (#2199).
+    /// The caller's read guard did not allow the read (#2199): not a regular
+    /// file, the project folder cannot be read, or a refusal of the opened
+    /// file itself.
     Refused,
+    /// The caller's read guard refused it as outside the project folder, or
+    /// a link out of it (#4122).
+    RefusedOutside,
+    /// The caller's read guard refused it for its size, `bytes`, over the
+    /// limit of a headless run (#4122).
+    RefusedOverLimit { bytes: u64 },
 }

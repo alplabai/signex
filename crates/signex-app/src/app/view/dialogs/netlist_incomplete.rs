@@ -206,6 +206,10 @@ fn unreadable_label(cause: Option<UnreadableCause>) -> signex_i18n::MessageId {
         Some(UnreadableCause::NewerFormat) => ids::DIALOG_NETLIST_OMITTED_NEWER_FORMAT,
         Some(UnreadableCause::NotASheet) => ids::DIALOG_NETLIST_OMITTED_NOT_A_SHEET,
         Some(UnreadableCause::Refused) => ids::DIALOG_NETLIST_OMITTED_REFUSED,
+        Some(UnreadableCause::RefusedOutside) => ids::DIALOG_NETLIST_OMITTED_REFUSED_OUTSIDE,
+        Some(UnreadableCause::RefusedOverLimit { .. }) => {
+            ids::DIALOG_NETLIST_OMITTED_REFUSED_OVER_LIMIT
+        }
     }
 }
 
@@ -251,6 +255,8 @@ mod tests {
             UnreadableCause::NewerFormat,
             UnreadableCause::NotASheet,
             UnreadableCause::Refused,
+            UnreadableCause::RefusedOutside,
+            UnreadableCause::RefusedOverLimit { bytes: 1 },
         ];
         for (i, a) in causes.iter().enumerate() {
             for b in &causes[i + 1..] {
