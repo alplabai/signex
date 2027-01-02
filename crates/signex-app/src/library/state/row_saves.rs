@@ -97,6 +97,20 @@ impl RowDraft {
         self.saving_row.is_some() && self.saving_generation == generation
     }
 
+    /// A Save All's write of this row stopped without an answer: the row is
+    /// no longer saving. `stored_as` is the save whose PDFs were being stored
+    /// then, if one was; a newer save of the row runs on.
+    pub(crate) fn save_stopped(&mut self, stored_as: Option<u64>) {
+        let is_stopped = match stored_as {
+            Some(generation) => self.is_saving_as(generation),
+            None => self.saving_row.is_some(),
+        };
+        if is_stopped {
+            self.abort_save();
+            self.saving_batch = None;
+        }
+    }
+
     /// What the save writes at `now`: the copy taken when Save was pressed,
     /// else the row as it is. Refused while a PDF it pins is not among
     /// `written_assets`, the ones stored beside the library.
@@ -225,6 +239,9 @@ impl RowDraft {
 
 #[cfg(test)]
 mod tests {
+    use signex_library::{PrimitiveRef, SimKind};
+    use uuid::Uuid;
+
     use super::*;
     use crate::library::component_preview::test_row;
 
@@ -245,6 +262,25 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_write_ends_only_the_save_it_belongs_to() {
+        for (stored_as, is_running) in [(None, false), (Some(7), false), (Some(6), true)] {
+            let mut row = draft();
+            row.start_save(7, Some(41));
+            row.save_stopped(stored_as);
+            assert_eq!(row.saving_row.is_some(), is_running, "{stored_as:?}");
+            assert_eq!(row.saving_batch.is_some(), is_running, "{stored_as:?}");
+            // The position it named never reached the disk.
+            assert_eq!(row.history.is_dirty(), !is_running, "{stored_as:?}");
+        }
+        let mut idle = draft();
+        idle.save_stopped(None);
+        assert!(
+            !idle.history.is_dirty(),
+            "nothing ran, nothing is forgotten"
+        );
+    }
+
+    #[test]
     fn a_save_writes_the_copy_taken_when_it_started() {
         let mut row = draft();
         row.row.description = "pressed".to_string();
@@ -255,6 +291,38 @@ mod tests {
         assert_eq!(written.row.description, "pressed");
         assert_eq!(written.row.updated, now);
         assert!(written.needed.is_empty() && written.sim.is_none());
+    }
+
+    #[test]
+    fn a_landed_save_settles_the_model_and_the_pdfs_it_wrote() {
+        for is_model_edited_since in [false, true] {
+            let mut row = draft();
+            let model = SimModel::empty("M", SimKind::Spice3);
+            row.row.sim_ref = Some(PrimitiveRef::new(Uuid::now_v7(), model.uuid));
+            row.sim = Some(model.clone());
+            row.has_unsaved_sim = true;
+            for hash in ["written", "picked since"].map(str::to_string) {
+                let bytes = Vec::<u8>::new().into();
+                let asset = PdfAsset { hash, bytes };
+                row.staged_datasheets.insert(asset.hash.clone(), asset);
+            }
+            row.start_save(7, None);
+            if is_model_edited_since && let Some(sim) = row.sim.as_mut() {
+                sim.body.push('x');
+            }
+            let mut stored = row.row.clone();
+            stored.sim_version = "0.0.2".to_string();
+
+            row.save_landed(stored, &["written".to_string()], Some(&model));
+
+            assert_eq!(row.has_unsaved_sim, is_model_edited_since);
+            assert_eq!(row.dirty, is_model_edited_since);
+            let version = |sim: &Option<SimModel>| sim.as_ref().map(|sim| sim.version.clone());
+            assert_eq!(version(&row.sim).as_deref(), Some("0.0.2"));
+            assert_eq!(version(&row.sim_base).as_deref(), Some("0.0.2"));
+            let staged: Vec<_> = row.staged_datasheets.keys().collect();
+            assert_eq!(staged, ["picked since"]);
+        }
     }
 
     #[test]

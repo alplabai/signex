@@ -249,7 +249,7 @@ branch cannot leave a stale position behind.
 
 - `note_project_clean_state` runs before a history edit; `sync_project_history_dirty`
   after any history step. The three paths (`project_tab/update.rs`,
-  `handlers/erc/rules_edit.rs`, the net-class panel and `pick_undo.rs`) use them
+  `handlers/erc/rules_edit.rs`, the net-class panel and `state/sheet_steps.rs`) use them
   instead of `mark_document_dirty`.
 - A save that lands clean records the cursor (`mark_document_clean`). A write that
   landed while the project was edited records the bytes it wrote

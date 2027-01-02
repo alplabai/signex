@@ -83,8 +83,9 @@ stays active_tab
 #   app/state/owed_pictures.rs (#2326). 29: app/state/document_identity.rs
 #   gives a document its new id (#2326). 28: a step of a project's General
 #   history is taken in app/state/project_steps.rs (#2326). 26: what a delete
-#   or an exclusion drops goes in app/state/path_op_cover.rs (#2326).
-group whole_struct 26
+#   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
+#   net-class pick is stepped in app/state/sheet_steps.rs (#2326).
+group whole_struct 25
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -123,8 +124,11 @@ group accessors 3
 #   were first seen in (#2326). 78 once app/state/step_lease.rs steps a block
 #   diagram (#2326). 72 once app/state/document_close.rs lets go of a closing
 #   tab's diagram and Export Job and of a discarded notebook and report (#2326).
+#   69 once app/state/typed_sheet_values.rs lands a value typed for a sheet and
+#   ends a typed drawing value (#2326). 68 once app/state/sheet_steps.rs passes
+#   the net-class picks of a sheet's timeline (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 72
+group documents 68
 field documents document_ids
 field documents engines
 field documents boards
@@ -158,9 +162,10 @@ field documents reuse_blocks
 #   footprint closed for good goes in app/state/held_documents.rs (#2326).
 #   85 once app/state/primitive_saves.rs takes what a save of one writes and
 #   drops a discarded one (#2326). 81 once app/state/row_saves.rs settles a
-#   landed or failed save of a row, 77 once it settles a bind too (#2326).
+#   landed or failed save of a row, 77 once it settles a bind too, 76 once it
+#   ends the save of a row whose Save All write stopped (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 77
+group drafts 76
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts

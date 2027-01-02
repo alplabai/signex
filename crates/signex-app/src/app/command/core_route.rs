@@ -18,7 +18,7 @@ use super::operand_handlers::{AppRoute, refused};
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
 use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
-use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
+use super::timing_operands::leaves_timing_drafts;
 use super::window_values::with_window_values;
 use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::Signex;
@@ -30,7 +30,6 @@ use crate::app::project_sheets::log_refusal;
 use crate::app::project_tab::font_problem_words;
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rule_refusal, run_rules_plan};
-use crate::app::state::ProjectId;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
@@ -41,6 +40,7 @@ use crate::app::state::commands::{
     SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
+use crate::app::state::{ProjectId, lands_timing_source_first};
 use crate::extension::EditKind;
 use crate::keymap::AppCommandId;
 
@@ -81,7 +81,8 @@ pub(super) fn run_core(
     let sheet = command_sheet(app, args, &target).filter(|_| command.as_str() != "clear_preview");
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
-        if lands_timing_drafts_first(command) && !leaves_timing_drafts(app, command, sheet) {
+        if lands_timing_source_first(command.as_str()) && !leaves_timing_drafts(app, command, sheet)
+        {
             app.commit_timing_drafts_where(&|drafted: &Path| drafted == sheet);
         }
     }

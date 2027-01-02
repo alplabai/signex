@@ -45,6 +45,14 @@ impl DocumentState {
         }
     }
 
+    /// A Save All's write of the row at `address` stopped without an answer;
+    /// `stored_as` as in `RowDraft::save_stopped`.
+    pub(crate) fn row_save_stopped(&mut self, address: &EditorAddress, stored_as: Option<u64>) {
+        if let Some(draft) = self.row_drafts.get_mut(address) {
+            draft.save_stopped(stored_as);
+        }
+    }
+
     /// The bind of a primitive to the row at `address` was stored at a
     /// revision, or was not: the row is then unsaved, and out of date when the
     /// error says that the stored row moved on.

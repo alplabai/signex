@@ -154,8 +154,8 @@ fn drop_zone_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
 }
 
 fn drop_zone_drafts_of_closed_sheets(app: &mut Signex) {
-    let engines = &app.document_state.engines;
-    let closed = |sheet: &Path| !engines.contains_key(sheet);
+    let held = &app.document_state;
+    let closed = |sheet: &Path| !held.takes_typed_values(sheet);
     let docs = &mut app.document_view;
     let windows = docs.window_panel_ctx.values_mut();
     std::iter::once(&mut docs.panel_ctx.document_options)

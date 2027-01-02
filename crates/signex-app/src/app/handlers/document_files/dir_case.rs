@@ -19,6 +19,7 @@ use crate::app::state::project_case::{
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::state::volume_case::probe_directory_case;
+use crate::app::state::{SpellingGuard, WaitedSave, waited_save};
 use crate::app::{FileMsg, Message, ProjectMsg, Signex};
 
 use super::open::open_document_as;
@@ -86,11 +87,8 @@ impl Signex {
     }
 
     /// What Ctrl+S does about other spellings of the file it is about to
-    /// write. One spelling held: nothing to guard. Several, and the
-    /// directory's rule unknown: probe first and save when it answers, so a
-    /// save is not refused for a volume that keeps the spellings apart.
-    /// Several under a folding rule: write only if they all encode alike,
-    /// else refuse (logged, both documents stay dirty).
+    /// write (`DocumentState::spelling_guard`): write, or probe the folder
+    /// first and save when it answers. A refusal leaves both documents dirty.
     /// `asked_by` is who asked; a save that waits keeps it.
     pub(crate) fn guard_spelling_save(
         &mut self,
@@ -209,47 +207,59 @@ fn guard_spelling_save(
     path: &Path,
     asked_by: Subject,
 ) -> anyhow::Result<SaveGuard> {
-    let fold = app.identity_fold_for(path);
-    let held = app.document_state.held_spellings(path, fold);
-    if held.len() < 2 {
-        return Ok(SaveGuard::Clear);
+    let guard = app.document_state.spelling_guard(path)?;
+    Ok(guarded_save(app, path, asked_by, guard))
+}
+
+/// Ask the folder when `guard` says so; the save waits for its answer.
+fn guarded_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    guard: SpellingGuard,
+) -> SaveGuard {
+    match guard {
+        SpellingGuard::Clear => SaveGuard::Clear,
+        SpellingGuard::AskTheFolder => {
+            let probe = app.probe_dir_case_if_unknown(path);
+            app.document_state
+                .dir_case
+                .defer_save(path.to_path_buf(), asked_by);
+            SaveGuard::Waiting(probe)
+        }
     }
-    if app.identity_answer(path).is_none() {
-        let probe = app.probe_dir_case_if_unknown(path);
-        app.document_state
-            .dir_case
-            .defer_save(path.to_path_buf(), asked_by);
-        return Ok(SaveGuard::Waiting(probe));
-    }
-    app.document_state.ensure_variants_agree(&held)?;
-    Ok(SaveGuard::Clear)
 }
 
 fn resume_deferred_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
-    if app.sheet_in_view() != Some(path.as_path()) {
-        if let Some(window) = app.undocked_schematic_window(&path) {
-            return app.run_in_window_document(window, |app| run_waited_save(app, path, asked_by));
+    let window = app.undocked_schematic_window(&path);
+    match waited_save(&path, app.sheet_in_view(), window) {
+        WaitedSave::InFront => run_waited_save(app, path, asked_by),
+        WaitedSave::InWindow(window) => {
+            app.run_in_window_document(window, |app| run_waited_save(app, path, asked_by))
         }
-        let message = save_skipped_message(&path);
-        crate::diagnostics::log_warning(&message);
-        if app.document_view.card_slot_free() {
-            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
-                crate::app::state::untranslated(message),
-            ));
+        WaitedSave::Skipped => {
+            say_save_skipped(app, &path);
+            Task::none()
         }
-        return Task::none();
     }
-    run_waited_save(app, path, asked_by)
+}
+
+fn say_save_skipped(app: &mut Signex, path: &Path) {
+    let message = save_skipped_message(path);
+    crate::diagnostics::log_warning(&message);
+    if app.document_view.card_slot_free() {
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
+            crate::app::state::untranslated(message),
+        ));
+    }
 }
 
 /// The sheet save that waited, as the subject that asked; the project file
 /// was saved when it was asked. A save with no asker (the old route) runs
 /// as that route did, admitting nobody.
 fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
-    // The answer may be a folding rule whose spellings disagree: checked again.
-    let guard = app
-        .refuse_save_while_restoring(&path)
-        .and_then(|()| guard_spelling_save(app, &path, asked_by.clone()));
+    let guard = (app.document_state.waited_save_guard(&path))
+        .map(|guard| guarded_save(app, &path, asked_by.clone(), guard));
     let started = match guard {
         Ok(SaveGuard::Waiting(probe)) => Ok(probe),
         Ok(SaveGuard::Clear) => app.begin_schematic_save_asked(path, asked_by),

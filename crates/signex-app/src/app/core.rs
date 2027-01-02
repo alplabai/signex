@@ -35,6 +35,7 @@ pub(crate) mod output_job_saves;
 pub(crate) mod parked_boards;
 pub(crate) mod pasted_picture;
 pub(crate) mod pending_library;
+pub(crate) mod person_work;
 pub(crate) mod ports;
 pub(crate) mod power_tree_read;
 pub(crate) mod project;

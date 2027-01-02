@@ -317,39 +317,15 @@ fn autosave_tick(app: &mut Signex) -> Task<Message> {
 }
 
 fn autosave_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-    let engine = app.document_state.engines.get(path)?;
-    // A value still being typed is not an edit yet: the copy holds the
-    // sheet without it, stamped by content because the revision moves
-    // with each keystroke and does not move again on the commit (#2768).
-    if engine.live_edit_drawing().is_some() {
-        let bytes = engine
-            .serialize_committed_with_extents(
-                crate::schematic_runtime::text_width::live_extent_measure(),
-            )
-            .map(String::into_bytes)
-            .map_err(|error| error.to_string());
-        return app.autosave_bytes_task(path, bytes);
-    }
-    let stamp = DocStamp {
-        revision: engine.revision(),
-    };
-    if !app.document_state.autosave.needs_write(path, stamp) {
-        return None;
-    }
-    let bytes = match engine
-        .serialize_with_extents(crate::schematic_runtime::text_width::live_extent_measure())
-    {
-        Ok(text) => text.into_bytes(),
+    let measure = crate::schematic_runtime::text_width::live_extent_measure();
+    match app.document_state.sheet_copy_due(path, measure)? {
+        Ok(copy) => app.autosave_write_task(path, copy.stamp, copy.bytes),
         Err(error) => {
-            let reason = format!(
-                "could not encode {} for autosave: {error:#}",
-                path.display()
-            );
+            let reason = format!("could not encode {} for autosave: {error}", path.display());
             app.report_autosave_failure(&reason);
-            return None;
+            None
         }
-    };
-    app.autosave_write_task(path, stamp, bytes)
+    }
 }
 
 fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {

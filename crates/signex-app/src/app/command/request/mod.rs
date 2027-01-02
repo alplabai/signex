@@ -148,16 +148,13 @@ impl Signex {
     /// their Save would, committed or put back on a typo (#3231). A save
     /// plans no reads, so it never reaches the deferred re-runs; Save As is
     /// refused at the channel's gate (it takes a path).
-    fn settle_person_edit_before_save(&mut self, command: &AppCommandId, args: &CommandArgs) {
-        settle_person_edit_before_save(self, command, args)
-    }
-
+    ///
     /// The person's typed timing source on the sheet an agent saves or edits
-    /// diagrams on lands first, as its own undo step outside the agent's
+    /// diagrams on lands first too, as its own undo step outside the agent's
     /// step, so the agent's edit is what the sheet keeps (#3522). Without a
     /// named document the edit acts on the sheet in view.
-    fn settle_person_timing_drafts(&mut self, command: &AppCommandId, args: &CommandArgs) {
-        settle_person_timing_drafts(self, command, args)
+    fn settle_person_values_before(&mut self, command: &AppCommandId, args: &CommandArgs) {
+        settle_person_values_before(self, command, args)
     }
 
     /// Why a request with `if_revision` = `expected` may not run, if it may
@@ -281,8 +278,7 @@ fn run_agent_request(
             task,
         );
     }
-    app.settle_person_edit_before_save(command, args);
-    app.settle_person_timing_drafts(command, args);
+    app.settle_person_values_before(command, args);
     // What those settles recorded is the person's, not this request's
     // group (#4218), as for an edit list.
     app.mark_person_drafts_landed();
@@ -305,25 +301,14 @@ fn run_agent_request(
     }
 }
 
-fn settle_person_edit_before_save(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) {
-    if command.as_str() != "save_document" {
-        return;
-    }
-    if let Ok(entry) = super::document_operands::named(app, args)
-        && let Some(path) = entry.path
-    {
+fn settle_person_values_before(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) {
+    let named = || super::document_operands::named(app, args).ok()?.path;
+    let in_view = app.sheet_in_view();
+    let first = (app.document_state).typed_values_before(command.as_str(), named, in_view);
+    if let Some(path) = first.drawing_value {
         app.commit_live_drawing_edit_where(|sheet| sheet == path);
     }
-}
-
-fn settle_person_timing_drafts(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) {
-    if !super::timing_operands::lands_timing_drafts_first(command) {
-        return;
-    }
-    let named = super::document_operands::named(app, args).ok();
-    let target =
-        (named.and_then(|entry| entry.path)).or_else(|| app.document_state.active_path.clone());
-    if let Some(path) = target {
+    if let Some(path) = first.timing_source {
         app.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == path);
     }
 }

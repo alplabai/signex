@@ -20,6 +20,19 @@ pub(crate) enum SettleFor {
     Close { keep_session: bool },
 }
 
+impl SettleFor {
+    /// Whether the values typed for a sheet land on it: only with the
+    /// person's own close.
+    pub(super) fn lands_typed_values(self) -> bool {
+        matches!(
+            self,
+            Self::Close {
+                keep_session: false
+            }
+        )
+    }
+}
+
 /// Whose open documents are settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettleScope {

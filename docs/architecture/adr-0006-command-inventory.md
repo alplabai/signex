@@ -734,7 +734,7 @@ Paths under `crates/signex-app/src/app/`. "What it decides" is read from the pat
 | `app/command/placed_operands/text.rs:168` | `stored_object_text` | compare | which engine `set_object_text` reads back |
 | `app/command/queries/library/placed.rs:83` | `call_sheets` | target | the default sheet of a library query (`query_library`) |
 | `app/command/queries/library/placed.rs:114` | `project_sheets` | target | the default project of a library query |
-| `app/command/request/mod.rs:308` | `settle_person_timing_drafts` | target | the sheet whose timing drafts settle before a request |
+| `app/command/request/mod.rs:306` | `settle_person_values_before` | target | the sheet whose timing drafts settle before a request |
 | `app/command/reuse_operands.rs:114` | `snippet_to_save` | compare | whether `save_snippet` saves from the sheet in view |
 | `app/command/window_document.rs:421` | `run_in_window_document` | compare | whether a window's document is the one in view |
 | `crates/signex-cli/src/session.rs:353` | `implicit_write_targets` | target | where a save without an operand can land (CLI policy) |
@@ -750,7 +750,7 @@ Paths under `crates/signex-app/src/app/`. "What it decides" is read from the pat
 | `app/command/enablement.rs` | 1 | 0 / 0 / 0 / 1 | `command_context` |
 | `app/command/placed_operands/text.rs` | 2 | 0 / 2 / 0 / 0 | `set_object_text_body`, `stored_object_text` |
 | `app/command/queries/library/placed.rs` | 2 | 2 / 0 / 0 / 0 | `call_sheets`, `project_sheets` |
-| `app/command/request/mod.rs` | 1 | 1 / 0 / 0 / 0 | `settle_person_timing_drafts` |
+| `app/command/request/mod.rs` | 1 | 1 / 0 / 0 / 0 | `settle_person_values_before` |
 | `app/command/reuse_operands.rs` | 1 | 0 / 1 / 0 / 0 | `snippet_to_save` |
 | `app/command/window_document.rs` | 1 | 0 / 1 / 0 / 0 | `run_in_window_document` |
 | `app/compiled_design/update.rs` | 1 | 1 / 0 / 0 / 0 | `compile_target` |

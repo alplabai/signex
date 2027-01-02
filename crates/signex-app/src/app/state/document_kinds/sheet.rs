@@ -168,10 +168,7 @@ impl OpenDocumentKind for SheetKind {
     /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
     /// save writes the sheet as it is (#2172).
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
-        if let SettleFor::Close {
-            keep_session: false,
-        } = why
-        {
+        if why.lands_typed_values() {
             app.commit_title_block_drafts_where(|sheet| sheet == path);
         }
         Ok(())
@@ -371,26 +368,15 @@ impl OpenDocumentKind for SheetKind {
         app.document_view.drafts.rekey(old, new);
         app.rekey_zone_drafts(old, new);
         app.rekey_note_drafts(old, new);
-        // The channel the sheet shows goes with it (#2737).
-        app.document_state.rekey_channel_view(old, new);
         app.rekey_timing_drafts(old, new);
-        // So do a power rail rename waiting on its reads and a drawing value
-        // still being typed: left at the old path, the rename would be refused
-        // and the typed value would not be committed on the sheet (#3320).
-        app.document_state.rekey_rail_renames(old, new);
+        // So does a drawing value still being typed: left at the old path, it
+        // would not be committed on the sheet (#3320).
         if let Some(live) = app.document_view.live_drawing_edit.as_mut()
             && live.path == old
         {
             live.path = new.to_path_buf();
         }
-        // Before the engine moves: dropping it at the old path drops its preview.
-        app.document_state.rekey_preview(old, new);
-        if let Some(mut engine) = app.document_state.remove_engine(old) {
-            // `Engine::save` writes to its own path; leaving the old one
-            // would write the renamed sheet back under its old filename.
-            engine.set_path(Some(new.to_path_buf()));
-            app.document_state.insert_engine(new.to_path_buf(), engine);
-        }
+        app.document_state.rekey_sheet(old, new);
     }
 
     fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -491,9 +477,10 @@ impl StepHistory for SheetKind {
         let DocumentKey::Schematic(path) = key else {
             return None;
         };
+        let docs = &app.document_state;
         Some((
-            app.sheet_has_step(path, true),
-            app.sheet_has_step(path, false),
+            docs.sheet_has_step(path, true),
+            docs.sheet_has_step(path, false),
         ))
     }
 

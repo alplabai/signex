@@ -304,19 +304,12 @@ fn drop_note_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
 
 fn drop_drafts_of_closed_sheets(app: &mut Signex) {
     app.drop_zone_drafts_of_closed_sheets();
-    let engines = &app.document_state.engines;
-    let rails = &app.document_state.rail_rename;
-    let running = rails.running.as_ref().map(|r| &r.rename);
-    let dropped_rails: Vec<RailRename> = (rails.queue.iter())
-        .chain(running)
-        .filter(|rename| !engines.contains_key(&rename.sheet))
-        .cloned()
-        .collect();
-    let closed: Vec<std::path::PathBuf> = (app.typed_note_sheets().into_iter())
+    let dropped_rails = app.document_state.rail_renames_gone();
+    let typed: Vec<std::path::PathBuf> = (app.typed_note_sheets().into_iter())
         .chain(app.timing_draft_sheets())
         .chain(dropped_rails.iter().map(|r| r.sheet.clone()))
-        .filter(|sheet| !app.document_state.engines.contains_key(sheet))
         .collect();
+    let closed = app.document_state.typed_sheets_gone(typed);
     if !closed.is_empty() {
         app.drop_note_drafts_where(&|sheet| closed.iter().any(|c| c == sheet));
     }

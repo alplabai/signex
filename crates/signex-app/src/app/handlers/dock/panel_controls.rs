@@ -229,26 +229,15 @@ fn sheets_with_typed_drafts(app: &Signex, refused_too: bool) -> Vec<std::path::P
 
 fn has_typed_sheet_draft(app: &Signex) -> bool {
     (app.sheets_with_typed_drafts(false).iter())
-        .any(|sheet| app.document_state.engines.contains_key(sheet))
+        .any(|sheet| app.document_state.takes_typed_values(sheet))
 }
 
 fn commit_drafts_in_scope_of(app: &mut Signex, anchor: Option<&std::path::Path>) {
     let Some(anchor) = anchor else {
         return;
     };
-    let project = app.document_state.document_project(anchor).map(|p| p.id);
-    let owned: Vec<std::path::PathBuf> = app
-        .sheets_with_pending_drafts()
-        .into_iter()
-        .filter(|sheet| {
-            sheet == anchor
-                || project.is_some_and(|id| {
-                    app.document_state
-                        .document_project(sheet)
-                        .is_some_and(|p| p.id == id)
-                })
-        })
-        .collect();
+    let typed = app.sheets_with_pending_drafts();
+    let owned = app.document_state.typed_sheets_read_with(typed, anchor);
     app.commit_title_block_drafts_where(|sheet| owned.iter().any(|p| p == sheet));
 }
 
@@ -260,26 +249,10 @@ fn apply_command_to_sheet(
     if app.refuse_if_read_only_at(sheet).is_some() {
         return;
     }
-    let Some(engine) = app.document_state.engines.get_mut(sheet) else {
-        crate::diagnostics::log_warning(format!(
-            "A pending edit of {} was dropped: the sheet is no longer open.",
-            sheet.display()
-        ));
-        return;
-    };
-    let result = engine.execute(command);
-    Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-    match result {
-        Ok(result) if result.changed => {
-            // Recorded in the sheet's history: undo back to the save
-            // point clears the mark.
-            app.document_state.mark_history_edit_dirty(sheet);
-        }
-        Ok(_) => {}
-        Err(error) => crate::diagnostics::log_warning(format!(
-            "A pending edit on {} could not be applied: {error}",
-            sheet.display()
-        )),
+    let landed = app.document_state.land_typed_value(sheet, command);
+    crate::app::projector::log_notices(&app.ui_state.i18n, &landed.notices);
+    if let Some(line) = landed.dropped {
+        crate::diagnostics::log_warning(line);
     }
 }
 

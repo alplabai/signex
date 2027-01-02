@@ -2,6 +2,7 @@ use super::super::*;
 use super::dock::row_edit::row_edit;
 use crate::app::command::{CommandOutcome, OperandValue, RunShown, translator};
 use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::typed_value_was_the_step;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 impl Signex {
@@ -130,15 +131,23 @@ fn handle_redo_requested(app: &mut Signex) {
     app.step_undo_target(&target, false);
 }
 
-fn undo_active_sheet(app: &mut Signex) -> bool {
-    // A value still being typed is the newest step; a typo that put the
-    // sheet back has already been this undo.
-    if app.commit_live_drawing_edit() {
+/// What is still typed lands before an undo (`undoing`) or a redo. `true`
+/// when that was the whole step.
+fn typed_values_take_the_step(app: &mut Signex, undoing: bool) -> bool {
+    let went_back = app.commit_live_drawing_edit();
+    if typed_value_was_the_step(undoing, went_back) {
         return true;
     }
     // A timing source being typed lands as its own step first, so this
     // undo takes it back and a redo brings it again (#3522 W5).
     app.commit_timing_drafts_where(&|_| true);
+    false
+}
+
+fn undo_active_sheet(app: &mut Signex) -> bool {
+    if typed_values_take_the_step(app, true) {
+        return true;
+    }
     if app.active_pick_refused(true) {
         return false;
     }
@@ -158,8 +167,9 @@ fn undo_active_sheet(app: &mut Signex) -> bool {
 }
 
 fn redo_active_sheet(app: &mut Signex) -> bool {
-    app.commit_live_drawing_edit();
-    app.commit_timing_drafts_where(&|_| true);
+    if typed_values_take_the_step(app, false) {
+        return true;
+    }
     if app.active_pick_refused(false) {
         return false;
     }

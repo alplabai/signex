@@ -71,10 +71,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/document_setup/template_sheet.rs", "template_sheet_made")])),
     ("app/dispatch/library/registration.rs", "handle_create_library_at_path",
         Asked(&[("app/dispatch/library/registration.rs", "handle_create_library_at_path")])),
-    ("app/handlers/dock/net_classes/pick_undo.rs", "apply_pick", Asked(&[
-        ("app/handlers/editing_commands/sheet_on.rs", "step_sheet_on"),
-        ("app/handlers/editing_commands.rs", "active_pick_refused"),
-    ])),
     ("app/handlers/dock/net_classes.rs", "handle_net_class_message_on",
         Asked(&[("app/handlers/dock/net_classes.rs", "handle_net_class_message_on")])),
     ("app/handlers/dock/project_navigation/add_io.rs", "create_sheet_with_entry",
@@ -183,6 +179,10 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/state/save_landing.rs", "register_created_library", SAVE),
     ("app/state/save_landing.rs", "project_save_landed", SAVE),
+    ("app/state/sheet_steps.rs", "apply_pick", Asked(&[
+        ("app/handlers/editing_commands/sheet_on.rs", "step_sheet_on"),
+        ("app/handlers/editing_commands.rs", "active_pick_refused"),
+    ])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
     ("persist/project_save.rs", "run_project_write", SAVE),

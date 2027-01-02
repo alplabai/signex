@@ -401,6 +401,43 @@ fn a_deferred_ctrl_s_that_lost_focus_says_nothing_was_saved() {
     assert!(tab_dirty(&app, &upper));
 }
 
+/// The line of a save that waited and is refused once the probe lands, as the
+/// two spellings differ; with `is_restoring` a restore runs too.
+fn refused_when_the_probe_lands(is_restoring: bool) -> String {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, upper, lower) = app_with_dirty_variants(dir.path(), true);
+    let sink = count_writes(&mut app);
+    drop(app.handle_active_document_save_requested());
+    if is_restoring {
+        let _generation = app.document_state.pending_restores.begin(upper.clone());
+    }
+    let caught = OwnLines::begin();
+
+    let resumed = probe_dir(&mut app, dir.path(), CaseProbeOutcome::Decided(true));
+    feed(&mut app, resumed);
+
+    assert!(sink.0.lock().unwrap().is_empty(), "nothing was written");
+    assert!(app.document_view.error_notice.is_some());
+    assert!(tab_dirty(&app, &upper) && tab_dirty(&app, &lower));
+    let lines = caught.lines();
+    let mut refused = (lines.iter()).filter(|line| line.message.contains("Failed to save active"));
+    let line = refused.next().expect("one line").message.clone();
+    assert!(refused.next().is_none(), "one refusal is one line");
+    line
+}
+
+#[test]
+fn a_deferred_ctrl_s_asks_the_spellings_again_when_the_probe_lands() {
+    let line = refused_when_the_probe_lands(false);
+    assert!(line.contains("Nothing was saved"), "{line}");
+}
+
+#[test]
+fn a_deferred_ctrl_s_asks_for_a_restore_before_the_spellings() {
+    let line = refused_when_the_probe_lands(true);
+    assert!(line.contains("A History restore of"), "{line}");
+}
+
 /// A Ctrl+S typed in an undocked window waits for the folder's probe like any
 /// other; when the answer lands it writes that window's document, not the
 /// main window's, and does not say "nothing was saved".

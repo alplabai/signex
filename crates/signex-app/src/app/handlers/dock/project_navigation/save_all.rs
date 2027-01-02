@@ -484,13 +484,7 @@ fn stop_row_write(app: &mut Signex, address: &crate::library::state::EditorAddre
             .document_saves
             .finish(&address.library_path);
     }
-    if let Some(state) = app.row_editor_mut(address)
-        && state.draft.saving_row.is_some()
-        && store.is_none_or(|generation| state.draft.saving_generation == generation)
-    {
-        state.draft.abort_save();
-        state.draft.saving_batch = None;
-    }
+    app.document_state.row_save_stopped(address, store);
 }
 
 fn close_project_after_save_all(
