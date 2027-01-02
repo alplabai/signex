@@ -202,6 +202,7 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use copy_filing::RefileEnd;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
+pub(crate) use document_close::{TabClose, TabCloseStep};
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
