@@ -10,7 +10,7 @@ use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
 use crate::app::engine_ids::app_ids;
 use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
-use crate::app::state::{FileOpen, NoTabOpen, ProjectOpen, companion_project, held_by_run};
+use crate::app::state::{CompanionOpen, FileOpen, NoTabOpen, ProjectOpen, held_by_run};
 use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
@@ -177,13 +177,6 @@ impl Signex {
     /// the document is shown, being read already, or being saved.
     fn finish_open_without_read(&mut self, path: &std::path::Path) -> Result<bool> {
         finish_open_without_read(self, path)
-    }
-
-    /// Is the companion `.snxprj` being moved or rewritten? Then this sheet
-    /// opens without its project, and the Messages panel says why instead of
-    /// blaming a parse failure.
-    fn companion_project_is_busy(&self, companion: &std::path::Path) -> bool {
-        companion_project_is_busy(self, companion)
     }
 
     /// Activate the tab that owns `path`, if any. Returns whether one exists.
@@ -741,18 +734,6 @@ fn finish_open_without_read(app: &mut Signex, path: &std::path::Path) -> Result<
     Ok(true)
 }
 
-fn companion_project_is_busy(app: &Signex, companion: &std::path::Path) -> bool {
-    match app.refuse_start_while_path_op(companion, "opened") {
-        Ok(()) => false,
-        Err(refusal) => {
-            crate::diagnostics::log_warning(format!(
-                "{refusal} The sheet opens without its project."
-            ));
-            true
-        }
-    }
-}
-
 fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
     let Some(idx) = app.document_state.tabs.iter().position(|t| t.path == path) else {
         return false;
@@ -770,16 +751,18 @@ fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
 /// unparseable project file does not keep the document shut. The task holds
 /// its cold `.snxlib` mounts (#99 part 2c).
 fn open_companion_project(app: &mut Signex, path: &std::path::Path) -> iced::Task<Message> {
-    let Some(companion) = companion_project(path) else {
-        return iced::Task::none();
-    };
-    if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
-        match app.load_or_activate_project(&companion) {
+    match (app.document_state).plan_companion_open(path, is_nothing_at) {
+        CompanionOpen::NoProject => {}
+        // Said here, so that a parse failure is not blamed.
+        CompanionOpen::Busy(refusal) => crate::diagnostics::log_warning(format!(
+            "{refusal} The sheet opens without its project."
+        )),
+        CompanionOpen::Load(companion) => match app.load_or_activate_project(&companion) {
             Ok((_, mount_task)) => return mount_task,
             Err(error) => {
                 crate::diagnostics::log_error("Failed to load companion project", &error);
             }
-        }
+        },
     }
     iced::Task::none()
 }

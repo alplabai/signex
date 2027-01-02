@@ -1,6 +1,7 @@
 //! What an open does with a document that is shown, held, being read or being
 //! saved, and the order it asks in. No file is read here.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use signex_engine::pcb::BoardEngine;
@@ -136,6 +137,67 @@ fn a_document_brings_the_project_of_its_own_name() {
     assert_eq!(project(SHEET), beside("/w/a.snxprj"));
     assert_eq!(project("/w/a.b.SNXSCH"), beside("/w/a.b.snxprj"));
     assert_eq!(project("/"), None);
+}
+
+/// A project that is gone is not asked about, and one being renamed keeps
+/// nobody from opening the sheet beside it.
+#[test]
+fn a_sheet_opens_without_a_project_that_is_gone_or_busy() {
+    let sheet = Path::new(SHEET);
+    let project = Path::new("/w/a.snxprj");
+    let mut docs = state();
+    let plan = docs.plan_companion_open(sheet, |asked| {
+        assert_eq!(asked, project);
+        false
+    });
+    assert!(matches!(plan, CompanionOpen::Load(path) if path == project));
+
+    rename(&mut docs, project);
+    let gone = docs.plan_companion_open(sheet, |_| true);
+    assert!(matches!(gone, CompanionOpen::NoProject));
+    let CompanionOpen::Busy(why) = docs.plan_companion_open(sheet, |_| false) else {
+        panic!("the project is being renamed");
+    };
+    assert!(why.to_string().contains("was not opened"), "{why}");
+}
+
+#[test]
+fn a_tree_row_opens_by_the_first_thing_that_is_true_of_it() {
+    let path = Path::new("/w/parts.snxlib");
+    let mut docs = state();
+    let plan = docs.plan_tree_open(path, |_| false).unwrap();
+    assert_eq!(plan, TreeOpen::ByItsKind);
+
+    let library = TabKind::LibraryBrowser(path.to_path_buf());
+    docs.tabs.push(tab(path, library));
+    let at = docs.tabs.len() - 1;
+    let plan = docs.plan_tree_open(path, |_| false).unwrap();
+    assert_eq!(plan, TreeOpen::ShowTab(at));
+    let plan = docs.plan_tree_open(path, |_| true).unwrap();
+    assert_eq!(plan, TreeOpen::MissingLibrary, "before its tab");
+
+    rename(&mut docs, path);
+    let looked = Cell::new(false);
+    let refused = docs.plan_tree_open(path, |_| {
+        looked.set(true);
+        true
+    });
+    assert!(refused.is_err());
+    assert!(!looked.get(), "the disk is not asked about a moving file");
+}
+
+/// The tree's order has no step for a running save of the file, which File >
+/// Open has. Recorded as it is.
+#[test]
+fn a_tree_row_is_opened_while_its_file_is_being_saved() {
+    let path = Path::new(SHEET);
+    let mut docs = state();
+    let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+    assert!(docs.document_saves.is_saving(path));
+    assert_eq!(docs.plan_file_open(path).unwrap(), FileOpen::BeingSaved);
+    let plan = docs.plan_tree_open(path, |_| false).unwrap();
+    assert_eq!(plan, TreeOpen::ByItsKind);
+    assert_eq!(docs.plan_sheet_without_tab(path), NoTabOpen::Read);
 }
 
 #[test]

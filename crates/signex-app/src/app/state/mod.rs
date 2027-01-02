@@ -237,8 +237,8 @@ pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_landing::{DocumentLanding, LandingAnswers, WrittenDocument};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub(crate) use document_open::{
-    DiagramOpen, FileOpen, NoTabOpen, PrimitiveOpen, PrimitiveOpenAnswers, ProjectOpen,
-    companion_project, held_by_run,
+    CompanionOpen, DiagramOpen, FileOpen, NoTabOpen, PrimitiveOpen, PrimitiveOpenAnswers,
+    ProjectOpen, TreeOpen, held_by_run,
 };
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};

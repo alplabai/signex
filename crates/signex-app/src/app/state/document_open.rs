@@ -29,7 +29,7 @@ pub(crate) enum FileOpen {
     /// Its read runs already and lands in front; a second one would give two
     /// tabs for one document.
     AlreadyReading,
-    /// Its project first ([`companion_project`]), then what the kind's
+    /// Its project first ([`DocumentState::plan_companion_open`]), then what the kind's
     /// `plan_..._without_tab` says.
     WithItsProject,
 }
@@ -41,6 +41,31 @@ pub(crate) enum NoTabOpen {
     /// the file would drop its edits.
     ShowHeld,
     Read,
+}
+
+/// What opening a row of the project tree does.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TreeOpen {
+    /// A library whose folder is gone: its browser says so, and Remove from
+    /// Project is there.
+    MissingLibrary,
+    /// The tab at this place holds it.
+    ShowTab(usize),
+    /// What the kind that claims the name does, else the library browser,
+    /// else the refusal of the name.
+    ByItsKind,
+}
+
+/// What becomes of the project beside a sheet or board being opened. The
+/// document opens whatever this says, and also when the project cannot be
+/// loaded.
+#[derive(Debug)]
+pub(crate) enum CompanionOpen {
+    /// There is none.
+    NoProject,
+    /// It is being moved or rewritten: the document opens without it.
+    Busy(anyhow::Error),
+    Load(PathBuf),
 }
 
 /// What opening a project file does.
@@ -93,7 +118,7 @@ pub(crate) enum DiagramOpen {
 
 /// The project opened with the sheet or board at `path`: the project file of
 /// the same name beside it, if there is one.
-pub(crate) fn companion_project(path: &Path) -> Option<PathBuf> {
+fn companion_project(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
     let stem = path
         .file_stem()
@@ -147,6 +172,46 @@ impl DocumentState {
             return Ok(FileOpen::AlreadyReading);
         }
         Ok(FileOpen::WithItsProject)
+    }
+
+    /// What a double click on the project tree's row of the file at `path`
+    /// does, asked in this order: a rename or delete of the file, a library
+    /// whose folder is gone, its tab, then its kind. `is_missing_library`
+    /// looks at the disk, after the refusal.
+    ///
+    /// It is the tree's own order: unlike [`Self::plan_file_open`] it asks
+    /// for no running save of the file. A running read is found when the
+    /// shell claims the read.
+    pub(crate) fn plan_tree_open(
+        &self,
+        path: &Path,
+        is_missing_library: impl FnOnce(&Path) -> bool,
+    ) -> Result<TreeOpen> {
+        self.refuse_start_while_path_op(path, "opened")?;
+        if is_missing_library(path) {
+            return Ok(TreeOpen::MissingLibrary);
+        }
+        Ok((self.tab_holding(path)).map_or(TreeOpen::ByItsKind, TreeOpen::ShowTab))
+    }
+
+    /// What becomes of the project of the sheet or board at `path`, which is
+    /// being opened. `is_nothing_at` looks at the disk; a rename or delete of
+    /// the project is asked about only when its file is there.
+    pub(crate) fn plan_companion_open(
+        &self,
+        path: &Path,
+        is_nothing_at: impl FnOnce(&Path) -> bool,
+    ) -> CompanionOpen {
+        let Some(companion) = companion_project(path) else {
+            return CompanionOpen::NoProject;
+        };
+        if is_nothing_at(&companion) {
+            return CompanionOpen::NoProject;
+        }
+        match self.refuse_start_while_path_op(&companion, "opened") {
+            Ok(()) => CompanionOpen::Load(companion),
+            Err(refusal) => CompanionOpen::Busy(refusal),
+        }
     }
 
     /// The tab that holds the document at `path`.
