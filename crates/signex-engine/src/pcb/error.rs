@@ -60,6 +60,8 @@ pub enum BoardCommandError {
     TextMismatch(Uuid),
     #[error("footprint {footprint} has no property at index {index}")]
     PropertyNotFound { footprint: Uuid, index: usize },
+    #[error("footprint {footprint} has no text drawing at index {index}")]
+    FreeTextNotFound { footprint: Uuid, index: usize },
     #[error("property {index} of footprint {footprint} would change its key")]
     PropertyKeyChanged { footprint: Uuid, index: usize },
     #[error(

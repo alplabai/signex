@@ -187,3 +187,65 @@ fn a_swap_keeps_each_parts_own_keepouts_on_its_side() {
     assert_eq!(r2[0].layers, bottom);
     assert_ne!(r2[0].uuid, Uuid::from_u128(0x42), "a fresh uuid");
 }
+
+/// A text drawing on `layer` at (x, 0), with `style`.
+fn free_text(
+    text: &str,
+    layer: &str,
+    x: f64,
+    style: signex_types::pcb_text_face::FreeTextStyle,
+) -> signex_types::pcb::FpGraphic {
+    serde_json::from_value::<signex_types::pcb::FpGraphic>(serde_json::json!({
+        "graphic_type": "text", "layer": layer, "text": text, "font_size": 1.0,
+        "position": {"x": x, "y": 0.0}
+    }))
+    .map(|graphic| signex_types::pcb::FpGraphic {
+        text_style: style,
+        ..graphic
+    })
+    .unwrap()
+}
+
+/// #4582: a swapped part keeps the look its free texts were given. Each
+/// template text takes the style of the first old text not matched yet
+/// with the same text and layer, on either side; the template brings the
+/// place; a text with no match keeps the template's own look.
+#[test]
+fn a_swap_keeps_the_look_of_each_matching_free_text() {
+    use signex_types::pcb_text_face::FreeTextStyle;
+    let styled = |font: &str, mirrored| FreeTextStyle {
+        face: signex_types::pcb_text_face::BoardTextFace {
+            font: Some(font.into()),
+            inverted: true,
+            ..Default::default()
+        },
+        mirrored,
+        drawn_glyphs: None,
+    };
+    let mut b = board();
+    for (fp, layer) in [(0, "TopSilkscreen"), (1, "BottomSilkscreen")] {
+        b.footprints[fp].graphics = vec![
+            free_text("J5", layer, -3.0, styled("Roboto", Some(false))),
+            free_text("J5", layer, -2.0, styled("Arial", None)),
+            free_text("Q", layer, -1.0, styled("Arial", Some(true))),
+        ];
+    }
+    let mut library = template();
+    library.graphics = vec![
+        free_text("J5", "TopSilkscreen", 4.0, FreeTextStyle::default()),
+        free_text("J5", "TopSilkscreen", 5.0, FreeTextStyle::default()),
+        free_text("R", "TopSilkscreen", 6.0, FreeTextStyle::default()),
+    ];
+    let swap = swap_commands(&b, &ids(&[U1, U2]), &library).unwrap();
+    for command in swap.commands {
+        command.apply(&mut b).unwrap();
+    }
+    for id in [U1, U2] {
+        let texts = &fp(&b, id).graphics;
+        assert_eq!(texts[0].text_style, styled("Roboto", Some(false)), "{id}");
+        assert_eq!(texts[1].text_style, styled("Arial", None), "{id}");
+        assert!(texts[2].text_style.is_default(), "{id}: no old R");
+        let xs: Vec<f64> = texts.iter().map(|t| t.position.unwrap().x.abs()).collect();
+        assert_eq!(xs, [4.0, 5.0, 6.0], "{id}: the template's place");
+    }
+}

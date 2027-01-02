@@ -164,6 +164,7 @@ fn board_family(commands: &[BoardCommand], from_panel: bool) -> EditFamily {
                 BoardCommand::SetFootprintText { .. }
                     | BoardCommand::SetFootprintProperty { .. }
                     | BoardCommand::SetFootprintComponent { .. }
+                    | BoardCommand::SetFootprintFreeText { .. }
                     | BoardCommand::SetFootprintLocked { .. }
                     | BoardCommand::SetItemsLocked { .. }
             )

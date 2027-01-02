@@ -161,7 +161,7 @@ fn a_bad_field_or_text_is_refused_with_the_reason() {
         ),
         (
             ["text=label", "field=x", "value=1"],
-            "`designator` or `comment`",
+            "`designator`, `comment` or `text<N>`",
         ),
         (["text=designator", "field=justify", "value=up"], "`left`"),
         (["text=designator", "field=height", "value=0"], "height"),

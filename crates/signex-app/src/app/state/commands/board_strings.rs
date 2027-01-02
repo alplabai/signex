@@ -52,8 +52,9 @@ impl DocumentState {
 
 /// The edit `field` set to `value` asks for: a face field, as
 /// `set_footprint_text` reads it, or the string's own `mirrored` (#4503),
-/// `true`, `false` or `side` to follow its layer's side again.
-fn string_edit(field: &str, value: &str) -> Result<TextEdit, String> {
+/// `true`, `false` or `side` to follow its layer's side again. A
+/// footprint's free text takes the same words (#4582).
+pub(super) fn string_edit(field: &str, value: &str) -> Result<TextEdit, String> {
     if field.trim() != MIRRORED {
         if !FIELDS.contains(&field.trim()) {
             return Err(format!(
@@ -97,7 +98,7 @@ fn string_answer(path: &Path, string: &BoardText, revision: u64, changed: bool) 
 }
 
 /// The Properties name of a trimmed field, for the undo label.
-fn field_label(field: &str) -> MessageId {
+pub(super) fn field_label(field: &str) -> MessageId {
     match field {
         "bold" => ids::PCB_PRIM_STRING_BOLD,
         "italic" => ids::PCB_PRIM_STRING_ITALIC,

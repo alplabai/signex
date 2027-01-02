@@ -293,6 +293,7 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         C::InsertFootprintProperty { footprint, .. }
         | C::RemoveFootprintProperty { footprint, .. } => vec![Target::Properties(*footprint)],
         C::SetFootprintComponent { footprint, .. } => vec![Target::Component(*footprint)],
+        C::SetFootprintFreeText { footprint, .. } => vec![Target::Footprint(*footprint)],
         C::SetNets(edit) => net_targets(edit),
         C::SetBoardOutline { .. } => vec![Target::Outline],
         C::SetBoardSketch { outline, .. } => sketch_targets(outline.is_some()),

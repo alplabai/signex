@@ -189,7 +189,9 @@ pub const BOARD_DIMENSION_ADD: &[Operand] = &[
 /// `height`, `justify`, or a face field of `set_board_string`, #4383) of
 /// the `text` (`designator` or `comment`) of the component `designator` set
 /// to `value`; X and Y in mm from the board origin with Y up, as Properties
-/// shows them, `justify` one of `left`, `center`, `right`.
+/// shows them, `justify` one of `left`, `center`, `right`. `text<N>` names
+/// the footprint's N-th drawing, a free text (#4582), which takes the face
+/// fields and `mirrored` (`true`, `false` or `side`) of `set_board_string`.
 pub const FOOTPRINT_TEXT_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("designator", OperandKind::Text),

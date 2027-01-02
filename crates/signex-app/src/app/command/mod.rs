@@ -111,6 +111,8 @@ mod footprint_sketch_operands;
 #[cfg(test)]
 mod footprint_text_operand_tests;
 #[cfg(test)]
+mod free_text_operand_tests;
+#[cfg(test)]
 mod headless_gui_only_tests;
 #[cfg(test)]
 mod hierarchy_operand_tests;

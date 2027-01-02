@@ -50,6 +50,7 @@ mod footprint_content;
 pub mod footprint_place;
 pub mod footprint_swap;
 pub mod footprint_text_edit;
+pub mod free_text_edit;
 pub mod graphic;
 mod graphics;
 pub mod item_move;

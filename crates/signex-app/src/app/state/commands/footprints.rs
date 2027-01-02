@@ -108,17 +108,21 @@ impl DocumentState {
     }
 
     /// `set_footprint_text document=<board> designator=<ref>
-    /// text=designator|comment field=<field> value=<v>`: one field of one
-    /// text; nothing when it already reads so.
+    /// text=designator|comment|text<N> field=<field> value=<v>`: one field
+    /// of one text; nothing when it already reads so. `text<N>` is a free
+    /// text (#4582, `free_texts`).
     pub(super) fn plan_set_footprint_text(
         &self,
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
+        let named = text(operands, "text").unwrap_or_default();
+        if let Some(number) = super::free_texts::free_text_number(named) {
+            return self.plan_set_free_text(call, operands, number);
+        }
         let (path, board) = self.editable_output_board(call, operands)?;
-        let which = text(operands, "text")
-            .and_then(|t| BoardTextField::of_id(t.trim()))
-            .ok_or_else(|| "`text` is `designator` or `comment`".to_string())?;
+        let which = BoardTextField::of_id(named.trim())
+            .ok_or_else(|| "`text` is `designator`, `comment` or `text<N>`".to_string())?;
         let (Some(typed), Some(field), Some(value)) = (
             text(operands, "designator"),
             text(operands, "field"),

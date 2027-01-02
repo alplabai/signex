@@ -71,6 +71,7 @@ mod footprint_moves;
 mod footprint_pads;
 mod footprint_sketch;
 pub(crate) mod footprints;
+mod free_texts;
 pub(crate) mod graphics_import;
 pub(crate) mod harness;
 pub(crate) mod hierarchy;

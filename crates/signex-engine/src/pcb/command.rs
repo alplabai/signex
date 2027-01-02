@@ -185,6 +185,14 @@ pub enum BoardCommand {
         footprint: Uuid,
         component: ComponentAttributes,
     },
+    /// Replace the face and own mirror of the free text at `index` of the
+    /// footprint's drawings (#4582). Refused when that drawing is not a
+    /// text. The inverse is another one holding the style it replaced.
+    SetFootprintFreeText {
+        footprint: Uuid,
+        index: usize,
+        style: signex_types::pcb_text_face::FreeTextStyle,
+    },
     /// Write a net table and pad nets (`signex_net::board`); its inverse is
     /// the edit [`BoardNetEdit::apply`] returns. Refused whole when a change
     /// names a footprint, pad or zone that is gone, or one twice.
@@ -444,6 +452,11 @@ impl BoardCommand {
                 footprint: id,
                 component,
             } => footprint::set_component(board, id, component),
+            Self::SetFootprintFreeText {
+                footprint: id,
+                index,
+                style,
+            } => super::free_text_edit::set(board, id, index, style),
             Self::SetNets(edit) => batch::set_nets(board, edit),
             Self::SetGridSize { grid_mm } => set_grid_size(board, grid_mm),
             Self::RemoveSetup => remove_setup(board),

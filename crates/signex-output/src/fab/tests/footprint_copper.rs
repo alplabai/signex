@@ -135,6 +135,47 @@ fn an_inverted_free_text_on_copper_is_of_the_pad_it_touches() {
     assert_eq!(of(&after, None), of(&before, None), "{after:?}");
 }
 
+/// #4582: the written Gerber gives the inverted free text's regions the
+/// net the design rule check reads for it, taken from the drawing's copper.
+#[test]
+fn the_gerber_writes_an_inverted_free_text_as_regions_of_its_net() {
+    let mut text = FpGraphic {
+        text: "X".into(),
+        font_size: 1.0,
+        position: Some(p(1.0, 0.0)),
+        ..drawing("text", "TopCopper", p(0.0, 0.0), p(0.0, 0.0))
+    };
+    text.text_style.face.inverted = true;
+    let board = with_r1_drawings(vec![text]);
+    let copper = pcb_geom::footprint_copper_drawings(&board.footprints[0]);
+    assert_eq!(copper.len(), 1, "the text is copper");
+    let net = (board.nets.iter())
+        .find(|net| net.number == copper[0].net)
+        .map(|net| net.name.clone())
+        .expect("the text touches a pad with a net");
+    let options = FabOptions {
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: None,
+        ..FabOptions::all("fab")
+    };
+    let gerber = |board: &PcbBoard| {
+        let set = generate(board, &FabExtras::default(), &options).expect("generates");
+        super::file(&set, "fab-copper-l1-top.gbr")
+            .expect("the top copper is written")
+            .to_owned()
+    };
+    let region = format!("%TO.N,{net}*%\nG36*");
+    let before = gerber(&fixture_board());
+    let after = gerber(&board);
+    assert!(
+        after.matches(&region).count() > before.matches(&region).count(),
+        "{after}"
+    );
+}
+
 /// On a legend a footprint drawing stays a drawing.
 #[test]
 fn a_footprint_drawing_on_a_legend_stays_a_drawing() {

@@ -6,8 +6,11 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{ComponentAttributes, Footprint, Pad, PadNet, PcbBoard, SymbolLink};
+use signex_types::pcb::{
+    ComponentAttributes, Footprint, FpGraphic, Pad, PadNet, PcbBoard, SymbolLink,
+};
 use signex_types::pcb_layer::BoardSide;
+use signex_types::pcb_text_face::FreeTextStyle;
 use signex_types::property::PcbProperty;
 use uuid::Uuid;
 
@@ -81,6 +84,7 @@ pub(super) fn replace(
         new.library_ref = old.library_ref.clone();
     }
     new.properties = merge_properties(&old.properties, std::mem::take(&mut new.properties));
+    carry_free_text_styles(&old.graphics, &mut new.graphics);
     sync_text_properties(&mut new);
     let previous = std::mem::replace(old, new);
     Ok(Applied {
@@ -481,6 +485,29 @@ fn merge_properties(old: &[PcbProperty], template: Vec<PcbProperty>) -> Vec<PcbP
         .collect();
     merged.extend(unmatched.into_iter().flatten().cloned());
     merged
+}
+
+/// The user's look of a replaced footprint's free texts (#4582): each text
+/// drawing of the template takes the face and own mirror of the first old
+/// text drawing not matched yet with the same text and layer, as a
+/// designator keeps its face ([`merge_properties`]). The template still
+/// brings the place, size and turn. The glyphs are dropped; the glyph pass
+/// draws them again. Runs on the board-side template, after any flip.
+fn carry_free_text_styles(old: &[FpGraphic], template: &mut [FpGraphic]) {
+    let is_text = |graphic: &FpGraphic| graphic.graphic_type == "text";
+    let mut unmatched: Vec<Option<&FpGraphic>> =
+        old.iter().filter(|g| is_text(g)).map(Some).collect();
+    for graphic in template.iter_mut().filter(|g| is_text(g)) {
+        let previous = (unmatched.iter_mut())
+            .find(|slot| slot.is_some_and(|p| p.text == graphic.text && p.layer == graphic.layer))
+            .and_then(Option::take);
+        if let Some(previous) = previous {
+            graphic.text_style = FreeTextStyle {
+                drawn_glyphs: None,
+                ..previous.text_style.clone()
+            };
+        }
+    }
 }
 
 /// Write the designator and value into the Reference and Value property texts.
