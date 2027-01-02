@@ -4,7 +4,7 @@
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use crate::index::{ItemRef, entries};
+use crate::index::entries;
 use crate::rect::RectNm;
 
 /// The box around the object of `board` whose uuid is `id`, from the shapes
@@ -20,7 +20,7 @@ pub fn item_box(board: &PcbBoard, id: Uuid) -> Option<RectNm> {
     found
         .items
         .iter()
-        .filter(|entry| !matches!(entry.item, ItemRef::FootprintText { .. }))
+        .filter(|entry| !entry.item.is_click_only_text())
         .map(|entry| entry.shape.aabb())
         .chain(found.areas.iter().map(|area| area.bounds))
         .reduce(|a, b| a.union(&b))

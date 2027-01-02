@@ -128,6 +128,7 @@ pub use font_face::{
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
     footprint_copper_faults, footprint_drawn_copper, footprint_graphic, footprint_graphic_copper,
+    placed_free_text,
 };
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,

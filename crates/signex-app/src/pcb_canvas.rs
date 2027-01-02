@@ -24,6 +24,8 @@ mod frame_bench_tests;
 mod gesture;
 #[cfg(feature = "input-bench")]
 pub(crate) use gesture::hover_reach_mm;
+#[cfg(test)]
+mod free_text_select_tests;
 mod grid;
 mod highlight;
 #[cfg(test)]

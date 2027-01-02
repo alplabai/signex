@@ -24,12 +24,14 @@ const KINDS: [&str; 6] = ["line", "arc", "circle", "rect", "text_frame", "text"]
 
 impl ItemRef {
     /// The footprint an item is or is part of: a footprint, its pad, its
-    /// designator or comment, its copper drawing; `None` for a board item.
+    /// designator, comment or free text, its copper drawing; `None` for a
+    /// board item.
     pub fn owner_footprint(self) -> Option<Uuid> {
         match self {
             Self::Pad { footprint, .. }
             | Self::Footprint(footprint)
             | Self::FootprintText { footprint, .. }
+            | Self::FreeText { footprint, .. }
             | Self::FootprintGraphic { footprint, .. } => Some(footprint),
             _ => None,
         }
@@ -125,6 +127,18 @@ pub fn footprint_graphic(
     let fp = board.footprints.iter().find(|fp| fp.uuid == footprint)?;
     let graphic = fp.graphics.get(usize::try_from(index).ok()?)?;
     Some((fp, graphic))
+}
+
+/// The free text an [`ItemRef::FreeText`] names (#4582), as the board
+/// string it draws as; `None` when the board holds no text there or the
+/// placement refuses it.
+pub fn placed_free_text(
+    board: &PcbBoard,
+    footprint: Uuid,
+    index: u32,
+) -> Option<signex_types::pcb::BoardText> {
+    let (fp, graphic) = footprint_graphic(board, footprint, index)?;
+    crate::footprint_free_text(fp, graphic).ok().flatten()
 }
 
 /// The copper drawing an [`ItemRef::FootprintGraphic`] names, placed and

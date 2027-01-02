@@ -751,6 +751,7 @@ fn primitive_command(
         Some(
             ItemRef::Footprint(_)
             | ItemRef::FootprintText { .. }
+            | ItemRef::FreeText { .. }
             | ItemRef::FootprintGraphic { .. }
             | ItemRef::Room(_),
         )

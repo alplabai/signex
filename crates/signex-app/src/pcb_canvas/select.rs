@@ -79,6 +79,8 @@ impl MovingItems {
             ItemRef::FootprintText { footprint, field } => {
                 self.ids.contains(&footprint) || self.text == Some((footprint, field))
             }
+            // A free text never moves on its own (#4582).
+            ItemRef::FreeText { footprint, .. } => self.ids.contains(&footprint),
             _ => false,
         }
     }
@@ -328,8 +330,9 @@ impl PcbSelectionState {
             .items()
             .map(|i| i.item)
             .filter(|item| !matches!(item, ItemRef::Pad { footprint, .. } if bodies.contains(footprint)))
-            // A designator or comment comes with its footprint (#2368).
-            .filter(|item| !matches!(item, ItemRef::FootprintText { .. }))
+            // A designator, comment or free text comes with its footprint
+            // (#2368, #4582).
+            .filter(|item| !item.is_click_only_text())
             .collect();
         self.selection.apply_marquee(&all, ClickMode::Replace)
     }
@@ -650,6 +653,7 @@ fn hidden_items(board: &PcbBoard, view: &PcbLayerView) -> HashSet<ItemRef> {
                 });
             }
         }
+        hidden.extend(hidden_free_texts(footprint, view));
     }
     let tracks = view.shows_object(BoardObject::Tracks);
     for segment in &board.segments {
@@ -693,6 +697,22 @@ fn hidden_items(board: &PcbBoard, view: &PcbLayerView) -> HashSet<ItemRef> {
         hidden.extend(board.rooms.iter().map(|room| ItemRef::Room(room.uuid)));
     }
     hidden
+}
+
+/// The free texts of `footprint` on layers `view` hides (#4582): not
+/// picked, as they are not drawn.
+fn hidden_free_texts<'a>(
+    footprint: &'a signex_types::pcb::Footprint,
+    view: &'a PcbLayerView,
+) -> impl Iterator<Item = ItemRef> + 'a {
+    let graphics = footprint.graphics.iter().enumerate();
+    graphics
+        .filter(|(_, g)| g.graphic_type == "text")
+        .filter(|(_, g)| !view.shows_any(std::slice::from_ref(&g.layer)))
+        .map(|(index, _)| ItemRef::FreeText {
+            footprint: footprint.uuid,
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+        })
 }
 
 /// The strings, free arcs, free pads and dimensions on layers `view` hides
@@ -779,6 +799,9 @@ fn describe(item: ItemRef) -> String {
         ItemRef::Room(id) => format!("room {id}"),
         ItemRef::FootprintGraphic { footprint, index } => {
             format!("copper drawing {index} of footprint {footprint}")
+        }
+        ItemRef::FreeText { footprint, index } => {
+            format!("text {} of footprint {footprint}", index + 1)
         }
     }
 }

@@ -43,6 +43,7 @@ impl DraggedItems {
             | ItemRef::Via(_)
             | ItemRef::Footprint(_)
             | ItemRef::FootprintText { .. }
+            | ItemRef::FreeText { .. }
             | ItemRef::FootprintGraphic { .. } => {}
         }
     }

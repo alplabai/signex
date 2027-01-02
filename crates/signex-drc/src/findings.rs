@@ -527,6 +527,7 @@ pub fn item_id(item: &ItemRef) -> String {
         | ItemRef::Room(id) => id.to_string(),
         ItemRef::FootprintText { footprint, field } => format!("{footprint}/{}", field.id()),
         ItemRef::FootprintGraphic { footprint, index } => format!("{footprint}/graphic/{index}"),
+        ItemRef::FreeText { footprint, index } => format!("{footprint}/text/{index}"),
     }
 }
 
@@ -544,6 +545,7 @@ pub(crate) fn item_label(item: &ItemRef) -> String {
         ItemRef::FootprintText { .. } => "text",
         ItemRef::Room(_) => "room",
         ItemRef::FootprintGraphic { .. } => "footprint drawing",
+        ItemRef::FreeText { .. } => "footprint text",
     };
     format!("{kind} {}", item_id(item))
 }

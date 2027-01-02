@@ -258,6 +258,9 @@ pub(super) fn run_drc_rules_and_items(
                     pcb_geom::ItemRef::FootprintGraphic { footprint, index } => {
                         format!("{footprint}/graphic/{index}")
                     }
+                    pcb_geom::ItemRef::FreeText { footprint, index } => {
+                        format!("{footprint}/text/{index}")
+                    }
                 })
                 .collect();
             (rule, items)

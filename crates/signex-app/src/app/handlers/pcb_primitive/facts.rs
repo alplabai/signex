@@ -209,8 +209,10 @@ fn pcb_primitive_facts(app: &Signex, path: &Path, board: &PcbBoard) -> Option<Pc
         }
         // A room shows Room Properties (#2457); a footprint's copper
         // drawing (#2912) is edited in its footprint.
+        // A free text (#4582) shows no rows, as a designator shows none.
         ItemRef::Footprint(_)
         | ItemRef::FootprintText { .. }
+        | ItemRef::FreeText { .. }
         | ItemRef::FootprintGraphic { .. }
         | ItemRef::Room(_) => {
             return None;
@@ -362,6 +364,7 @@ fn item_on_board(board: &PcbBoard, item: ItemRef) -> bool {
         | ItemRef::Zone { .. }
         | ItemRef::Graphic { .. }
         | ItemRef::FootprintText { .. }
+        | ItemRef::FreeText { .. }
         | ItemRef::FootprintGraphic { .. }
         | ItemRef::Room(_) => false,
     }

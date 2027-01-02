@@ -70,6 +70,7 @@ impl CopperObject {
             | ItemRef::Graphic { .. }
             | ItemRef::FootprintText { .. }
             | ItemRef::FootprintGraphic { .. }
+            | ItemRef::FreeText { .. }
             | ItemRef::Room(_) => None,
         }
     }

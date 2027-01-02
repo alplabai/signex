@@ -151,7 +151,9 @@ fn item_uuid(item: ItemRef) -> Option<Uuid> {
         | ItemRef::Dimension(id)
         | ItemRef::Graphic { graphic: id, .. }
         | ItemRef::Room(id) => Some(id),
-        ItemRef::FootprintText { .. } | ItemRef::FootprintGraphic { .. } => None,
+        ItemRef::FootprintText { .. }
+        | ItemRef::FreeText { .. }
+        | ItemRef::FootprintGraphic { .. } => None,
     }
 }
 

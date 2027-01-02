@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     ItemRef, PickKind, PointNm, footprint_copper_drawing, footprint_text, pad_world_center,
+    placed_free_text,
 };
 
 /// `[min_x, min_y, max_x, max_y]` in board mm over `items`: a footprint's
@@ -84,6 +85,9 @@ fn item_points(board: &PcbBoard, item: ItemRef) -> Vec<Point> {
                 .filter(|fp| fp.uuid == footprint)
                 .filter_map(|fp| footprint_text(fp, field)?.ok());
             points.extend(placed.map(|text| text.placement.anchor.to_mm()));
+        }
+        ItemRef::FreeText { footprint, index } => {
+            points.extend(placed_free_text(board, footprint, index).map(|text| text.position));
         }
         ItemRef::Room(id) => {
             for r in board.rooms.iter().filter(|r| r.uuid == id) {

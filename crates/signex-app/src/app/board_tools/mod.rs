@@ -111,6 +111,7 @@ impl Picked {
                 | ItemRef::Dimension(_)
                 | ItemRef::Graphic { .. }
                 | ItemRef::FootprintText { .. }
+                | ItemRef::FreeText { .. }
                 | ItemRef::Room(_) => {}
             }
         }

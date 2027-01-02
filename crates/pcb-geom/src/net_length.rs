@@ -187,6 +187,8 @@ pub fn item_net(board: &PcbBoard, item: ItemRef) -> Option<u32> {
         | ItemRef::Dimension(_)
         | ItemRef::Graphic { .. }
         | ItemRef::FootprintText { .. }
+        // A free text's net is its copper's, a FootprintGraphic (#4582).
+        | ItemRef::FreeText { .. }
         | ItemRef::Room(_) => {
             return None;
         }

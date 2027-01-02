@@ -105,8 +105,11 @@ impl Selection {
                 | ItemRef::FreePad(_)
                 | ItemRef::Dimension(_)
                 | ItemRef::Graphic { .. }
-                // A text moves on its own (#2368).
+                // A text moves on its own (#2368); a free text (#4582) is
+                // edited in Properties and never moves, turns or deletes
+                // its part.
                 | ItemRef::FootprintText { .. }
+                | ItemRef::FreeText { .. }
                 // A room moves its parts by its own command (#2457).
                 | ItemRef::Room(_) => None,
             })
@@ -167,7 +170,8 @@ pub fn pick_filtered<'a>(
     pick_where(index, p, tolerance, layers, |item| filter.allows(item))
 }
 
-/// [`pick_filtered`] passing over designators and comments, for a tool that
+/// [`pick_filtered`] passing over designators, comments and free texts
+/// (#4582, [`ItemRef::is_click_only_text`]), for a tool that
 /// acts on parts (Move, Measure): a click on a part's text picks the body or
 /// copper under it, or nothing (#2368).
 pub fn pick_under_texts<'a>(
@@ -178,7 +182,7 @@ pub fn pick_under_texts<'a>(
     layers: &LayerOrder,
 ) -> Option<&'a IndexedItem> {
     pick_where(index, p, tolerance, layers, |item| {
-        filter.allows(item) && !matches!(item, ItemRef::FootprintText { .. })
+        filter.allows(item) && !item.is_click_only_text()
     })
 }
 
@@ -192,7 +196,7 @@ pub fn pick_under_texts_bodies<'a>(
     filter: &PickFilter,
     layers: &LayerOrder,
 ) -> Option<&'a IndexedItem> {
-    let keep = |item| filter.allows(item) && !matches!(item, ItemRef::FootprintText { .. });
+    let keep = |item: ItemRef| filter.allows(item) && !item.is_click_only_text();
     pick_stack_with(index, p, tolerance, layers, keep, false)
         .into_iter()
         .next()
@@ -288,7 +292,8 @@ fn rank(item: ItemRef) -> u8 {
         ItemRef::Text(_)
         | ItemRef::Dimension(_)
         | ItemRef::Graphic { .. }
-        | ItemRef::FootprintText { .. } => 3,
+        | ItemRef::FootprintText { .. }
+        | ItemRef::FreeText { .. } => 3,
         // The body is under its own pads: a click on copper takes the copper.
         ItemRef::Footprint(_) => 4,
         // A drawn area is under everything on it (#2383), and a polygon

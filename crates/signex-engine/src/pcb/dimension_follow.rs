@@ -74,6 +74,7 @@ pub fn object_under(board: &PcbBoard, at: Point, reach: f64) -> Option<Uuid> {
             ItemRef::Pad { footprint, .. }
             | ItemRef::Footprint(footprint)
             | ItemRef::FootprintText { footprint, .. }
+            | ItemRef::FreeText { footprint, .. }
             | ItemRef::FootprintGraphic { footprint, .. } => Some(footprint),
             ItemRef::Track(id)
             | ItemRef::Via(id)

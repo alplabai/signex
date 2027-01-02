@@ -34,6 +34,7 @@ pub(crate) fn lock_targets(items: &[ItemRef]) -> Vec<BoardItemId> {
             | ItemRef::FreePad(_)
             | ItemRef::Footprint(_)
             | ItemRef::FootprintText { .. }
+            | ItemRef::FreeText { .. }
             | ItemRef::FootprintGraphic { .. }
             | ItemRef::Room(_) => None,
         })

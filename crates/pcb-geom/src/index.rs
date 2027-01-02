@@ -75,6 +75,14 @@ pub enum ItemRef {
         footprint: Uuid,
         field: BoardTextField,
     },
+    /// A footprint's free text (#4582) by its place in `graphics`, on the
+    /// shape of the board string it draws as. As for a designator, only the
+    /// selection index holds it and only a click picks it. Its copper is a
+    /// [`ItemRef::FootprintGraphic`] of the same place.
+    FreeText {
+        footprint: Uuid,
+        index: u32,
+    },
     /// A room (#2457). Only the selection index holds it: one zero-width
     /// capsule per outline edge and the box of its name, plus its area for
     /// a click inside it, which picks it only when nothing else is there.
@@ -88,6 +96,13 @@ pub enum ItemRef {
 }
 
 impl ItemRef {
+    /// Whether the item is a footprint's own text, its designator, comment
+    /// or a free text (#4582): only a click picks it, and a box or Select
+    /// All takes its footprint instead.
+    pub fn is_click_only_text(self) -> bool {
+        matches!(self, Self::FootprintText { .. } | Self::FreeText { .. })
+    }
+
     /// Whether the index holds the item as several entries that share its
     /// identity: a drawn area's, drawing's or room's edges, an arc's chords,
     /// a dimension's strokes, the pieces of a footprint's copper drawing.
@@ -364,6 +379,7 @@ pub(crate) fn entries(board: &PcbBoard, bodies: bool, want: &dyn Fn(Uuid) -> boo
                     Err(error) => rejected.push(Rejected { item, error }),
                 }
             }
+            add_free_texts(footprint, &mut items, &mut rejected);
         }
         for zone in board.zones.iter().filter(|z| want(z.uuid)) {
             add_area(zone, &mut areas, &mut items, &mut rejected);
@@ -561,7 +577,7 @@ impl BoardIndex {
         let mut edges: BTreeMap<ItemRef, usize> = BTreeMap::new();
         let mut items = Vec::new();
         for item in hits {
-            if matches!(item, ItemRef::FootprintText { .. }) {
+            if item.is_click_only_text() {
                 // A box takes the footprint, not its texts on their own.
                 continue;
             }
@@ -671,6 +687,30 @@ fn add_area(
             });
         }
         Err(error) => rejected.push(Rejected { item, error }),
+    }
+}
+
+/// Index each free text of `footprint` (#4582) on the shape of the board
+/// string it draws as; one the placement refuses is listed as refused.
+fn add_free_texts(
+    footprint: &signex_types::pcb::Footprint,
+    items: &mut Vec<IndexedItem>,
+    rejected: &mut Vec<Rejected>,
+) {
+    for (index, graphic) in footprint.graphics.iter().enumerate() {
+        let item = ItemRef::FreeText {
+            footprint: footprint.uuid,
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+        };
+        let shape = match crate::footprint_free_text(footprint, graphic) {
+            Ok(None) => continue,
+            Ok(Some(text)) => text_shape(&text),
+            Err(error) => Err(error),
+        };
+        match shape.and_then(|s| IndexedItem::new(item, s)) {
+            Ok(indexed) => items.push(indexed),
+            Err(error) => rejected.push(Rejected { item, error }),
+        }
     }
 }
 

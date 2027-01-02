@@ -213,6 +213,12 @@ fn item_geometry(board: &PcbBoard, item: &ItemRef) -> Value {
                 json!({"placement": placement(fp), "graphic": g, "net": net_name(board, net)})
             })
         }
+        // A free text (#4582): where its part sits and the drawing in its
+        // frame, its face and mirror with it.
+        ItemRef::FreeText { footprint, index } => {
+            pcb_geom::footprint_graphic(board, footprint, index)
+                .map(|(fp, g)| json!({"placement": placement(fp), "graphic": g}))
+        }
     };
     found.unwrap_or_else(|| json!(format!("missing:{}", item_id(item))))
 }
