@@ -63,6 +63,7 @@ mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
 mod exclude_saves;
+pub(crate) mod exclusion;
 mod extension_drafts;
 mod fast_grids;
 mod file_writes;

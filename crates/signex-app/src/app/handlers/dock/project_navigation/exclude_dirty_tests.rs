@@ -121,6 +121,55 @@ fn discard_drops_a_dirty_sheet_under_a_case_variant_on_a_folding_volume() {
     assert!(!project_lists_sheet(&app));
 }
 
+/// #4565 — a Discard whose exclusion is refused drops nothing: the sheet, its
+/// tab, its edits and a typed value stay, and the prompt takes the answer
+/// again once the running operation ended.
+#[test]
+fn a_discard_refused_by_a_running_operation_keeps_the_edits_and_the_prompt() {
+    use crate::app::path_ops::PathOpKind;
+    use crate::app::{TabInfo, TabKind};
+    use crate::panels::TitleBlockField;
+
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _tmp, held) = folding_project_with_dirty_lowercase_sheet();
+    app.document_state.tabs.push(TabInfo {
+        title: "x".into(),
+        path: held.clone(),
+        project_id: Some(app.document_state.projects[0].id),
+        kind: TabKind::Schematic,
+    });
+    (app.document_view.drafts).set_title_block(&held, TitleBlockField::DrawnBy, "typed");
+    let reading = app.document_state.pending_path_ops.begin(
+        PathOpKind::ProjectRead,
+        vec![held.clone()],
+        CaseFold::from_probe(true),
+    );
+
+    exclude_then(&mut app, ExcludeDirtyChoice::Discard);
+
+    assert!(app.document_state.is_document_dirty(&held));
+    assert!(app.document_state.engines.contains_key(&held));
+    assert!(app.document_state.tabs.iter().any(|tab| tab.path == held));
+    assert_eq!(app.document_view.drafts.title_blocks().len(), 1);
+    assert!(project_lists_sheet(&app));
+    let dialog = app.ui_state.remove_dialog.as_ref();
+    assert!(dialog.is_some_and(|dialog| dialog.unsaved_prompt));
+    let card = app.document_view.error_notice.take().expect("says why");
+    let why = card.detail.render_en_us();
+    assert!(why.contains("X.snxsch was not excluded"), "{why}");
+
+    app.document_state.pending_path_ops.finish(reading);
+    let _ = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+        ExcludeDirtyChoice::Discard,
+    )));
+    assert!(!project_lists_sheet(&app), "the same answer works now");
+    assert!(!app.document_state.is_document_dirty(&held));
+    assert!(!app.document_state.tabs.iter().any(|tab| tab.path == held));
+    assert!(app.document_view.drafts.is_empty());
+    assert!(app.ui_state.remove_dialog.is_none());
+    assert_eq!(std::fs::read(&held).unwrap(), ORIGINAL, "must not write");
+}
+
 /// #1051 — a discarded sheet's net-colour overrides go with its engine.
 #[test]
 fn discard_forgets_the_discarded_sheets_net_colours() {
