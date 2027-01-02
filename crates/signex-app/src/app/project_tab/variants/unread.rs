@@ -7,7 +7,7 @@
 
 use signex_i18n::{I18n, Localized, Translatable, ids, t};
 
-use super::{WholeReadError, read_failed};
+use super::{UnreadEdit, WholeReadError, read_failed};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 
@@ -30,23 +30,21 @@ pub(super) fn refused_for_unread(
     true
 }
 
-/// An edit that needs the parts of every sheet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnreadEdit {
-    /// Duplicate variant: the copy takes each part's sheet fit.
-    Duplicate,
-    /// Fit, alternate or value for every channel's copy of a part.
-    Channels,
-}
-
-impl UnreadEdit {
-    /// The message's selector for the edit.
-    fn token(self) -> &'static str {
-        match self {
-            UnreadEdit::Duplicate => "duplicate",
-            UnreadEdit::Channels => "channels",
+/// Whether an edit of the variants' parts is refused because the project is
+/// not of one state after a branch switch, as the commands of the same edits
+/// are; the reason is shown under the variant list, in place of an earlier
+/// one. Nothing is changed.
+pub(super) fn refused_behind_switch(app: &mut Signex, project_id: ProjectId) -> bool {
+    let refused = (app.document_state).refuse_unsettled_edit(project_id).err();
+    let is_refused = refused.is_some();
+    if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+        if is_refused {
+            tab.variant_problem = None;
+            tab.variant_unread_refused = None;
         }
+        tab.variant_edit_refused = refused;
     }
+    is_refused
 }
 
 /// One unread sheet and why, as the lists name it.
@@ -76,6 +74,20 @@ fn sheet_words(i18n: &I18n, why: &WholeReadError) -> String {
     }
 }
 
+/// Why a command found no parts at all: no root sheet, or `why` it was not
+/// read.
+pub(crate) fn no_parts_words(i18n: &I18n, why: &WholeReadError) -> String {
+    match why {
+        WholeReadError::Parts(why) => read_failed(i18n, why).to_string(),
+        WholeReadError::SheetUnreadable { .. }
+        | WholeReadError::SheetMissing(_)
+        | WholeReadError::ReferenceRefused { .. } => {
+            let reason = sheet_words(i18n, why);
+            t!(i18n, ids::PROJECT_VARIANTS_READ_FAILED, "reason" => reason).to_string()
+        }
+    }
+}
+
 /// Every unread sheet, joined.
 fn sheets_words(i18n: &I18n, unread: &[WholeReadError]) -> String {
     let words: Vec<String> = unread.iter().map(|why| sheet_words(i18n, why)).collect();
@@ -100,14 +112,21 @@ pub(crate) fn refusal_words(
 }
 
 /// Why `edit` is refused, as a command's answer (the catalog's English
-/// names the sheets); `None` when every sheet read.
-pub(crate) fn refusal(edit: UnreadEdit, unread: &[WholeReadError]) -> Option<Translatable> {
-    (!unread.is_empty()).then(|| {
-        Translatable::new(ids::VARIANT_SHEETS_UNREAD)
-            .arg("edit", edit.token())
-            .arg("count", unread.len())
-            .arg("sheets", sheets_words(&I18n::en_us(), unread))
-    })
+/// names the sheets).
+pub(crate) fn refusal(edit: UnreadEdit, unread: &[WholeReadError]) -> Translatable {
+    Translatable::new(ids::VARIANT_SHEETS_UNREAD)
+        .arg("edit", edit.token())
+        .arg("count", unread.len())
+        .arg("sheets", sheets_words(&I18n::en_us(), unread))
+}
+
+/// Why the edit of the part `designator`, which is on no sheet that was
+/// read, is refused as a command.
+pub(crate) fn part_not_found(designator: String, unread: &[WholeReadError]) -> Translatable {
+    Translatable::new(ids::VARIANT_COMMAND_PART_NOT_FOUND)
+        .arg("designator", designator)
+        .arg("count", unread.len())
+        .arg("sheets", sheets_words(&I18n::en_us(), unread))
 }
 
 /// The lines under the variant list (#4221): the whole-list edit last

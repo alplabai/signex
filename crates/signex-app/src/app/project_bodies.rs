@@ -13,6 +13,7 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::file_extension::has_extension;
 use crate::app::state::Hoisted;
+use crate::app::unread_sheets::UnreadReason;
 use crate::app::{ProjectId, Signex};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -119,15 +120,29 @@ fn other_project_files(named: &Path) -> Vec<PathBuf> {
 }
 
 fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PROJECT_BYTES {
-        return None;
+    read_bodies(path).ok().flatten()
+}
+
+/// Blocking: the symbol bodies in the project file at `path`, `None` when it
+/// gives none, or why it was not read.
+pub(crate) fn read_bodies(path: &Path) -> Result<Option<ProjectLibSymbols>, UnreadReason> {
+    let unread = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::NotFound => UnreadReason::Missing,
+        _ => UnreadReason::ReadFailed,
+    };
+    let meta = std::fs::metadata(path).map_err(unread)?;
+    if !meta.is_file() {
+        return Err(UnreadReason::RefusedNotAFile);
     }
-    let bytes = std::fs::read(path).ok()?;
+    if meta.len() > MAX_PROJECT_BYTES {
+        return Err(UnreadReason::OverLimit { bytes: meta.len() });
+    }
+    let bytes = std::fs::read(path).map_err(unread)?;
     // A real project file on disk: a legacy marker asks the folder (#2431).
     let on_disk = signex_types::project::files_on_disk(path);
-    let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk).ok()?;
-    data.gives_bodies().then_some(data.lib_symbols)
+    let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk)
+        .map_err(|_| UnreadReason::ReadFailed)?;
+    Ok(data.gives_bodies().then_some(data.lib_symbols))
 }
 
 /// A save of a project sheet that may leave its bodies out of the file.

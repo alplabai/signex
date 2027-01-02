@@ -91,12 +91,13 @@ command-needs-sketch-unsolved = Sketch: { $document } ended its settle unsolved 
 command-needs-sketch-drag-not-run = Sketch: the drag on { $document } did not run: { $reason }
 # Bring to Front / Send to Back with every selected item already in place.
 command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.
-# A query that needs a sheet which is not open (#2326). $file is that sheet
+# A query that needs a file which is not open (#2326). $file is that sheet or board
 # and $folder the project's folder. Both stay in backticks, and no other path
 # goes in these texts: the command line judges each path it shows. $why is
-# the reason the folder was not bound, in English.
-command-needs-read-not-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` could not be bound safely ({ $why }). Open the sheet first with `open_document`, or copy the project to a local drive and open the copy.
-command-needs-read-never-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` was not bound. Close the project and open it again.
+# the reason the folder was not bound, in English. $word is a fixed word for a
+# program, the same in every language.
+command-needs-read-not-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` could not be bound safely ({ $word }: { $why }). Open it first with `open_document`, or copy the project to a local drive and open the copy.
+command-needs-read-never-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` was not bound ({ $word }). Close the project and open it again.
 command-needs-read-still-binding = The project folder `{ $folder }` is still being bound, so the sheets that are not open were not read; try again in a moment.
 command-needs-read-still-changing = The project is still being read again after its files or open documents changed, so the query was not answered; try again in a moment.
 command-needs-read-behind-files = Files in `{ $folder }` changed while the project stayed open as it was, so the query was not answered; close the project and open it again.
@@ -106,6 +107,14 @@ command-needs-read-folder-gone = The project folder `{ $folder }` is not there.
 command-needs-read-project-closed = The project is no longer open.
 # $why is the reason, in English.
 command-needs-read-not-answered = The query was not answered: { $why }
+# The same for an edit that needs sheets which are not open (#3038).
+command-needs-edit-still-changing = Nothing was changed, because the project is still being read again after its files or open documents changed; try again in a moment.
+command-needs-edit-not-read = Nothing was changed, because the sheets of the project were not read: { $why }
+command-needs-edit-behind-files = Nothing was changed, because files in `{ $folder }` changed while the project stayed open as it was; close the project and open it again.
+command-needs-edit-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch: it was not read again; close the document, or reload it from disk.
+# $sheets is each sheet's path in backticks with the word for why it was not
+# read, as in `unread_sheets`.
+command-needs-read-sheets-unread = The query was not answered, because these sheets of the project were not read: { $sheets }.
 # An export that would have joined documents of two states of its project
 # (#4445). $file is the document concerned, in backticks as above.
 command-needs-export-still-changing = Nothing was written, because `{ $file }` is still being read again after a branch switch or a reload from disk; try again in a moment.

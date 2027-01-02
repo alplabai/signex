@@ -456,7 +456,8 @@ impl ProjectSheetPlan {
     pub(crate) fn assemble_inside(&self, dir: &Path) -> (ProjectSheetSet, KeptOut) {
         let kept_out = std::cell::RefCell::new(KeptOut::new());
         let guard = |path: &Path| match readable_in(dir, path) {
-            Ok(()) | Err(NotReadable::NotThere(_)) => Ok(()),
+            // The read says what is wrong with such a place.
+            Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => Ok(()),
             Err(why) => {
                 let said = why.to_string();
                 kept_out.borrow_mut().insert(path.to_path_buf(), why);
@@ -595,7 +596,7 @@ type DiskRead<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, SheetUnreadable>
 
 /// Every sheet may be read that has a sheet's name. One that is not there is
 /// missing, whatever its name.
-fn read_sheet(path: &Path) -> Result<Option<String>, SheetUnreadable> {
+pub(crate) fn read_sheet(path: &Path) -> Result<Option<String>, SheetUnreadable> {
     match may_read_as_sheet(path) {
         Ok(()) => read_any(path),
         Err(_) if crate::io_ports::is_nothing_at(path) => Ok(None),

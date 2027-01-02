@@ -26,7 +26,10 @@ use super::pcb_drc::{land_drc, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
 use crate::app::command::queries::CheckFinished;
+use crate::app::document_ids::{NotReadable, readable_in};
+use crate::app::state::reads::BoardUnread;
 use crate::app::state::{DrcSetup, LoadedProject};
+use crate::app::unread_sheets::UnreadReason;
 
 /// The DRC run behind a check: its report and the board's net names, what
 /// the board's last run keeps (#4093).
@@ -150,7 +153,7 @@ fn drc_check_run_job_with(
         let read = open.is_none();
         let mut board = match open {
             Some(board) => board,
-            None => read_board(&path, confine.as_deref())?,
+            None => read_board(&path, confine.as_deref()).map_err(|unread| unread.told)?,
         };
         if read {
             faces.fill(&mut board);
@@ -259,15 +262,43 @@ fn drc_rule_set(
 /// no file a headless run reads or has no board's name. A caller draws its
 /// TrueType strings from the project's faces after the read
 /// (`DiskBoardFaces::fill`, #4383).
-pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
+pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, BoardUnread> {
+    let told = |why: String| format!("{} could not be read: {why}", path.display());
     if let Some(dir) = confine {
-        crate::app::document_ids::confined_read(dir, path)?;
+        match readable_in(dir, path) {
+            // The read below says what is wrong with such a place.
+            Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => {}
+            Err(why) => {
+                return Err(BoardUnread {
+                    reason: UnreadReason::of_refusal(&why),
+                    told: why.to_string(),
+                });
+            }
+        }
     }
-    signex_types::listed_files::may_read_as_board(path)
-        .map_err(|why| format!("{} {why}", path.display()))?;
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
-    signex_types::format::SnxPcb::parse(&text)
-        .map(|parsed| parsed.board)
-        .map_err(|e| format!("{} could not be read: {e}", path.display()))
+    signex_types::listed_files::may_read_as_board(path).map_err(|why| BoardUnread {
+        reason: if crate::io_ports::is_nothing_at(path) {
+            UnreadReason::Missing
+        } else {
+            UnreadReason::NotABoard
+        },
+        told: format!("{} {why}", path.display()),
+    })?;
+    let text = std::fs::read_to_string(path).map_err(|error| BoardUnread {
+        reason: match error.kind() {
+            std::io::ErrorKind::NotFound => UnreadReason::Missing,
+            _ => UnreadReason::ReadFailed,
+        },
+        told: told(error.to_string()),
+    })?;
+    match signex_types::format::SnxPcb::parse(&text) {
+        Ok(parsed) => Ok(parsed.board),
+        Err(error) => {
+            let unread = BoardUnread::not_parsed(&error);
+            Err(BoardUnread {
+                reason: unread.reason,
+                told: told(unread.told),
+            })
+        }
+    }
 }

@@ -23,7 +23,8 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use super::scope::{CaseFold, parent_of, path_key_with};
-use super::{DocumentState, LoadedProject};
+use super::{DocumentState, LoadedProject, ProjectId};
+use crate::app::core::project::paths::project_root_sheet_path;
 
 /// Listed-sheet keys per project and `child → parent` keys per case rule.
 #[derive(Debug)]
@@ -223,6 +224,22 @@ impl DocumentState {
     /// completions that resolve against the document they started from).
     pub fn document_project(&self, path: &std::path::Path) -> Option<&LoadedProject> {
         self.ownership_index().owner(&self.projects, path)
+    }
+
+    /// The open sheet the BOM of `id` is built from: its root sheet when it
+    /// is open, else its first open sheet by path. `None` while no sheet of
+    /// the project is open.
+    pub(crate) fn bom_source(&self, id: ProjectId) -> Option<PathBuf> {
+        let project = self.project_by_id(id)?;
+        let root = project_root_sheet_path(project);
+        if let Some(root) = root.filter(|root| self.engines.contains_key(root)) {
+            return Some(root);
+        }
+        let is_owned = |path: &&PathBuf| {
+            self.document_project(path)
+                .is_some_and(|owner| owner.id == id)
+        };
+        self.engines.keys().filter(is_owned).min().cloned()
     }
 
     /// Give a `snxsch/1.6` sheet read from `path` the symbol bodies of the

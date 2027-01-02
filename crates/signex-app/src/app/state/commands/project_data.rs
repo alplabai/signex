@@ -12,6 +12,7 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::designator::NumberingScheme;
 use signex_types::project::{AnnotateUndo, BASE_VARIANT, RailEdit};
 
+use super::variant_edits::VariantAnswer;
 use super::{CommandCall, CommandPlan, PlanRefusal, ProjectPlan, named, text};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::{DocumentState, LoadedProject};
@@ -42,6 +43,8 @@ pub(crate) enum ProjectAnswer {
         /// The run adds the new item's id.
         adds_item: bool,
     },
+    /// The variants as the run left them, and what an edit of one adds.
+    Variant(VariantAnswer),
 }
 
 /// Reads one block of a project, as a command answers it.

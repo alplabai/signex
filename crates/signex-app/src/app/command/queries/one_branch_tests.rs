@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::{ParkedQuery, SHELL_QUERIES};
 
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::project_git::{ProjectGitMsg, SwitchDone};
@@ -37,13 +38,12 @@ const BOARD: &str = "board.snxpcb";
 const PROJECT: &str = "ProjectA.snxprj";
 
 /// Every query that reads its project in one go, with a document it takes.
-const WHOLE_READS: [(&str, &str); 17] = [
+const WHOLE_READS: [(&str, &str); 14] = [
     ("board_status", BOARD),
     ("bom_lines", OPEN),
     ("check_board_against_schematic", BOARD),
     ("check_erc", OPEN),
     ("check_requirements", PROJECT),
-    ("compare_variants", PROJECT),
     ("list_annotations", PROJECT),
     ("list_image_assets", OPEN),
     ("notebook_attachments", PROJECT),
@@ -52,8 +52,6 @@ const WHOLE_READS: [(&str, &str); 17] = [
     ("query_bom", PROJECT),
     ("query_cross_references", OPEN),
     ("query_footprint_assignments", PROJECT),
-    ("query_power_tree", PROJECT),
-    ("query_rail_budget", PROJECT),
     ("variant_bom", PROJECT),
 ];
 
@@ -384,11 +382,12 @@ fn variant_bom_before_the_reload_lands_is_of_one_branch() {
     assert_one_branch_before_the_reload("variant_bom", "ProjectA.snxprj");
 }
 
-/// The open sheets are copied when the query is asked, the closed ones read
-/// on the worker: the switch lands between the two.
+/// The closed sheet is read before the switch and its read lands after it: what
+/// was read does not count.
 #[test]
 fn a_power_tree_read_across_a_switch_is_of_one_branch() {
     let mut scene = Scene::new();
+    bound_project(&mut scene.app, &scene.folder);
     let document = scene.folder.join("ProjectA.snxprj");
     let query = "query_power_tree";
     assert_eq!(answered_parts(&mut scene, query, &document), BEFORE);
@@ -411,6 +410,7 @@ fn a_power_tree_read_across_a_switch_is_of_one_branch() {
 #[test]
 fn after_the_reload_every_query_answers_the_new_branch() {
     let mut scene = Scene::new();
+    bound_project(&mut scene.app, &scene.folder);
     let reloads = scene.switch();
     scene.settle(reloads);
 
@@ -506,7 +506,7 @@ fn a_query_that_reads_while_a_document_opens_reads_again() {
         ("list_annotations", PROJECT),
         ("list_image_assets", OPEN),
         ("notebook_measurements", PROJECT),
-        ("query_power_tree", PROJECT),
+        ("query_bom", PROJECT),
     ] {
         let mut scene = Scene::with_board();
         let outcome = asked_while_the_closed_sheet_opens(&mut scene, query, document);
@@ -533,7 +533,7 @@ fn a_check_that_reads_while_a_document_opens_runs_again() {
 fn a_query_with_no_time_left_to_read_again_is_refused() {
     let mut scene = Scene::new();
     scene.app.agent.read_wait = Duration::ZERO;
-    let query = "query_power_tree";
+    let query = "query_bom";
     let (asked, read) = scene.ask(query, &scene.folder.join(PROJECT));
     let reloads = scene.switch();
     let left = scene.step(read);
@@ -575,5 +575,5 @@ fn a_board_left_behind_refuses_only_the_queries_that_read_a_board() {
     let text = refused("query_bom", scene.outcome(asked, Task::none()));
 
     assert!(text.contains(BOARD), "{text}");
-    scene.answer("query_power_tree", PROJECT);
+    scene.answer("query_footprint_assignments", PROJECT);
 }

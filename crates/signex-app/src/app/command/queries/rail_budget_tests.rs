@@ -7,15 +7,25 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
-use signex_types::format::SnxSchematic;
+use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::pcb::{Footprint, PcbBoard, SymbolLink};
+use signex_types::pcb_component::ComponentType;
 use signex_types::project::VariantPart;
-use signex_types::schematic::Symbol;
+use signex_types::schematic::{InstancePath, Symbol};
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
+
+/// [`project_app`] with its folder bound, as an open leaves it.
+fn bound_app(dir: &tempfile::TempDir) -> Signex {
+    let mut app = project_app(dir);
+    bound_project(&mut app, dir.path());
+    app
+}
 
 fn project_path(app: &Signex) -> PathBuf {
     app.document_state.projects[0].path.clone()
@@ -50,6 +60,30 @@ fn write_child_with_rails(dir: &tempfile::TempDir) {
     sheet.symbols.push(part("U3", &[("Rail Supply +5V", "2")]));
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(dir.path().join("child.snxsch"), text).expect("write sheet");
+}
+
+/// The project gets a closed board on which the part `reference` of the child
+/// sheet is of a type the BOM leaves out.
+fn write_board_without(app: &mut Signex, dir: &tempfile::TempDir, reference: &str) {
+    let text = std::fs::read_to_string(dir.path().join("child.snxsch")).expect("the child");
+    let sheet = SnxSchematic::parse(&text).expect("the child reads").sheet;
+    let part = (sheet.symbols.iter()).find(|part| part.reference == reference);
+    let part = part.expect("the part").uuid;
+    let top = &app.document_state.engines[&dir.path().join("top.snxsch")];
+    let placed = InstancePath::from_chain(vec![top.document().child_sheets[0].uuid]);
+    let mut footprint: Footprint = serde_json::from_value(json!({
+        "uuid": Uuid::from_u128(0xf2), "reference": reference, "value": "",
+        "position": {"x": 0.0, "y": 0.0}, "layer": "TopCopper"
+    }))
+    .expect("a footprint");
+    footprint.schematic_link = Some(SymbolLink::new(placed, [part]));
+    footprint.component.component_type = ComponentType::Mechanical;
+    let mut board: PcbBoard =
+        serde_json::from_value(json!({ "uuid": Uuid::from_u128(0xb0) })).expect("a board");
+    board.footprints = vec![footprint];
+    let text = SnxPcb::new(board).write_string().expect("encode");
+    std::fs::write(dir.path().join("board.snxpcb"), text).expect("write board");
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
 }
 
 fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
@@ -90,7 +124,7 @@ fn refusal(app: &mut Signex, id: &str, operands: &[&str]) -> String {
 #[test]
 fn a_rail_edit_is_one_undo_step_that_dirties_and_a_refused_one_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     let path = project_path(&app);
     let on_disk = std::fs::read(&path).ok();
     let set = answer(
@@ -125,7 +159,7 @@ fn a_rail_edit_is_one_undo_step_that_dirties_and_a_refused_one_changes_nothing()
 #[test]
 fn the_rail_budget_answers_every_rail_from_the_closed_sheets_parts() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let _ = answer(&mut app, "project_set_rail", &["net=+3V3", "voltage=3.3"]);
     let _ = answer(&mut app, "project_set_rail", &["net=+5V", "voltage=5"]);
@@ -171,7 +205,7 @@ fn the_rail_budget_answers_every_rail_from_the_closed_sheets_parts() {
 #[test]
 fn the_rail_budget_names_a_project_and_says_what_it_could_not_read() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     let reason = refusal(
         &mut app,
         "project_set_rail",
@@ -188,7 +222,7 @@ fn the_rail_budget_names_a_project_and_says_what_it_could_not_read() {
 #[test]
 fn the_rail_budget_follows_a_fit_set_in_the_projects_variant_settings() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let _ = answer(&mut app, "project_set_rail", &["net=+3V3", "voltage=3.3"]);
     let data = &mut app.document_state.projects[0].data;
@@ -209,4 +243,106 @@ fn the_rail_budget_follows_a_fit_set_in_the_projects_variant_settings() {
         loads.iter().all(|load| load["designator"] != "U2"),
         "U2 is not fitted in Lite: {value}"
     );
+}
+
+/// The words of the refusals, a script may match them.
+#[test]
+fn a_rail_budget_that_is_refused_says_why_in_these_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    app.document_state.projects[0].data.schematic_root = None;
+    assert_eq!(
+        refusal(&mut app, "query_rail_budget", &[]),
+        "Rail budget not read: the project has no root sheet"
+    );
+
+    (app.document_state.projects[0].data).restore_rails_value(Some(json!("no list")));
+    let reason = refusal(&mut app, "query_rail_budget", &[]);
+    assert!(
+        reason.starts_with("Rail budget not read: the project's rails cannot be read: "),
+        "{reason}"
+    );
+}
+
+/// A board only says which parts the BOM leaves out: without it the budget is
+/// worked out from the other parts (Hakan, 2027-01-02), with a warning that
+/// names the board and fields a program reads. No rail that a part is on
+/// comes out with a headroom or without a problem.
+#[test]
+fn a_board_that_cannot_be_read_is_a_warning_of_the_rail_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    write_child_with_rails(&dir);
+    let _ = answer(&mut app, "project_set_rail", &["net=+3V3", "voltage=3.3"]);
+    let _ = answer(&mut app, "project_set_rail", &["net=+5V", "voltage=5"]);
+    let _ = answer(&mut app, "project_set_rail", &["net=+9V", "voltage=9"]);
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let board = dir.path().join("board.snxpcb").display().to_string();
+    for (content, reason) in [(None, "missing"), (Some("no board"), "not_a_board")] {
+        if let Some(content) = content {
+            std::fs::write(dir.path().join("board.snxpcb"), content).expect("write");
+        }
+
+        let value = answer(&mut app, "query_rail_budget", &[]);
+
+        let warnings = value["warnings"].to_string();
+
+        assert!(
+            warnings.contains("board.snxpcb could not be read"),
+            "{value}"
+        );
+        assert!(warnings.contains("out of the BOM are counted"), "{value}");
+        assert_eq!(value["rails"][0]["loads"][0]["designator"], "U2", "{value}");
+        assert_eq!(value["incomplete"], true, "{value}");
+        assert_eq!(
+            value["unread_boards"],
+            json!([{"path": board, "reason": reason}])
+        );
+        for rail in &value["rails"].as_array().expect("rails")[..2] {
+            assert_eq!(rail["incomplete"], true, "{rail}");
+            assert_eq!(rail["headroom_a"], Value::Null, "{rail}");
+            assert_ne!(rail["problems"], json!([]), "{rail}");
+        }
+        let untouched = &value["rails"][2];
+        assert_eq!(untouched["net"], "+9V", "{value}");
+        assert_eq!(untouched["incomplete"], false, "no part is on it");
+        assert_eq!(untouched["uncertain"], json!([]));
+    }
+}
+
+/// With the board read, open or closed, the answer is complete and says so.
+#[test]
+fn a_rail_budget_with_its_board_read_is_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    write_child_with_rails(&dir);
+    let _ = answer(&mut app, "project_set_rail", &["net=+3V3", "voltage=3.3"]);
+    let without_board = answer(&mut app, "query_rail_budget", &[]);
+    write_board_without(&mut app, &dir, "U3");
+    let with_board = answer(&mut app, "query_rail_budget", &[]);
+
+    for value in [without_board, with_board] {
+        assert_eq!(value["incomplete"], false, "{value}");
+        assert_eq!(value["unread_boards"], json!([]), "{value}");
+        let three = &value["rails"][0];
+        assert_eq!(three["incomplete"], false, "{value}");
+        assert_eq!(three["uncertain"], json!([]), "{value}");
+        assert_eq!(three["headroom_a"], 0.75, "{value}");
+    }
+}
+
+/// The closed board marks U2 as no part of the BOM, so it draws nothing.
+#[test]
+fn a_part_the_closed_board_leaves_out_of_the_bom_draws_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    write_child_with_rails(&dir);
+    let with_u2 = answer(&mut app, "query_rail_budget", &[]);
+    assert_eq!(with_u2["rails"][0]["total_a"], 0.25, "{with_u2}");
+
+    write_board_without(&mut app, &dir, "U2");
+    let value = answer(&mut app, "query_rail_budget", &[]);
+
+    assert!(!value["warnings"].to_string().contains("board"), "{value}");
+    assert_eq!(value["rails"][0]["total_a"], 0.0, "{value}");
 }

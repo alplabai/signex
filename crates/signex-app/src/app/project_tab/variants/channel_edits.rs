@@ -8,7 +8,9 @@ use signex_engine::ProjectSectionCommand;
 use signex_types::pcb::SymbolLink;
 use signex_types::project::PartRef;
 
-use super::unread::{UnreadEdit, refused_for_unread};
+use super::UnreadEdit;
+use super::edit_gate::refused_to_edit_parts;
+use super::unread::refused_for_unread;
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 
@@ -49,6 +51,9 @@ fn pick_channel_part_fit(
     part: &SymbolLink,
     fitted: Option<bool>,
 ) -> bool {
+    if refused_to_edit_parts(app, project_id) {
+        return false;
+    }
     if refused_for_unread(app, project_id, UnreadEdit::Channels) {
         return true;
     }

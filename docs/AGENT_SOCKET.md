@@ -386,7 +386,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `board_status` (#2460), each answered once its reads land
   ([CLI.md](CLI.md), "Board against schematic" and "Board status"),
   `query_rail_budget` (#2943), answered once its parts are read
-  ([CLI.md](CLI.md), "Rail budgets"), the BOM's `bom_lines` (#1988;
+  ([CLI.md](CLI.md), "Rail budgets"; why a file was not read is one of the
+  [words that `signex-cli` uses](CLI.md#unread-reasons)), the BOM's
+  `bom_lines` (#1988;
   [CLI.md](CLI.md), "BOM lines"), `query_power_tree` (#1313), answered
   once its run lands ([CLI.md](CLI.md), "Power tree"), the project's image
   assets `list_image_assets` (#1116), answered once its scan lands

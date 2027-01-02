@@ -10,9 +10,11 @@ use signex_types::image_asset::{ImageReadError, PickedImage};
 use signex_types::pcb::Footprint;
 use signex_types::schematic::SchematicSheet;
 
-use super::DocumentState;
+use super::commands::PlanRefusal;
 use super::project_case::fold_of;
+use super::reads::SheetReads;
 use super::scope::{CaseFold, path_key_with};
+use super::{DocumentState, EditNeeds, LoadedProject};
 use crate::app::command::{EditReads, PartKey};
 use crate::app::core::resolved_placement::ResolvedPlacement;
 use crate::app::project_sheets::{
@@ -26,6 +28,38 @@ const NOT_READ: &str = "a file this edit's check needs was not read first; retry
 impl DocumentState {
     fn edit_reads(&self) -> Option<&EditReads> {
         self.agent_edits.reads.as_deref()
+    }
+
+    /// The sheets of `project` for the plan of an edit, as they were read for
+    /// it, or why they were not. The first plan is refused here with nothing
+    /// applied: `run_operands` reads them and runs the command again.
+    pub(crate) fn edit_sheets(&self, project: &LoadedProject) -> Result<&SheetReads, PlanRefusal> {
+        self.needed_for_edit(project, EditNeeds::Sheets)
+    }
+
+    /// Go on with the plan of an edit of `project` that needs none of its
+    /// sheets, unless the project is behind a branch switch. The first plan is
+    /// refused here, as by [`Self::edit_sheets`].
+    pub(crate) fn edit_one_state(&self, project: &LoadedProject) -> Result<(), PlanRefusal> {
+        self.needed_for_edit(project, EditNeeds::OneState)
+            .map(|_| ())
+    }
+
+    fn needed_for_edit(
+        &self,
+        project: &LoadedProject,
+        needs: EditNeeds,
+    ) -> Result<&SheetReads, PlanRefusal> {
+        match &self.agent_edits.sheets {
+            Some(read) if read.project == project.id => {
+                (read.sheets.as_ref()).map_err(|why| PlanRefusal::Named(why.clone()))
+            }
+            _ => {
+                let wanted = Some((project.id, needs));
+                self.agent_edits.sheets_wanted.set(wanted);
+                Err(NOT_READ.to_string().into())
+            }
+        }
     }
 
     /// The project of `sheet` for an edit's check: the prefetched read with

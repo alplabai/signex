@@ -37,9 +37,10 @@ impl Signex {
             let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
             let boms = bom::project_boms(inputs, read, confine.as_deref())?;
             let mut warnings = boms.warnings;
-            if let Some((path, Err(why))) = &board {
+            if let Some((path, Err(unread))) = &board {
                 warnings.push(format!(
-                    "BOM: the board {path} could not be read ({why}), so parts its footprints leave out are listed"
+                    "BOM: the board {path} could not be read ({}), so parts its footprints leave out are listed",
+                    unread.told
                 ));
             }
             Ok(ProjectBom {

@@ -83,7 +83,7 @@ pub(super) fn answered(unread: &UnreadSheet) -> serde_json::Value {
             (path, UnreadReason::OutsideProject)
         }
     };
-    unread_sheets::UnreadSheet { path, reason }.to_json()
+    unread_sheets::UnreadSheet::new(path, reason).to_json()
 }
 
 /// Whether [`in_full`] is said to every asker: the word `refused` alone does
@@ -98,6 +98,7 @@ fn in_full(why: &NotReadable) -> String {
         NotReadable::NoFolder(why) => {
             format!("could not be read (the project folder cannot be read: {why})")
         }
+        NotReadable::Unresolved(_) => "could not be read (it could not be looked at)".to_string(),
         NotReadable::NotThere(_) => "is not there".to_string(),
         NotReadable::Outside(_) => {
             "is outside the project folder, or is a link out of it, so it is not read".to_string()

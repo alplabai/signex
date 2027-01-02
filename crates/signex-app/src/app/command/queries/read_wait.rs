@@ -105,18 +105,9 @@ pub(super) fn project_closed() -> Translatable {
 /// Whether a query over the files in `folder` may read now: `false` when it
 /// has to wait first, refused when waiting does not help.
 pub(super) fn may_read(settled: Settled, folder: &Path) -> Result<bool, Translatable> {
-    match settled {
-        Settled::Yes => Ok(true),
-        Settled::NotYet => Ok(false),
-        Settled::BehindItsFiles => {
-            let reason = Translatable::new(ids::COMMAND_NEEDS_READ_BEHIND_FILES);
-            Err(reason.arg("folder", folder.display().to_string()))
-        }
-        Settled::SheetBehindSwitch(document) => {
-            let reason = Translatable::new(ids::COMMAND_NEEDS_READ_SHEET_BEHIND_SWITCH);
-            Err(reason.arg("file", document.display().to_string()))
-        }
-    }
+    let behind_files = ids::COMMAND_NEEDS_READ_BEHIND_FILES;
+    let behind_switch = ids::COMMAND_NEEDS_READ_SHEET_BEHIND_SWITCH;
+    settled.may_go_on(folder, behind_files, behind_switch)
 }
 
 /// [`may_read`] for an export over `read`: its refusals say that no file was

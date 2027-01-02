@@ -10,11 +10,18 @@ pub struct VariantCell {
 }
 
 /// A parameter value typed for the selected cell, kept until Enter or until
-/// the typing moves to another parameter or cell, which store it.
+/// the typing moves to another parameter or cell, which store it, or until
+/// Esc, which drops it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverrideDraft {
     pub parameter: String,
     pub text: String,
+    /// The part the cell's designator named when the typing started; `None`
+    /// for one known by its designator only. The value is stored on no other.
+    pub part: Option<signex_types::pcb::SymbolLink>,
+    /// The value was refused once: it waits for the parts of the sheets as
+    /// they are. Stays while the typing goes on.
+    pub was_refused: bool,
 }
 
 /// View state of the Variant Manager tab. Not project data: it is never

@@ -78,6 +78,11 @@ define_ids! {
     COMMAND_NEEDS_READ_FOLDER_GONE = "command-needs-read-folder-gone";
     COMMAND_NEEDS_READ_PROJECT_CLOSED = "command-needs-read-project-closed";
     COMMAND_NEEDS_READ_NOT_ANSWERED = "command-needs-read-not-answered";
+    COMMAND_NEEDS_EDIT_STILL_CHANGING = "command-needs-edit-still-changing";
+    COMMAND_NEEDS_EDIT_NOT_READ = "command-needs-edit-not-read";
+    COMMAND_NEEDS_EDIT_BEHIND_FILES = "command-needs-edit-behind-files";
+    COMMAND_NEEDS_EDIT_SHEET_BEHIND_SWITCH = "command-needs-edit-sheet-behind-switch";
+    COMMAND_NEEDS_READ_SHEETS_UNREAD = "command-needs-read-sheets-unread";
     COMMAND_NEEDS_EXPORT_STILL_CHANGING = "command-needs-export-still-changing";
     COMMAND_NEEDS_EXPORT_BEHIND_FILES = "command-needs-export-behind-files";
     COMMAND_NEEDS_EXPORT_SHEET_BEHIND_SWITCH = "command-needs-export-sheet-behind-switch";

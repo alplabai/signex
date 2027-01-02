@@ -235,6 +235,33 @@ fn all_channels_sets_every_copy_as_one_step() {
     );
 }
 
+/// The channel rows, which the channel's card sends too, are refused behind
+/// a branch switch and say why in Messages.
+#[test]
+fn the_channel_rows_are_refused_behind_a_branch_switch() {
+    for label in [
+        "Not fitted · This channel only (CH2)",
+        "Not fitted · All channels",
+    ] {
+        for is_sheet in [true, false] {
+            let (mut app, id, dir) = app();
+            let docs = &mut app.document_state;
+            if is_sheet {
+                docs.note_documents_behind_switch(dir.path(), &[PathBuf::from("a.snxsch")]);
+            } else {
+                docs.mark_projects_behind_disk([id]);
+            }
+            let press = row(&flyout(&app, id), label).on_press.clone();
+            let caught = crate::test_scope::OwnLines::begin();
+            let _ = app.update(press.expect("a live row"));
+
+            let data = &app.document_state.projects[0].data;
+            assert!(data.variant_settings.is_empty(), "{label}");
+            assert_eq!(caught.count("Nothing was changed, because"), 1, "{label}");
+        }
+    }
+}
+
 /// #3137: `Shift+N` in Signex Standard on a channel tab toggles what the
 /// first Not fitted row sets, the shown channel's copy, one step each way.
 #[test]

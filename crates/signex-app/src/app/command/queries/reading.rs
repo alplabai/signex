@@ -22,18 +22,20 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_io::{BindRefusal, StoreKey};
 
 use super::read_wait::{ParkedQuery, ReadWait, may_read, project_closed, still_changing};
+use super::reading_edit::{edit_on_sheets, edit_refused};
 use super::reading_files::{FileRead, FolderLost, WantedRead, probe_sheets, read_files};
-use super::{in_words, settled_work, whole_read};
+use super::{in_words, refusal_outcome, settled_work, whole_read};
 use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::request::admission_refusal;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::ports::admission::{Action, NotAdmitted};
-use crate::app::state::ProjectId;
 use crate::app::state::project_case::fold_of;
 use crate::app::state::queries::{QueryAnswer, QueryRefusal};
 use crate::app::state::reads::{
     ReadPlace, ReadRevision, ReadingQuery, SheetReads, Wanted, lies_under, why_not_bound,
 };
+use crate::app::state::{EditNeeds, ProjectId};
+use crate::app::unread_sheets::UnreadReason;
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::{run_job, run_pure};
 use crate::keymap::AppCommandId;
@@ -44,7 +46,7 @@ pub(crate) struct ReadingRun {
     waiting: WaitingCommand,
     /// Whether an agent's request was being served when it was asked.
     serving: bool,
-    query: ReadingQuery,
+    kind: Reading,
     /// The project it is about; another id once a branch switch reopened it.
     project: ProjectId,
     /// The folder of the project in this walk.
@@ -77,11 +79,21 @@ enum Step {
 }
 
 /// How a round ended, when the query was not refused.
-enum Round {
+pub(super) enum Round {
     /// The run goes on when this task lands.
     GoesOn(Task<Message>),
     /// This task makes the answer; the run is over.
     Answers(Task<Message>),
+    /// The sheets are read: the edit runs now.
+    Edits,
+}
+
+/// What the files are read for.
+enum Reading {
+    Query(ReadingQuery),
+    /// An edit whose plan needs its project, or the sheets of it
+    /// (`super::reading_edit`).
+    Edit(EditNeeds),
 }
 
 impl Signex {
@@ -118,30 +130,86 @@ pub(super) fn start_reading(
 ) -> (CommandOutcome, Task<Message>) {
     let call = app.call_context(());
     let docs = &app.document_state;
-    let named = (query.project)(docs, &call, &args.operands.values).map_err(refusal_words);
-    let project = named.and_then(|id| docs.project_by_id(id).ok_or_else(project_closed));
-    let project = match project {
-        Ok(project) => project,
-        Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
+    let named = (query.project)(docs, &call, &args.operands.values);
+    let run = named.and_then(|id| {
+        new_run(app, command, args, (id, Reading::Query(query)))
+            .ok_or_else(|| QueryRefusal::Named(project_closed()))
+    });
+    let run = match run {
+        Ok(run) => run,
+        Err(refusal) => return (refusal_outcome(refusal), Task::none()),
     };
-    let (id, fold) = (project.id, fold_of(Some(project)));
-    let (folder, file) = (project.dir().to_path_buf(), project.path.clone());
-    let revision = docs.read_revision();
-    let waiting = app.wait_for_command(command, args);
-    let ticket = waiting.ticket;
-    let run = ReadingRun {
-        waiting,
-        serving: call.project_documents_only,
-        query,
-        project: id,
-        folder,
-        file,
-        revision,
-        reads: SheetReads::new(fold),
-        wait: ReadWait::default(),
-    };
-    let task = go_on(app, Box::new(run));
+    let ticket = run.ticket();
+    let task = go_on(app, run);
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// The run that reads what an edit of `project` by `command` needs.
+pub(super) fn edit_run(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    (project, needs): (ProjectId, EditNeeds),
+) -> Option<Box<ReadingRun>> {
+    new_run(app, command, args, (project, Reading::Edit(needs)))
+}
+
+/// A run that has read nothing; `None` when the project is closed.
+fn new_run(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    (project, kind): (ProjectId, Reading),
+) -> Option<Box<ReadingRun>> {
+    let serving = app.call_context(()).project_documents_only;
+    let waiting = app.wait_for_command(command, args);
+    let docs = &app.document_state;
+    let loaded = docs.project_by_id(project)?;
+    Some(Box::new(ReadingRun {
+        waiting,
+        serving,
+        kind,
+        project,
+        folder: loaded.dir().to_path_buf(),
+        file: loaded.path.clone(),
+        revision: docs.read_revision(),
+        reads: SheetReads::new(fold_of(Some(loaded))),
+        wait: ReadWait::default(),
+    }))
+}
+
+impl ReadingRun {
+    pub(super) fn ticket(&self) -> u64 {
+        self.waiting.ticket
+    }
+
+    /// The request that waits, whether an agent's request was being served
+    /// then, the project, its file and what was read.
+    pub(super) fn into_parts(self) -> (WaitingCommand, bool, ProjectId, PathBuf, SheetReads) {
+        (
+            self.waiting,
+            self.serving,
+            self.project,
+            self.file,
+            self.reads,
+        )
+    }
+
+    /// The refusal when the time to wait or to start again is over.
+    fn still_changing(&self) -> Translatable {
+        match self.kind {
+            Reading::Query(_) => still_changing(),
+            Reading::Edit(_) => Translatable::new(ids::COMMAND_NEEDS_EDIT_STILL_CHANGING),
+        }
+    }
+
+    /// The refusal when the reads failed, with the reason in English.
+    fn not_read(&self, why: String) -> Translatable {
+        match self.kind {
+            Reading::Query(_) => not_answered(why),
+            Reading::Edit(_) => Translatable::new(ids::COMMAND_NEEDS_EDIT_NOT_READ).arg("why", why),
+        }
+    }
 }
 
 fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Message> {
@@ -165,7 +233,7 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
     match taken {
         Ok(None) => go_on(app, run),
         Ok(Some(task)) => park(app, run, task),
-        Err(why) => answered(&run, Err(why)),
+        Err(why) => not_done(app, run, why),
     }
 }
 
@@ -214,11 +282,20 @@ fn go_on(app: &mut Signex, mut run: Box<ReadingRun>) -> Task<Message> {
     match as_asked(app, &mut run, round) {
         Ok(Round::GoesOn(task)) => park(app, run, task),
         Ok(Round::Answers(task)) => task,
-        Err(why) => answered(&run, Err(why)),
+        Ok(Round::Edits) => edit_on_sheets(app, run),
+        Err(why) => not_done(app, run, why),
     }
 }
 
-fn park(app: &mut Signex, run: Box<ReadingRun>, task: Task<Message>) -> Task<Message> {
+/// End the run with the refusal `why`.
+fn not_done(app: &mut Signex, run: Box<ReadingRun>, why: Translatable) -> Task<Message> {
+    match run.kind {
+        Reading::Query(_) => answered(&run, Err(why)),
+        Reading::Edit(_) => edit_refused(app, run, why),
+    }
+}
+
+pub(super) fn park(app: &mut Signex, run: Box<ReadingRun>, task: Task<Message>) -> Task<Message> {
     app.agent
         .readings
         .insert(run.waiting.ticket, ParkedQuery::Reading(run));
@@ -226,7 +303,7 @@ fn park(app: &mut Signex, run: Box<ReadingRun>, task: Task<Message>) -> Task<Mes
 }
 
 /// Run `step` as the caller that sent the query.
-fn as_asked<R>(
+pub(super) fn as_asked<R>(
     app: &mut Signex,
     run: &mut ReadingRun,
     step: impl FnOnce(&mut Signex, &mut ReadingRun) -> R,
@@ -261,7 +338,7 @@ fn take_step(
             let read = read.map_err(|lost| folder_lost(run, lost))?;
             take_files(app, run, read)?;
         }
-        Step::Failed(why) => return Err(not_answered(why)),
+        Step::Failed(why) => return Err(run.not_read(why)),
         Step::WaitEnded => {}
     }
     Ok(None)
@@ -277,6 +354,7 @@ fn take_files(app: &Signex, run: &mut ReadingRun, read: Vec<FileRead>) -> Result
                     .land_sheet(project, &path, sheet.map(|sheet| *sheet));
             }
             FileRead::Bodies(path, bodies) => run.reads.land_bodies(&path, bodies),
+            FileRead::Board(path, board) => run.reads.land_board(&path, board),
         }
     }
     Ok(())
@@ -296,7 +374,7 @@ fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Tr
         return Ok(false);
     }
     if !run.reads.is_empty() && run.wait.left(app.agent.read_wait).is_zero() {
-        return Err(still_changing());
+        return Err(run.still_changing());
     }
     run.project = project.id;
     run.folder = project.dir().to_path_buf();
@@ -308,10 +386,13 @@ fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Tr
 
 /// The next round. It runs in one step on the update thread, so nothing moves
 /// between its checks and the open sheets an answer takes.
-fn round(app: &mut Signex, run: &mut ReadingRun) -> Result<Round, Translatable> {
+pub(super) fn round(app: &mut Signex, run: &mut ReadingRun) -> Result<Round, Translatable> {
     start_again_if_changed(app, run)?;
     if let Some(task) = wait_until_settled(app, run)? {
         return Ok(Round::GoesOn(task));
+    }
+    if matches!(run.kind, Reading::Edit(EditNeeds::OneState)) {
+        return Ok(Round::Edits);
     }
     if let Some(task) = probe_open_sheets(app, run)? {
         return Ok(Round::GoesOn(task));
@@ -320,13 +401,22 @@ fn round(app: &mut Signex, run: &mut ReadingRun) -> Result<Round, Translatable> 
     let docs = &app.document_state;
     let project = docs.project_by_id(run.project).ok_or_else(project_closed)?;
     let operands = &run.waiting.args.operands.values;
-    let wanted =
-        (run.query.wants)(docs, &call, operands, project, &run.reads).map_err(refusal_words)?;
+    let wanted = match run.kind {
+        Reading::Query(query) => (query.wants)(docs, &call, operands, project, &run.reads),
+        Reading::Edit(_) => Ok(run.reads.wanted(docs, project)),
+    };
+    let wanted = wanted.map_err(refusal_words)?;
     if !wanted.is_empty() {
-        return read_wanted(app, run, wanted).map(Round::GoesOn);
+        return match read_wanted(app, run, wanted)? {
+            Some(task) => Ok(Round::GoesOn(task)),
+            // Each of them counts as not read now.
+            None => round(app, run),
+        };
     }
-    let job =
-        (run.query.answer)(docs, &call, operands, project, &run.reads).map_err(refusal_words)?;
+    let Reading::Query(query) = run.kind else {
+        return Ok(Round::Edits);
+    };
+    let job = (query.answer)(docs, &call, operands, project, &run.reads).map_err(refusal_words)?;
     let (waiting, document) = (run.waiting.clone(), run.file.clone());
     Ok(Round::Answers(Task::perform(run_pure(job), move |ran| {
         query_answered(waiting.clone(), document.clone(), answer_words(ran))
@@ -362,8 +452,8 @@ fn probe_open_sheets(
 fn read_wanted(
     app: &Signex,
     run: &mut ReadingRun,
-    wanted: Vec<Wanted>,
-) -> Result<Task<Message>, Translatable> {
+    mut wanted: Vec<Wanted>,
+) -> Result<Option<Task<Message>>, Translatable> {
     let subject = app.subject_of(&run.waiting.origin);
     let decision = app.row_decision(&run.waiting.command, &subject);
     if decision.verdict != PermissionVerdict::Allow {
@@ -374,21 +464,39 @@ fn read_wanted(
     if let Some(needed) = needed {
         let is_binding = app.agent.journal_binds_running.contains(&run.project);
         root = match app.document_state.read_place(run.project, is_binding) {
-            ReadPlace::Running => return wait_for_bind(app, run),
+            ReadPlace::Running => return wait_for_bind(app, run).map(Some),
             ReadPlace::Bound(root) => Some(root),
             ReadPlace::Unbound(refusal) => {
-                return Err(not_bound(run, needed.path(), refusal.as_ref()));
+                let why = not_bound(run, needed.path(), refusal.as_ref());
+                if matches!(run.kind, Reading::Query(_)) {
+                    return Err(why);
+                }
+                // The edit says itself whether it needs those sheets.
+                let (inside, outside): (Vec<_>, Vec<_>) =
+                    (wanted.into_iter()).partition(|wanted| lies_under(&run.folder, wanted.path()));
+                wanted = outside;
+                run.reads.land_not_bound(&inside, why);
+                None
             }
         };
+    }
+    if wanted.is_empty() {
+        return Ok(None);
     }
     let reads = (wanted.into_iter())
         .map(|wanted| admitted_read(app, run, root.as_ref(), wanted))
         .collect::<Result<Vec<_>, _>>()?;
     let ticket = run.waiting.ticket;
-    let read = read_files(app.effect_ports.clone(), run.folder.clone(), reads);
-    Ok(Task::perform(read, move |read| {
+    let is_for_edit = matches!(run.kind, Reading::Edit(_));
+    let read = read_files(
+        app.effect_ports.clone(),
+        run.folder.clone(),
+        reads,
+        is_for_edit,
+    );
+    Ok(Some(Task::perform(read, move |read| {
         landed(ticket, Step::Read(read))
-    }))
+    })))
 }
 
 /// The read of `wanted` under `root`, admitted for the caller and issued.
@@ -411,7 +519,7 @@ fn admitted_read(
         .admit_query_read(&subject, &action, run.project, root, wanted.path())
         .map_err(|refused| match refused {
             NotAdmitted::Decided(decision) => admission_refusal(command, decision.rule),
-            refused => not_answered(refused.to_string()),
+            refused => run.not_read(refused.to_string()),
         })?;
     Ok(WantedRead { wanted, issued })
 }
@@ -424,10 +532,15 @@ fn wait_until_settled(
 ) -> Result<Option<Task<Message>>, Translatable> {
     let docs = &app.document_state;
     let project = docs.project_by_id(run.project).ok_or_else(project_closed)?;
-    if may_read(docs.settled(project), &run.folder)? {
+    let may_go_on = match run.kind {
+        Reading::Query(query) => may_read(docs.settled(project, query.reads), &run.folder),
+        Reading::Edit(_) => docs.may_edit_by_sheets(project),
+    };
+    if may_go_on? {
         return Ok(None);
     }
-    wait(app, run, still_changing()).map(Some)
+    let too_long = run.still_changing();
+    wait(app, run, too_long).map(Some)
 }
 
 /// Wait until the project folder is bound where it is.
@@ -515,7 +628,9 @@ fn not_bound(run: &ReadingRun, file: &Path, refusal: Option<&BindRefusal>) -> Tr
         }
         None => about_folder(run, ids::COMMAND_NEEDS_READ_NEVER_BOUND),
     };
-    reason.arg("file", file.display().to_string())
+    reason
+        .arg("file", file.display().to_string())
+        .arg("word", UnreadReason::FolderNotBound.as_str())
 }
 
 fn about_folder(run: &ReadingRun, id: signex_i18n_ids::MessageId) -> Translatable {

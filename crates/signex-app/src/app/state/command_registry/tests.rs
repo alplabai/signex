@@ -201,7 +201,9 @@ fn every_built_in_command_is_in_one_place() {
                 CommandRoute::GuiOnly
                     | CommandRoute::Shell(_)
                     | CommandRoute::Core(_)
-                    | CommandRoute::Query(QueryRoute::Core(_) | QueryRoute::Reads(_))
+                    | CommandRoute::Query(
+                        QueryRoute::Core(_) | QueryRoute::Reads(_) | QueryRoute::Counts(_)
+                    )
                     | CommandRoute::Report(_)
             )
         )

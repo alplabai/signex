@@ -100,11 +100,9 @@ pub use requirements::{RequirementsMsg, RequirementsTabState};
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
-pub(crate) use variants::{PartsRead, WholeReadError, read_failed, read_whole_parts};
 pub(crate) use variants::{
-    alternate_parameters, parts_read_holds, project_duplicate_variant,
-    project_set_variant_alternate, project_set_variant_fit, project_set_variant_override,
-    variant_parameters_command,
+    PartsRead, WholeReadError, copy_name, no_parts_words, part_not_found, parts_read_holds,
+    read_failed, read_whole_parts, unread_refusal,
 };
 
 use crate::app::state::ProjectId;
@@ -241,6 +239,10 @@ pub struct ProjectTabState {
     /// The whole-list edit last refused for those sheets, shown under the
     /// variant list until the next draft clear.
     pub variant_unread_refused: Option<variants::UnreadEdit>,
+    /// Why the last edit of a variant's parts was refused, shown in the same
+    /// place: the project is not of one state after a branch switch, its
+    /// parts are not read again yet, or a typed value's part has changed.
+    pub variant_edit_refused: Option<signex_i18n::Translatable>,
     /// The Variant Manager tab's selected cell and typed value (mockup row
     /// 32).
     pub variant_manager: variants::VariantManagerUi,
@@ -282,6 +284,7 @@ impl ProjectTabState {
         self.variant_rename = None;
         self.variant_problem = None;
         self.variant_unread_refused = None;
+        self.variant_edit_refused = None;
         self.parameter_rename = None;
         self.parameter_rename_refused = false;
         self.fonts.clear_drafts();

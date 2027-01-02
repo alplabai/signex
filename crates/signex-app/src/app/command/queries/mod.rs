@@ -24,8 +24,8 @@
 //! `query_library` (#2944, the rows of an open library),
 //! `list_annotations` (mockup row 198, the project's notebook files),
 //! `query_cross_references` (#1273, once the project's net index is
-//! current), `query_power_tree` (#1313, `app::power_tree`, run by
-//! `off_thread`) and `render_view` (#3075, a sheet or a board drawn to a
+//! current), `query_power_tree` (#1313, `app::power_tree`) and
+//! `render_view` (#3075, a sheet or a board drawn to a
 //! PNG), answered once their reads land, `query_provenance` (#3067, who
 //! made each undo step) and `describe` (#2326, a command's schemas). Each
 //! answers with data through [`CommandOutcome::Answered`], never a bare
@@ -61,16 +61,16 @@ mod documents;
 mod holders;
 mod images;
 mod library;
-pub(crate) use library::{library_json, row_json, rows_answer};
-mod off_thread;
 pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
-mod power_tree;
-mod rail_budget;
+pub(crate) use library::{library_json, row_json, rows_answer};
+
 mod read;
 mod read_wait;
 pub(crate) use read_wait::ParkedQuery;
 mod reading;
 pub use reading::ReadingLanded;
+mod reading_edit;
+pub(super) use reading_edit::read_then_edit;
 mod reading_files;
 mod render_raster;
 mod render_view;
@@ -166,6 +166,7 @@ fn run_query(
             run_core_query(app, command, query, &args)
         }
         QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
+        QueryRoute::Counts(query) => unrouted::ask(app, command, args, query),
         QueryRoute::Shell(query) => whole_read::ask(app, command, args, query),
         QueryRoute::Outside(query) => (query.answer(args), Task::none()),
     })
@@ -196,10 +197,7 @@ pub(crate) fn run_core_query(
     }
     let outcome = match answer {
         Ok(answer) => CommandOutcome::Answered(in_words(answer)),
-        Err(QueryRefusal::Text(reason)) => CommandOutcome::disabled(reason),
-        Err(QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason)) => {
-            CommandOutcome::Disabled { reason }
-        }
+        Err(refusal) => refusal_outcome(refusal),
     };
     let task = if query.reads_heads {
         app.read_all_missing_document_headers()
@@ -207,6 +205,16 @@ pub(crate) fn run_core_query(
         Task::none()
     };
     (outcome, task)
+}
+
+/// The outcome of a query refused at once.
+fn refusal_outcome(refusal: QueryRefusal) -> CommandOutcome {
+    match refusal {
+        QueryRefusal::Text(reason) => CommandOutcome::disabled(reason),
+        QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason) => {
+            CommandOutcome::Disabled { reason }
+        }
+    }
 }
 
 /// Every applied step of the board sketch being drawn, if one is.
@@ -329,5 +337,7 @@ mod render_view_tests;
 pub(crate) mod schema_check;
 #[cfg(test)]
 mod typed_reply_tests;
+#[cfg(test)]
+mod unrouted_pins_tests;
 #[cfg(test)]
 mod unrouted_tests;

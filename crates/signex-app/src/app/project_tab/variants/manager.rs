@@ -26,6 +26,8 @@ pub enum VariantManagerMsg {
     /// Enter in a parameter value: the typed value is stored; an empty one
     /// is the Base value again.
     OverrideSubmitted { cell: VariantCell },
+    /// Esc: the typed value is dropped and nothing is written.
+    OverrideCancelled,
     /// The reset arrow of a parameter: the Base value again.
     OverrideReset {
         cell: VariantCell,

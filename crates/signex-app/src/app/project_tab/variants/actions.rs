@@ -5,8 +5,6 @@
 //! Studio opens the project's BOM Studio tab with the variant picked. The picker and
 //! the comparison are view state only; no action changes the project.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_types::project::is_base_variant;
 
@@ -65,13 +63,6 @@ impl Signex {
         variant: Option<String>,
     ) -> Task<Message> {
         open_variant_bom(self, project_id, variant)
-    }
-
-    /// The open sheet the BOM of `project_id` is built from: its root sheet
-    /// when it is open, else its first open sheet by path. `None` while no
-    /// sheet of the project is open.
-    pub(crate) fn project_bom_source(&self, project_id: ProjectId) -> Option<PathBuf> {
-        project_bom_source(self, project_id)
     }
 }
 
@@ -155,25 +146,4 @@ fn open_variant_bom(
     variant: Option<String>,
 ) -> Task<Message> {
     app.open_bom_studio_with_variant(project_id, variant)
-}
-
-fn project_bom_source(app: &Signex, project_id: ProjectId) -> Option<PathBuf> {
-    let project = app.document_state.project_by_id(project_id)?;
-    let root = crate::app::project_sheets::project_root_sheet_path(project)
-        .filter(|root| app.document_state.engines.contains_key(root));
-    if root.is_some() {
-        return root;
-    }
-    let mut open: Vec<&PathBuf> = app
-        .document_state
-        .engines
-        .keys()
-        .filter(|path| {
-            app.document_state
-                .document_project(path)
-                .is_some_and(|owner| owner.id == project_id)
-        })
-        .collect();
-    open.sort();
-    open.first().map(|path| (*path).clone())
 }

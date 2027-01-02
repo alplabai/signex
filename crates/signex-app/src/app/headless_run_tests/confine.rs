@@ -6,7 +6,8 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::json;
+use signex_i18n::RenderTranslatable as _;
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::pcb::{NetDef, PcbBoard, Point, Segment};
 use signex_types::project::{RequirementEntry, SetupProfile, SheetEntry};
@@ -15,8 +16,11 @@ use uuid::Uuid;
 
 use super::{into_headless_run, run_here};
 use crate::app::Signex;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::project_name_tests::{child, project_app};
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::annotations::scan_notebooks;
+use crate::keymap::AppCommandId;
 
 /// What every confined read says when it refuses a file out of the folder.
 pub(super) const OUTSIDE: &str = "outside the project folder";
@@ -34,7 +38,6 @@ enum Site {
     DrcCheck,
     Requirements,
     Bom,
-    RailBudget,
     PowerTree,
 }
 
@@ -148,14 +151,6 @@ struct Ran {
     read: bool,
 }
 
-fn strings(list: &Value) -> Vec<String> {
-    list.as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.as_str().map(str::to_string))
-        .collect()
-}
-
 fn refused(why: String) -> Ran {
     Ran {
         said: vec![why],
@@ -224,17 +219,10 @@ fn run(site: Site, app: &Signex, dir: &Path) -> Ran {
             },
             Err(why) => refused(why),
         },
-        Site::RailBudget => match app.rail_budget_job(project)() {
-            Ok(answer) => Ran {
-                read: answer["rails"].to_string().contains(PAGE_PART),
-                said: strings(&answer["warnings"]),
-            },
-            Err(why) => refused(why),
-        },
-        Site::PowerTree => match app.power_tree_job(project, None).run() {
-            Ok(answer) => Ran {
-                read: answer["rails"].to_string().contains(PAGE_PART),
-                said: strings(&answer["warnings"]),
+        Site::PowerTree => match app.power_tree_job(project, None).read() {
+            Ok(tree) => Ran {
+                read: (tree.topology.parts.iter()).any(|part| part.designator == PAGE_PART),
+                said: tree.warnings,
             },
             Err(why) => refused(why),
         },
@@ -274,8 +262,34 @@ fn person_reads(site: Site) {
     );
 }
 
+/// The rail budget query reads only in the bound project folder, whoever asks:
+/// it is refused and names the page outside.
+fn rail_budget_is_refused(app: &mut Signex, dir: &Path) {
+    bound_project(app, dir);
+    let command = AppCommandId::new("query_rail_budget").expect("a catalog id");
+    let document = format!("document={}", app.document_state.projects[0].path.display());
+    let args = CommandArgs::parse_operands(&command, &[document.as_str()]).expect("operands");
+    let outcome = match app.run_query(&command, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    };
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("the rail budget was not refused: {outcome:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(
+        reason.contains(&format!("{PAGE}` (refused: outside the project folder)")),
+        "{reason}"
+    );
+}
+
 /// The headless scenario `name`, run; `false` when it is not one of these.
 pub(super) fn run_scenario(name: &str) -> bool {
+    if name == "confine_rail_budget" {
+        let Escaping { _root, dir, app } = escaping_project();
+        rail_budget_is_refused(&mut into_headless_run(app), dir.path());
+        return true;
+    }
     let site = match name {
         "confine_read_confinement" => Site::ReadConfinement,
         "confine_may_read_referenced" => Site::MayReadReferenced,
@@ -283,7 +297,6 @@ pub(super) fn run_scenario(name: &str) -> bool {
         "confine_drc_check" => Site::DrcCheck,
         "confine_requirements" => Site::Requirements,
         "confine_bom" => Site::Bom,
-        "confine_rail_budget" => Site::RailBudget,
         "confine_power_tree" => Site::PowerTree,
         _ => return false,
     };
@@ -357,8 +370,9 @@ fn a_headless_rail_budget_does_not_read_a_page_outside_the_project() {
 }
 
 #[test]
-fn a_persons_rail_budget_reads_a_page_outside_the_project() {
-    person_reads(Site::RailBudget);
+fn a_persons_rail_budget_is_refused_over_a_page_outside_the_project() {
+    let mut escaping = escaping_project();
+    rail_budget_is_refused(&mut escaping.app, escaping.dir.path());
 }
 
 #[test]

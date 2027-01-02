@@ -43,7 +43,7 @@ fn footprint(n: u128, reference: &str, x: f64, pads: Vec<Value>) -> Value {
 /// R1 at (10, 10), R2 at (20, 10) and C1 at (30, 10), origin (0, 80).
 /// GND (pad 1 of R1 and R2) is joined by a track; VCC (pad 2 of R1 and R2)
 /// is one unrouted connection; SIG (pad 3 of all three) is two.
-fn board(with_unrouted: bool) -> PcbBoard {
+pub(super) fn board(with_unrouted: bool) -> PcbBoard {
     let mut r1 = vec![pad(0x11, "1", -1.0, 1, "GND")];
     let mut r2 = vec![pad(0x21, "1", -1.0, 1, "GND")];
     let mut c1 = Vec::new();
@@ -70,7 +70,7 @@ fn board(with_unrouted: bool) -> PcbBoard {
     board
 }
 
-fn open_board(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
+pub(super) fn open_board(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     let path = dir.path().join("board.snxpcb");
@@ -82,7 +82,11 @@ fn open_board(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
 /// (the board job it waits for, when its counts are not kept), not run.
 /// Not through the headless entry: that one settles a waiting command
 /// before it returns (#2285), so it never hands back `Deferred`.
-fn run_held(app: &mut Signex, path: &Path, extra: &[&str]) -> (CommandOutcome, Task<Message>) {
+pub(super) fn run_held(
+    app: &mut Signex,
+    path: &Path,
+    extra: &[&str],
+) -> (CommandOutcome, Task<Message>) {
     let id = AppCommandId::new("query_unrouted_connections").expect("a catalog id");
     let document = format!("document={}", path.display());
     let mut operands = vec![document.as_str()];
@@ -102,7 +106,7 @@ fn run(app: &mut Signex, path: &Path, extra: &[&str]) -> CommandOutcome {
     }
 }
 
-fn answered(app: &mut Signex, path: &Path, extra: &[&str]) -> Value {
+pub(super) fn answered(app: &mut Signex, path: &Path, extra: &[&str]) -> Value {
     match run(app, path, extra) {
         CommandOutcome::Answered(answer) => answer,
         other => panic!("not answered: {other:?}"),
@@ -517,7 +521,7 @@ fn board_and_history(app: &Signex, path: &Path) -> (Option<PcbBoard>, u64, Optio
 /// The query run with its board job held back (a delayed worker): its
 /// ticket, and the task the caller holds unrun, which keeps the job in
 /// flight (a task dropped unlanded frees the board's job slot).
-fn deferred(app: &mut Signex, path: &Path, extra: &[&str]) -> (u64, Task<Message>) {
+pub(super) fn deferred(app: &mut Signex, path: &Path, extra: &[&str]) -> (u64, Task<Message>) {
     match run_held(app, path, extra) {
         (CommandOutcome::Deferred { ticket }, held) => (ticket, held),
         (other, _) => panic!("the query must wait for the board job: {other:?}"),

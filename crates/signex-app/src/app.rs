@@ -139,6 +139,7 @@ mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
 pub(crate) mod project_bodies;
+mod project_bom;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_open_notes;

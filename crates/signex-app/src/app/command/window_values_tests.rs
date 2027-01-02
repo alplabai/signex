@@ -155,6 +155,32 @@ fn a_new_drawing_takes_its_id_from_the_call() {
     assert!(commands.contains(&expected), "{commands}");
 }
 
+/// The name of a copied variant is a word of the window's language.
+#[test]
+fn the_window_names_the_copy_of_a_variant() {
+    const COPY: &str = "project_duplicate_variant";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let project = &mut app.document_state.projects[0];
+    project.data.variant_definitions = vec!["Lite".to_string()];
+    let document = format!("document={}", project.path.display());
+
+    let (command, args) = parsed(COPY, &[&document, "name=lite"]);
+    let filled = with_window_values(&app, &command, &args);
+    assert_eq!(filled.operand("value").cloned(), text("Lite copy"));
+
+    let (_, args) = parsed(COPY, &[&document, "name=Base"]);
+    let reason = match planned_for(&app, COPY, &args) {
+        Err(PlanRefusal::Named(reason)) => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(reason.contains("no free name for the copy"), "{reason}");
+
+    let (command, args) = parsed(COPY, &[&document, "name=Lite", "value=Two"]);
+    let filled = with_window_values(&app, &command, &args);
+    assert_eq!(*filled, args);
+}
+
 const USB_P: Uuid = Uuid::from_u128(0x111);
 const USB_N: Uuid = Uuid::from_u128(0x112);
 const CLK_P: Uuid = Uuid::from_u128(0x113);

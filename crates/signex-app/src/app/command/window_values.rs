@@ -21,6 +21,8 @@ use crate::app::core::paste_numbering::PasteFacts;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::handlers::pcb_primitive::selected_tracks_on;
 use crate::app::handlers::pcb_tune::{selected_tracks, text_operand};
+use crate::app::project_tab::copy_name;
+use crate::app::state::commands::variant_edits::copied_variant;
 use crate::app::state::commands::wires::corner_token;
 use crate::app::state::project_case::fold_of;
 use crate::app::{Signex, TuneMsg, project_tab};
@@ -46,6 +48,7 @@ pub(super) fn with_window_values<'a>(
             };
             vec![active_layer(app, args, board)]
         }
+        "project_duplicate_variant" => vec![copy_name_of(app, args)],
         "tune_net_length" => vec![tuned_tracks(app, args, TuneMsg::NetLengthRequested)],
         "tune_diff_pair" => vec![tuned_tracks(app, args, TuneMsg::DiffPairRequested)],
         "set_diff_pair_width" => vec![selected_ids(app, args, selected_tracks_on)],
@@ -224,4 +227,20 @@ fn frame_text(app: &Signex, args: &CommandArgs) -> WindowValue {
     }
     let word = t!(app.ui_state.i18n, ids::PCB_TOOL_TEXT_FRAME_TEXT).into_string();
     Some(("text", OperandValue::Text(word)))
+}
+
+/// `value` of a copied variant: the first free name the Variant Manager gives
+/// a copy, in the language of the window.
+fn copy_name_of(app: &Signex, args: &CommandArgs) -> WindowValue {
+    if args.operand("value").is_some() {
+        return None;
+    }
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return None;
+    };
+    // A project that is not found is refused by the core, before its name.
+    let data = &app.project_named(target).ok()?.data;
+    let from = copied_variant(data, text_operand(args, "name").unwrap_or_default());
+    let name = copy_name(data, from, &app.ui_state.i18n)?;
+    Some(("value", OperandValue::Text(name)))
 }

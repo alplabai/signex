@@ -149,10 +149,43 @@ pub enum Board {
         path: String,
         board: Box<PcbBoard>,
     },
-    Unreadable {
-        path: String,
-        why: String,
-    },
+    Unreadable(UnreadBoard),
+}
+
+impl Board {
+    /// The board when it is listed and was not read.
+    fn unread(&self) -> Option<&UnreadBoard> {
+        match self {
+            Self::Unreadable(unread) => Some(unread),
+            Self::NotListed | Self::Read { .. } => None,
+        }
+    }
+}
+
+/// The project's board when it was not read, and why.
+#[derive(Debug, Clone)]
+pub struct UnreadBoard {
+    pub path: String,
+    /// The fixed word for why, one of `docs/CLI.md`, "Why a file was not
+    /// read".
+    pub reason: String,
+    /// The word with what is known beside it, such as the size and the limit.
+    pub words: String,
+    /// The reader's own text, for a person only.
+    pub told: Option<String>,
+}
+
+impl UnreadBoard {
+    /// The miss over the board; `effect` continues the sentence about it.
+    fn miss(&self, effect: &str) -> Miss {
+        let told = self.told.as_deref();
+        let told = told.map_or_else(String::new, |told| format!(": {told}"));
+        Miss::not_checked(format!(
+            "The board {} was not read ({}){effect}{told}",
+            self.path, self.words
+        ))
+        .with("reason", json!(self.reason))
+    }
 }
 
 /// Everything a run checks. A fact is `None` when the app did not prepare it
@@ -262,16 +295,23 @@ pub fn check_report(facts: &Facts) -> CheckReport {
 pub fn board_extent_mm(board: &Board) -> Option<(f64, f64)> {
     match board {
         Board::Read { board, .. } => board::outline_extent(board),
-        Board::NotListed | Board::Unreadable { .. } => None,
+        Board::NotListed | Board::Unreadable(_) => None,
     }
 }
 
 /// The `query_rail_budget` answer's rails (#2943): every rail the project
 /// lists or a fitted part names, by name, each with its voltage, source,
 /// loads, total and headroom, and what keeps its budget from being told.
-pub fn rail_budget_answer(rails: &BTreeMap<String, RailSpec>, parts: &BomTable) -> Value {
+/// `board_unread`: the project's board was not read, so `parts` may hold
+/// parts it leaves out.
+pub fn rail_budget_answer(
+    rails: &BTreeMap<String, RailSpec>,
+    parts: &BomTable,
+    board_unread: bool,
+) -> Value {
     let budgets = rail_budgets(rails, parts);
-    let listed: Vec<Value> = budgets.iter().map(RailBudget::to_json).collect();
+    let answered = |budget: &RailBudget| budget.to_answer(board_unread);
+    let listed: Vec<Value> = budgets.iter().map(answered).collect();
     json!({"count": listed.len(), "rails": listed})
 }
 
@@ -341,6 +381,7 @@ pub(crate) fn evaluate(requirement: &Requirement, facts: &Facts) -> Vec<Miss> {
         } => rails::rail_budget(
             &facts.rails,
             facts.parts.as_ref(),
+            facts.board.unread(),
             &rails::RailWanted {
                 net,
                 voltage: *voltage,

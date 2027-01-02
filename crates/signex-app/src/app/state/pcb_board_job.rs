@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::pcb_board_job_slot::{JobTicket, Slot};
 use super::pcb_ratsnest::{PcbRatsnest, RatsnestKey};
+use super::queries::CountingQuery;
 use crate::app::agent::WaitingCommand;
 
 /// The board and fills last installed, and the edge gaps those fills keep
@@ -81,6 +82,7 @@ impl BoardJob {
 #[derive(Debug)]
 pub(crate) struct WaitingCounts {
     pub(crate) key: RatsnestKey,
+    pub(crate) query: CountingQuery,
     pub(crate) waiting: WaitingCommand,
 }
 
@@ -308,8 +310,17 @@ impl PcbRatsnest {
 
     /// Hold `waiting` until the connection counts of `key` are known, a job
     /// of that board fails or its tab closes.
-    pub(crate) fn wait_for_counts(&mut self, key: RatsnestKey, waiting: WaitingCommand) {
-        self.jobs.waiting.push(WaitingCounts { key, waiting });
+    pub(crate) fn wait_for_counts(
+        &mut self,
+        key: RatsnestKey,
+        query: CountingQuery,
+        waiting: WaitingCommand,
+    ) {
+        self.jobs.waiting.push(WaitingCounts {
+            key,
+            query,
+            waiting,
+        });
     }
 
     /// The queries waiting on the board at `path`, now taken.

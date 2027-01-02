@@ -134,6 +134,7 @@ mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
 mod transform;
+pub(crate) mod variant_edits;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
@@ -153,6 +154,7 @@ pub(crate) use reuse_blocks::{BlockNotPlaced, ReuseBlockPlan};
 pub(crate) use run_shown::RunShown;
 pub(crate) use sheet_answer::{ReadObject, ReadSheet, SheetAnswer};
 pub(crate) use sheet_sync::ChildPortsPlan;
+pub(crate) use variant_edits::VariantRefusal;
 
 /// The call a handler plans for. Its target is the document the `document`
 /// operand names, of any kind, or why it names none: each command refuses in
@@ -367,6 +369,8 @@ pub(crate) enum PlanRefusal {
     /// An edit of the DRC rules is refused; the Rules tab says it as the
     /// router does.
     Rules(RuleRefusal),
+    /// An edit of a variant's parts is refused over the sheets they are on.
+    Variants(VariantRefusal),
 }
 
 impl From<String> for PlanRefusal {
@@ -682,6 +686,22 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "project_add_requirement",
         DocumentState::plan_project_add_requirement,
+    ),
+    (
+        "project_duplicate_variant",
+        DocumentState::plan_project_duplicate_variant,
+    ),
+    (
+        "project_set_variant_fit",
+        DocumentState::plan_project_set_variant_fit,
+    ),
+    (
+        "project_set_variant_alternate",
+        DocumentState::plan_project_set_variant_alternate,
+    ),
+    (
+        "project_set_variant_override",
+        DocumentState::plan_project_set_variant_override,
     ),
     (
         "project_add_variant",

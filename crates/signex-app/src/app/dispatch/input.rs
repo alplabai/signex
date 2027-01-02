@@ -661,6 +661,7 @@ fn claim(
                     .or_else(|| app.design_report_key(window, event))
                     .or_else(|| app.notebook_badge_menu_key(event))
                     .or_else(|| app.bom_studio_key(window, event))
+                    .or_else(|| app.variant_manager_key(window, event))
             };
             app.diff_pair_preview_key(event)
                 .or_else(tab_key)

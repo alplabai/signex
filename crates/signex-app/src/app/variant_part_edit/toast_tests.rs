@@ -121,6 +121,22 @@ fn reset_to_base_with_nothing_to_reset_shows_no_toast() {
     assert!(toasts(&app).is_empty());
 }
 
+/// Nor does Messages say that it was done: it says that nothing was set.
+#[test]
+fn an_edit_that_changes_nothing_is_not_said_to_be_done() {
+    let (mut app, _id, _path, _dir) = app();
+    set_value(&mut app, "47k");
+    let caught = crate::test_scope::OwnLines::begin();
+    set_value(&mut app, "47k");
+
+    let said = caught
+        .messages()
+        .concat()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert!(!said.contains("R5 Value is 47k in Lite."), "{said}");
+    assert!(said.contains("Nothing was set for R5 in Lite"), "{said}");
+}
+
 /// The toast paints in the main window with its Undo, which sends the
 /// toast's own Undo event.
 #[test]

@@ -6,11 +6,31 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_engine::{DocumentPatch, UndoGroupId};
+use signex_i18n_ids::Translatable;
 
-use super::DocumentState;
+use super::reads::SheetReads;
+use super::{DocumentState, ProjectId};
 pub(crate) use crate::app::core::call_steps::CallSteps;
 use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
+
+/// What the plan of an edit needs of its project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EditNeeds {
+    /// The project as its files and open sheets have it: not while a branch
+    /// switch runs, nor behind one. No sheet is read.
+    OneState,
+    /// That, and every sheet of it.
+    Sheets,
+}
+
+/// The sheets of a project read for the plan of an edit.
+#[derive(Debug)]
+pub(crate) struct EditSheets {
+    pub(crate) project: ProjectId,
+    /// The reads, or why there are none.
+    pub(crate) sheets: Result<SheetReads, Translatable>,
+}
 
 #[derive(Debug, Default)]
 pub struct AgentEdits {
@@ -33,6 +53,13 @@ pub struct AgentEdits {
     /// Set by a check that needed the project's closed sheets, not read yet:
     /// the command is run again once they are (`run_operands`).
     pub(crate) project_wanted: std::cell::Cell<bool>,
+    /// Set by a plan that needs this project, or its sheets, closed ones too
+    /// ([`DocumentState::edit_sheets`]): they are read and the command is run
+    /// again.
+    pub(crate) sheets_wanted: std::cell::Cell<Option<(ProjectId, EditNeeds)>>,
+    /// What was read for it (nothing for `EditNeeds::OneState`), set while the
+    /// command runs again.
+    pub(crate) sheets: Option<EditSheets>,
     /// The reuse listing a command that names a snippet or template by name
     /// runs on, set while it runs again once the listing landed (#3756).
     pub(crate) reuse_listing: Option<std::sync::Arc<signex_types::reuse::ReuseListing>>,
@@ -102,6 +129,18 @@ impl DocumentState {
     /// call, and forget that it did.
     pub(crate) fn take_project_wanted(&self) -> bool {
         self.agent_edits.project_wanted.take()
+    }
+
+    /// The project a plan asked for since the last call, with what it needs,
+    /// forget that it did.
+    pub(crate) fn take_sheets_wanted(&self) -> Option<(ProjectId, EditNeeds)> {
+        self.agent_edits.sheets_wanted.take()
+    }
+
+    /// Give the plan of an edit the sheets read for it; `None` takes them
+    /// away once it ran.
+    pub(crate) fn give_edit_sheets(&mut self, sheets: Option<EditSheets>) {
+        self.agent_edits.sheets = sheets;
     }
 
     /// Keep `steps`, the edits of the call that landed as `group` (#4132).

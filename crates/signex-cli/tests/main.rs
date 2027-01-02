@@ -53,3 +53,4 @@ mod run_binary;
 mod schematic_layout;
 mod security;
 mod user_config;
+mod variant_edits;

@@ -7,6 +7,9 @@
 
 mod answer;
 mod job;
+mod plan;
+
+pub(crate) use plan::PowerTreePlan;
 
 use signex_types::project::is_base_variant;
 

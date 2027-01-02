@@ -14,7 +14,7 @@ use signex_bom::BomTable;
 use signex_types::net_class::glob_matches;
 use signex_types::project::{RailSpec, is_percent};
 
-use crate::Miss;
+use crate::{Miss, UnreadBoard};
 
 /// The parameter a part names the current it draws from a rail by.
 pub const LOAD_PARAMETER: &str = "Rail Load ";
@@ -141,6 +141,50 @@ impl RailBudget {
             "problems": self.missing_data(),
         })
     }
+
+    /// The rail in a query's answer: [`Self::to_json`], and which of its
+    /// figures an unread board leaves uncertain. Such a rail has no headroom
+    /// and a problem that says so, so it never reads as within its budget.
+    pub fn to_answer(&self, board_unread: bool) -> Value {
+        let uncertain = if board_unread {
+            self.uncertain_without_board()
+        } else {
+            Vec::new()
+        };
+        let mut rail = self.to_json();
+        if !uncertain.is_empty() {
+            let mut problems = self.missing_data();
+            problems.push(format!(
+                "The board was not read, so parts it leaves out of the BOM may be counted on rail {}",
+                self.net
+            ));
+            rail["headroom_a"] = Value::Null;
+            rail["problems"] = json!(problems);
+        }
+        rail["incomplete"] = json!(!uncertain.is_empty());
+        rail["uncertain"] = json!(uncertain);
+        rail
+    }
+
+    /// The answer's fields that could differ with the board read. The board
+    /// only takes parts away, so a rail no part is on has none.
+    fn uncertain_without_board(&self) -> Vec<&'static str> {
+        let mut fields = Vec::new();
+        if !self.sources.is_empty() {
+            fields.extend(["source", "sources"]);
+            if self.listed_limit_a().is_none() {
+                fields.push("supply_a");
+            }
+        }
+        if !self.loads.is_empty() {
+            fields.extend(["loads", "total_a"]);
+        }
+        if fields.is_empty() && self.unread.is_empty() {
+            return fields;
+        }
+        fields.extend(["headroom_a", "problems"]);
+        fields
+    }
 }
 
 fn part_json(part: &RailPart) -> Value {
@@ -260,10 +304,11 @@ impl RailWanted<'_> {
 }
 
 /// `rail_budget`. `rails` is the project's rails or why they cannot be
-/// read; `parts` the ungrouped BOM.
+/// read; `parts` the ungrouped BOM, built without `unread`.
 pub(crate) fn rail_budget(
     rails: &Result<BTreeMap<String, RailSpec>, String>,
     parts: Option<&Result<BomTable, String>>,
+    unread: Option<&UnreadBoard>,
     wanted: &RailWanted,
 ) -> Vec<Miss> {
     let problems = wanted.problems();
@@ -295,15 +340,21 @@ pub(crate) fn rail_budget(
     }
     matched
         .iter()
-        .flat_map(|budget| rail_misses(budget, wanted))
+        .flat_map(|budget| rail_misses(budget, unread, wanted))
         .collect()
 }
 
-/// What one rail misses of `wanted`.
-fn rail_misses(budget: &RailBudget, wanted: &RailWanted) -> Vec<Miss> {
+/// What one rail misses of `wanted`. One with figures that the `unread`
+/// board leaves uncertain is not met, and its overload is not measured.
+fn rail_misses(
+    budget: &RailBudget,
+    unread: Option<&UnreadBoard>,
+    wanted: &RailWanted,
+) -> Vec<Miss> {
     let net = budget.net.as_str();
+    let unread = unread.filter(|_| !budget.uncertain_without_board().is_empty());
     let with_rail = |miss: Miss, about: &str| {
-        miss.with("rail", rail_evidence(budget))
+        miss.with("rail", rail_evidence(budget, unread.is_some()))
             .about(format!("rail:{net}:{about}"))
     };
     let mut misses: Vec<Miss> = budget
@@ -314,6 +365,11 @@ fn rail_misses(budget: &RailBudget, wanted: &RailWanted) -> Vec<Miss> {
             with_rail(Miss::not_checked(message), &about)
         })
         .collect();
+    if let Some(unread) = unread {
+        let effect = format!(", so parts it leaves out of the BOM may be counted on rail {net}");
+        let miss = (unread.miss(&effect)).with("board", json!(unread.path));
+        misses.push(with_rail(miss, "board"));
+    }
     if let (Some(want), Some(spec)) = (wanted.voltage, budget.spec)
         && let Some(message) = voltage_miss(net, &spec, want, wanted.tolerance_percent)
     {
@@ -336,16 +392,21 @@ fn rail_misses(budget: &RailBudget, wanted: &RailWanted) -> Vec<Miss> {
     if total <= limit + SAME_A {
         return misses;
     }
-    let miss = Miss::new(format!(
-        "Rail {net} draws {} A, over its limit of {} A",
-        amps(total),
-        amps(limit)
-    ))
-    .with("total_a", json!(total))
-    .with("limit_a", json!(limit))
-    .with("supply_a", json!(supply))
-    .with("margin_percent", json!(wanted.margin_percent))
-    .with("max_current_a", json!(wanted.max_current_a));
+    let (draws, over) = (amps(total), amps(limit));
+    let miss = if unread.is_some() {
+        Miss::not_checked(format!(
+            "Counted without the board, rail {net} draws {draws} A, over its limit of {over} A"
+        ))
+    } else {
+        Miss::new(format!(
+            "Rail {net} draws {draws} A, over its limit of {over} A"
+        ))
+    };
+    let miss = (miss.with("total_a", json!(total)))
+        .with("limit_a", json!(limit))
+        .with("supply_a", json!(supply))
+        .with("margin_percent", json!(wanted.margin_percent))
+        .with("max_current_a", json!(wanted.max_current_a));
     misses.push(with_rail(miss, "load"));
     misses
 }
@@ -365,9 +426,14 @@ fn voltage_miss(net: &str, spec: &RailSpec, want: f64, tolerance: Option<f64>) -
 }
 
 /// A rail as a finding's evidence: the rail, its source, each load with its
-/// current, the total and what the source supplies.
-fn rail_evidence(budget: &RailBudget) -> Value {
-    let mut rail = budget.to_json();
+/// current, the total and what the source supplies. With figures an unread
+/// board leaves uncertain it is the rail [`RailBudget::to_answer`] gives.
+fn rail_evidence(budget: &RailBudget, uncertain: bool) -> Value {
+    let mut rail = if uncertain {
+        budget.to_answer(true)
+    } else {
+        budget.to_json()
+    };
     if let Value::Object(map) = &mut rail {
         map.remove("problems");
     }

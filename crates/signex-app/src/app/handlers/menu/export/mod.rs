@@ -352,14 +352,19 @@ fn build_scope(
     active_path: &std::path::Path,
     templates: &TemplateSet,
 ) -> Option<(ExportContext, ExportIssues)> {
-    let active_engine = document_state.engines.get(active_path)?;
+    if !document_state.engines.contains_key(active_path) {
+        return None;
+    }
+    let (pages, sheet_set) = assemble_scope(document_state, active_path);
+    scope_over(document_state, active_path, templates, &pages, sheet_set)
+}
 
-    // Scope comes from `active_document_project()` — the project that owns
-    // the active document — NOT `active_loaded_project()`, whose
-    // `active_project` pointer is sticky by design and keeps pointing at the
-    // last-loaded project while a loose file is focused (#406).
-    let owning_project = document_state.document_project(active_path);
-
+/// Blocking: the declared pages and the sheets of the scope of `active_path`,
+/// the closed ones read from disk.
+fn assemble_scope(
+    document_state: &crate::app::state::DocumentState,
+    active_path: &std::path::Path,
+) -> (Vec<PathBuf>, crate::app::project_sheets::ProjectSheetSet) {
     // One assembler answers what the project consists of — for the export, the
     // cached canvas netlist, the ERC run, annotate and the duplicate-designator
     // reset alike — including what it is rooted at. Pages alone drop
@@ -376,8 +381,25 @@ fn build_scope(
     {
         crate::diagnostics::log_warning(warning);
     }
-    let (pages, sheet_set) =
-        crate::app::project_sheets::assemble_project_sheets_for(document_state, active_path);
+    crate::app::project_sheets::assemble_project_sheets_for(document_state, active_path)
+}
+
+/// The scope of `active_path` over `sheet_set`, its sheets already read, and
+/// the project's declared `pages`. `None` when `active_path` is not open.
+pub(crate) fn scope_over(
+    document_state: &crate::app::state::DocumentState,
+    active_path: &std::path::Path,
+    templates: &TemplateSet,
+    pages: &[PathBuf],
+    sheet_set: crate::app::project_sheets::ProjectSheetSet,
+) -> Option<(ExportContext, ExportIssues)> {
+    let active_engine = document_state.engines.get(active_path)?;
+
+    // Scope comes from `active_document_project()` — the project that owns
+    // the active document — NOT `active_loaded_project()`, whose
+    // `active_project` pointer is sticky by design and keeps pointing at the
+    // last-loaded project while a loose file is focused (#406).
+    let owning_project = document_state.document_project(active_path);
 
     // Open tabs carry the live engine snapshot (so unsaved edits show in the
     // preview); the rest were read from disk by the assembler. The pure body
@@ -390,7 +412,7 @@ fn build_scope(
         project: owning_project.map(|project| signex_output::context::ProjectInput {
             data: &project.data,
             dir: project.dir(),
-            pages: &pages,
+            pages,
         }),
         loose_pages: loose,
         sheets: &sheet_set.sheets,

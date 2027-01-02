@@ -81,6 +81,21 @@ pub(crate) fn named_board<'docs>(
     Ok((board, path.clone(), entry.name.clone()))
 }
 
+/// The number of the net of `board` (named `name`) the operand `net` names;
+/// `None` when it was not given.
+pub(super) fn named_net(
+    board: &PcbBoard,
+    name: &str,
+    operands: &OperandValues,
+) -> Result<Option<u32>, String> {
+    let Some(net) = text(operands, "net").map(str::trim) else {
+        return Ok(None);
+    };
+    pcb_geom::net_named(board, net)
+        .map(Some)
+        .ok_or_else(|| format!("{name} has no net named {net}"))
+}
+
 /// `query_board_nets document= [net=]`: every net of the board, or the
 /// one named, with its routed length, members and routed state.
 pub(super) fn query_board_nets(
@@ -89,13 +104,7 @@ pub(super) fn query_board_nets(
     operands: &OperandValues,
 ) -> QueryAnswer {
     let (board, path, name) = named_board(docs, call, operands.get("document"))?;
-    let wanted = match text(operands, "net").map(str::trim) {
-        Some(net) => Some(
-            pcb_geom::net_named(board, net)
-                .ok_or_else(|| format!("{name} has no net named {net}"))?,
-        ),
-        None => None,
-    };
+    let wanted = named_net(board, &name, operands)?;
     // The pours keep the edge gaps the canvas and the check keep (#4389).
     let gaps = docs.board_pour_edge_gaps(&path, board);
     let nets: Vec<Value> = pcb_geom::net_reports_keeping_edges(board, &gaps)

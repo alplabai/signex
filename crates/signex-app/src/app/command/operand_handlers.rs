@@ -27,7 +27,7 @@ use super::library_update_operands as lib_updates;
 use super::live_erc_operands as live_erc;
 use super::part_height_operands as part_heights;
 use super::part_operands as part;
-use super::queries::{SHELL_QUERIES, ShellQueryHandler};
+use super::queries::{SHELL_QUERIES, ShellQueryHandler, read_then_edit};
 use super::reuse_operands as snippet;
 use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
@@ -42,7 +42,7 @@ use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS, COUNTING_QUERIES};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
 use crate::command::catalog::{InstalledCatalog, names_its_objects_or_none};
@@ -228,23 +228,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("repour_all", crate::app::handlers::pcb_pour::repour_all),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
-    // #3038: the Variant Manager's part edits and Duplicate.
-    (
-        "project_set_variant_fit",
-        crate::app::project_tab::project_set_variant_fit,
-    ),
-    (
-        "project_set_variant_alternate",
-        crate::app::project_tab::project_set_variant_alternate,
-    ),
-    (
-        "project_set_variant_override",
-        crate::app::project_tab::project_set_variant_override,
-    ),
-    (
-        "project_duplicate_variant",
-        crate::app::project_tab::project_duplicate_variant,
-    ),
     // #1689-#1693: the Project tab's section edits.
     (
         "project_move_library",
@@ -444,6 +427,7 @@ pub(crate) fn with_built_in_routes(catalog: InstalledCatalog) -> AppCommandsBuil
         .core(CORE_COMMANDS.iter().copied())
         .queries(CORE_QUERIES.iter().copied())
         .reading_queries(READING_QUERIES.iter().copied())
+        .counting_queries(COUNTING_QUERIES.iter().copied())
         .reports(CORE_REPORTS.iter().copied())
         .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
@@ -564,6 +548,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
         return deferred;
     }
     app.document_state.take_project_wanted();
+    app.document_state.take_sheets_wanted();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(&app.commands, command) {
@@ -578,6 +563,13 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
         && let Some(deferred) = app.defer_for_project(command, args)
     {
         return deferred;
+    }
+    // Its plan asked for a project or its sheets, the same way.
+    if let Some(wanted) = app.document_state.take_sheets_wanted()
+        && matches!(ran.0, CommandOutcome::Disabled { .. })
+        && let Some(read) = read_then_edit(app, command, args, wanted)
+    {
+        return read;
     }
     ran
 }

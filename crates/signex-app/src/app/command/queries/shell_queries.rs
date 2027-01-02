@@ -2,9 +2,11 @@
 //! app registers them. `find` stays the Find dialog (Ctrl+F); `find_items` is
 //! the query.
 
-use super::{answered, refused, settled};
+use iced::Task;
+
+use super::{answered, refusal_outcome, refused, settled};
 use crate::app::Signex;
-use crate::app::command::{CommandArgs, Ran};
+use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::notebook_measurements::query as notebook_query;
 use crate::app::state::command_registry::ShellQuery;
 use crate::app::state::reads::ProjectReads::{self, Files, Sheets, SheetsAndBoards};
@@ -56,11 +58,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
         "query_cross_references",
         over(Sheets, lookup(Signex::query_cross_references)),
     ),
-    // The project's power tree, stitched off the UI thread (#1313).
-    (
-        "query_power_tree",
-        over(Sheets, lookup(Signex::query_power_tree)),
-    ),
     // The project's notebook files are read first (mockup row 198).
     (
         "list_annotations",
@@ -87,22 +84,11 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
         "board_status",
         over(SheetsAndBoards, lookup(Signex::board_status_query)),
     ),
-    // Waits for the board job when its counts are not kept yet.
-    (
-        "query_unrouted_connections",
-        lookup(Signex::query_unrouted_connections),
-    ),
-    // The project's rails against its parts, read off the UI thread.
-    (
-        "query_rail_budget",
-        over(SheetsAndBoards, lookup(Signex::query_rail_budget)),
-    ),
     // A sheet or a board drawn off the UI thread to a PNG (#3075).
     ("render_view", lookup(Signex::render_view)),
     // The Project tab's sections (#1689-#1693).
     ("project_settings", lookup(project_settings)),
-    // The Variant Manager's Compare variants and Open in BOM Studio (#2949).
-    ("compare_variants", over(Sheets, lookup(compare_variants))),
+    // The Variant Manager's Open in BOM Studio (#2949).
     ("variant_bom", over(SheetsAndBoards, lookup(variant_bom))),
     // A profile preset may need the profile library read first.
     ("rules_preset_diff", lookup(rules_preset_diff)),
@@ -136,12 +122,11 @@ fn project_settings(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> R
     settled(app.project_settings(args))
 }
 
-fn compare_variants(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    settled(app.compare_variants(args))
-}
-
 fn variant_bom(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    settled(app.variant_bom(args))
+    match app.variant_bom(args) {
+        Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
+        Err(refusal) => (refusal_outcome(refusal), Task::none()),
+    }
 }
 
 fn rules_preset_diff(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {

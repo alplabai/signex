@@ -366,6 +366,9 @@ define_ids! {
     VARIANT_MANAGER_PARAMETER_VALUE = "variant-manager-parameter-value";
     VARIANT_MANAGER_PARAMETER_FOOTPRINT = "variant-manager-parameter-footprint";
     VARIANT_MANAGER_SETTINGS_UNREADABLE = "variant-manager-settings-unreadable";
+    VARIANT_VALUE_PART_REPLACED = "variant-value-part-replaced";
+    VARIANT_VALUE_PART_GONE = "variant-value-part-gone";
+    VARIANT_VALUE_KEPT = "variant-value-kept";
     PROJECT_VARIANTS_CHANNEL_COPIES = "project-variants-channel-copies";
     PROJECT_VARIANTS_CHANNEL_MIXED = "project-variants-channel-mixed";
     VARIANT_MANAGER_EVERY_CHANNEL = "variant-manager-every-channel";
@@ -374,6 +377,7 @@ define_ids! {
     VARIANT_MANAGER_EVERY_CHANNEL_AS_ON_SHEETS = "variant-manager-every-channel-as-on-sheets";
     // The Variant Manager's part edits as catalog commands (#3038).
     VARIANT_COMMAND_NO_PART = "variant-command-no-part";
+    VARIANT_COMMAND_PART_NOT_FOUND = "variant-command-part-not-found";
     VARIANT_COMMAND_BAD_SCOPE = "variant-command-bad-scope";
     VARIANT_COMMAND_NOT_REPEATED = "variant-command-not-repeated";
     VARIANT_COMMAND_ALTERNATE_NEEDS_MPN = "variant-command-alternate-needs-mpn";
@@ -456,6 +460,7 @@ define_ids! {
     VARIANT_EDIT_PARAMETERS_NOTE = "variant-edit-parameters-note";
     VARIANT_EDIT_VALUE_DONE = "variant-edit-value-done";
     VARIANT_EDIT_RESET_DONE = "variant-edit-reset-done";
+    VARIANT_EDIT_NOTHING_SET = "variant-edit-nothing-set";
     VARIANT_MARK_ALT = "variant-mark-alt";
     VARIANT_MARK_ALT_HEAD = "variant-mark-alt-head";
     VARIANT_MARK_VALUE = "variant-mark-value";

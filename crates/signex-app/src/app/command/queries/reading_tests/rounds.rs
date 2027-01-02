@@ -96,7 +96,11 @@ fn a_flat_project_with_no_root_declared_is_read_page_by_page() {
 
 /// `sheet` as a project save writes it: its symbol bodies are in `table`,
 /// which the file names as `ProjectA.snxprj`.
-fn save_without_bodies(scene: &Scene, name: &str, mut sheet: SchematicSheet) -> ProjectLibSymbols {
+pub(super) fn save_without_bodies(
+    scene: &Scene,
+    name: &str,
+    mut sheet: SchematicSheet,
+) -> ProjectLibSymbols {
     let body = sheet.lib_symbols.remove("TP").expect("the test point");
     let body_ref = sheet.embed_body(body).expect("the only body");
     for symbol in &mut sheet.symbols {
@@ -116,7 +120,7 @@ fn save_without_bodies(scene: &Scene, name: &str, mut sheet: SchematicSheet) -> 
 
 /// Write the project file `name` with the bodies of `table`; the open
 /// project does not get them.
-fn save_project_file(scene: &Scene, name: &str, table: ProjectLibSymbols) {
+pub(super) fn save_project_file(scene: &Scene, name: &str, table: ProjectLibSymbols) {
     let mut data = scene.app.document_state.projects[0].data.clone();
     data.lib_symbols = table;
     signex_types::project::write_project(&scene.folder.join(name), &data)
@@ -242,11 +246,9 @@ fn a_project_file_outside_the_folder_gives_no_bodies() {
 
     let answer = scene.answer();
 
-    assert_eq!(
-        answer["unread_sheets"],
-        json!([unread(&sheet, "symbol_bodies_missing")]),
-        "{answer}"
-    );
+    let mut want = unread(&sheet, "symbol_bodies_missing");
+    want["bodies_file"] = unread(&scene.base.path().join("ProjectA.snxprj"), "refused");
+    assert_eq!(answer["unread_sheets"], json!([want]), "{answer}");
     assert_eq!(scene.read(), ["a.snxsch"]);
 }
 

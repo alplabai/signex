@@ -14,14 +14,10 @@ use crate::{Board, Miss, mm};
 const SAME_MM: f64 = 1e-6;
 
 /// The board, or the miss that says why there is none to check.
-fn board_of(board: &Board) -> Result<(&str, &PcbBoard), Miss> {
+pub(crate) fn board_of(board: &Board) -> Result<(&str, &PcbBoard), Miss> {
     match board {
         Board::NotListed => Err(Miss::not_checked("The project lists no board")),
-        Board::Unreadable { path, why } => Err(Miss::not_checked(format!(
-            "The board {path} could not be read: {why}"
-        ))
-        .with("reason", json!(why))
-        .on(path)),
+        Board::Unreadable(unread) => Err(unread.miss("").on(&unread.path)),
         Board::Read { path, board } => Ok((path.as_str(), &**board)),
     }
 }

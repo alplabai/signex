@@ -16,6 +16,9 @@ mod alternate;
 mod alternate_tests;
 mod bar;
 #[cfg(test)]
+mod behind_switch_tests;
+mod bom_sheets;
+#[cfg(test)]
 mod cell_tests;
 mod cells;
 mod channel_edits;
@@ -33,9 +36,11 @@ mod compare_probe_tests;
 #[cfg(test)]
 mod compare_tests;
 mod detail;
+mod edit_gate;
 mod edits;
 mod empty;
 mod fitted_counts;
+mod keys;
 #[cfg(test)]
 mod layout_tests;
 mod list;
@@ -43,10 +48,10 @@ mod manager;
 #[cfg(test)]
 mod manager_tests;
 mod matrix;
-mod part_commands;
+#[cfg(test)]
+mod part_command_answer_tests;
 #[cfg(test)]
 mod part_commands_tests;
-mod parts_read_error;
 mod read;
 #[cfg(test)]
 mod read_tests;
@@ -62,17 +67,14 @@ mod unread;
 mod unread_tests;
 mod view_state;
 
+pub(crate) use crate::app::state::variant_parts::WholeReadError;
+pub(super) use crate::app::state::variant_parts::{PartsReadError, UnreadEdit};
+pub(crate) use cells::copy_name;
 use manager::VariantCell;
 pub use manager::VariantManagerMsg;
-pub(crate) use part_commands::{
-    alternate_parameters, project_duplicate_variant, project_set_variant_alternate,
-    project_set_variant_fit, project_set_variant_override, variant_parameters_command,
-};
-pub(super) use parts_read_error::PartsReadError;
-pub(crate) use parts_read_error::WholeReadError;
 pub(super) use read::PartsReadInputs;
 pub(crate) use read::{PartsRead, read_whole_parts};
-pub use unread::UnreadEdit;
+pub(crate) use unread::{no_parts_words, part_not_found, refusal as unread_refusal};
 pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;

@@ -11,6 +11,8 @@
 
 #[cfg(test)]
 mod alternate_done_tests;
+#[cfg(test)]
+mod behind_switch_tests;
 mod board_fit;
 #[cfg(test)]
 mod board_fit_tests;

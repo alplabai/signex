@@ -167,6 +167,7 @@ mod typed_sheet_values;
 mod ui;
 pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
+pub(crate) mod variant_parts;
 mod version_commits;
 pub(crate) mod volume_case;
 #[cfg(test)]
@@ -183,7 +184,7 @@ pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub(crate) use crate::app::core::output_job_saves::WaitedJobSave;
 pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::CallSteps;
+pub(crate) use agent_edits::{CallSteps, EditNeeds, EditSheets};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;

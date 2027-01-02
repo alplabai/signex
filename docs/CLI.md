@@ -2059,6 +2059,72 @@ Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
 
+## Why a file was not read {#unread-reasons}
+
+A command that could not read a file of the project names the file and gives
+one of these words, the same from `signex-cli` and for a command client. They
+are in the `reason` of an entry of `unread_sheets` and `unread_boards`, and in
+brackets after the path in a refusal. A word keeps its meaning; a later version
+may add one, so take a word you do not know as "not read".
+
+| Word | Meaning |
+|---|---|
+| `missing` | nothing is there |
+| `outside_project` | a sheet symbol's file leaves its sheet's folder |
+| `refused` | outside the project folder, not a regular file, or larger than 64 MiB (67108864 bytes). A refusal or a warning says which after the word, as in "refused: outside the project folder"; over the limit, the size and the limit follow, as `size` and `limit` in an entry |
+| `too_large` | larger than a read takes |
+| `not_a_file` | a folder or a device is in its place |
+| `read_failed` | the system could not read it |
+| `newer_format` | written by a newer Signex |
+| `not_a_sheet` | its text is not a sheet this version reads, or its name does not end in `.snxsch` |
+| `not_a_board` | its text is not a board this version reads, or its name does not end in `.snxpcb` |
+| `symbol_bodies_missing` | a sheet whose symbols are neither in the open project nor in the project file the sheet names |
+| `folder_not_bound` | the project folder is not bound, so the file was not read. A query and an edit of a variant's parts say it in the refusal, with the cause after the word when it is known, as in "folder_not_bound: the folder is not there"; a copy of a variant and an edit of every channel say it of each such sheet |
+
+An entry is `{"path", "reason"}`. One over the size limit also has `size` and
+`limit`, in bytes. One with `symbol_bodies_missing` has `bodies_file`, an entry
+of the same shape, when the project file the sheet names for its symbols is
+there and was not read.
+
+The checks (`check_erc` and the others) and `query_bom` word this in their
+`warnings` instead.
+
+The edits of a variant's parts (`project_set_variant_fit`,
+`project_set_variant_alternate`, `project_set_variant_override` and
+`project_duplicate_variant`) use the same words. A refusal that only says to
+open one file first, because the project folder is not bound, has
+`folder_not_bound` after the folder, and the queries say it the same way. What the system or the reader itself
+said about the file is not in their refusal: it is a warning on this machine,
+in Messages and in the log (standard error). A headless run has no
+Messages panel, so its result line lists that warning in `messages`, apart from
+`reason`; the reply to a command client on the socket does not carry it.
+
+## Queries that need every sheet {#every-sheet}
+
+A result that leaves a part out without saying so is wrong, so these queries
+are refused when a sheet of the project was not read (#2326):
+`compare_variants`, `query_power_tree`, `query_rail_budget` and `variant_bom`.
+
+- The refusal names every such sheet with its reason word
+  ([Why a file was not read](#unread-reasons)); over the size limit, the size
+  and the limit follow in bytes. For a sheet whose symbols were not found, the
+  project file it names for them follows with its own reason when it is there
+  and was not read. A page the project declares counts also when no sheet
+  symbol places it.
+- The rules are the same for a person, a headless run and a command client.
+- In a project that declares no root sheet, `compare_variants` and
+  `variant_bom` start at its first page, whichever sheet is open. They name
+  the sheet they started at in `start_page` and say in `root_declared` whether
+  the project declares it as its root. `query_power_tree` and
+  `query_rail_budget` are refused in such a project.
+- `variant_bom` reads the sheets that are not open itself, by the same rules,
+  also in a project folder that is not bound.
+- For the others, a sheet that is not open is read through the bound project
+  folder, as for `list_diff_pairs`: the query waits while the folder is being
+  bound or moved and is refused when it could not be bound. When every sheet
+  is open nothing is read, and the query answers in a project that is not
+  bound too.
+
 ## Answers of one state {#one-state}
 
 A query over a whole project reads the open documents as they are in memory
@@ -2750,7 +2816,11 @@ The report:
   `tolerance_percent`, `source`, `sources`, `loads`, `total_a`, `supply_a`,
   `headroom_a`), with `total_a`, `limit_a`, `supply_a`, `margin_percent` and
   `max_current_a` on an overload and the rail's and the wanted `voltage` and
-  `tolerance_percent` on a voltage that does not match; for `layer_count` the
+  `tolerance_percent` on a voltage that does not match; when the board was not
+  read and a part is on the rail, the `rail` also has `incomplete` and
+  `uncertain`, its `headroom_a` is `null`, and one finding gives the `board`
+  and the `reason` word ([Why a file was not read](#unread-reasons)); for
+  `layer_count` the
   board's `count` of copper layers, `min_layers` and `max_layers`.
 - `sheet` is the board file for `board_size`, `net_class`, `layer_count` and
   `drc_clean`, the project file otherwise.
@@ -2785,9 +2855,19 @@ board net matches, a class the project does not have, an ERC or DRC run that
 did not finish, a part with no library row or one in no open library, a
 BOM line with no cached price in the currency, a pattern no rail matches, a
 rail with no voltage, no source, more than one source, no load or a rail
-parameter that is no current, rails the project file holds in a form this
-build cannot read, and a `layer_count` whose `min_layers` is above its
-`max_layers`.
+parameter that is no current, a rail with a part on it while the project's
+board was not read, rails the project file holds in a form this build cannot
+read, and a `layer_count` whose `min_layers` is above its `max_layers`. A
+finding of this kind cannot be waived.
+
+When the board of the project was not read, `reason` in the `evidence` of
+`board_size`, `net_class`, `layer_count`, `drc_clean` and `rail_budget` is its
+reason word ([Why a file was not read](#unread-reasons)), and the message has
+the word and its cause, as in "refused: outside the project folder". What the
+parser said is in the log on this machine only (standard error); the window
+shows it to a person in the message. In the other findings of this kind, such
+as an ERC run that did not finish or a BOM that could not be built, `reason` is
+a sentence for a person.
 
 How each kind is measured:
 
@@ -3003,12 +3083,14 @@ may read), so the answer comes once that read lands. It answers:
 
 ```json
 {"project": "/p/demo.snxprj", "count": 2, "warnings": [],
+ "incomplete": false, "unread_boards": [],
  "rails": [
   {"net": "+3V3", "voltage": 3.3, "tolerance_percent": 5,
    "source": {"designator": "U1", "current_a": 1.0},
    "sources": [{"designator": "U1", "current_a": 1.0}],
    "loads": [{"designator": "U2", "current_a": 0.25}],
-   "total_a": 0.25, "supply_a": 1.0, "headroom_a": 0.75, "problems": []}
+   "total_a": 0.25, "supply_a": 1.0, "headroom_a": 0.75, "problems": [],
+   "incomplete": false, "uncertain": []}
  ]}
 ```
 
@@ -3023,16 +3105,37 @@ may read), so the answer comes once that read lands. It answers:
 - `problems` says what keeps the budget from being told: no voltage, no
   source, more than one source, no load, a rail parameter that is no
   current. A `rail_budget` requirement reports each one as a finding.
-- `warnings` names the sheets the BOM could not read and a board that could
-  not be read.
-- Refused when the project's rails cannot be read or its BOM cannot be built
-  (no root sheet, the root sheet unreadable).
+- `incomplete` is `true` when the project's board was not read.
+  `unread_boards` names the board with its reason word
+  ([Why a file was not read](#unread-reasons)), and `warnings` says it in a
+  sentence with the same word. What the parser said about the board is a
+  warning in Messages and in the log on this machine, as for the edits of a
+  variant ([Why a file was not read](#unread-reasons)). The board says which parts the BOM leaves out, so without it a
+  part may be counted that should not be. What can be worked out from the
+  other parts is still answered, but it is not a verdict:
+  - A rail a part is on has `incomplete` `true`, and `uncertain` lists the
+    fields of the rail that could differ with the board read. Its `headroom_a`
+    is `null` and `problems` has an entry that says the board was not read, so
+    a client that knows neither new field does not take the rail for one
+    within its budget.
+  - A rail no part is on has `incomplete` `false`: the board only takes parts
+    away.
+- The run's exit code is 0 when the query was answered, also when the answer
+  is incomplete. It says nothing about the rails.
+- Refused when the project's rails cannot be read, when it has no root sheet,
+  and when a sheet of it was not read
+  ([Queries that need every sheet](#every-sheet)).
 
 A `rail_budget` requirement checks each rail matching `net`: `voltage`
 without `tolerance_percent` must equal the rail's voltage; with it, the
 rail's own band (its voltage ± its tolerance) must lie inside `voltage` ±
 `tolerance_percent`. The limit is the source's supply less `margin_percent`,
-and at most `max_current_a`; the summed load must not be over it.
+and at most `max_current_a`; the summed load must not be over it. While the
+project's board was not read, a matching rail with a part on it is `not_checked`,
+whether its load comes out within the limit or over it: a part the board leaves
+out of the BOM may be in the sum. The voltage is still compared, and a rail no
+part is on is judged as with the board read. A design checklist item linked to
+such a requirement does not pass.
 
 Known limits:
 
@@ -3328,14 +3431,9 @@ a directive lists the same two nets. The answer is `{"project", "count",
 "class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
 the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
 lists the sheets that could not be read, so their pairs are not listed
-(#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
-(not on disk: a page the project declares, or a file a sheet symbol places),
-`outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
-(outside the project folder, not a regular file, or too large), `read_failed`,
-`newer_format` (written by a newer Signex), `not_a_sheet` (the text is no
-sheet, or the file name does not end in `.snxsch`) or `symbol_bodies_missing` (the symbols of the sheet are neither in the open
-project nor in the project file the sheet names). It is `[]` when every sheet
-was read. `incomplete` is `true` when it is not empty; the exit code is 0
+(#4122), sorted by path, each with its reason word
+([Why a file was not read](#unread-reasons)). It is `[]` when every sheet was
+read. `incomplete` is `true` when it is not empty; the exit code is 0
 either way. A page the project declares counts as inside the project when its
 path, as written, lies in the project folder.
 
@@ -5285,9 +5383,10 @@ query_power_tree document=<project, or one of its documents> [variant=<name>]
 
 `variant` names the variant whose fitted parts count (`Base` is the parts
 without a variant); without it, the project's active variant counts. A name
-the project does not have is refused. Which parts are rails, sources,
-converters and loads, where the numbers come from and the answer's shape:
-[POWER_TREE.md](POWER_TREE.md).
+the project does not have is refused, and so is a project with a sheet that was
+not read ([Queries that need every sheet](#every-sheet)). Which parts are
+rails, sources, converters and loads, where the numbers come from and the
+answer's shape: [POWER_TREE.md](POWER_TREE.md).
 
 ## Working through a running Signex
 

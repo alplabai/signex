@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use pcb_geom::ConnectionCounts;
 use serde_json::Value;
 use signex_i18n_ids::Translatable;
 
@@ -38,6 +39,7 @@ pub(crate) mod rules;
 pub(crate) mod sheet_view;
 mod similar_items;
 pub(crate) mod timing;
+mod unrouted;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
 pub(crate) use board_panel::panel_state;
@@ -145,6 +147,26 @@ impl CoreQuery {
         }
     }
 }
+
+/// A query that answers from the connection counts of a board. The app keeps
+/// them worked out beside the board (`PcbRatsnest`); while none are kept for
+/// what the board is now, the router has them worked out first.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CountingQuery {
+    /// The open board the query is about. Every refusal that needs no counts
+    /// is made here.
+    pub(crate) board:
+        fn(&DocumentState, &CallContext<()>, &OperandValues) -> Result<PathBuf, QueryRefusal>,
+    /// The answer from the counts of that board.
+    pub(crate) answer:
+        fn(&DocumentState, &CallContext<()>, &OperandValues, &ConnectionCounts) -> QueryAnswer,
+}
+
+/// The queries of the core over connection counts, by id.
+pub(crate) const COUNTING_QUERIES: &[(&str, CountingQuery)] = &[(
+    "query_unrouted_connections",
+    unrouted::QUERY_UNROUTED_CONNECTIONS,
+)];
 
 /// The queries of the core as the app registers them, by id.
 pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[

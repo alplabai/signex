@@ -12,19 +12,21 @@
 //!   parts of the selected footprints (`board_fit`, #3371).
 //!
 //! In Base, off a project, without a part selected or before a compile on a
-//! repeated sheet nothing changes and Messages says why.
+//! repeated sheet nothing changes and Messages says why; so too while the
+//! project is not of one state after a branch switch.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_engine::ProjectSectionCommand;
-use signex_i18n::{MessageId, menu_ids, t};
+use signex_i18n::{MessageId, RenderTranslatable as _, menu_ids, t};
 use signex_types::project::{PartRef, VariantSettings, is_base_variant};
 use signex_types::schematic::{InstancePath, SchematicSheet, SelectedKind, Symbol};
 
 use super::open::placed_part_ref;
 use crate::app::handlers::placed_part::selected_placed_symbol;
 use crate::app::state::ProjectId;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::panels::compiled_design::ChannelStripView;
 
@@ -142,7 +144,7 @@ impl Signex {
             part: part.part,
             fitted: Some(fitted),
         };
-        self.apply_fit(target.project, &command)
+        self.apply_fit(target.project, &command, ProjectReads::Sheets)
     }
 
     /// Toggle every selected part as one step: mixed or all fitted leave the
@@ -154,20 +156,24 @@ impl Signex {
             if fits.is_empty() {
                 return Err(self.said(menu_ids::CTX_IN_VARIANT_NO_PART));
             }
-            return self.apply_toggle(project, variant, fits);
+            // The parts are those of the board's footprints, so a board left
+            // behind a branch switch refuses too.
+            return self.apply_toggle(project, variant, fits, ProjectReads::SheetsAndBoards);
         }
         let target = self.fit_target(window)?;
         let fits = self.selected_part_fits(&target)?;
-        self.apply_toggle(target.project, target.variant, fits)
+        self.apply_toggle(target.project, target.variant, fits, ProjectReads::Sheets)
     }
 
     /// Toggle `fits` in `variant` as one step: all fitted or mixed leave the
-    /// variant, all not fitted come back.
+    /// variant, all not fitted come back. `reads`: the documents the
+    /// selection rests on.
     fn apply_toggle(
         &mut self,
         project: ProjectId,
         variant: String,
         fits: Vec<(PartRef, bool)>,
+        reads: ProjectReads,
     ) -> Result<(), String> {
         let fitted = fits.iter().all(|(_, is_fitted)| !is_fitted);
         let command = ProjectSectionCommand::SetVariantPartsFit {
@@ -175,14 +181,17 @@ impl Signex {
             parts: fits.into_iter().map(|(part, _)| part).collect(),
             fitted: Some(fitted),
         };
-        self.apply_fit(project, &command)
+        self.apply_fit(project, &command, reads)
     }
 
     fn apply_fit(
         &mut self,
         project: ProjectId,
         command: &ProjectSectionCommand,
+        reads: ProjectReads,
     ) -> Result<(), String> {
+        (self.document_state.refuse_unsettled_edit_by(project, reads))
+            .map_err(|why| why.localized(&self.ui_state.i18n).into_string())?;
         self.apply_project_section(project, command)
             .map(|_| ())
             .map_err(|problem| problem.to_string())

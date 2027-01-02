@@ -164,7 +164,7 @@ fn ask_for_export_place(app: &mut Signex, id: ProjectId, kind: ExportKind) -> Ta
             SNXBOM_EXTENSION,
         ),
     };
-    let source = app.project_bom_source(id);
+    let source = app.document_state.bom_source(id);
     let target = app.save_target(source.as_deref());
     let i18n = &app.ui_state.i18n;
     let dialog = app

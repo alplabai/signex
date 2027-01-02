@@ -79,6 +79,7 @@ mod sheet_entry_sync;
 mod sheet_swap;
 mod timing_draft_close;
 mod update_pcb;
+mod variant_edits;
 mod view_rotate;
 mod window_layout;
 mod wire_golden;

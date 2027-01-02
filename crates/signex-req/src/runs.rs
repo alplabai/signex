@@ -6,6 +6,7 @@
 use serde_json::json;
 use signex_types::check::{CheckReport, Severity};
 
+use crate::board::board_of;
 use crate::{Board, Miss};
 
 /// `erc_clean`.
@@ -26,9 +27,9 @@ pub(crate) fn drc_clean(
         Board::NotListed => vec![Miss::not_checked(
             "The project lists no board, so there is no DRC to run",
         )],
-        Board::Read { path, .. } | Board::Unreadable { path, .. } => {
-            clean("DRC", run, allow_warnings, Some(path.as_str()))
-        }
+        // The run has no more to say than why its board was not read.
+        Board::Unreadable(_) => board_of(board).err().into_iter().collect(),
+        Board::Read { path, .. } => clean("DRC", run, allow_warnings, Some(path.as_str())),
     }
 }
 

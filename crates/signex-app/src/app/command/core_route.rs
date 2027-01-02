@@ -37,7 +37,7 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::engine_notices::notice_line;
 use crate::app::output_job::run_job_edit;
 use crate::app::project_sheets::log_refusal;
-use crate::app::project_tab::font_problem_words;
+use crate::app::project_tab::{font_problem_words, no_parts_words, part_not_found, unread_refusal};
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rule_refusal, run_rules_plan};
 use crate::app::runtime::designators::log_designator_refusal;
@@ -52,7 +52,7 @@ use crate::app::state::commands::properties::placed_answer;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
     LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan,
-    ReadObject, ReadSheet, SheetAnswer, SheetPlan,
+    ReadObject, ReadSheet, SheetAnswer, SheetPlan, VariantRefusal,
 };
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::state::{ProjectId, lands_timing_source_first};
@@ -153,10 +153,14 @@ fn leaves_typing_run(app: &Signex, command: &AppCommandId) -> bool {
             | "create_module"
             | "delete_module"
             | "project_add_checklist_item"
+            | "project_duplicate_variant"
             | "project_remove_checklist_item"
             | "project_set_board_coordinate_limit"
             | "project_set_checklist_item"
             | "project_set_checklist_state"
+            | "project_set_variant_alternate"
+            | "project_set_variant_fit"
+            | "project_set_variant_override"
             | "set_net_drawing_policy"
     ) || !takes_document(app, command)
 }
@@ -353,6 +357,7 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
     match refusal {
         PlanRefusal::Text(reason) => refused(reason),
         PlanRefusal::Rules(refusal) => refused(rule_refusal(refusal)),
+        PlanRefusal::Variants(refusal) => variant_refused(refusal),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
         }
@@ -413,6 +418,21 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
                     refused(barred)
                 }
             }
+        }
+    }
+}
+
+/// A refusal of a variant edit, in the words of the Variant Manager.
+fn variant_refused(refusal: VariantRefusal) -> Ran {
+    match refusal {
+        VariantRefusal::PartsNotRead(why) => refused(no_parts_words(&I18n::en_us(), &why)),
+        VariantRefusal::PartNotFound { designator, unread } => {
+            let reason = part_not_found(designator, &unread);
+            (CommandOutcome::Disabled { reason }, Task::none())
+        }
+        VariantRefusal::SheetsUnread { edit, unread } => {
+            let reason = unread_refusal(edit, &unread);
+            (CommandOutcome::Disabled { reason }, Task::none())
         }
     }
 }
@@ -579,22 +599,24 @@ fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal
         Some(edit) => run_project_edit(app, project, edit)?,
         None => false,
     };
-    let read = match answer {
-        ProjectAnswer::Planned(answer) => return Ok(answer),
-        ProjectAnswer::Checklist { user, adds_item } => {
-            let docs = &app.document_state;
-            return Ok(docs.checklist_edit_answer(project, &user, changed, adds_item));
-        }
-        ProjectAnswer::Read(read) => read,
-    };
     let docs = &app.document_state;
+    let id = project;
     let project =
-        (docs.project_by_id(project)).ok_or_else(|| "the project is no longer open".to_string())?;
-    let mut answer = read(docs, project);
-    if let Value::Object(fields) = &mut answer {
-        fields.insert("changed".into(), changed.into());
-    }
-    Ok(answer)
+        || (docs.project_by_id(project)).ok_or_else(|| "the project is no longer open".to_string());
+    Ok(match answer {
+        ProjectAnswer::Planned(answer) => answer,
+        ProjectAnswer::Checklist { user, adds_item } => {
+            docs.checklist_edit_answer(id, &user, changed, adds_item)
+        }
+        ProjectAnswer::Read(read) => {
+            let mut answer = read(docs, project()?);
+            if let Value::Object(fields) = &mut answer {
+                fields.insert("changed".into(), changed.into());
+            }
+            answer
+        }
+        ProjectAnswer::Variant(answer) => answer.of(docs, project()?, changed),
+    })
 }
 
 fn run_layout_rules(app: &mut Signex, plan: LayoutRulesPlan) -> Result<Value, PlanRefusal> {

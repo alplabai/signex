@@ -1,18 +1,21 @@
-//! The Variant Manager's top bar actions as queries (#2949), the agent and
-//! CLI surface of Compare variants and Open in BOM Studio:
-//! `compare_variants {document, from?, to?}` answers the comparison the
-//! Variant Manager shows and `variant_bom {document, name?}` the BOM lines
-//! Open in BOM Studio opens on. Both read the project's sheets as the BOM
-//! export does (an open sheet of the project names the scope) and change
-//! nothing. Shapes: `docs/PROJECT_TAB.md`, "Commands".
+//! The Variant Manager's Open in BOM Studio as a query (#2949), for a command
+//! client and the CLI: `variant_bom {document, name?}` answers the BOM lines
+//! of the project and changes nothing. Its sheets are read by the rules of
+//! `compare_variants` (`bom_sheets`, `state::reads`). Shapes:
+//! `docs/PROJECT_TAB.md`, "Commands".
 
 use serde_json::{Value, json};
-use signex_output::BomOptions;
+use signex_output::{BomOptions, ExportContext};
 use signex_types::project::is_base_variant;
 
+use super::bom_sheets::{BomSheets, read_bom_sheets};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::handlers::menu::export::scope_over;
+use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::ProjectId;
+use crate::app::state::queries::QueryRefusal;
+use crate::app::state::reads::StartPage;
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
@@ -22,62 +25,25 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 }
 
 impl Signex {
-    /// `compare_variants {document, from?, to?}`: `from` defaults to Base,
-    /// `to` to the active variant (the first definition while Base is
-    /// active). Refused for a project with no variant besides Base, an
-    /// unknown name, or no open sheet.
-    pub(crate) fn compare_variants(&mut self, args: &CommandArgs) -> Result<Value, String> {
-        compare_variants(self, args)
-    }
-
     /// `variant_bom {document, name?}`: the BOM lines of the project with
     /// `name` picked (`Base` is Base), as Open in BOM Studio opens them;
     /// none is the active variant.
-    pub(crate) fn variant_bom(&mut self, args: &CommandArgs) -> Result<Value, String> {
+    pub(crate) fn variant_bom(&mut self, args: &CommandArgs) -> Result<Value, QueryRefusal> {
         variant_bom(self, args)
     }
 
-    /// The project's sheets as its BOM export reads them, named by an open
-    /// sheet of the project (`project_bom_source`).
-    fn project_parts_context(&self, id: ProjectId) -> Result<signex_output::ExportContext, String> {
+    /// The project's sheets as a BOM needs them, with the title block of an open
+    /// sheet (`DocumentState::bom_source`), and where they start. Refused when one of
+    /// them was not read: its parts would be missing from the BOM.
+    fn project_parts_context(
+        &self,
+        id: ProjectId,
+    ) -> Result<(ExportContext, StartPage), QueryRefusal> {
         project_parts_context(self, id)
     }
 }
 
-fn compare_variants(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let id = app.rules_project_named(args)?;
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or("the project is no longer open")?;
-    let data = &project.data;
-    let Some(first) = data.variant_definitions.first() else {
-        return Err("the project has no variant besides Base to compare".into());
-    };
-    let from = text(args, "from").map(str::to_string);
-    let to = text(args, "to").map(str::to_string).or_else(|| {
-        let active = data.active_variant_name();
-        Some(if is_base_variant(active) {
-            first.clone()
-        } else {
-            active.to_string()
-        })
-    });
-    let definitions = data.variant_definitions.clone();
-    let settings = data.variant_settings.clone();
-    let path = project.path.display().to_string();
-    let ctx = app.project_parts_context(id)?;
-    let compared = signex_output::variant_matrix(&ctx, &definitions)
-        .compare(&settings, from.as_deref(), to.as_deref())
-        .map_err(|why| why.to_string())?;
-    let mut answer = serde_json::to_value(&compared).map_err(|why| why.to_string())?;
-    if let Value::Object(map) = &mut answer {
-        map.insert("project".into(), json!(path));
-    }
-    Ok(answer)
-}
-
-fn variant_bom(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
+fn variant_bom(app: &mut Signex, args: &CommandArgs) -> Result<Value, QueryRefusal> {
     let id = app.rules_project_named(args)?;
     let project = app
         .document_state
@@ -95,7 +61,7 @@ fn variant_bom(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
             .ok_or_else(|| format!("the project has no variant named `{}`", name.trim()))?,
     };
     let path = project.path.display().to_string();
-    let ctx = app.project_parts_context(id)?;
+    let (ctx, start) = app.project_parts_context(id)?;
     let opts = BomOptions {
         active_variant: Some(variant.clone()).filter(|name| !is_base_variant(name)),
         ..BomOptions::default()
@@ -121,25 +87,31 @@ fn variant_bom(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
         })
         .collect();
     let parts: u32 = table.rows.iter().map(|row| row.fitted_qty).sum();
-    Ok(json!({
+    let mut answer = json!({
         "project": path,
         "variant": variant,
         "lines": lines,
         "parts": parts,
-    }))
+    });
+    start.note_in(&mut answer);
+    Ok(answer)
 }
 
 fn project_parts_context(
     app: &Signex,
     id: ProjectId,
-) -> Result<signex_output::ExportContext, String> {
-    let source = app
-        .project_bom_source(id)
+) -> Result<(ExportContext, StartPage), QueryRefusal> {
+    let docs = &app.document_state;
+    let source = docs
+        .bom_source(id)
         .ok_or("no sheet of the project is open; open one first (`open_document`)")?;
-    crate::app::handlers::menu::export::build_bom_export_scope_for_source(
-        &app.document_state,
-        &source,
-    )
-    .map(|(ctx, _)| ctx)
-    .ok_or_else(|| "the project's sheets could not be read".to_string())
+    let project = docs
+        .project_by_id(id)
+        .ok_or("the project is no longer open")?;
+    let confine = app.read_confinement(project.dir());
+    let BomSheets { start, pages, set } = read_bom_sheets(docs, project, confine.as_deref())?;
+    // A BOM prints no frame: the cross-reference zones are not read.
+    scope_over(docs, &source, &TemplateSet::default(), &pages, set)
+        .map(|(ctx, _)| (ctx, start))
+        .ok_or_else(|| "the project's sheets could not be read".into())
 }

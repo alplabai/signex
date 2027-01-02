@@ -20,6 +20,7 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, &all).expect("operands parse");
     match app.run_query(&command, &args) {
+        Some((CommandOutcome::Deferred { ticket }, task)) => app.settle_deferred(ticket, task).0,
         Some((outcome, _)) => outcome,
         None => app.run_operands(&command, &args).0,
     }
@@ -239,4 +240,29 @@ fn project_set_default_variant_refuses_an_unknown_variant() {
         "{outcome:?}"
     );
     assert_eq!(data(&app).default_variant(), None);
+}
+
+/// Each refusal in its own words, and which one comes first.
+#[test]
+fn a_comparison_that_is_refused_says_why_in_these_words() {
+    let (mut app, _id, _dir) = app();
+    assert_eq!(
+        refusal(&mut app, "compare_variants", &["to=Ghost"]),
+        "the project has no variant named `Ghost`"
+    );
+
+    app.document_state.engines.clear();
+    assert_eq!(
+        refusal(&mut app, "compare_variants", &["to=Ghost"]),
+        "no sheet of the project is open; open one first (`open_document`)"
+    );
+
+    app.document_state.projects[0]
+        .data
+        .variant_definitions
+        .clear();
+    assert_eq!(
+        refusal(&mut app, "compare_variants", &["to=Ghost"]),
+        "the project has no variant besides Base to compare"
+    );
 }
