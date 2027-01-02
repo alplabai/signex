@@ -430,6 +430,13 @@ pub enum FootprintFileError {
          table; change that text to save"
     )]
     PadsTsvPlacement { footprint_index: usize },
+    /// #4559: a connect style is set on board pads only; a footprint has
+    /// nowhere to keep it, so a save never drops one.
+    #[error(
+        "pad {pad:?}: a footprint pad cannot keep a connect style of its own; it always \
+         follows the pour"
+    )]
+    PadConnectNotStored { pad: String },
 }
 
 impl From<signex_types::numeric::TomlFiniteError> for FootprintFileError {

@@ -123,7 +123,7 @@ fn an_older_build_opens_a_1_26_board_read_only() {
     // 1.27 (#4383), the keepout token (#4355), the legend clip (#4426) and
     // the source fill (#4540) came after it: this build reads 1.26 as its
     // own.
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_SOURCE_FILLS);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_PAD_CONNECT);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_26));
 }
 

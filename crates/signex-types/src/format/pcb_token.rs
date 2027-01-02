@@ -412,8 +412,26 @@ fn needs_source_fills(board: &PcbBoard) -> bool {
     board.zones.iter().any(|zone| zone.source_fill.is_some())
 }
 
+/// Written while a footprint pad has a connect style of its own
+/// (`PadThermal::connect`, the 4th part of its `thermal` cell, #4559). A
+/// build that knows only an older token would fail to read that cell, so this
+/// token is what makes it open the board read-only instead. A board without
+/// one keeps its token, byte for byte. 1.31, the next free number after the
+/// source fills took 1.30; the number is settled at merge, and code and tests
+/// name the token only through this constant.
+pub const SNXPCB_FORMAT_PAD_CONNECT: &str = "snxpcb/1.31";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_PAD_CONNECT`]
+/// carries: a footprint pad that does not inherit its connect style. A free
+/// pad with one is refused on save, so it needs no token.
+fn needs_pad_connect(board: &PcbBoard) -> bool {
+    let mut pads = board.footprints.iter().flat_map(|fp| &fp.pads);
+    pads.any(|pad| !pad.thermal.connect.is_inherit())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a pour's source fill needs [`SNXPCB_FORMAT_SOURCE_FILLS`]; a
+/// first: a pad's connect style needs [`SNXPCB_FORMAT_PAD_CONNECT`]; a
+/// pour's source fill needs [`SNXPCB_FORMAT_SOURCE_FILLS`]; a
 /// legend clip needs [`SNXPCB_FORMAT_LEGEND_CLIP`]; a keepout with a set
 /// of its own or a footprint's keepout needs
 /// [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a string's face key needs
@@ -456,7 +474,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_source_fills(board) {
+    if needs_pad_connect(board) {
+        SNXPCB_FORMAT_PAD_CONNECT
+    } else if needs_source_fills(board) {
         SNXPCB_FORMAT_SOURCE_FILLS
     } else if needs_legend_clip(board) {
         SNXPCB_FORMAT_LEGEND_CLIP
@@ -520,7 +540,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_SOURCE_FILLS,
+    current: SNXPCB_FORMAT_PAD_CONNECT,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -553,6 +573,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_KEEPOUT_KINDS,
         SNXPCB_FORMAT_LEGEND_CLIP,
         SNXPCB_FORMAT_SOURCE_FILLS,
+        SNXPCB_FORMAT_PAD_CONNECT,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

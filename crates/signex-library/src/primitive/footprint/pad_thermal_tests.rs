@@ -8,7 +8,7 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
-use signex_types::pad_thermal::PadThermal;
+use signex_types::pad_thermal::{PadConnect, PadThermal};
 
 use super::*;
 
@@ -17,6 +17,24 @@ fn manual() -> PadThermal {
         air_gap: Some(0.3),
         spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
+    }
+}
+
+/// #4559: a footprint has nowhere to keep a connect style, so a save of a pad
+/// or a sketch pad with one is refused, naming the pad.
+#[test]
+fn a_connect_style_on_a_footprint_pad_refuses_the_save() {
+    for connect in [PadConnect::Relief, PadConnect::Direct] {
+        let thermal = PadThermal {
+            connect,
+            ..PadThermal::RULE
+        };
+        let refused = file_with(thermal).to_toml_string().unwrap_err();
+        assert!(
+            matches!(&refused, FootprintFileError::PadConnectNotStored { pad } if pad == "1"),
+            "{refused:?}"
+        );
     }
 }
 
@@ -123,4 +141,13 @@ fn a_sketch_pads_own_values_write_snxfpt_1_4_and_round_trip() {
     let sketch = back.footprints[0].sketch.as_ref().expect("sketch kept");
     let pad = sketch.entities[0].pad.as_ref().expect("the pad");
     assert_eq!(pad.stack.thermal, manual());
+
+    // #4559: a sketch pad's connect style refuses the save too.
+    let sketch = file.footprints[0].sketch.as_mut().expect("sketch");
+    let pad = sketch.entities[0].pad.as_mut().expect("the pad");
+    pad.stack.thermal.connect = PadConnect::Direct;
+    assert!(matches!(
+        file.to_toml_string(),
+        Err(FootprintFileError::PadConnectNotStored { .. })
+    ));
 }

@@ -188,11 +188,11 @@ fn the_source_fill_outranks_the_legend_clip_and_leaves_it_behind() {
 }
 
 #[test]
-fn this_build_writes_and_reads_the_source_fill_token_as_its_newest() {
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_SOURCE_FILLS);
-    assert_eq!(
-        SNXPCB_VERSION.readable.last(),
-        Some(&SNXPCB_FORMAT_SOURCE_FILLS)
+fn this_build_writes_and_reads_the_source_fill_token_as_its_own() {
+    assert!(
+        SNXPCB_VERSION
+            .readable
+            .contains(&SNXPCB_FORMAT_SOURCE_FILLS)
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_SOURCE_FILLS));
     assert!(

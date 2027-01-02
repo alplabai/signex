@@ -17,7 +17,7 @@
 //! and the editor; a typical footprint therefore needs no extra column.
 
 use signex_sketch::attr::{ElectricalType, PadFeature, TestpointFlags};
-use signex_types::pad_thermal::{is_spoke_count, is_thermal_length};
+use signex_types::pad_thermal::{PadThermal, is_spoke_count, is_thermal_length};
 
 use super::serde_tsv::{non_finite_pad, parse_opt_f64_cell_fp};
 use super::{FootprintFileError, Pad};
@@ -245,6 +245,18 @@ pub(super) static EXTENDED_COLUMNS: &[ExtendedColumn] = &[
     },
 ];
 
+/// Refuse the connect style of pad `number` unless it inherits (#4559): no
+/// column holds it.
+pub(super) fn refuse_connect(number: &str, thermal: &PadThermal) -> Result<(), FootprintFileError> {
+    if thermal.connect.is_inherit() {
+        Ok(())
+    } else {
+        Err(FootprintFileError::PadConnectNotStored {
+            pad: number.to_string(),
+        })
+    }
+}
+
 /// A pad's own air gap or spoke width as a cell: empty for the pour's; a
 /// value no pour can use refuses the save, as the reader would refuse it.
 fn thermal_mm_cell(
@@ -296,6 +308,9 @@ pub(super) fn column_by_name(name: &str) -> Option<&'static ExtendedColumn> {
 pub(super) fn columns_needed(
     pads: &[Pad],
 ) -> Result<Vec<&'static ExtendedColumn>, FootprintFileError> {
+    for pad in pads {
+        refuse_connect(&pad.number, &pad.thermal)?;
+    }
     let blank = Pad::default();
     let mut needed = Vec::new();
     for col in EXTENDED_COLUMNS {

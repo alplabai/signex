@@ -4,6 +4,7 @@
 
 use super::format_token::FOOTPRINT_FILE_VERSION;
 use super::models::{EmbeddedModels, ModelWire};
+use super::pad_columns;
 use super::*;
 use crate::primitive::literal_splice::{literal_block, placeholder, splice_literal_blocks};
 
@@ -11,6 +12,15 @@ use crate::primitive::literal_splice::{literal_block, placeholder, splice_litera
 /// before TOML serialise; replaced post-emit with the literal multi-
 /// line `'''…'''` block.
 pub(super) const PADS_TSV_PLACEHOLDER_PREFIX: &str = "__SIGNEX_PADS_TSV_a1b2c3d4_";
+
+/// The sketch pads' side of [`pad_columns::refuse_connect`] (#4559): the
+/// sketch is written as it is, and an older build would drop the key.
+fn refuse_sketch_pad_connects(fp: &Footprint) -> Result<(), FootprintFileError> {
+    (fp.sketch.iter())
+        .flat_map(|sketch| sketch.entities.iter())
+        .filter_map(|entity| entity.pad.as_ref())
+        .try_for_each(|pad| pad_columns::refuse_connect(&pad.number, &pad.stack.thermal))
+}
 
 /// On-disk wire shape. Mirrors [`FootprintFile`] but each
 /// [`Footprint`]'s `pads` Vec is replaced with a `pads_tsv: String`
@@ -170,6 +180,7 @@ impl FootprintFile {
         let mut wire_footprints: Vec<FootprintWire> = Vec::with_capacity(self.footprints.len());
         for (idx, fp) in self.footprints.iter().enumerate() {
             tsv_payloads.push(pads_to_tsv(&fp.pads)?);
+            refuse_sketch_pad_connects(fp)?;
             wire_footprints.push(FootprintWire {
                 uuid: fp.uuid,
                 name: fp.name.clone(),

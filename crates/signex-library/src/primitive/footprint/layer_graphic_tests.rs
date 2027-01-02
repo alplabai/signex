@@ -172,8 +172,8 @@ fn layer_graphics_beside_a_pad_thermal_write_1_7() {
     let mut file = plain_file();
     file.footprints[0].pads[0].thermal = PadThermal {
         air_gap: Some(0.3),
-        spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
     };
     assert_eq!(file.format_token(), "snxfpt/1.4");
     file.footprints[0].layer_graphics = graphics_on_every_layer_kind();

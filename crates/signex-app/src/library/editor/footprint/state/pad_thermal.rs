@@ -104,6 +104,7 @@ mod tests {
             air_gap: Some(0.4),
             spoke_width: Some(0.2),
             spokes: Some(3),
+            ..PadThermal::RULE
         };
         let mut to = PadThermal::RULE;
         PadThermalField::SpokeWidth.copy(&from, &mut to);

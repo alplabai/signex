@@ -780,8 +780,8 @@ fn a_pads_own_thermal_relief_values_are_carried() {
     });
     tht.thermal = PadThermal {
         air_gap: Some(0.4),
-        spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
     };
     assert_eq!(convert_one(tht.clone()).unwrap().thermal, tht.thermal);
 }

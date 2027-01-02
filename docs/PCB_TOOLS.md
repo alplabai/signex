@@ -1058,7 +1058,8 @@ pours as `repour_all` reports them (`zone`, `filled`, `pieces`, `area_mm2`,
 #### Thermal relief
 
 A pour with `thermal_relief` on (#2580) keeps every pad of its net on its
-layer clear by an air gap and bridges the gap with spokes
+layer clear by an air gap (unless the pad's connect style says otherwise,
+below) and bridges the gap with spokes
 (`pcb_geom` `zone_fill::relief`):
 
 - the air gap is the pad's copper on that layer grown by the gap; a
@@ -1090,6 +1091,20 @@ placed, and are saved in the board's optional `thermal` pad cell,
 `<gap nm>;<width nm>;<spokes>` with a Rule part left empty. A free pad takes
 no values yet: its own values are refused on save. Vias of the pour's net
 stay joined solidly.
+
+A board pad also has a connect style (#4559, `PadThermal::connect`) that says
+how it joins a pour of its net:
+
+- Inherit, the default: the pour's `thermal_relief` switch decides;
+- Relief: an air gap and spokes, even when the pour's switch is off, with the
+  gap, width and spoke count resolved as above;
+- Direct: joined solidly, no gap and no spokes, even when the switch is on.
+
+The style is saved as a 4th part of the `thermal` cell, `relief` or `direct`,
+and a board with one writes `snxpcb/1.31`; an Inherit pad writes no 4th part.
+It is set on board pads only. A footprint pad always inherits, and a footprint
+save refuses a pad that does not (a decision on footprint pads is pending,
+#4560).
 
 `set_pour_thermal_relief document= ids= [on=] [spoke_width=] [air_gap=]` sets
 the pours' switch, width and gap in one undo step;

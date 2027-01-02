@@ -4,7 +4,7 @@
 
 use super::tests::empty_board;
 use super::*;
-use crate::pad_thermal::PadThermal;
+use crate::pad_thermal::{PadConnect, PadThermal};
 use crate::pcb::{Footprint, Pad, PadShape, PadType, Point as PcbPoint};
 use uuid::Uuid;
 
@@ -70,6 +70,74 @@ fn manual() -> PadThermal {
         air_gap: Some(0.3),
         spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
+    }
+}
+
+fn connected(connect: PadConnect, mut thermal: PadThermal) -> PadThermal {
+    thermal.connect = connect;
+    thermal
+}
+
+/// #4559: a connect style is the 4th part of the cell and raises the token;
+/// a 3-part cell inherits.
+#[test]
+fn a_connect_style_round_trips_and_needs_its_token() {
+    let board = board_with(vec![
+        pad(1, connected(PadConnect::Relief, manual())),
+        pad(2, connected(PadConnect::Direct, PadThermal::RULE)),
+        pad(3, manual()),
+    ]);
+    let text = save(&board);
+    let header = format!("format = \"{SNXPCB_FORMAT_PAD_CONNECT}\"\n");
+    assert!(text.starts_with(&header), "{text}");
+    for cell in ["300000;;2;relief", ";;;direct"] {
+        assert!(text.contains(cell), "{cell}: {text}");
+    }
+    let back = SnxPcb::parse(&text).unwrap();
+    assert_eq!(back.board.footprints[0].pads, board.footprints[0].pads);
+    assert_eq!(
+        back.board.footprints[0].pads[2].thermal.connect,
+        PadConnect::Inherit
+    );
+    assert_eq!(back.write_string().unwrap(), text, "a re-save is identical");
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_PAD_CONNECT));
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_PAD_CONNECT);
+    assert_eq!(
+        SNXPCB_VERSION.readable.last(),
+        Some(&SNXPCB_FORMAT_PAD_CONNECT)
+    );
+}
+
+/// An inheriting pad writes no 4th part and the board keeps its old token.
+#[test]
+fn an_inheriting_pad_writes_no_connect_part_and_keeps_the_old_token() {
+    let mut board = board_with(vec![pad(1, manual())]);
+    let before = save(&board);
+    assert!(before.starts_with(&format!("format = \"{SNXPCB_FORMAT_V1}\"\n")));
+    assert!(!before.contains("300000;;2;"), "{before}");
+    board.footprints[0].pads[0].thermal.connect = PadConnect::Direct;
+    assert_ne!(save(&board), before);
+    board.footprints[0].pads[0].thermal.connect = PadConnect::Inherit;
+    assert_eq!(save(&board), before);
+}
+
+#[test]
+fn a_connect_part_this_build_does_not_know_fails_naming_the_cell() {
+    let text = save(&board_with(vec![pad(1, manual())]));
+    for bad in [
+        "300000;;2;",
+        "300000;;2;inherit",
+        "300000;;2;solid",
+        "300000;;2;direct;",
+    ] {
+        let err = SnxPcb::parse(&text.replace("300000;;2", bad))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("\"thermal\"") && err.contains(bad),
+            "{bad}: {err}"
+        );
     }
 }
 

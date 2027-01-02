@@ -1,16 +1,19 @@
 //! The optional `thermal` cell of the `pads` rows (#2593): a pad's own air
 //! gap, spoke width and spoke count as `<gap>;<width>;<spokes>`, lengths in
-//! whole nm, a part left empty following the pour (`300000;;2`). The column
-//! is written only when some pad sets a value, so a board with none re-saves
-//! unchanged. No token change: a build that does not know the column keeps
-//! it as a foreign cell and draws no spokes at all (see
-//! `docs/FORMAT_VERSIONS.md`, "thermal").
+//! whole nm, a part left empty following the pour (`300000;;2`). A pad with
+//! a connect style of its own (#4559) adds a 4th part, `relief` or `direct`
+//! (`;;;direct`); a 3-part cell inherits. The column is written only when
+//! some pad sets a value, so a board with none re-saves unchanged. The first
+//! three parts need no token change: a build that does not know the column
+//! keeps it as a foreign cell and draws no spokes at all. The 4th part needs
+//! [`super::SNXPCB_FORMAT_PAD_CONNECT`] (see `docs/FORMAT_VERSIONS.md`,
+//! "thermal").
 
 use super::FormatError;
 use super::UnknownColumns;
 use super::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
-use crate::pad_thermal::PadThermal;
+use crate::pad_thermal::{PadConnect, PadThermal};
 
 pub(in crate::format) const THERMAL_COLUMN: &str = "thermal";
 
@@ -31,17 +34,29 @@ pub(in crate::format) fn thermal_cell(
             .map(Option::unwrap_or_default)
     };
     let spokes = thermal.spokes.map(|n| n.to_string()).unwrap_or_default();
+    let connect = match thermal.connect {
+        PadConnect::Inherit => "",
+        PadConnect::Relief => ";relief",
+        PadConnect::Direct => ";direct",
+    };
     Ok(Some(format!(
-        "{};{};{}",
+        "{};{};{}{}",
         length(thermal.air_gap)?,
         length(thermal.spoke_width)?,
-        spokes
+        spokes,
+        connect
     )))
 }
 
 fn read(text: &str) -> Option<PadThermal> {
     let mut parts = text.split(';');
     let (gap, width, spokes) = (parts.next()?, parts.next()?, parts.next()?);
+    let connect = match parts.next().map(str::trim) {
+        None => PadConnect::Inherit,
+        Some("relief") => PadConnect::Relief,
+        Some("direct") => PadConnect::Direct,
+        Some(_) => return None,
+    };
     if parts.next().is_some() {
         return None;
     }
@@ -59,6 +74,7 @@ fn read(text: &str) -> Option<PadThermal> {
         air_gap: length(gap)?,
         spoke_width: length(width)?,
         spokes,
+        connect,
     };
     thermal.fault().is_none().then_some(thermal)
 }
@@ -80,7 +96,8 @@ pub(in crate::format) fn read_thermal(
                 THERMAL_COLUMN,
                 text,
                 "a pad's thermal relief must be <air gap>;<spoke width>;<spokes>, lengths in \
-                 whole nm above 0, spokes 1 to 4, a part left empty to follow the pour",
+                 whole nm above 0, spokes 1 to 4, a part left empty to follow the pour, with \
+                 an optional 4th part ;relief or ;direct",
             )
         }),
     }

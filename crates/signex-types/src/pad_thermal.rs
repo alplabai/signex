@@ -1,7 +1,8 @@
 //! Thermal relief (#2580, #2593): how a polygon pour joins a pad of its own
 //! net. A pour with `Zone::thermal_relief` on keeps an air gap round each
 //! such pad and bridges it with spokes; a pad may set its own air gap, spoke
-//! width and spoke count (Manual), each else following the pour (Rule).
+//! width and spoke count (Manual), each else following the pour (Rule), and
+//! a connect style ([`PadConnect`]) that overrides the pour's switch.
 //! Rules: `docs/PCB_TOOLS.md`, "Thermal relief".
 
 use std::fmt;
@@ -16,7 +17,29 @@ pub const DEFAULT_SPOKES: u8 = 4;
 /// The most spokes a pad may set.
 pub const MAX_SPOKES: u8 = 4;
 
-/// A pad's own thermal relief values; each `None` follows the pour.
+/// How a pad joins a pour of its net (#4559). Set on board pads; a footprint
+/// pad always inherits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PadConnect {
+    /// The pour's Thermal Relief switch decides.
+    #[default]
+    Inherit,
+    /// Spokes across an air gap, even when the pour's switch is off.
+    Relief,
+    /// Solid, no gap and no spokes, even when the pour's switch is on.
+    Direct,
+}
+
+impl PadConnect {
+    /// Whether the pour decides; such a style is not written.
+    pub fn is_inherit(&self) -> bool {
+        *self == PadConnect::Inherit
+    }
+}
+
+/// A pad's own thermal relief values; each `None`, and an inherited
+/// [`PadConnect`], follows the pour.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct PadThermal {
     /// The air gap between the pad and the pour, mm.
@@ -28,6 +51,9 @@ pub struct PadThermal {
     /// How many spokes, 1 to [`MAX_SPOKES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spokes: Option<u8>,
+    /// Whether the pad is relieved or joined solidly.
+    #[serde(default, skip_serializing_if = "PadConnect::is_inherit")]
+    pub connect: PadConnect,
 }
 
 /// A per-pad value no pour can use.
@@ -81,6 +107,7 @@ impl PadThermal {
         air_gap: None,
         spoke_width: None,
         spokes: None,
+        connect: PadConnect::Inherit,
     };
 
     /// Whether every value follows the pour; such a pad writes nothing.
@@ -114,11 +141,18 @@ pub struct Relief {
 impl Zone {
     /// The relief this pour gives a pad of its net whose own values are
     /// `pad`: the pad's value where it sets one, else the pour's; `None`
-    /// when the pour joins its pads solidly (Thermal Relief off, or no
-    /// pour). A stored gap or width that is no length above 0 reads as the
-    /// default ([`PCB_THERMAL_GAP_MM`], [`PCB_THERMAL_BRIDGE_MM`]).
+    /// when the pad is joined solidly. [`PadConnect`] decides that: Direct
+    /// is solid, Relief is relieved, Inherit follows the pour's Thermal
+    /// Relief switch. A zone that is no pour gives `None`. A stored gap or
+    /// width that is no length above 0 reads as the default
+    /// ([`PCB_THERMAL_GAP_MM`], [`PCB_THERMAL_BRIDGE_MM`]).
     pub fn pour_relief(&self, pad: &PadThermal) -> Option<Relief> {
-        if !self.is_pour() || !self.thermal_relief {
+        let relieved = match pad.connect {
+            PadConnect::Inherit => self.thermal_relief,
+            PadConnect::Relief => true,
+            PadConnect::Direct => false,
+        };
+        if !self.is_pour() || !relieved {
             return None;
         }
         let resolve = |own: Option<f64>, stored: f64, default: f64| {

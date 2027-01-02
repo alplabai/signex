@@ -647,6 +647,7 @@ fn every_field_pad() -> Pad {
             air_gap: Some(0.3),
             spoke_width: Some(0.35),
             spokes: Some(2),
+            ..signex_types::pad_thermal::PadThermal::RULE
         },
     }
 }

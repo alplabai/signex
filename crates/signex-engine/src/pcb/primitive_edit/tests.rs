@@ -240,8 +240,8 @@ fn a_pad_takes_its_own_thermal_relief_values_and_refuses_unusable_ones() {
     run(&mut b, command);
     let want = PadThermal {
         air_gap: Some(0.3),
-        spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
     };
     assert_eq!(b.footprints[0].pads[0].thermal, want);
     let back = PadEdit::Thermal {

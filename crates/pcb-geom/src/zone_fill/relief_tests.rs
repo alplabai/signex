@@ -1,7 +1,7 @@
 //! #2580 / #2593: a pour with Thermal Relief on joins the pads of its net
 //! through spokes across an air gap; off, it joins them solidly.
 
-use signex_types::pad_thermal::PadThermal;
+use signex_types::pad_thermal::{PadConnect, PadThermal};
 use signex_types::pcb::{
     Footprint, Pad, PadNet, PadShape, PadType, PcbBoard, Point, Segment, Zone,
 };
@@ -165,14 +165,44 @@ fn thermal_relief_on_crosses_the_air_gap_with_four_spokes() {
     assert_eq!(pieces(&b), 1, "the spokes join the pad to the fill");
 }
 
+fn connected(connect: PadConnect) -> PadThermal {
+    PadThermal {
+        connect,
+        ..PadThermal::RULE
+    }
+}
+
+/// #4559: a pad set to Relief is relieved though the pour's switch is off.
+#[test]
+fn a_relief_pad_in_a_pour_with_relief_off_gets_its_gap_and_spokes() {
+    let b = board(false, 0.0, pad(connected(PadConnect::Relief)));
+    for (x, y) in [(0.75, 0.0), (-0.75, 0.0), (0.0, 0.75), (0.0, -0.75)] {
+        assert!(copper_at(&b, x, y), "a spoke at ({x}, {y})");
+    }
+    for (x, y) in [(0.75, 0.4), (-0.4, 0.75), (0.75, -0.75)] {
+        assert!(!copper_at(&b, x, y), "the gap at ({x}, {y})");
+    }
+    assert_eq!(pieces(&b), 1, "the spokes join the pad to the fill");
+}
+
+/// #4559: a pad set to Direct is joined solidly though the pour's switch is
+/// on.
+#[test]
+fn a_direct_pad_in_a_pour_with_relief_on_is_joined_solidly() {
+    let b = board(true, 0.0, pad(connected(PadConnect::Direct)));
+    assert!(copper_at(&b, 0.75, 0.4), "no gap round the pad");
+    assert!(copper_at(&b, 0.0, 0.0));
+    assert_eq!(pieces(&b), 1);
+}
+
 /// A pad's own air gap and spoke count win over the pour's; its spoke width
 /// follows the pour.
 #[test]
 fn a_pads_own_gap_and_spoke_count_win_over_the_pours() {
     let own = PadThermal {
         air_gap: Some(1.0),
-        spoke_width: None,
         spokes: Some(2),
+        ..PadThermal::RULE
     };
     let b = board(true, 0.0, pad(own));
     assert!(copper_at(&b, 1.25, 0.0) && copper_at(&b, -1.25, 0.0));
@@ -231,9 +261,8 @@ fn a_board_stored_with_thermal_relief_on_loads_with_its_spokes() {
 #[test]
 fn a_pad_whose_every_spoke_is_blocked_is_left_unconnected() {
     let one_spoke = PadThermal {
-        air_gap: None,
-        spoke_width: None,
         spokes: Some(1),
+        ..PadThermal::RULE
     };
     // A net-2 track across the one spoke (along +x), its clearance band
     // over x 0.6..1.8: the spoke meets no fill.
