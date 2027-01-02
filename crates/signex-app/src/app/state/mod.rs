@@ -176,6 +176,7 @@ mod typed_rules_text;
 mod typed_sheet_values;
 mod ui;
 pub(crate) mod undo_group_step;
+mod unsaved_work;
 pub(crate) mod untrusted_file;
 pub(crate) mod variant_parts;
 mod version_commits;
@@ -303,6 +304,7 @@ pub use tab_placements::{TabPlacements, default_placement};
 pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
+pub(crate) use unsaved_work::{TypedSheets, UnsavedDocuments};
 pub(crate) use waited_saves::{QueuedNext, land_then_queued};
 pub(crate) use write_start::{
     FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,

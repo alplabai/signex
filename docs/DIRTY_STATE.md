@@ -19,7 +19,7 @@ title-bar "N unsaved", the quit and close-project gates, Save All, the
 History panel and the project tree all read the one query (or
 `dirty_document_paths()`, the union of the stored set and the dirty drafts).
 
-`Signex::unsaved_set()` (`app/document/unsaved.rs`) lists them once: each unsaved file's path, and the rows with unsaved work (half-typed values included) apart. The title count (files only), Save All enablement (files and rows) and `has_dirty_documents` read it. The Close Project scan, the Close Library list and the quit prompt place its files and draft subset (`unsaved_drafts`), and Save All routes each path by `document_key_for_path` (engine, then symbol or footprint editor, then project file; a PCB or manifest has no key and fails as before).
+`Signex::unsaved_set()` (`app/document/unsaved.rs`, decided by `DocumentState::unsaved_work` in `app/state/unsaved_work.rs`) lists them once: each unsaved file's path, and the rows with unsaved work (half-typed values included) apart. The title count (files only), Save All enablement (files and rows) and `has_dirty_documents` read it. The Close Project scan, the Close Library list and the quit prompt place its files and draft subset (`unsaved_drafts`), and Save All routes each path by `document_key_for_path` (engine, then symbol or footprint editor, then project file; a PCB or manifest has no key and fails as before).
 
 ## The writers
 

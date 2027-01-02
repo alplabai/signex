@@ -261,24 +261,15 @@ impl Signex {
     /// File ▸ Save All: every dirty document and row through the shared
     /// Save All flow, with nothing to do afterwards.
     fn save_all_dirty(&mut self) -> Task<Message> {
-        // A refused bake of the board sketch holds it.
-        if !settle_open_documents(self, SettleScope::All) {
-            return Task::none();
-        }
+        let is_settled = settle_open_documents(self, SettleScope::All);
         let rows = self.library.dirty_editors(&self.document_state.row_drafts);
-        let mut paths: Vec<std::path::PathBuf> = self
-            .document_state
-            .dirty_document_paths()
-            .into_iter()
-            .collect();
-        paths.sort();
-        if paths.is_empty() && rows.is_empty() {
+        let Some(work) = self.document_state.save_all_work(is_settled, rows) else {
             return Task::none();
-        }
+        };
         self.begin_save_all(
             "Save All",
-            &paths,
-            &rows,
+            &work.files,
+            &work.rows,
             crate::app::contracts::SaveAllNext::Nothing,
         )
     }
