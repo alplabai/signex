@@ -19,11 +19,13 @@ use super::annotate_placements::{
     WalkDocs, multi_placed_files, numbering_scheme, per_unit, printed_pages, project_base_dir_of,
     unit_pages,
 };
+use super::annotate_settled::sheets_read;
 use super::annotate_sheet_prefix::{StoredSheetPrefixes, hash_sheet_prefixes};
+use super::annotated_project::{NumberedSheets, NumberingPlan, project_in_view};
 
-use crate::app::project_sheets::{self, OpenSheets};
-use crate::app::sheet_in_view::project_of_sheet_in_view;
-use crate::app::state::{DocumentState, LoadedProject};
+use crate::app::command::queries::ReadHold;
+use crate::app::project_sheets;
+use crate::app::state::{DocumentState, LoadedProject, ProjectId};
 use crate::app::{AnnotateMsg, Message, Signex};
 
 /// One row of the project-wide proposed change list.
@@ -50,6 +52,9 @@ pub struct AnnotatePreviewCache {
     /// Fingerprint of the documents the loaded (or loading) sheets reflect.
     /// `None` = nothing loaded for the current dialog session.
     fingerprint: Option<u64>,
+    /// The state of the project the newest load began in; a run started from
+    /// the dialog is refused once it no longer counts (#4445).
+    pub(super) hold: Option<Box<ReadHold>>,
     /// A load is in flight.
     pub loading: bool,
     /// The newest load failed; the dialog says so instead of claiming there
@@ -97,6 +102,10 @@ struct PreviewSheets {
     /// The project's stored sheet prefixes under the sheet prefix scheme
     /// only; `None` under any other.
     known: Option<SheetPrefixes>,
+    /// The sheet that was in view and the project the read found it in.
+    project: Option<(PathBuf, ProjectId)>,
+    /// Why it is not known whose sheet that is; no sheet is listed then.
+    undecided: Option<String>,
 }
 
 /// The sheets (with display titles) a load produced, plus anything that could
@@ -109,21 +118,54 @@ pub struct AnnotatePreviewLoad {
 
 /// Owned inputs for the blocking load, captured in `update`.
 pub(crate) struct AnnotatePreviewInputs {
-    open: OpenSheets,
-    pages: Vec<PathBuf>,
-    root: Option<PathBuf>,
-    fold: crate::app::state::scope::CaseFold,
-    project_dir: Option<PathBuf>,
+    /// The run's own read for the sheet in view; `None` for a never-saved
+    /// document, which no project holds a file of.
+    plan: Option<NumberingPlan>,
+    /// The project in view, as far as it is known without a read.
+    in_view: Option<ProjectId>,
+    /// What each project the read may find numbers by; `None` a loose sheet.
+    numbering: Vec<(Option<ProjectId>, ProjectNumbering)>,
     active_path: Option<PathBuf>,
     active_doc: Option<SchematicSheet>,
     tab_titles: Vec<(PathBuf, String)>,
-    /// The active project's numbering scheme and name (#1292); the name picks
-    /// the manual page numbers that apply.
+}
+
+/// What one project numbers its sheets by; the default for a loose sheet.
+#[derive(Default)]
+struct ProjectNumbering {
+    project_dir: Option<PathBuf>,
+    /// Its numbering scheme and name (#1292); the name picks the manual page
+    /// numbers that apply.
     scheme: NumberingScheme,
     project_name: String,
     /// The usable stored sheet prefixes (#3458), under the sheet prefix
     /// scheme only.
     sheet_prefixes: Option<StoredSheetPrefixes>,
+}
+
+impl ProjectNumbering {
+    fn of(project: &LoadedProject) -> Self {
+        Self {
+            project_dir: Some(project.dir().to_path_buf()),
+            scheme: numbering_scheme(Some(project)),
+            project_name: project.data.name.clone(),
+            sheet_prefixes: StoredSheetPrefixes::of(Some(project)),
+        }
+    }
+}
+
+impl AnnotatePreviewCache {
+    /// The project the loaded preview found `sheet` in.
+    pub(super) fn found_project(&self, sheet: &Path) -> Option<ProjectId> {
+        let (read, project) = self.sheets.project.as_ref()?;
+        (read == sheet).then_some(*project)
+    }
+
+    /// Why the loaded preview lists nothing: it is not known whose sheet the
+    /// one in view is, and a run is refused for the same reason.
+    pub(crate) fn undecided(&self) -> Option<&str> {
+        self.sheets.undecided.as_deref()
+    }
 }
 
 /// Power ports (`#PWR`, `#FLG`, `is_power`) aren't designators — they're net
@@ -152,15 +194,28 @@ fn sheet_display_title(tab_titles: &[(PathBuf, String)], path: &Path) -> String 
 /// makes - rather than a private rule of its own (#406). Reads unopened
 /// sheets from disk, so it only ever runs on a blocking thread.
 fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
-    let set = match &inputs.root {
-        Some(root) => project_sheets::assemble_project_sheets_from(
-            &inputs.open,
-            &inputs.pages,
-            root,
-            inputs.fold,
-        ),
-        None => project_sheets::ProjectSheetSet::empty(),
+    let read = inputs.plan.as_ref().map(NumberingPlan::read).transpose();
+    let NumberedSheets { project, set, .. } = match read {
+        Ok(read) => read.unwrap_or_else(|| NumberedSheets {
+            project: inputs.in_view,
+            set: project_sheets::ProjectSheetSet::empty(),
+            declared: Vec::new(),
+        }),
+        // The run refuses for the same reason.
+        Err(why) => {
+            return AnnotatePreviewLoad {
+                warnings: vec![format!("Annotate preview: {why}")],
+                sheets: Arc::new(PreviewSheets {
+                    undecided: Some(why),
+                    ..Default::default()
+                }),
+            };
+        }
     };
+    let numbering = (inputs.numbering.into_iter())
+        .find(|(id, _)| *id == project)
+        .map(|(_, numbering)| numbering)
+        .unwrap_or_default();
     let warnings = set
         .unreadable
         .iter()
@@ -168,12 +223,12 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
         .collect();
     let active_path = inputs.active_path.as_deref();
     let ordered_paths = project_sheets::ordered_project_sheet_paths(&set, active_path);
-    let base_dir = project_base_dir_of(inputs.project_dir.as_deref(), &set);
+    let base_dir = project_base_dir_of(numbering.project_dir.as_deref(), &set);
     let multi = multi_placed_files(&set, base_dir.as_deref());
     // The page of each unit, for a page numbering scheme (#1292) and the
     // Example line's sheet number (#3457): read here, off the UI thread,
     // with the sheets.
-    let printed = printed_pages(&set, base_dir.as_deref(), &inputs.project_name);
+    let printed = printed_pages(&set, base_dir.as_deref(), &numbering.project_name);
     let mut sheets = set.sheets;
     let mut out: Vec<PreviewSheet> = Vec::with_capacity(ordered_paths.len() + 1);
     for path in &ordered_paths {
@@ -208,22 +263,21 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
     }
     let paths: Vec<PathBuf> = out.iter().map(|s| s.path.clone()).collect();
     let pages = unit_pages(&printed, &paths, &multi);
-    let prefixes = inputs.sheet_prefixes.as_ref().map_or_else(
+    let stored = numbering.sheet_prefixes.as_ref();
+    let prefixes = stored.map_or_else(
         || vec![String::new(); paths.len()],
         |stored| stored.prefixes_for(&paths),
     );
-    let known = inputs
-        .sheet_prefixes
-        .as_ref()
-        .map(StoredSheetPrefixes::known);
     AnnotatePreviewLoad {
         sheets: Arc::new(PreviewSheets {
             sheets: out,
             multi,
-            scheme: inputs.scheme,
+            scheme: numbering.scheme,
             pages,
             prefixes,
-            known,
+            known: stored.map(StoredSheetPrefixes::known),
+            project: inputs.active_path.zip(project),
+            undecided: None,
         }),
         warnings,
     }
@@ -453,6 +507,11 @@ fn preview_blocks<'a>(
     NumberBlocks::new(walked.scheme, &pages, kept).map_err(|problem| problem.to_string())
 }
 
+/// The projects a read may find the sheet in view in.
+fn projects_in_doubt<'a>(state: &'a DocumentState, sheet: Option<&Path>) -> Vec<&'a LoadedProject> {
+    sheet.map_or_else(Vec::new, |sheet| state.projects_in_doubt(sheet))
+}
+
 /// Content fingerprint of everything the preview depends on in memory: the
 /// tab list and, per open document, its engine's revision. Changes on any edit,
 /// undo/redo, open or close, whichever path made it: every change of a sheet
@@ -466,12 +525,15 @@ fn fingerprint(
 ) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     sheet.hash(&mut h);
-    // A scheme picked, or undone, reloads the pages it numbers by (#1292).
-    numbering_scheme(project).hash(&mut h);
-    // So does a sheet prefix set, or undone (#3458).
-    hash_sheet_prefixes(project, &mut h);
-    // The declared pages decide which sheets the load covers.
-    project_sheets::project_pages(project).hash(&mut h);
+    let in_doubt = projects_in_doubt(state, sheet).into_iter().map(Some);
+    for project in in_doubt.chain([project]) {
+        // A scheme picked, or undone, reloads the pages it numbers by (#1292).
+        numbering_scheme(project).hash(&mut h);
+        // So does a sheet prefix set, or undone (#3458).
+        hash_sheet_prefixes(project, &mut h);
+        // The declared pages decide which sheets the load covers.
+        project_sheets::project_pages(project).hash(&mut h);
+    }
     for tab in &state.tabs {
         (&tab.path, &tab.title).hash(&mut h);
     }
@@ -589,14 +651,16 @@ fn annotate_preview_is_loading(app: &Signex) -> bool {
 
 fn preview_inputs(app: &Signex) -> AnnotatePreviewInputs {
     let ds = &app.document_state;
-    let project = project_of_sheet_in_view(app);
+    let in_view = project_in_view(app);
     let sheet = app.sheet_in_view();
+    let numbering = (projects_in_doubt(ds, sheet).into_iter().chain(in_view))
+        .map(|project| (Some(project.id), ProjectNumbering::of(project)))
+        .collect();
     AnnotatePreviewInputs {
-        open: project_sheets::open_sheets_snapshot(ds),
-        pages: project_sheets::project_pages(project),
-        root: sheet.map(|sheet| project_sheets::resolve_netlist_root_for(ds, sheet)),
-        fold: crate::app::state::project_case::fold_of(project),
-        project_dir: project.map(|project| project.dir().to_path_buf()),
+        // The run's own read, so the rows are what it assigns.
+        plan: sheet.map(|sheet| NumberingPlan::of(ds, sheet)),
+        in_view: in_view.map(|project| project.id),
+        numbering,
         active_path: sheet.map(Path::to_path_buf),
         active_doc: sheet
             .and_then(|sheet| ds.engines.get(sheet))
@@ -606,11 +670,6 @@ fn preview_inputs(app: &Signex) -> AnnotatePreviewInputs {
             .iter()
             .map(|t| (t.path.clone(), t.title.clone()))
             .collect(),
-        scheme: numbering_scheme(project),
-        project_name: project
-            .map(|project| project.data.name.clone())
-            .unwrap_or_default(),
-        sheet_prefixes: StoredSheetPrefixes::of(project),
     }
 }
 
@@ -618,18 +677,18 @@ fn begin_annotate_preview_load(app: &mut Signex) -> Option<(u64, AnnotatePreview
     if !(app.ui_state.annotate_dialog_open || app.ui_state.annotate_reset_confirm) {
         return None;
     }
-    let fp = fingerprint(
-        &app.document_state,
-        project_of_sheet_in_view(app),
-        app.sheet_in_view(),
-    );
+    let sheet = app.sheet_in_view();
+    let docs = &app.document_state;
+    let fp = fingerprint(docs, project_in_view(app), sheet);
     if app.ui_state.annotate_preview.fingerprint == Some(fp) {
         return None;
     }
     let inputs = app.preview_inputs();
+    let hold = sheet.map(|sheet| ReadHold::now(docs, sheets_read(docs, sheet)));
     let cache = &mut app.ui_state.annotate_preview;
     cache.generation += 1;
     cache.fingerprint = Some(fp);
+    cache.hold = hold.map(Box::new);
     cache.loading = true;
     cache.load_failed = false;
     Some((cache.generation, inputs))

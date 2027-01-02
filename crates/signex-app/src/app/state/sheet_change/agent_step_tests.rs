@@ -81,7 +81,7 @@ fn a_calls_commands_are_a_step_only_on_the_socket() {
 
         let failure = ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED;
         let (run, end) =
-            (app.document_state).run_call_commands(&call, transport, commands, failure);
+            (app.document_state).run_call_commands(&call, transport, commands, failure, None);
 
         assert_eq!(run.outcome, MutationOutcome::Changed);
         let docs = &app.document_state;

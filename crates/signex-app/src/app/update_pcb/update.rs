@@ -72,7 +72,7 @@ impl Signex {
 
     /// The board did not open: Messages says so in en-US, the dialog in the
     /// UI language.
-    fn fail_update_pcb_board_missing(&mut self, slot: UpdatePcbSlot, board: &Path) {
+    pub(super) fn fail_update_pcb_board_missing(&mut self, slot: UpdatePcbSlot, board: &Path) {
         fail_update_pcb_board_missing(self, slot, board)
     }
 
@@ -125,7 +125,7 @@ impl Signex {
 
     /// [`Self::fail_update_pcb`] when Messages (en-US) and the dialog (UI
     /// language) word the reason differently.
-    fn fail_update_pcb_as(&mut self, slot: UpdatePcbSlot, logged: &str, why: String) {
+    pub(super) fn fail_update_pcb_as(&mut self, slot: UpdatePcbSlot, logged: &str, why: String) {
         fail_update_pcb_as(self, slot, logged, why)
     }
 
@@ -379,6 +379,14 @@ fn fail_update_pcb_board_missing(app: &mut Signex, slot: UpdatePcbSlot, board: &
     app.fail_update_pcb_as(slot, &logged, shown);
 }
 
+/// The project of `slot` was closed. One opened again from the same file is
+/// another project.
+pub(super) fn fail_project_closed(app: &mut Signex, slot: UpdatePcbSlot) {
+    let logged = signex_i18n::I18n::en_us().message_plain(ids::UPDATE_PCB_PROJECT_CLOSED, &[]);
+    let shown = app.update_pcb_text(ids::UPDATE_PCB_PROJECT_CLOSED);
+    app.fail_update_pcb_as(slot, &logged, shown);
+}
+
 fn sync_update_pcb(app: &mut Signex) -> Task<Message> {
     let run = app.sync_update_pcb_board(UpdatePcbSlot::Run);
     let opened = Task::batch([run, app.sync_update_pcb_board(UpdatePcbSlot::Dialog)]);
@@ -407,6 +415,14 @@ fn read_update_pcb_first(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message>
 }
 
 fn start_update_pcb_read(app: &mut Signex, read: UpdatePcbRead) -> Task<Message> {
+    match read.slot {
+        UpdatePcbSlot::Run => read_design(app, read),
+        UpdatePcbSlot::Dialog => super::settled::start_dialog_read(app, read.list),
+    }
+}
+
+/// Start `read` on the worker, over the project as it is now.
+pub(super) fn read_design(app: &mut Signex, read: UpdatePcbRead) -> Task<Message> {
     let UpdatePcbRead {
         slot,
         list: previous,
@@ -422,6 +438,7 @@ fn start_update_pcb_read(app: &mut Signex, read: UpdatePcbRead) -> Task<Message>
     };
     let (board, revision) = (engine.board().clone(), engine.revision());
     let Some(project) = app.document_state.project_by_id(project_id) else {
+        fail_project_closed(app, slot);
         return Task::none();
     };
     let Some(root) = project_root_sheet_path(project) else {
@@ -483,6 +500,11 @@ fn update_pcb_computed(
     let Some(slot) = app.update_pcb_slot_of(job) else {
         return Task::none();
     };
+    if slot == UpdatePcbSlot::Dialog
+        && let Some(goes_on) = super::settled::read_again(app)
+    {
+        return goes_on;
+    }
     let Some(state) = super::headless::slot_core_mut(
         slot,
         &mut app.agent.update_pcb_run,
@@ -600,7 +622,8 @@ fn fail_update_pcb_as(app: &mut Signex, slot: UpdatePcbSlot, logged: &str, why: 
 }
 
 fn log_update_pcb_refused(_app: &Signex, why: &str) {
-    crate::diagnostics::log_warning(
+    // Whole: the reason can name a document by its full path.
+    crate::diagnostics::log_worded_warning(
         signex_i18n::I18n::en_us().message_plain(ids::UPDATE_PCB_REFUSED, &[("why", why.into())]),
     );
 }

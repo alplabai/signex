@@ -37,9 +37,11 @@ mod sub_steps;
 pub(crate) mod summary;
 pub(crate) mod summary_read;
 
+pub(crate) use admission::journal_beyond_class;
 pub use append::Journal;
 pub use entry::{
-    AccessEntry, AdmissionEntry, EditEntry, JOURNAL_VERSION, MAX_ENTRY_BYTES, MIN_LINE_BYTES,
+    AccessEntry, AdmissionEntry, BeyondClass, EditEntry, JOURNAL_VERSION, MAX_ENTRY_BYTES,
+    MIN_LINE_BYTES,
 };
 pub use queue::Lane;
 pub use read::Report;

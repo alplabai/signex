@@ -16,8 +16,9 @@ use signex_library::{CachedPricing, DistributorListing, ManufacturerPart, RowPri
 use uuid::Uuid;
 
 use super::library_scope::{doc, entry, two_projects};
-use super::{call_settled, fixture, open_the_child};
+use super::{call_pending, call_settled, fixture, open_the_child, settle_pending};
 use crate::app::Signex;
+use crate::app::project_git::{ProjectGitMsg, SwitchDone};
 use crate::test_scope::OwnLines;
 
 const MPN: &str = "RC0603";
@@ -232,4 +233,62 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
     assert_eq!(ask(&mut app), 0, "library B was read");
     list_library_b(&mut app, id_b);
     assert!(ask(&mut app) > 0, "the control reads library B");
+}
+
+/// A branch switch of project A starts and ends. It changes no document, so
+/// nothing is reloaded for it.
+fn switch_branch_of(app: &mut Signex, dir: &Path) {
+    app.document_state.begin_branch_switch(dir.to_path_buf());
+    app.begin_checkout("other".to_string());
+    let done = SwitchDone {
+        root: dir.to_path_buf(),
+        branch: "other".to_string(),
+        changed: vec![PathBuf::from("README.md")],
+        reopen: Vec::new(),
+        projects: Vec::new(),
+    };
+    let switched = ProjectGitMsg::BranchSwitched {
+        project_id: app.document_state.projects[0].id,
+        result: Ok(done),
+    };
+    // Its probes and reads of the repository are not what is tested.
+    let _probes = app.update(switched.into());
+}
+
+/// How many lines name library B's file for a dry run of A's request, with a
+/// branch switch after it was sent or without one.
+fn lines_on_library_b(app: &mut Signex, (a, b): (&Path, &Path), is_switched: bool) -> usize {
+    let named = b.join("B.snxlib").display().to_string();
+    let before = crate::diagnostics::logged_count(&named);
+    let args = json!({"document": doc(a), "dry_run": true});
+    let pending = call_pending(app, "update_pcb_from_schematic", args);
+    if is_switched {
+        switch_branch_of(app, a);
+    }
+    let reply = settle_pending(app, pending);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    crate::diagnostics::logged_count(&named) - before
+}
+
+/// A run that starts again after a branch switch reads the libraries of the
+/// request's project only, as the first one does. The control, with library
+/// B listed, reads B once more when a switch came, so the run did start again.
+#[test]
+fn update_pcb_started_again_after_a_switch_reads_only_the_projects_libraries() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _, id_b) = two_projects(a.path(), b.path());
+    // Set only while a request runs, as on the channel.
+    app.agent.serving = false;
+    closed_board(&mut app, a.path());
+    std::fs::remove_file(b.path().join("B.snxlib")).expect("remove B's library file");
+    let folders = (a.path(), b.path());
+
+    let scoped = lines_on_library_b(&mut app, folders, true);
+    assert_eq!(scoped, 0, "library B was read");
+
+    list_library_b(&mut app, id_b);
+    let once = lines_on_library_b(&mut app, folders, false);
+    let twice = lines_on_library_b(&mut app, folders, true);
+    assert!(once > 0, "the control reads library B");
+    assert!(twice > once, "the run did not start again");
 }

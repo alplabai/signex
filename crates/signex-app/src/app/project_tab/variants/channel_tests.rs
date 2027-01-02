@@ -173,6 +173,31 @@ fn every_channels_copy_is_set_at_once_as_one_undo_step() {
     );
 }
 
+/// Every channel's copy is an edit of the variant's parts too, so it is
+/// refused behind a branch switch with the reason under the variant list.
+#[test]
+fn every_channels_copy_is_refused_behind_a_branch_switch() {
+    let (mut app, id, _dir) = app();
+    app.document_state.mark_projects_behind_disk([id]);
+    manage(
+        &mut app,
+        id,
+        VariantManagerMsg::ChannelPartFitPicked {
+            variant: "Lite".into(),
+            part: r5(),
+            fitted: Some(false),
+        },
+    );
+    let data = &app.document_state.projects[0].data;
+    assert!(data.variant_settings.is_empty());
+    let said = texts(&app, id);
+    assert!(
+        said.iter()
+            .any(|t| t.starts_with("Nothing was changed, because")),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn the_part_row_reads_mixed_and_opens_into_its_copies() {
     let (mut app, id, _dir) = app();

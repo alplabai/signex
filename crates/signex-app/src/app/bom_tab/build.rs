@@ -138,7 +138,8 @@ fn gather_bom_inputs(
         .project_by_id(id)
         .ok_or_else(|| words(ids::BOM_STUDIO_NO_PROJECT_TITLE))?;
     let source = app
-        .project_bom_source(id)
+        .document_state
+        .bom_source(id)
         .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
     let (ctx, issues) = build_bom_export_scope_for_source(&app.document_state, &source)
         .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;

@@ -6,14 +6,25 @@
 //! the step back (#3051).
 
 use iced::Task;
-use signex_i18n::{Arg, I18n, MessageId, Translatable, ids};
+use signex_i18n::{Arg, I18n, MessageId, RenderTranslatable as _, Translatable, ids};
 
 use super::VariantPartEditMsg;
 use super::candidates::{Candidate, alternate_values};
 use super::state::{CandidateRead, VariantPartEdit};
-use crate::app::project_tab::{alternate_parameters, variant_parameters_command};
+use crate::app::state::commands::variant_edits::{
+    alternate_parameters, variant_parameters_command,
+};
 use crate::app::toast::ToastUndo;
 use crate::app::{Message, Signex};
+
+/// The open card stays as it is and says `why` its edit was refused.
+fn keep_open(app: &mut Signex, why: String) {
+    match app.ui_state.variant_part_edit.as_deref_mut() {
+        Some(VariantPartEdit::Alternate(picker)) => picker.problem = Some(why),
+        Some(VariantPartEdit::Value(popover)) => popover.problem = Some(why),
+        None => {}
+    }
+}
 
 /// What an event leaves to do once the card's own state is updated.
 enum Then {
@@ -191,37 +202,42 @@ impl Signex {
     /// Run `command`, one step of the General history: the card closes,
     /// Messages says `done` and a toast says it with Undo (#3051), or the
     /// card stays with the refusal. An edit that changed nothing records no
-    /// step, so it shows no toast.
+    /// step, so it shows no toast and Messages says that nothing was set.
     fn finish_variant_part_edit(
         &mut self,
         project: crate::app::ProjectId,
         command: &signex_engine::ProjectSectionCommand,
         done: &DoneLine,
     ) -> Task<Message> {
+        if let Err(why) = self.document_state.refuse_unsettled_edit(project) {
+            let why = why.localized(&self.ui_state.i18n).into_string();
+            keep_open(self, why);
+            return Task::none();
+        }
         match self.apply_project_section(project, command) {
             Ok(stepped) => {
                 self.ui_state.variant_part_edit = None;
-                crate::diagnostics::log_info(done.logged(&self.ui_state.i18n));
+                let i18n = &self.ui_state.i18n;
+                if !stepped {
+                    crate::diagnostics::log_info(done.nothing_set().logged(i18n));
+                    return Task::none();
+                }
+                crate::diagnostics::log_info(done.logged(i18n));
                 let position = self
                     .document_state
                     .general_history
                     .get(&project)
                     .map(|history| history.position());
                 match position {
-                    Some(position) if stepped => self.show_undo_toast(
+                    Some(position) => self.show_undo_toast(
                         done.toast(),
                         ToastUndo::ProjectGeneral { project, position },
                     ),
-                    _ => Task::none(),
+                    None => Task::none(),
                 }
             }
             Err(problem) => {
-                let why = Some(problem.to_string());
-                match self.ui_state.variant_part_edit.as_deref_mut() {
-                    Some(VariantPartEdit::Alternate(picker)) => picker.problem = why,
-                    Some(VariantPartEdit::Value(popover)) => popover.problem = why,
-                    None => {}
-                }
+                keep_open(self, problem.to_string());
                 Task::none()
             }
         }
@@ -267,6 +283,18 @@ impl DoneLine {
             args: args
                 .iter()
                 .map(|(name, value)| (*name, (*value).to_string()))
+                .collect(),
+        }
+    }
+
+    /// What is said in its place when the edit changed nothing.
+    fn nothing_set(&self) -> Self {
+        let named = |name: &str| matches!(name, "part" | "variant");
+        Self {
+            id: ids::VARIANT_EDIT_NOTHING_SET,
+            args: (self.args.iter())
+                .filter(|(name, _)| named(name))
+                .cloned()
                 .collect(),
         }
     }

@@ -9,12 +9,14 @@
 //!   exactly as a parked dirty sheet is; nothing is written to disk;
 //! - the text to replace is re-read from each sheet's live document, and only
 //!   hits the user was shown are replaced;
+//! - nothing is replaced when a branch switch or a reload of a sheet came
+//!   since the hits were found: the search runs again instead (#4445);
 //! - a sheet is looked up through `resolve_held_spelling`, so one file never
 //!   ends up with two engines;
 //! - a read-only or unreadable sheet is skipped and named in the Messages
 //!   panel.
 
-use signex_i18n::RenderTranslatable;
+use signex_i18n::{RenderTranslatable, Translatable};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,6 +26,7 @@ use signex_engine::Engine;
 
 use super::super::super::*;
 use super::project_scan::{designator_scope_of, shown_path};
+use crate::app::command::queries::ReadHold;
 use crate::app::project_sheets;
 use crate::app::sheet_hierarchy::build_sheet_hierarchy;
 use crate::app::sheet_in_view::project_of_sheet_in_view;
@@ -181,6 +184,10 @@ fn start_project_replace(app: &mut Signex, matches: Vec<FindMatch>) -> Task<Mess
         );
         return Task::none();
     }
+    let hold = app.ui_state.find_replace.matches_hold.clone();
+    if let Some(why) = change_refusal(app, hold.as_deref()) {
+        return refuse_and_search_again(app, why);
+    }
     // An invalid regex lists nothing, so there is nothing to replace.
     let Ok(query) = app.ui_state.find_replace.find_query() else {
         return Task::none();
@@ -206,6 +213,7 @@ fn start_project_replace(app: &mut Signex, matches: Vec<FindMatch>) -> Task<Mess
         find: query,
         replacement: find.replacement.clone(),
         matches: matches.clone(),
+        hold,
     });
     Task::perform(
         async move {
@@ -222,6 +230,20 @@ fn start_project_replace(app: &mut Signex, matches: Vec<FindMatch>) -> Task<Mess
     )
 }
 
+/// Why nothing may be replaced by matches found under `hold`: their project
+/// went to another state since (#4445).
+fn change_refusal(app: &Signex, hold: Option<&ReadHold>) -> Option<Translatable> {
+    hold?.change_refusal(&app.document_state)
+}
+
+/// Replace nothing, say `why` and search again: the person has not seen the
+/// matches there are now.
+fn refuse_and_search_again(app: &mut Signex, why: Translatable) -> Task<Message> {
+    crate::diagnostics::log_worded_warning(why.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::replace(why));
+    app.refresh_find_matches()
+}
+
 fn refuse_replace_while_path_op(
     app: &mut Signex,
     inputs: &super::project_scan::ScanInputs,
@@ -233,7 +255,7 @@ fn refuse_replace_while_path_op(
         .chain(std::iter::once(&inputs.root))
         .map(PathBuf::as_path)
         .collect();
-    use signex_i18n::{Translatable, ids};
+    use signex_i18n::ids;
     let detail = match sheets.iter().find(|p| app.path_is_in_moving_project(p)) {
         Some(path) => Translatable::new(ids::NOTICE_REPLACE_PROJECT_MOVING)
             .arg("path", path.display().to_string()),
@@ -267,6 +289,9 @@ fn apply_project_replace(
     if generation != find.scan_generation {
         crate::diagnostics::log_info("Replace cancelled: the search changed.");
         return Task::none();
+    }
+    if let Some(why) = change_refusal(app, job.hold.as_deref()) {
+        return refuse_and_search_again(app, why);
     }
     if job.epoch != app.document_state.documents_epoch || app.replace_sheets_held(&job) {
         crate::diagnostics::log_warning(

@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
+use signex_types::output_job::RunTrigger;
 
 use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::state::commands::job_edits::parse_dpi;
+use crate::app::state::commands::jobs::{check_job_file, job_refused};
 use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -21,11 +22,8 @@ type Ran = (CommandOutcome, Task<Message>);
 
 /// A refusal of a run of `job`, with the reason in English.
 pub(super) fn job_refusal(job: &Path, reason: impl Into<String>) -> CommandOutcome {
-    let reason: String = reason.into();
     CommandOutcome::Disabled {
-        reason: Translatable::new(ids::NOTICE_OUTPUT_JOB_FAILED)
-            .arg("job", job.display().to_string())
-            .arg("reason", reason),
+        reason: job_refused(job, reason),
     }
 }
 
@@ -48,24 +46,6 @@ pub(super) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a 
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.as_str()),
         _ => None,
-    }
-}
-
-/// Whether `path` names an Export Job file (`.snxout`, any case).
-pub(super) fn is_job_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case(OUTPUT_JOB_EXTENSION))
-}
-
-/// `Err` unless `path` names an Export Job file.
-pub(super) fn check_job_file(path: &Path) -> Result<(), String> {
-    match is_job_file(path) {
-        true => Ok(()),
-        false => Err(format!(
-            "{} is not an Export Job (.snxout) file",
-            path.display()
-        )),
     }
 }
 
@@ -190,12 +170,7 @@ fn named_png_sheet(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> 
 }
 
 fn check_output_job_start(app: &Signex, job: &Path) -> Result<(), String> {
-    if !is_job_file(job) {
-        return Err(format!(
-            "{} is not an Export Job (.snxout) file",
-            job.display()
-        ));
-    }
+    check_job_file(job)?;
     app.output_job_scope(job)?;
     app.refuse_while_project_moves(job, "run the Export Job")
         .map_err(|e| e.to_string())

@@ -86,7 +86,7 @@ impl DocumentState {
 }
 
 /// The path of the footprint `entry` is.
-pub(crate) fn footprint_of(entry: &DocumentEntry) -> Result<PathBuf, String> {
+pub(super) fn footprint_of(entry: &DocumentEntry) -> Result<PathBuf, String> {
     match &entry.key {
         Some(DocumentKey::Footprint(path)) => Ok(path.clone()),
         Some(_) => Err(format!(

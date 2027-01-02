@@ -62,9 +62,13 @@ fn shows(app: &Signex, text: &str) -> bool {
 /// The compare task for the open package against the board at `board`,
 /// run as the worker would.
 fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure> {
+    run_with(app, BoardSource::search(vec![board.to_path_buf()]))
+}
+
+fn run_with(app: &Signex, source: BoardSource) -> Result<CompareRun, CompareFailure> {
     let compare = open(app).compare.as_ref();
     run::run(CompareJob {
-        source: BoardSource::Search(vec![board.to_path_buf()]),
+        source,
         package: open(app).package.clone(),
         paths: open(app).paths.clone(),
         tolerance_nm: compare.map_or(10_000, |c| c.tolerance_nm),
@@ -374,6 +378,26 @@ fn the_bar_offers_pick_a_board_when_the_board_is_missing() {
     // A cancelled picker changes nothing.
     send(&mut app, CompareMsg::BoardPicked(None));
     assert_eq!(compare(&app).job, job + 1);
+}
+
+/// A board that the search finds needs a board's name; a board that a person
+/// or a call names is compared under any name.
+#[test]
+fn only_a_picked_board_may_have_any_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app_with_package(dir.path());
+    let saved = save_board(dir.path(), &edited_board());
+    let renamed = dir.path().join("board.txt");
+    std::fs::rename(saved, &renamed).unwrap();
+
+    let found = run_against(&app, &renamed).expect_err("refused");
+    assert!(
+        matches!(&found, CompareFailure::NotABoard { path, .. } if *path == renamed),
+        "{found:?}"
+    );
+
+    let picked = run_with(&app, BoardSource::picked(renamed.clone())).expect("compared");
+    assert_eq!(picked.board.path, renamed);
 }
 
 #[test]
@@ -788,7 +812,7 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
     let edge_rules = super::edge_rules::EdgeRules::of_setup(&board, vec![broken]);
     let opened = open(&app);
     let result = run::run(CompareJob {
-        source: BoardSource::Search(vec![board.clone()]),
+        source: BoardSource::search(vec![board.clone()]),
         package: opened.package.clone(),
         paths: opened.paths.clone(),
         tolerance_nm: 10_000,

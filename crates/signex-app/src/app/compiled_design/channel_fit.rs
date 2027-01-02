@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use signex_engine::ProjectSectionCommand;
+use signex_i18n::RenderTranslatable as _;
 use signex_net::{ChannelDesignators, CompiledPart};
 use signex_types::pcb::SymbolLink;
 use signex_types::project::{PartRef, VariantSettings, is_base_variant};
@@ -178,12 +179,18 @@ fn pick_channel_fit(app: &mut Signex, parts: Vec<PartRef>, fitted: Option<bool>)
         parts,
         fitted,
     };
-    if let Err(problem) = app.apply_project_section(project_id, &command) {
+    let done = (app.document_state.refuse_unsettled_edit(project_id))
+        .map_err(|why| why.localized(&app.ui_state.i18n).into_string())
+        .and_then(|()| {
+            app.apply_project_section(project_id, &command)
+                .map_err(|problem| problem.to_string())
+        });
+    if let Err(why) = done {
         crate::diagnostics::log_warning(
             signex_i18n::t!(
                 app.ui_state.i18n,
                 signex_i18n::ids::PANELS_COMPILED_DESIGN_FIT_REFUSED,
-                "why" => problem.to_string()
+                "why" => why
             )
             .into_string(),
         );

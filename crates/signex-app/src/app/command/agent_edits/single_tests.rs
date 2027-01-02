@@ -11,7 +11,7 @@ use signex_engine::StepOrigin;
 use signex_i18n::RenderTranslatable;
 
 use super::super::{CommandArgs, CommandOutcome, Ran};
-use super::run_as_one_step;
+use super::run_command_as_step;
 use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top};
@@ -40,7 +40,7 @@ fn one_step(app: &mut Signex, document: &std::path::Path, handler: OperandHandle
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&id, &refs).expect("operands parse");
     let route = CommandRoute::Handler(handler);
-    run_as_one_step(app, &id, &args, route, StepOrigin::Socket)
+    run_command_as_step(app, &id, &args, route, StepOrigin::Socket)
 }
 
 fn refusal(outcome: CommandOutcome) -> String {

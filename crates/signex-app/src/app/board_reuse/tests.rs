@@ -92,13 +92,15 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     app_on(dir, board())
 }
 
-/// An app with `pcb` open as the project's board.
+/// An app with `pcb` open as the project's board, its folder bound: a block
+/// is written through the document store.
 fn app_on(dir: &Path, pcb: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), pcb);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 
@@ -419,30 +421,126 @@ fn a_second_save_of_a_block_is_written_after_the_first() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     right_click(&mut app);
-    let document = format!("document={}", board.display());
-    let save = |app: &mut Signex, ids: &str| {
-        let command = AppCommandId::new("save_board_reuse_block").unwrap();
-        let operands = [document.as_str(), "name=amp", ids];
-        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
-        let (outcome, task) = app.run_headless_command_in_test(&command, args);
-        assert!(
-            matches!(outcome, CommandOutcome::Answered(_)),
-            "{outcome:?}"
-        );
-        task
-    };
-    let first = save(&mut app, "ids=U1");
-    let second = save(&mut app, "ids=U1,R1");
+    let (first, first_write) = started_save(&mut app, &board, "U1");
+    let (second, second_write) = started_save(&mut app, &board, "U1,R1");
     let file = dir.path().join("reuse-blocks").join("amp.snxpcb");
 
     // The second write lands first: it only waits.
-    settle(&mut app, second);
+    settle(&mut app, second_write);
     assert!(!file.exists(), "nothing written before the first write");
-    settle(&mut app, first);
+    assert!(
+        app.take_finished_edit(second).is_none(),
+        "not answered before its file is written"
+    );
+    let first = app.settle_deferred(first, first_write).0;
 
-    let text = std::fs::read_to_string(&file).expect("the block file");
-    let written = signex_types::format::SnxPcb::parse(&text).unwrap().board;
-    assert_eq!(written.footprints.len(), 2, "the second save is the file");
+    assert!(matches!(first, CommandOutcome::Answered(_)), "{first:?}");
+    assert!(matches!(
+        app.take_finished_edit(second),
+        Some(CommandOutcome::Answered(_))
+    ));
+    assert_eq!(footprints_in(&file), 2, "the second save is the file");
+}
+
+/// `save_board_reuse_block` of `ids` as `amp`, its write not run: the ticket
+/// it is answered on, and the write.
+fn started_save(app: &mut Signex, board: &Path, ids: &str) -> (u64, iced::Task<Message>) {
+    let (command, args) = save_args(board, "amp", ids);
+    match app.run_operands(&command, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("not deferred: {outcome:?}"),
+    }
+}
+
+/// A save that waits behind a write and is replaced by a later one is
+/// answered: it was not written.
+#[test]
+fn a_save_replaced_by_a_later_one_is_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    right_click(&mut app);
+    let (_, first_write) = started_save(&mut app, &board, "U1");
+    let (second, second_write) = started_save(&mut app, &board, "U1,R1");
+    let (third, third_write) = started_save(&mut app, &board, "R1");
+
+    settle(&mut app, second_write);
+    settle(&mut app, third_write);
+    let replaced = app.take_finished_edit(second).expect("answered");
+    let why = refusal(&replaced);
+    assert!(why.contains("amp") && why.contains("replaced it"), "{why}");
+    settle(&mut app, first_write);
+
+    assert!(matches!(
+        app.take_finished_edit(third),
+        Some(CommandOutcome::Answered(_))
+    ));
+    assert!(app.agent.block_saves.is_empty(), "no caller waits");
+}
+
+/// A save that waits when its project closes ends with the reason, and
+/// leaves the file free: no later write waits for it.
+#[test]
+fn a_waiting_save_whose_project_closes_is_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    right_click(&mut app);
+    let file = dir.path().join("reuse-blocks").join("amp.snxpcb");
+    let (first, first_write) = started_save(&mut app, &board, "U1");
+    let (second, second_write) = started_save(&mut app, &board, "U1,R1");
+    settle(&mut app, second_write);
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(first_write)
+        .expect("the first write ran");
+
+    app.document_state.projects.clear();
+    for message in landed {
+        let task = app.update(message);
+        settle(&mut app, task);
+    }
+
+    assert!(matches!(
+        app.take_finished_edit(first),
+        Some(CommandOutcome::Answered(_))
+    ));
+    let why = refusal(&app.take_finished_edit(second).expect("answered"));
+    assert!(why.contains("project is not open"), "{why}");
+    assert_eq!(footprints_in(&file), 1, "the first save is the file");
+    assert!(app.document_state.project_writes.is_empty());
+    assert!(!app.document_state.reuse_blocks.is_writing(&file));
+    assert!(app.agent.block_saves.is_empty(), "no caller waits");
+}
+
+/// A project folder the store refused to bind takes no block: the command is
+/// refused, not answered with a file nobody wrote.
+#[test]
+fn a_save_in_a_folder_that_is_not_bound_is_refused() {
+    use crate::app::core::ports::admission::{BindCompletion, BindHolder};
+    use signex_io::{BindOutcome, BindRefusal};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let board = dir.path().join("board.snxpcb");
+    app.open_pcb_tab(board.clone(), "board".into(), self::board());
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the native set has every required port");
+    let project = app.document_state.projects[0].id;
+    let refused = BindCompletion::for_tests(
+        BindHolder::Project(project),
+        crate::app::root_binding::folder_key(dir.path()).expect("a key"),
+        BindOutcome::Refused(BindRefusal::NoStableIdentity),
+    );
+    let task = app.handle_root_bound(project, Ok(refused));
+    settle(&mut app, task);
+
+    let why = refusal(&save_as(&mut app, &board, "amp", "U1"));
+
+    assert!(
+        why.contains("amp.snxpcb") && why.contains("could not be written"),
+        "{why}"
+    );
+    assert!(!dir.path().join("reuse-blocks").exists());
+    assert!(app.document_state.project_writes.is_empty());
 }
 
 /// What `caught` holds about the block file `file` with `word` in it.
@@ -466,20 +564,8 @@ fn a_waiting_block_write_is_dropped_when_the_project_folder_moves() {
     std::fs::create_dir(&old).unwrap();
     let (mut app, board) = app_with_board(&old);
     right_click(&mut app);
-    let document = format!("document={}", board.display());
-    let save = |app: &mut Signex, ids: &str| {
-        let command = AppCommandId::new("save_board_reuse_block").unwrap();
-        let operands = [document.as_str(), "name=amp", ids];
-        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
-        let (outcome, task) = app.run_headless_command_in_test(&command, args);
-        assert!(
-            matches!(outcome, CommandOutcome::Answered(_)),
-            "{outcome:?}"
-        );
-        task
-    };
-    let first = save(&mut app, "ids=U1");
-    let second = save(&mut app, "ids=U1,R1");
+    let (_, first) = started_save(&mut app, &board, "U1");
+    let (ticket, second) = started_save(&mut app, &board, "U1,R1");
     let file = old.join("reuse-blocks").join("amp.snxpcb");
     assert_eq!(
         app.document_state.project_writes,
@@ -515,6 +601,9 @@ fn a_waiting_block_write_is_dropped_when_the_project_folder_moves() {
         1,
         "the second save says it was not written"
     );
+    let dropped = app.take_finished_edit(ticket).expect("answered");
+    let why = refusal(&dropped);
+    assert!(why.contains("could not be written"), "{why}");
     assert!(app.document_state.project_writes.is_empty());
     assert!(!app.document_state.reuse_blocks.is_writing(&file));
 }
@@ -570,6 +659,233 @@ fn a_failed_block_folder_read_is_retried_on_the_next_menu_open() {
 
     let blocks = &app.document_state.reuse_blocks;
     assert_eq!(blocks.read_failure(dir.path()), None);
+}
+
+/// The block file `name`, holding text Signex cannot read: a merge conflict.
+fn unreadable_block(dir: &Path, name: &str) -> (PathBuf, Vec<u8>) {
+    let file = dir.join("reuse-blocks").join(format!("{name}.snxpcb"));
+    let kept = b"<<<<<<< HEAD\nthe only copy of this block\n".to_vec();
+    std::fs::create_dir(file.parent().expect("the block folder")).unwrap();
+    std::fs::write(&file, &kept).unwrap();
+    (file, kept)
+}
+
+/// A block file that could not be read is not overwritten by a menu save of
+/// the same name.
+#[test]
+fn a_menu_save_keeps_a_block_file_that_could_not_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let (file, kept) = unreadable_block(dir.path(), "R1-U1");
+    let revision = board_revision(&app, &board);
+    let caught = crate::test_scope::OwnLines::begin();
+
+    save_channel_a(&mut app);
+
+    assert!(
+        std::fs::read(&file).unwrap() == kept,
+        "the unread block file was overwritten"
+    );
+    assert_eq!(said_about(&caught, &file, "is not replaced"), 1);
+    assert_eq!(board_revision(&app, &board), revision, "no board step");
+    assert!(
+        app.reuse_block_names_in_window(None).is_empty(),
+        "nothing is kept to place"
+    );
+}
+
+fn board_revision(app: &Signex, board: &Path) -> u64 {
+    let engine = app.document_state.board_engine(board);
+    engine.expect("the board is open").revision()
+}
+
+/// The command `save_board_reuse_block` of `ids` as `name`.
+fn save_args(board: &Path, name: &str, ids: &str) -> (AppCommandId, CommandArgs) {
+    let command = AppCommandId::new("save_board_reuse_block").unwrap();
+    let operands = [
+        format!("document={}", board.display()),
+        format!("name={name}"),
+        format!("ids={ids}"),
+    ];
+    let operands = operands.each_ref().map(String::as_str);
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    (command, args)
+}
+
+/// What a headless `save_board_reuse_block` of `ids` as `name` answers, its
+/// file written or not by then.
+fn save_as(app: &mut Signex, board: &Path, name: &str, ids: &str) -> CommandOutcome {
+    let (command, args) = save_args(board, name, ids);
+    app.run_headless_command_in_test(&command, args).0
+}
+
+fn refusal(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// How many footprints the block file `file` holds.
+fn footprints_in(file: &Path) -> usize {
+    let text = std::fs::read_to_string(file).expect("the block file");
+    let read = signex_types::format::SnxPcb::parse(&text).expect("a block");
+    read.board.footprints.len()
+}
+
+/// The same for the command an agent or the CLI sends, in any case of the
+/// name; the refusal names the file, and another name is saved.
+#[test]
+fn a_command_save_keeps_a_block_file_that_could_not_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let (file, kept) = unreadable_block(dir.path(), "Amp");
+    let revision = board_revision(&app, &board);
+
+    for name in ["Amp", "amp"] {
+        let why = refusal(&save_as(&mut app, &board, name, "U1"));
+        assert!(
+            why.contains(&file.display().to_string()) && why.contains("could not be read"),
+            "{why}"
+        );
+        assert!(
+            why.contains("not a board file this Signex can read"),
+            "the cause, not the reader's text: {why}"
+        );
+    }
+
+    assert!(
+        std::fs::read(&file).unwrap() == kept,
+        "the unread block file was overwritten"
+    );
+    assert_eq!(board_revision(&app, &board), revision, "no board step");
+    let saved = save_as(&mut app, &board, "filter", "U1");
+    assert!(matches!(saved, CommandOutcome::Answered(_)), "{saved:?}");
+    assert_eq!(footprints_in(&file.with_file_name("filter.snxpcb")), 1);
+}
+
+/// What a headless Place of the block `name` on U2 answers.
+fn place_as(app: &mut Signex, board: &Path, name: &str) -> CommandOutcome {
+    let document = format!("document={}", board.display());
+    let name = format!("name={name}");
+    headless(
+        app,
+        "place_board_reuse_block",
+        &[&document, &name, "designator=U2"],
+    )
+}
+
+/// A block whose file could not be read is not called missing: Place names
+/// the file and why, to a command and to the person. Once it is repaired the
+/// next command places it. A name no file has is missing.
+#[test]
+fn a_place_of_a_block_whose_file_could_not_be_read_names_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let (file, _) = unreadable_block(dir.path(), "amp");
+    let revision = board_revision(&app, &board);
+
+    let why = refusal(&place_as(&mut app, &board, "amp"));
+
+    assert!(
+        why.contains(&file.display().to_string())
+            && why.contains("not a board file this Signex can read")
+            && why.contains("cannot be placed"),
+        "{why}"
+    );
+    assert!(!why.contains("no reuse block named"), "{why}");
+    let other = refusal(&place_as(&mut app, &board, "filter"));
+    assert!(other.contains("no reuse block named filter"), "{other}");
+    save_as(&mut app, &board, "good", "U1,R1");
+    let caught = crate::test_scope::OwnLines::begin();
+    place_on_u2(&mut app, "amp");
+    assert_eq!(said_about(&caught, &file, "cannot be placed"), 1);
+    assert_eq!(board_revision(&app, &board), revision, "no board step");
+
+    std::fs::copy(file.with_file_name("good.snxpcb"), &file).unwrap();
+    let placed = place_as(&mut app, &board, "amp");
+    assert!(matches!(placed, CommandOutcome::Answered(_)), "{placed:?}");
+    assert_eq!(at(&app, &board, R2), (54.0, 50.0), "placed around U2");
+}
+
+/// A block folder that cannot be listed refuses a Place as it does a save:
+/// with the folder, not the reader's text.
+#[test]
+fn a_place_while_the_block_folder_cannot_be_listed_names_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let not_a_folder = dir.path().join("reuse-blocks");
+    std::fs::write(&not_a_folder, b"x").unwrap();
+
+    let why = refusal(&place_as(&mut app, &board, "amp"));
+
+    let folder = format!("the folder {} could not be listed", not_a_folder.display());
+    assert!(why.contains(&folder), "{why}");
+}
+
+/// Once the file is repaired, a save of its name replaces it again.
+#[test]
+fn a_repaired_block_file_is_replaced_by_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let (file, _) = unreadable_block(dir.path(), "amp");
+    refusal(&save_as(&mut app, &board, "amp", "U1"));
+    let repaired = signex_types::format::SnxPcb::new(self::board());
+    std::fs::write(&file, repaired.write_string().expect("encode")).unwrap();
+
+    let saved = save_as(&mut app, &board, "amp", "U1");
+
+    assert!(matches!(saved, CommandOutcome::Answered(_)), "{saved:?}");
+    assert_eq!(footprints_in(&file), 1);
+}
+
+/// A block read or saved before whose file turned unreadable since: the
+/// write finds it and leaves it alone, and the next save is refused.
+#[test]
+fn a_block_file_that_became_unreadable_after_the_read_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    save_as(&mut app, &board, "amp", "U1");
+    save_as(&mut app, &board, "amp", "U1,R1");
+    let file = dir.path().join("reuse-blocks").join("amp.snxpcb");
+    assert_eq!(footprints_in(&file), 2, "a known block is replaced");
+    std::fs::write(&file, b"<<<<<<< HEAD\n").unwrap();
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let why = refusal(&save_as(&mut app, &board, "amp", "U1"));
+
+    assert!(
+        why.contains("is not replaced") && why.contains("It can be placed until"),
+        "{why}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"<<<<<<< HEAD\n");
+    assert_eq!(said_about(&caught, &file, "is not replaced"), 1);
+    let why = refusal(&save_as(&mut app, &board, "amp", "U1"));
+    assert!(why.contains("could not be read"), "{why}");
+}
+
+/// A block file that appeared after the blocks were read is not replaced by
+/// the save that did not know it; the next save, which read it, does.
+#[test]
+fn a_block_file_that_appeared_after_the_read_is_replaced_only_by_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    right_click(&mut app);
+    let folder = dir.path().join("reuse-blocks");
+    let file = folder.join("amp.snxpcb");
+    let theirs = signex_types::format::SnxPcb::new(self::board());
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(&file, theirs.write_string().expect("encode")).unwrap();
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let why = refusal(&save_as(&mut app, &board, "amp", "U1"));
+
+    assert!(why.contains("appeared since"), "{why}");
+    assert_eq!(footprints_in(&file), 4, "their block is kept");
+    assert_eq!(said_about(&caught, &file, "appeared since"), 1);
+    let saved = save_as(&mut app, &board, "amp", "U1");
+    assert!(matches!(saved, CommandOutcome::Answered(_)), "{saved:?}");
+    assert_eq!(footprints_in(&file), 1);
 }
 
 /// The menu save of channel A writes the block file the operand handler
@@ -755,6 +1071,100 @@ fn an_agent_places_a_block_around_the_component_its_uuid_names() {
     assert_eq!(at(&app, &board, R2), (54.0, 50.0));
 }
 
+fn place_from_operands(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
+    let command = AppCommandId::new("place_board_reuse_block").unwrap();
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    app.run_operands(&command, &args).0
+}
+
+/// A place from operands answers the whole placement, is said once and is
+/// one undo step.
+#[test]
+fn a_place_from_operands_answers_the_placement_as_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    save_channel_a(&mut app);
+    let document = format!("document={}", board.display());
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let outcome = place_from_operands(&mut app, &[&document, "name= R1-U1 ", "designator=U2"]);
+
+    assert_eq!(
+        outcome,
+        CommandOutcome::Answered(serde_json::json!({
+            "name": "R1-U1",
+            "anchor": "U2",
+            "footprints": [["U1", "U2"], ["R1", "R2"]],
+            "tracks": 1,
+            "vias": 1,
+            "document": board.display().to_string(),
+        }))
+    );
+    let said = "Reuse block R1-U1 placed on the channel of U2: 2 footprints, 1 tracks, 1 vias";
+    assert_eq!(caught.count(said), 1, "{:?}", caught.messages());
+    assert!(app.step_board_history(&board, true));
+    assert_eq!(at(&app, &board, R2), (70.0, 70.0), "one Undo takes it back");
+    assert!(!app.step_board_history(&board, true));
+}
+
+/// The component is looked up before the block, and each refusal is answered
+/// as it is.
+#[test]
+fn a_refused_place_from_operands_says_why_and_places_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    for (operands, why) in [
+        (
+            ["name=none", "designator=U2"],
+            "the project has no reuse block named none",
+        ),
+        (
+            ["name=none", "designator=U9"],
+            "no component on the board is named U9",
+        ),
+    ] {
+        let mut texts = vec![document.as_str()];
+        texts.extend(operands);
+        let outcome = headless(&mut app, "place_board_reuse_block", &texts);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{operands:?}: {outcome:?}");
+        };
+        assert_eq!(reason.render_en_us(), why);
+    }
+    assert_eq!(at(&app, &board, R2), (70.0, 70.0));
+}
+
+/// A place refused because the block folder could not be read reads it again
+/// on the next place, as a save does; one refused for its component first
+/// does not.
+#[test]
+fn a_failed_block_folder_read_is_retried_on_the_next_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let folder = dir.path().join("reuse-blocks");
+    std::fs::write(&folder, b"x").unwrap();
+    let place = |app: &mut Signex, part: &str| {
+        let operands = [document.as_str(), "name=amp", part];
+        match headless(app, "place_board_reuse_block", &operands) {
+            CommandOutcome::Disabled { reason } => reason.render_en_us(),
+            other => panic!("not refused: {other:?}"),
+        }
+    };
+
+    let no_part = place(&mut app, "designator=U9");
+    assert_eq!(no_part, "no component on the board is named U9");
+    std::fs::remove_file(&folder).unwrap();
+    let unread = place(&mut app, "designator=U2");
+    assert!(
+        unread.starts_with("the project's reuse blocks could not be read: "),
+        "the failed read is met first: {unread}"
+    );
+    let read_again = place(&mut app, "designator=U2");
+    assert_eq!(read_again, "the project has no reuse block named amp");
+}
+
 /// The menu's Place row sent with U2 selected, its task settled.
 fn place_on_u2(app: &mut Signex, name: &str) -> Vec<String> {
     click(app, 49.0, 50.0, ClickMode::Replace);
@@ -782,7 +1192,7 @@ fn a_menu_place_before_the_blocks_are_read_is_refused_without_reading_them() {
 
     assert!(
         said.iter()
-            .any(|m| m.contains("the project has no reuse block named R1-U1")),
+            .any(|m| m.contains("the project's reuse blocks are not read yet; right-click")),
         "{said:?}"
     );
     assert!(app.document_state.reuse_blocks.needs_read(dir.path()));

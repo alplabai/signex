@@ -246,6 +246,14 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[ActiveDocument],
     ),
+    (
+        &[
+            "annotate_schematic_quietly",
+            "force_annotate_all_schematics",
+        ],
+        HeadlessWithoutOperands,
+        &[ActiveDocument],
+    ),
     // Show acts on the board in view only (`drc_results_board`,
     // handlers/pcb_drc_results.rs) and centres that window's camera
     // (`center_on_world` reads the canvas `viewport`). Filter reads the named
@@ -783,7 +791,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["toggle_part_fit"], Bridge, &[ActiveDocument, Selection]),
     (&["clear_all_net_colors"], ActiveBar, &[ActiveDocument]),
     (&["clear_net_color", "color_net"], ActiveBar, &[Selection]),
-    // #2585: without `net` it widens the selected pair tracks.
+    // #2585: `window_values` fills `ids` in from the selection when neither
+    // `net` nor `ids` is given.
     (&["set_diff_pair_width"], Operand, &[Selection]),
     (
         &[

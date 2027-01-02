@@ -1,44 +1,17 @@
 //! Presets in the app (#2398): a generic manufacturing tier merges its
 //! minimums into the rules; a rule profile (`.snxrules`, from the profile
-//! library) replaces them, as "Update from profile" does. Either is shown
-//! as a diff (added, changed and removed rules) before it is applied as
-//! one undo step. Behaviour: `docs/DRC_RULES.md`, "Presets".
+//! library the window holds) replaces them. What one changes and whether it
+//! may be applied is the core's (`state/commands/rule_presets.rs`); here are
+//! the library it is told, what the cards show, and the tier a new board or
+//! the project setup starts from. Behaviour: `docs/DRC_RULES.md`, "Presets".
 
-use serde_json::{Value, json};
-use signex_drc::{DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
-use signex_drc_dsl::table::presets::{
-    RowChange, RowChangeKind, diff_rows, tier_from_id, tier_id, tier_in_force, with_tier,
-};
-use signex_types::project::{
-    DrcRuleSet, FabTemplate, ProjectData, ProjectRules, RuleProfile, SetupProfile,
-};
+use signex_drc_dsl::table::presets::{RowChange, tier_in_force, with_tier};
+use signex_types::project::{FabTemplate, ProjectData, ProjectRules, RuleProfile, SetupProfile};
 
-use super::commands::{Ran, answered, refused, text};
-use super::{PresetPreview, edit_refusal};
+use super::commands::run_rules_plan;
+use super::{PresetPreview, edit_refusal, rule_refusal};
 use crate::app::Signex;
-use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
-
-/// Why a profile preset cannot be read yet: the library is read off the
-/// update loop.
-pub(crate) const PROFILES_NOT_READ: &str =
-    "the rule profiles are not read yet; they are being read, ask again";
-
-/// A preset named by id.
-enum Preset {
-    Tier(FabTemplate),
-    Profile(Box<RuleProfile>),
-}
-
-/// The id a tier is picked by.
-pub(crate) fn tier_preset(tier: FabTemplate) -> String {
-    format!("tier:{}", tier_id(tier))
-}
-
-/// The id a profile is picked by.
-pub(crate) fn profile_preset(name: &str) -> String {
-    format!("profile:{name}")
-}
 
 /// The minimums a tier card shows, in mm, read from the canonical tier
 /// table (`FabTemplate::capabilities`).
@@ -111,13 +84,12 @@ impl Signex {
         preset_profiles(self)
     }
 
-    /// `preset`: `tier:<id>` or `profile:<name>`; a bare tier id or
-    /// profile name works too.
-    fn find_preset(&self, preset: &str) -> Result<Preset, String> {
-        find_preset(self, preset)
+    /// [`Self::preset_profiles`] as the core is told them with a call.
+    pub(crate) fn told_rule_profiles(&self) -> Option<Vec<RuleProfile>> {
+        told_rule_profiles(self)
     }
 
-    /// What applying `preset` to `id`'s rules changes.
+    /// What applying `preset` to `id`'s rules changes, for the tab.
     pub(crate) fn preset_preview(
         &self,
         id: ProjectId,
@@ -145,12 +117,8 @@ impl Signex {
         seed_tier_rules(self, id, tier)
     }
 
-    /// Apply `preview` as one undo step, unless the rules moved since it
-    /// was computed. A tier, or a fab profile naming a router tool or a min
-    /// slot, also sets the project's router tool diameter or min slot in
-    /// the same step (mockup row 179d), so an undo restores them; a profile
-    /// naming none leaves each as it is. Refused while typed rules text
-    /// waits (`text_waits`).
+    /// Apply `preview` as one undo step, as `DocumentState::plan_preset`
+    /// plans it: the tab's Apply. `text_waits`: typed rules text waits.
     pub(crate) fn apply_preset(
         &mut self,
         id: ProjectId,
@@ -158,12 +126,6 @@ impl Signex {
         text_waits: bool,
     ) -> Result<(), String> {
         apply_preset(self, id, preview, text_waits)
-    }
-
-    /// `rules_preset_diff`: what applying `preset` changes. A profile
-    /// preset before the library was read is refused while it is read.
-    pub(crate) fn rules_preset_diff(&mut self, args: &CommandArgs) -> Ran {
-        rules_preset_diff(self, args)
     }
 }
 
@@ -192,66 +154,16 @@ fn preset_profiles(app: &Signex) -> Option<Vec<&RuleProfile>> {
     })
 }
 
-fn find_preset(app: &Signex, preset: &str) -> Result<Preset, String> {
-    let preset = preset.trim();
-    let (tier, profile) = match preset.split_once(':') {
-        Some(("tier", id)) => (Some(id), None),
-        Some(("profile", name)) => (None, Some(name)),
-        _ => (Some(preset), Some(preset)),
-    };
-    if let Some(tier) = tier.and_then(tier_from_id) {
-        return Ok(Preset::Tier(tier));
-    }
-    let Some(name) = profile else {
-        return Err(unknown(preset));
-    };
-    let profiles = app.preset_profiles().ok_or(PROFILES_NOT_READ)?;
-    profiles
-        .into_iter()
-        .find(|p| p.name == name)
-        .cloned()
-        .map(|p| Preset::Profile(Box::new(p)))
-        .ok_or_else(|| unknown(preset))
+fn told_rule_profiles(app: &Signex) -> Option<Vec<RuleProfile>> {
+    let profiles = app.preset_profiles()?;
+    Some(profiles.into_iter().cloned().collect())
 }
 
 fn preset_preview(app: &Signex, id: ProjectId, preset: &str) -> Result<PresetPreview, String> {
-    let base = app
-        .rules_drc_of(id)
-        .ok_or("the project is no longer open")?;
-    let current = base.dsl.clone().unwrap_or_default();
-    let (key, label, result, other, fab) = match app.find_preset(preset)? {
-        Preset::Tier(tier) => {
-            let result = with_tier(&base, tier).map_err(|e| edit_refusal(&e))?;
-            let id = tier_id(tier).to_string();
-            (tier_preset(tier), id, result, Vec::new(), Some(tier.info()))
-        }
-        Preset::Profile(profile) => {
-            let other: Vec<String> = diff_drc_against_profile(&base, &profile.drc)
-                .iter()
-                .filter(|c| c.section != DrcRuleSection::RuleText)
-                .map(|c| c.describe())
-                .collect();
-            let result = adopt_profile_drc(&base, &profile.drc);
-            let fab = profile.fab.clone();
-            (
-                profile_preset(&profile.name),
-                profile.name,
-                result,
-                other,
-                fab,
-            )
-        }
-    };
-    let changes = diff_rows(&current, result.dsl.as_deref().unwrap_or_default());
-    Ok(PresetPreview {
-        preset: key,
-        label,
-        changes,
-        other,
-        fab,
-        base,
-        result,
-    })
+    let profiles = app.told_rule_profiles();
+    (app.document_state)
+        .preset_preview(id, preset, profiles.as_deref())
+        .map_err(rule_refusal)
 }
 
 fn rules_with_tier(app: &Signex, id: ProjectId, tier: FabTemplate) -> Result<ProjectRules, String> {
@@ -295,85 +207,8 @@ fn apply_preset(
     preview: &PresetPreview,
     text_waits: bool,
 ) -> Result<(), String> {
-    (app.document_state).preset_may_apply(id, &preview.base, text_waits)?;
-    let result: DrcRuleSet = preview.result.clone();
-    let fab = preview.fab.as_ref();
-    let router = fab.and_then(|fab| fab.router_tool_diameter);
-    let min_slot = fab.and_then(|fab| fab.min_slot);
-    app.commit_fab_section(id, |drc| *drc = result, router, min_slot)
-}
-
-fn rules_preset_diff(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match app.rules_project_named(args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let Some(preset) = text(args, "preset") else {
-        return refused("needs the operand `preset`");
-    };
-    match app.preset_preview(id, preset) {
-        Ok(preview) => answered(preview_json(&preview)),
-        // The library is read now; the answer is to ask again.
-        Err(reason) if reason == PROFILES_NOT_READ => {
-            (refused(reason).0, Signex::list_profiles_task())
-        }
-        Err(reason) => refused(reason),
-    }
-}
-
-fn unknown(preset: &str) -> String {
-    let tiers: Vec<String> = FabTemplate::ALL.into_iter().map(tier_preset).collect();
-    format!(
-        "no preset is called '{preset}' ({} or profile:<name>)",
-        tiers.join(", ")
-    )
-}
-
-fn change_json(change: &RowChange) -> Value {
-    json!({
-        "rule": change.name,
-        "change": change.kind.as_str(),
-        "from": change.from,
-        "to": change.to,
-    })
-}
-
-/// A preview as `rules_preset_diff` and `rules_preset_apply` answer it.
-pub(crate) fn preview_json(preview: &PresetPreview) -> Value {
-    let count = |kind: RowChangeKind| preview.changes.iter().filter(|c| c.kind == kind).count();
-    json!({
-        "preset": preview.preset,
-        "label": preview.label,
-        "mode": if preview.preset.starts_with("tier:") { "merge" } else { "replace" },
-        "added": count(RowChangeKind::Added),
-        "changed": count(RowChangeKind::Changed),
-        "removed": count(RowChangeKind::Removed),
-        "changes": preview.changes.iter().map(change_json).collect::<Vec<_>>(),
-        "other": preview.other,
-        "fab": preview.fab,
-    })
-}
-
-/// `rules_preset_apply {document, preset}`: the diff `rules_preset_diff`
-/// shows, applied as one undo step.
-pub(crate) fn rules_preset_apply(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match app.rules_project_named(args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let Some(preset) = text(args, "preset") else {
-        return refused("needs the operand `preset`");
-    };
-    let preview = match app.preset_preview(id, preset) {
-        Ok(preview) => preview,
-        Err(reason) if reason == PROFILES_NOT_READ => {
-            return (refused(reason).0, Signex::list_profiles_task());
-        }
-        Err(reason) => return refused(reason),
-    };
-    // No command is asked about typed rules text.
-    match app.apply_preset(id, &preview, false) {
-        Ok(()) => answered(preview_json(&preview)),
-        Err(reason) => refused(reason),
-    }
+    let plan = (app.document_state)
+        .plan_preset(id, preview, text_waits)
+        .map_err(rule_refusal)?;
+    run_rules_plan(app, plan).map(drop)
 }

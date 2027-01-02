@@ -10,12 +10,11 @@
 
 pub(super) mod bom;
 mod bom_job;
-mod rails;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use signex_req::{Board, Facts, Needs};
+use signex_req::{Board, Facts, Needs, UnreadBoard};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 
@@ -24,6 +23,7 @@ use crate::app::Signex;
 use crate::app::core::board_faces::DiskBoardFaces;
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::state::LoadedProject;
+use crate::app::state::reads::BoardUnread;
 use crate::library::state::LibraryState;
 
 /// The id a report names its check by.
@@ -157,7 +157,25 @@ impl Signex {
                     path,
                     board: Box::new(board),
                 },
-                Some((path, Err(why))) => Board::Unreadable { path, why },
+                Some((path, Err(unread))) => {
+                    let reason = unread.reason.as_str();
+                    // What is said of it here names the board already.
+                    let told = ["could not be read", "is not read"]
+                        .iter()
+                        .find_map(|said| unread.told.strip_prefix(&format!("{path} {said}: ")));
+                    let told = told.unwrap_or(&unread.told).to_string();
+                    // A check writes nothing to Messages.
+                    crate::diagnostics::log_outside_messages(format!(
+                        "{path} was not read ({reason}): {told}"
+                    ));
+                    Board::Unreadable(UnreadBoard {
+                        path,
+                        reason: reason.to_string(),
+                        words: unread.reason.in_words(),
+                        // A person's run is not confined; only it gets the text.
+                        told: (!confined).then_some(told),
+                    })
+                }
             };
             let report = signex_req::check_report(&facts);
             (report, signex_req::board_extent_mm(&facts.board))
@@ -190,7 +208,7 @@ fn read_project_board(
     open: Option<PcbBoard>,
     confine: Option<&Path>,
     faces: &DiskBoardFaces,
-) -> (String, Result<PcbBoard, String>) {
+) -> (String, Result<PcbBoard, BoardUnread>) {
     let read = open.is_none();
     let mut board = match open {
         Some(board) => Ok(board),

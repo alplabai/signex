@@ -4,6 +4,8 @@ use super::super::super::*;
 
 mod add;
 pub(crate) mod add_io;
+mod add_settled;
+pub(crate) use add_settled::add_schematic;
 #[cfg(test)]
 mod add_library_tests;
 #[cfg(test)]
@@ -68,6 +70,8 @@ mod rename_apply;
 mod rename_library;
 #[cfg(all(test, unix))]
 mod rename_library_link_tests;
+mod rename_settled;
+pub(crate) use rename_settled::submit_rename;
 mod rename_start;
 mod save_all;
 #[cfg(test)]
@@ -505,27 +509,33 @@ fn handle_project_tree_action(
 /// open, or the project lists its file, so an open that is refused says why.
 fn row_takes_open(app: &Signex, path: &[usize]) -> bool {
     let tree = app.document_view.panel_ctx.project_tree.as_slice();
-    signex_widgets::tree_view::get_node(tree, path)
-        .is_some_and(|node| tree_row_opens(node) || is_listed_document(app, path, &node.key))
+    signex_widgets::tree_view::get_node(tree, path).is_some_and(|node| {
+        tree_row_opens(node) || listed_name_rule(app, path, &node.key).is_some()
+    })
 }
 
-/// Whether the row at `path`, keyed `key`, stands for a file the project
-/// lists as a sheet or as its board, whatever its extension.
-fn is_listed_document(app: &Signex, path: &[usize], key: &str) -> bool {
+/// Whether a file may be read, by its name; the error is the reason.
+type NameRule = fn(&std::path::Path) -> Result<(), String>;
+
+/// The rule for the file of the row at `path`, keyed `key`, when the project
+/// lists it as a sheet or as its board. `None` for a file it does not list.
+fn listed_name_rule(app: &Signex, path: &[usize], key: &str) -> Option<NameRule> {
+    use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
     if app
         .sheet_info_at(path)
         .is_some_and(|sheet| sheet.in_project_list)
     {
-        return true;
+        return Some(may_read_as_sheet);
     }
     // The board's row is under Source Documents, beside the sheets.
     let &[project, branch, _] = path else {
-        return false;
+        return None;
     };
     let panel = &app.document_view.panel_ctx;
-    signex_widgets::tree_view::get_node(&panel.project_tree, &[project, branch])
+    let is_board = signex_widgets::tree_view::get_node(&panel.project_tree, &[project, branch])
         .is_some_and(|branch| branch.label == "Source Documents")
-        && (panel.projects.get(project)).is_some_and(|p| p.pcb_file.as_deref() == Some(key))
+        && (panel.projects.get(project)).is_some_and(|p| p.pcb_file.as_deref() == Some(key));
+    is_board.then_some(may_read_as_board as NameRule)
 }
 
 /// Whether a row names a document the tree can open.

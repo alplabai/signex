@@ -128,6 +128,148 @@ fn a_project_without_requirements_answers_with_an_empty_report_that_says_so() {
     assert_eq!(value["rule_set"]["source"], "project");
 }
 
+/// U1 supplies 1 A to +3V3, U2 draws 0.25 A, on the closed child sheet.
+fn write_child_with_a_rail(dir: &tempfile::TempDir) {
+    let mut sheet = child();
+    for (reference, key, value) in [
+        ("U1", "Rail Supply +3V3", "1A"),
+        ("U2", "Rail Load +3V3", "0.25"),
+    ] {
+        let mut part = part(reference, reference, None);
+        part.fields.insert(key.to_string(), value.to_string());
+        sheet.symbols.push(part);
+    }
+    let text = SnxSchematic::new(sheet).write_string().expect("encode");
+    std::fs::write(dir.path().join("child.snxsch"), text).expect("write sheet");
+}
+
+/// The same rail passes with its board read. With a board that is there and
+/// does not parse it is not checked, by the word `query_rail_budget` gives.
+#[test]
+fn a_rail_budget_is_not_passed_while_the_board_was_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let project = project_path(&app);
+    write_child_with_a_rail(&dir);
+    let board = list_board(&mut app, &dir, 50.0, 50.0);
+    let rail = signex_types::project::RailEdit {
+        voltage: Some("3.3".into()),
+        ..Default::default()
+    };
+    let data = &mut app.document_state.projects[0].data;
+    data.set_rail("+3V3", &rail).expect("a rail");
+    set_requirements(
+        &mut app,
+        json!([{"id": "rail", "kind": "rail_budget", "net": "+3V3"}]),
+    );
+
+    let read = report(&mut app, &project, &[]);
+    std::fs::write(&board, "not a board").expect("corrupt the board");
+    let unread = report(&mut app, &project, &[]);
+
+    assert_eq!(read["passed"], json!(["req::rail"]), "{read}");
+    assert!(unread.get("passed").is_none(), "{unread}");
+    let verdict = &unread["verdicts"][0];
+    assert_eq!(verdict["status"], "not_checked", "{verdict}");
+    let evidence = &verdict["evidence"][0]["evidence"];
+    assert_eq!(evidence["reason"], "not_a_board", "{verdict}");
+    assert_eq!(evidence["board"], board.display().to_string());
+    let said = messages(&unread);
+    assert!(
+        said[0].contains("board.snxpcb was not read (not_a_board)"),
+        "{said:?}"
+    );
+}
+
+/// The report over an unread board listed at `listed`, for a command client
+/// when `confined`, else for a person.
+fn over_an_unread_board(listed: &str, confined: bool) -> Value {
+    let root = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(root.path()).unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_a_rail(&dir);
+    std::fs::write(dir.path().join(listed), DAMAGED).expect("a damaged board");
+    let rail = signex_types::project::RailEdit {
+        voltage: Some("3.3".into()),
+        ..Default::default()
+    };
+    let data = &mut app.document_state.projects[0].data;
+    data.pcb_file = Some(listed.into());
+    data.set_rail("+3V3", &rail).expect("a rail");
+    set_requirements(
+        &mut app,
+        json!([
+            {"id": "size", "kind": "board_size", "max_width_mm": 100, "max_height_mm": 80},
+            {"id": "layers", "kind": "layer_count", "max_layers": 4},
+            {"id": "usb", "kind": "net_class", "nets": "USB_*", "class": "USB"},
+            {"id": "drc", "kind": "drc_clean"},
+            {"id": "rail", "kind": "rail_budget", "net": "+3V3"},
+        ]),
+    );
+    let project = project_path(&app);
+    app.agent.serving = confined;
+    report(&mut app, &project, &[])
+}
+
+const DAMAGED: &str = "not a board";
+
+/// The `reason` and the message of the finding about the board, for each
+/// requirement over it.
+fn board_findings(report: &Value) -> Vec<(String, String)> {
+    let verdicts = report["verdicts"].as_array().expect("verdicts");
+    let about_board = |verdict: &Value| {
+        assert_eq!(verdict["status"], "not_checked", "{verdict}");
+        let missed = verdict["evidence"].as_array().expect("findings");
+        let missed = missed
+            .iter()
+            .find(|missed| missed["evidence"]["reason"].is_string());
+        let missed = missed.unwrap_or_else(|| panic!("no reason: {verdict}"));
+        let text = |value: &Value| value.as_str().expect("a text").to_string();
+        (
+            text(&missed["evidence"]["reason"]),
+            text(&missed["message"]),
+        )
+    };
+    verdicts.iter().map(about_board).collect()
+}
+
+/// Every requirement over the board gives the same word. Only a person gets
+/// the parser's text, in the message.
+#[test]
+fn every_requirement_over_an_unread_board_gives_the_word_and_a_person_the_text() {
+    // One line of it: JSON escapes the line breaks.
+    let parser = SnxPcb::parse(DAMAGED).expect_err("no board").to_string();
+    let parser = parser.lines().next().expect("a line");
+    for confined in [true, false] {
+        let value = over_an_unread_board(BOARD, confined);
+
+        let found = board_findings(&value);
+        assert_eq!(found.len(), 5, "{value}");
+        for (reason, message) in found {
+            assert_eq!(reason, "not_a_board", "{message}");
+            let said = "board.snxpcb was not read (not_a_board)";
+            assert!(message.contains(said), "{message}");
+            assert_eq!(message.contains(parser), !confined, "{message}");
+            assert_eq!(message.matches("board.snxpcb").count(), 1, "{message}");
+        }
+        assert_eq!(value.to_string().contains(parser), !confined, "{value}");
+    }
+}
+
+/// A board refused by its place keeps the cause beside the word.
+#[test]
+fn a_requirement_over_a_board_outside_the_folder_says_so_after_the_word() {
+    let value = over_an_unread_board("../board.snxpcb", true);
+
+    let found = board_findings(&value);
+    assert_eq!(found.len(), 5, "{value}");
+    for (reason, message) in found {
+        assert_eq!(reason, "refused", "{message}");
+        let said = "was not read (refused: outside the project folder)";
+        assert!(message.contains(said), "{message}");
+    }
+}
+
 #[test]
 fn board_size_reads_the_closed_board_and_files_the_finding_under_it() {
     let dir = tempfile::tempdir().unwrap();

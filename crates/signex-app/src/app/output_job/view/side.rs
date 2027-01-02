@@ -10,7 +10,8 @@ use signex_types::output_job::{JobProfile, OnErrors, OnWarnings, expand_naming};
 
 use super::{Frame, SP, kit};
 use crate::app::Message;
-use crate::app::output_job::tab::{JobTabMsg, PackagingSwitch};
+use crate::app::output_job::tab::JobTabMsg;
+use crate::app::state::commands::job_form::PackagingSwitch;
 
 pub(super) fn view<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let look = frame.look;

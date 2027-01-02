@@ -47,11 +47,10 @@ impl Signex {
         erc_section_facts(self, project)
     }
 
-    /// The Annotate undo of the project rooted at `root`: its own choice, else
-    /// this machine's Preferences value (#1692). A loose sheet follows
-    /// Preferences.
-    pub(crate) fn annotate_undo_of(&self, root: Option<&std::path::Path>) -> AnnotateUndo {
-        annotate_undo_of(self, root)
+    /// The Annotate undo of `project`: its own choice, else this machine's
+    /// Preferences value (#1692). A loose sheet follows Preferences.
+    pub(crate) fn annotate_undo_of(&self, project: Option<&LoadedProject>) -> AnnotateUndo {
+        annotate_undo_of(self, project)
     }
 
     /// The Annotate undo radio: one General step; `None` follows Preferences.
@@ -96,10 +95,8 @@ fn erc_section_facts(app: &Signex, project: &LoadedProject) -> ErcFacts {
     }
 }
 
-fn annotate_undo_of(app: &Signex, root: Option<&std::path::Path>) -> AnnotateUndo {
-    let own = root
-        .and_then(|root| app.document_state.document_project(root))
-        .and_then(|project| project.data.annotate_undo());
+fn annotate_undo_of(app: &Signex, project: Option<&LoadedProject>) -> AnnotateUndo {
+    let own = project.and_then(|project| project.data.annotate_undo());
     app.document_state.settings.effective_annotate_undo(own)
 }
 

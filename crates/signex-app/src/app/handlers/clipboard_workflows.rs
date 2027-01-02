@@ -260,6 +260,9 @@ fn paste_with_offset(app: &mut Signex, offset_x: f64, offset_y: f64) {
     let Some((payload, target, origin)) = app.prepared_paste() else {
         return;
     };
+    if !crate::app::handlers::paste::may_place(app, &payload, &target) {
+        return;
+    }
     let payload = app.paste_numbering(&target).apply(&payload);
     let at = signex_types::schematic::Point::new(origin.x + offset_x, origin.y + offset_y);
     match payload.place_commands(at, &mut app_ids()) {

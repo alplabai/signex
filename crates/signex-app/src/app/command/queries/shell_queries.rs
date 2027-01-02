@@ -4,7 +4,7 @@
 
 use iced::Task;
 
-use super::{answered, refused, settled};
+use super::{answered, refusal_outcome, refused, settled};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::notebook_measurements::query as notebook_query;
@@ -58,11 +58,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
         "query_cross_references",
         over(Sheets, lookup(Signex::query_cross_references)),
     ),
-    // The project's power tree, stitched off the UI thread (#1313).
-    (
-        "query_power_tree",
-        over(Sheets, lookup(Signex::query_power_tree)),
-    ),
     // The project's notebook files are read first (mockup row 198).
     (
         "list_annotations",
@@ -89,27 +84,12 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
         "board_status",
         over(SheetsAndBoards, lookup(Signex::board_status_query)),
     ),
-    // Waits for the board job when its counts are not kept yet.
-    (
-        "query_unrouted_connections",
-        lookup(Signex::query_unrouted_connections),
-    ),
-    // The project's rails against its parts, read off the UI thread.
-    (
-        "query_rail_budget",
-        over(SheetsAndBoards, lookup(Signex::query_rail_budget)),
-    ),
     // A sheet or a board drawn off the UI thread to a PNG (#3075).
     ("render_view", lookup(Signex::render_view)),
     // The Project tab's sections (#1689-#1693).
     ("project_settings", lookup(project_settings)),
-    // The Variant Manager's Compare variants and Open in BOM Studio (#2949).
-    ("compare_variants", over(Sheets, lookup(compare_variants))),
+    // The Variant Manager's Open in BOM Studio (#2949).
     ("variant_bom", over(SheetsAndBoards, lookup(variant_bom))),
-    // The Design Checklist tab (#1291).
-    ("project_checklist", lookup(project_checklist)),
-    // A profile preset may need the profile library read first.
-    ("rules_preset_diff", lookup(rules_preset_diff)),
     // #1116: answered once the scan of the folder lands.
     ("list_image_assets", over(Sheets, lookup(list_image_assets))),
     // #1283: answered once the project's and the library's folders are read.
@@ -132,8 +112,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
     ("search_parts", lookup(search_parts)),
     // #2944: the rows of an open library.
     ("query_library", lookup(query_library)),
-    // #3067: the applied undo steps since a revision and who made them.
-    ("query_provenance", lookup(query_provenance)),
     // #4147: whether a document is editable here, and what holds it.
     ("query_document_holders", lookup(query_document_holders)),
 ];
@@ -142,24 +120,11 @@ fn project_settings(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> R
     settled(app.project_settings(args))
 }
 
-fn compare_variants(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    settled(app.compare_variants(args))
-}
-
 fn variant_bom(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    settled(app.variant_bom(args))
-}
-
-fn project_checklist(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    let outcome = match app.project_checklist(args) {
-        Ok(value) => CommandOutcome::Answered(value),
-        Err(reason) => CommandOutcome::Disabled { reason },
-    };
-    (outcome, Task::none())
-}
-
-fn rules_preset_diff(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    app.rules_preset_diff(args)
+    match app.variant_bom(args) {
+        Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
+        Err(refusal) => (refusal_outcome(refusal), Task::none()),
+    }
 }
 
 fn list_image_assets(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
@@ -192,10 +157,6 @@ fn search_parts(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
 
 fn query_library(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
     answered(app, app.query_library(args))
-}
-
-fn query_provenance(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    answered(app, app.query_provenance(args))
 }
 
 fn query_document_holders(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {

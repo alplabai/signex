@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use signex_types::schematic::InstancePath;
 
 use super::super::*;
+use crate::app::core::call_context::ShownDesignators;
 
 impl Signex {
     /// Re-resolve the active canvas's designators, clearing its content cache
@@ -105,6 +106,12 @@ impl Signex {
         value: String,
     ) -> Result<Vec<signex_engine::Command>, String> {
         designator_edit_commands(self, symbol, value)
+    }
+
+    /// Whose designators the sheet at `path` shows, for an edit that sets
+    /// one there.
+    pub(crate) fn shown_designators(&self, path: &std::path::Path) -> ShownDesignators {
+        shown_designators(self, path)
     }
 
     /// Does another open project reach the sheet at `path`, or has some other
@@ -263,28 +270,34 @@ fn designator_edit_commands(
     symbol: uuid::Uuid,
     value: String,
 ) -> Result<Vec<signex_engine::Command>, String> {
-    let active = app.document_state.active_path.as_deref();
-    let placement = active.and_then(|path| app.shown_placement(path));
-    let known_single = active.is_some_and(|path| app.known_single_placement(path));
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(sheet) = app.document_state.active_path.as_deref() else {
         return Ok(Vec::new());
     };
-    if let Some(path) = active.filter(|_| placement.is_none())
-        && let Some(why) = app.designator_write_refusal(path)
-    {
-        crate::diagnostics::log_warning(format!("Designator edit refused: {why}."));
-        return Err(why.to_string());
+    let shown = app.shown_designators(sheet);
+    (app.document_state)
+        .designator_commands(sheet, symbol, &value, &shown)
+        .map_err(|why| {
+            log_designator_refusal(why);
+            why.to_string()
+        })
+}
+
+/// Say in Messages why a designator was not written.
+pub(crate) fn log_designator_refusal(why: &str) {
+    crate::diagnostics::log_warning(format!("Designator edit refused: {why}."));
+}
+
+fn shown_designators(app: &Signex, path: &std::path::Path) -> ShownDesignators {
+    let placement = app.shown_placement(path);
+    let write_refusal = match &placement {
+        Some(_) => None,
+        None => app.designator_write_refusal(path),
+    };
+    ShownDesignators {
+        known_single: app.known_single_placement(path),
+        placement,
+        write_refusal,
     }
-    // A `-` typed as the reference is shown is not stored (#1416).
-    let standard = active.and_then(|path| app.document_state.designator_standard_for(path));
-    let value = signex_types::designator::stored_reference(standard, &value).to_owned();
-    Ok(signex_engine::designator_commands(
-        engine.document(),
-        symbol,
-        placement.as_ref(),
-        known_single,
-        value,
-    ))
 }
 
 fn shared_with_another_open_project(app: &Signex, path: &std::path::Path) -> bool {

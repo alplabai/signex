@@ -100,7 +100,7 @@ impl DocumentState {
     }
 
     /// What the tracker compares of the document held at `path`.
-    fn held_state(&self, path: &Path) -> Option<HeldState> {
+    pub(super) fn held_state(&self, path: &Path) -> Option<HeldState> {
         tracked_kinds().find_map(|kind| kind.state(self, path))
     }
 

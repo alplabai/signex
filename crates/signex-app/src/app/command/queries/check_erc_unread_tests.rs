@@ -9,6 +9,7 @@ use signex_types::check::Severity;
 use crate::app::Signex;
 use crate::app::command::project_name_tests::project_app;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
 
 /// [`project_app`] with its closed child sheet overwritten by bytes that do
@@ -66,6 +67,35 @@ fn check_erc_is_incomplete_only_when_it_skips_a_child_sheet() {
     let (mut app, top, _child) = unreadable_child(&dir);
     let skipped = check_erc(&mut app, &top);
     assert_eq!(skipped["incomplete"], Value::Bool(true), "{skipped}");
+}
+
+/// A child sheet whose file has no sheet's name is left out, although its
+/// text is a sheet: the check says so, and Validate fails.
+#[test]
+fn a_child_sheet_without_a_sheets_name_makes_the_check_incomplete() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(project_app(&dir));
+    let top = dir.path().join("top.snxsch");
+    let child = dir.path().join("child.txt");
+    std::fs::rename(dir.path().join("child.snxsch"), &child).expect("rename the child");
+    let text = std::fs::read_to_string(&top).expect("read the top sheet");
+    let placing = text.replace("child.snxsch", "child.txt");
+    assert_ne!(placing, text, "the top sheet places the child");
+    std::fs::write(&top, placing).expect("write the top sheet");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    assert!(app.open_or_focus_sheet_path(top.clone()));
+
+    let report = check_erc(&mut app, &top);
+
+    assert_eq!(report["incomplete"], Value::Bool(true), "{report}");
+    let said = format!("{} is not read: its extension is .txt", child.display());
+    let warnings = report["warnings"].as_array().expect("warnings");
+    assert!(
+        (warnings.iter().filter_map(Value::as_str)).any(|warning| warning.contains(&said)),
+        "{report}"
+    );
+    let outcome = app.validate_job(&top, None, (0, 0)).run();
+    assert!(outcome.failing.contains(&"erc"), "{outcome:?}");
 }
 
 /// The check's warnings are errors of Validate: `erc` is failing however

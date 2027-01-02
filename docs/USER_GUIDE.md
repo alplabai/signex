@@ -196,7 +196,10 @@ committed until you turn it on in the Project tab's Version control section.
 **Rename** shows the file's name without its extension, which stays as it is.
 Renaming a sheet that sheet symbols of the same project place says so, and
 those symbols are pointed at the new name. A name another file of the folder
-already has is shown at once, and **Rename** waits for a different one.
+already has is shown at once, and **Rename** waits for a different one. Right
+after a branch switch the rename of a sheet, and **Save As** of a sheet beside
+itself, wait until the open sheets were read again. When that takes more than 30
+seconds they are refused with the reason and no file changes.
 
 To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
 
@@ -810,7 +813,10 @@ dialog then comes back with the new count; once nothing uses the symbol its
 button reads **Delete**. Cancelling the picker writes nothing. A picked symbol
 is pinned at its current version, here and for a Pick Symbol in the Library
 Browser. When the listed rows are in several libraries, pick a symbol from a
-library: one from outside every library cannot be copied into them.
+library: one from outside every library cannot be copied into them. While an
+open project with sheets is being read again after a branch switch, or when one
+changed after you pressed Delete, the symbol is not deleted and the dialog
+closes: Messages names the project. Press Delete again once it was read.
 
 **Typed values and the range filter.** A measurement such as a resistance or a
 capacitance is a number, an SI prefix and a unit: you type the number and pick
@@ -1158,7 +1164,10 @@ its designator unless the project already uses it; then it takes the next free
 number (a pasted `R2` becomes `R3`, the original stays `R2`), and the units of
 a multi-unit part stay together. An unannotated `R?` stays `R?`. The
 **Designators on paste** preference can instead keep every designator, reset
-them to `R?`, or always take the next free number. The
+them to `R?`, or always take the next free number. Right after a branch switch
+a copy that needs the numbers in use waits until the open sheets were read
+again; when that takes more than 30 seconds, nothing is placed and Messages
+says why. The
 copy carries the library symbols its parts use, so it can be pasted into another
 sheet; if that sheet already holds a different version of one of those symbols,
 Signex says so in the Messages panel and the pasted parts use the sheet's
@@ -1472,6 +1481,11 @@ annotate (section 5).
   changes without opening the dialog.
 - **Reset & Renumber** in the dialog, or **Force Annotate All Schematics**
   (`Shift+Alt+A`), renumbers everything from scratch.
+
+When a run went on without a sheet of the project (its file is missing, could
+not be read, or is outside the folder of the sheet that places it), a notice
+names the sheet and says why. New designators may then repeat the ones on that
+sheet: put the sheet right and check for duplicates before you update the board.
 
 By default a placed part takes its reference letters from the library symbol
 (`U?`, `R?`). A project can instead follow a designator standard: right-click

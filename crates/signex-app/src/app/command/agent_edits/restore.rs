@@ -123,7 +123,7 @@ fn moved_since(app: &Signex, key: &DocumentKey, seen: u64) -> Option<u64> {
         | DocumentKey::Row(_) => {
             let docs = &app.document_state;
             let changed = docs.history_changed_at(key).filter(|at| *at > seen);
-            app.newest_step_since(key, seen).max(changed)
+            app.document_state.newest_step_since(key, seen).max(changed)
         }
     }
 }

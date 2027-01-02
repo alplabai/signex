@@ -19,15 +19,15 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 
-const SHEET_A: u128 = 0xA;
-const SHEET_B: u128 = 0xB;
+pub(super) const SHEET_A: u128 = 0xA;
+pub(super) const SHEET_B: u128 = 0xB;
 
-fn id(n: u128) -> Uuid {
+pub(super) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
 /// A part with one 2 x 2 mm pad on `net`, on the sheet placed as `sheet`.
-fn part(n: u128, x: f64, y: f64, sheet: u128, net: u32) -> Value {
+pub(super) fn part(n: u128, x: f64, y: f64, sheet: u128, net: u32) -> Value {
     json!({
         "uuid": id(n), "reference": format!("R{n}"),
         "position": {"x": x, "y": y}, "layer": "TopCopper",
@@ -41,7 +41,7 @@ fn part(n: u128, x: f64, y: f64, sheet: u128, net: u32) -> Value {
 
 /// A 60 x 40 mm board: R1 and R2 on sheet A, R3 on sheet B below the board
 /// where Update PCB stages new parts. R1 and R3 share a net.
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     serde_json::from_value(json!({
         "uuid": id(1),
         "setup": {"grid_size": 0.5},
@@ -59,23 +59,25 @@ fn board() -> PcbBoard {
     .expect("the fixture board")
 }
 
-fn save(path: PathBuf, sheet: SchematicSheet) {
+pub(super) fn save(path: PathBuf, sheet: SchematicSheet) {
     signex_engine::Engine::new_with_path(sheet, Some(path))
         .expect("engine")
         .save()
         .expect("sheet saved");
 }
 
+/// The sheet symbol `n` placing `file`.
+pub(super) fn child(n: u128, file: &str) -> ChildSheet {
+    serde_json::from_value(json!({
+        "uuid": id(n), "name": file.trim_end_matches(".snxsch"), "filename": file,
+        "position": {"x": 0.0, "y": 0.0}, "size": [20.0, 10.0]
+    }))
+    .expect("a child sheet")
+}
+
 /// `main.snxsch` placing `dcdc.snxsch` as sheet A and `mcu.snxsch` as
 /// sheet B, written to `dir`.
-fn write_hierarchy(dir: &Path) {
-    let child = |n: u128, file: &str| -> ChildSheet {
-        serde_json::from_value(json!({
-            "uuid": id(n), "name": file.trim_end_matches(".snxsch"), "filename": file,
-            "position": {"x": 0.0, "y": 0.0}, "size": [20.0, 10.0]
-        }))
-        .expect("a child sheet")
-    };
+pub(super) fn write_hierarchy(dir: &Path) {
     save(
         dir.join("main.snxsch"),
         SchematicSheet {
@@ -93,18 +95,34 @@ fn write_hierarchy(dir: &Path) {
     }
 }
 
-fn app_with(dir: &Path) -> (Signex, PathBuf) {
-    let mut app = app_workspace(&dir.to_string_lossy(), &["main.snxsch"]);
+pub(super) fn app_with(dir: &Path) -> (Signex, PathBuf) {
+    app_listing(dir, &["main.snxsch"])
+}
+
+/// The board open in a project that lists the sheets `pages`, the first as
+/// its root.
+pub(super) fn app_listing(dir: &Path, pages: &[&str]) -> (Signex, PathBuf) {
+    app_holding(dir, pages, board())
+}
+
+/// [`app_listing`] with `board` in place of the fixture's.
+pub(super) fn app_holding(dir: &Path, pages: &[&str], board: PcbBoard) -> (Signex, PathBuf) {
+    let mut app = app_workspace(&dir.to_string_lossy(), pages);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
-    app.open_pcb_tab(path.clone(), "board".into(), board());
+    app.open_pcb_tab(path.clone(), "board".into(), board);
     (app, path)
 }
 
 /// The command from `operands`, with `document` naming the board, as a
 /// headless run of `signex-cli` runs it: its reads driven to the end.
-fn headless(app: &mut Signex, path: &Path, command: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn headless(
+    app: &mut Signex,
+    path: &Path,
+    command: &str,
+    operands: &[&str],
+) -> CommandOutcome {
     let id = AppCommandId::new(command).expect("a catalog id");
     let document = format!("document={}", path.display());
     let mut texts = vec![document.as_str()];
@@ -120,16 +138,16 @@ fn answered(outcome: CommandOutcome) -> Value {
     }
 }
 
-fn run_menu(app: &mut Signex, command: &str) {
+pub(super) fn run_menu(app: &mut Signex, command: &str) {
     let task = app.update(Message::Menu(MenuMessage::command(command)));
     settle(app, task);
 }
 
-fn live(app: &Signex, path: &Path) -> PcbBoard {
+pub(super) fn live(app: &Signex, path: &Path) -> PcbBoard {
     app.document_state.pcb_board(path).expect("board").clone()
 }
 
-fn undo_len(app: &Signex, path: &Path) -> usize {
+pub(super) fn undo_len(app: &Signex, path: &Path) -> usize {
     app.document_state
         .board_engine(path)
         .expect("engine")

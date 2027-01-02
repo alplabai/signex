@@ -2,15 +2,21 @@
 //!
 //! Policy: see docs/architecture/path-ops.md, "Re-prefix to standard".
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::{RenderTranslatable as _, Translatable};
 
 use super::super::super::*;
 use super::annotate_job::{PassKind, ReadStage, Refused, SheetsRead};
 use super::annotate_pass::AnnotatePass;
+use super::annotate_settled::{anchor_after_wait, sheets_read};
+use super::annotated_project::NumberedSheets;
 use super::reprefix::{LABEL, report_plan};
 use super::reprefix_confirm::ReprefixConfirm;
+use crate::app::agent::Origin;
+use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::project_sheets::ProjectSheetSet;
 use crate::library::reprefix_lookup::ReprefixLookup;
 
@@ -20,6 +26,37 @@ pub struct ReprefixSheets {
     lookup: Arc<ReprefixLookup>,
     stage: ReadStage,
     sheets: Result<SheetsRead, String>,
+    /// The state of the project the sheets were read in (#4445).
+    hold: ReadHold,
+}
+
+/// The read for the list of the confirm, on the project of `sheet`, the one
+/// in view when it was asked for.
+struct PlanRead {
+    generation: u64,
+    lookup: Arc<ReprefixLookup>,
+    sheet: PathBuf,
+}
+
+impl SettledWork for PlanRead {
+    fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
+        // A newer request replaced this one while it waited.
+        if self.generation != app.ui_state.reprefix_generation {
+            return Task::none();
+        }
+        read_plan_sheets(app, *self, hold)
+    }
+
+    fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {
+        if self.generation == app.ui_state.reprefix_generation {
+            app.refuse_run(LABEL, &why.render_en_us());
+        }
+        Task::none()
+    }
+
+    fn purpose(&self) -> Purpose {
+        Purpose::Change
+    }
 }
 
 impl Signex {
@@ -48,9 +85,9 @@ impl Signex {
     pub(super) fn apply_reprefix(
         &mut self,
         confirm: ReprefixConfirm,
-        set: ProjectSheetSet,
+        sheets: NumberedSheets,
     ) -> Task<Message> {
-        apply_reprefix(self, confirm, set)
+        apply_reprefix(self, confirm, sheets)
     }
 
     /// Accept a read for planning: still current, every sheet readable.
@@ -76,7 +113,27 @@ fn start_reprefix_plan_read(
     generation: u64,
     lookup: Arc<ReprefixLookup>,
 ) -> Task<Message> {
-    let Some((stage, plan)) = app.capture_sheet_read() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
+        crate::diagnostics::log_info(format!("{LABEL}: no sheet is open, nothing to do"));
+        return Task::none();
+    };
+    let read = sheets_read(&app.document_state, &sheet);
+    let work = PlanRead {
+        generation,
+        lookup,
+        sheet,
+    };
+    app.start_settled(read, Box::new(work))
+}
+
+fn read_plan_sheets(app: &Signex, read: PlanRead, hold: ReadHold) -> Task<Message> {
+    let PlanRead {
+        generation,
+        lookup,
+        sheet,
+    } = read;
+    let anchor = anchor_after_wait(app, sheet);
+    let Some((stage, plan)) = app.capture_sheet_read_at(anchor) else {
         crate::diagnostics::log_info(format!("{LABEL}: no sheet is open, nothing to do"));
         return Task::none();
     };
@@ -89,6 +146,7 @@ fn start_reprefix_plan_read(
                     lookup,
                     stage,
                     sheets,
+                    hold,
                 }),
             })
         },
@@ -113,6 +171,14 @@ fn handle_reprefix_sheets_read(
         ));
         return Task::none();
     }
+    if !landed.hold.holds(&app.document_state) {
+        let again = PlanRead {
+            generation,
+            lookup: Arc::clone(&landed.lookup),
+            sheet: landed.stage.sheet.clone(),
+        };
+        return app.start_again_settled(landed.hold.clone(), Box::new(again));
+    }
     let Some(standard) = app.reprefix_standard() else {
         return Task::none();
     };
@@ -126,8 +192,8 @@ fn handle_reprefix_sheets_read(
     }
     app.ui_state.reprefix_confirm = Some(ReprefixConfirm::from_plan(
         generation,
-        landed.lookup.project.clone(),
         landed.lookup.clone(),
+        landed.hold.clone(),
         standard,
         &plan,
     ));
@@ -137,7 +203,7 @@ fn handle_reprefix_sheets_read(
 fn apply_reprefix(
     app: &mut Signex,
     confirm: ReprefixConfirm,
-    set: ProjectSheetSet,
+    sheets: NumberedSheets,
 ) -> Task<Message> {
     if confirm.generation != app.ui_state.reprefix_generation
         || confirm.project != app.active_project_path()
@@ -151,10 +217,10 @@ fn apply_reprefix(
     let Some(standard) = app.reprefix_standard() else {
         return Task::none();
     };
-    if app.refuse_unreadable(&set) {
+    if app.refuse_unreadable(&sheets.set) {
         return Task::none();
     }
-    let plan = app.plan_for(standard, &confirm.lookup, &set);
+    let plan = app.plan_for(standard, &confirm.lookup, &sheets.set);
     let targets = plan.targets();
     if targets.is_empty() {
         crate::diagnostics::log_info(format!(
@@ -171,22 +237,24 @@ fn apply_reprefix(
         ));
         app.ui_state.reprefix_confirm = Some(ReprefixConfirm::from_plan(
             confirm.generation,
-            confirm.project,
             confirm.lookup,
+            confirm.hold,
             standard,
             &plan,
         ));
         return app.handle_detach_modal(super::super::super::state::ModalId::ReprefixConfirm);
     }
     let groups_before = app.document_state.next_undo_group;
-    let task = app.number_project(
+    // No caller waits for it: Messages and the notice say how it ended.
+    let (_outcome, task) = app.number_project(
         AnnotatePass {
             mode: signex_engine::AnnotateMode::Incremental,
             reprefix: Some(&targets),
             label: LABEL,
             anchor: None,
+            asker: &Origin::Person,
         },
-        set,
+        sheets,
     );
     // A run that was rolled back or changed nothing records no group; its
     // own message already said so, so the follow-up lines would mislead.
@@ -208,7 +276,7 @@ fn reprefix_set(
     sheets: &Result<SheetsRead, String>,
 ) -> Option<ProjectSheetSet> {
     let set = match app.accept_read(PassKind::Reprefix, stage, sheets) {
-        Ok(set) => set,
+        Ok(sheets) => sheets.set,
         Err(Refused::Reported) => return None,
         Err(Refused::Because(why)) => {
             app.refuse_run(

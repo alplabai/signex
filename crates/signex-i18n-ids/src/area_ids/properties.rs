@@ -184,6 +184,7 @@ define_ids! {
     PROPERTIES_SHEET_VARIABLE_REMOVE = "properties-sheet-variable-remove";
     PROPERTIES_SHEET_VARIABLE_SHOWS = "properties-sheet-variable-shows";
     PROPERTIES_SHEET_VARIABLE_ERROR = "properties-sheet-variable-error";
+    PROPERTIES_SHEET_VARIABLE_ISSUE = "properties-sheet-variable-issue";
     PROPERTIES_SHEET_VARIABLE_NAME_RESERVED = "properties-sheet-variable-name-reserved";
     PROPERTIES_SHEET_VARIABLE_RESERVED_ON_OPEN = "properties-sheet-variable-reserved-on-open";
     PROPERTIES_PARAMETER_DOCUMENT_NAME = "properties-parameter-document-name";

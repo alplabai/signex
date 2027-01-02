@@ -12,7 +12,9 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use signex_io::{RecoveryName, RecoveryNames, StoreKey, StoreKeyError, documents_below};
+use signex_types::document_id::DocumentId;
 use signex_types::lexical_path::normalize_clamped;
 use signex_types::path_key::CaseFold;
 
@@ -20,6 +22,10 @@ use crate::app::core::project::paths::path_key_with;
 
 /// Extension that marks a file as a recovery copy.
 pub const SIDECAR_EXTENSION: &str = "recovery";
+
+/// What stands for the project in the name of a never-saved document's copy
+/// while the project's file holds no id.
+const NO_PROJECT_ID: &str = "no-project-id";
 
 /// The name of a document whose path ends in no file name.
 const NAMELESS_DOCUMENT: &str = "document";
@@ -93,6 +99,61 @@ pub(crate) fn recovery_names(
         current_name(document, rule(true)),
         older_names(document, rule(true)),
     )
+}
+
+/// Which names the copy of a document is filed under (#4512).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+pub enum CopyKey {
+    /// Its path alone: every document that has a file.
+    #[default]
+    Path,
+    /// Its path and the id in the file of the project it was made in, for a
+    /// document with no file yet: a new project at the path of a deleted one
+    /// finds none of its copies. `None` while the project's file holds no id;
+    /// then the path alone tells them apart.
+    NeverSaved { project: Option<DocumentId> },
+}
+
+impl CopyKey {
+    /// The keys a copy is looked for under, in order. A project that got its
+    /// id since finds the copy of when it had none.
+    pub(crate) fn looked_up(self) -> Vec<Self> {
+        let without_id = Self::NeverSaved { project: None };
+        match self {
+            Self::NeverSaved { project: Some(_) } => vec![self, without_id],
+            Self::NeverSaved { project: None } | Self::Path => vec![self],
+        }
+    }
+
+    /// What the recovery store files the copy of `document` under.
+    ///
+    /// # Errors
+    ///
+    /// As [`recovery_names`].
+    pub(crate) fn names(
+        self,
+        document: &Path,
+        rule: fn(bool) -> CaseFold,
+    ) -> Result<RecoveryNames, StoreKeyError> {
+        let Self::NeverSaved { project } = self else {
+            return recovery_names(document, rule);
+        };
+        let name = |ignores_case| never_saved_name(document, project, rule(ignores_case));
+        RecoveryNames::new(document_key(document)?, name(false), name(true), [])
+    }
+}
+
+/// The name of the copy of `document`, made in `project` and never saved, on
+/// a volume compared by `volume`.
+pub(crate) fn never_saved_name(
+    document: &Path,
+    project: Option<DocumentId>,
+    volume: CaseFold,
+) -> String {
+    let by_path = current_name(document, volume);
+    let stem = (by_path.rsplit_once('.')).map_or(by_path.as_str(), |(stem, _)| stem);
+    let project = project.map_or_else(|| NO_PROJECT_ID.to_string(), |id| id.to_string());
+    format!("{stem}-{project}.{SIDECAR_EXTENSION}")
 }
 
 /// The key the recovery store and its grants name `document` by.
@@ -171,6 +232,36 @@ mod tests {
             assert_eq!(name(false), keeping);
             assert_eq!(name(true), merging);
         }
+    }
+
+    /// A never-saved document's copy is told apart by project, by path and
+    /// from the copy of a saved document. The names are literals: a copy an
+    /// earlier build filed is found only while they stay as they are.
+    #[test]
+    fn the_copy_of_a_never_saved_document_is_named_by_its_project_too() {
+        let document = Path::new("C:\\Work\\..\\Lib\\U1.snxsym");
+        let id: DocumentId = "01890a5d-ac96-774b-bcce-b302099a8057".parse().expect("id");
+        let known = CopyKey::NeverSaved { project: Some(id) };
+        let unknown = CopyKey::NeverSaved { project: None };
+        let name = |key: CopyKey, ignores_case| {
+            let names = key.names(document, windows).expect("names");
+            names.current(ignores_case).name.clone()
+        };
+        assert_eq!(
+            name(known, false),
+            "U1.snxsym-9df99f4a5ee06a7d-01890a5d-ac96-774b-bcce-b302099a8057.recovery"
+        );
+        assert_eq!(
+            name(unknown, true),
+            "u1.snxsym-67b91249a674f61d-no-project-id.recovery"
+        );
+        assert_eq!(
+            name(CopyKey::Path, false),
+            "U1.snxsym-9df99f4a5ee06a7d.recovery"
+        );
+        assert_eq!(known.looked_up(), [known, unknown]);
+        assert_eq!(unknown.looked_up(), [unknown]);
+        assert_eq!(CopyKey::Path.looked_up(), [CopyKey::Path]);
     }
 
     /// The store is handed every form, and any path a document has names it.

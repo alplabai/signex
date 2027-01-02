@@ -229,6 +229,35 @@ fn shift_n_in_base_changes_nothing() {
     assert!(settings(&app).is_empty());
 }
 
+/// Behind a branch switch the rows and the key change nothing and each says
+/// why in Messages, for an open sheet left as it was and for a project kept
+/// on its old files.
+#[test]
+fn the_rows_and_shift_n_are_refused_behind_a_branch_switch() {
+    let ways: [fn(&mut Signex); 3] = [
+        |app| press(app, "Not fitted"),
+        |app| press(app, "Fitted"),
+        |app| stroke(app, "Shift+N"),
+    ];
+    for way in ways {
+        for is_sheet in [true, false] {
+            let (mut app, id, dir) = sheet_app("signex_standard", Some("Lite"));
+            let sheet = app.document_state.active_path.clone().expect("the sheet");
+            let docs = &mut app.document_state;
+            if is_sheet {
+                docs.note_documents_behind_switch(dir.path(), &[sheet]);
+            } else {
+                docs.mark_projects_behind_disk([id]);
+            }
+            let caught = crate::test_scope::OwnLines::begin();
+            way(&mut app);
+
+            assert!(settings(&app).is_empty());
+            assert_eq!(caught.count("Nothing was changed, because"), 1);
+        }
+    }
+}
+
 #[test]
 fn shift_n_in_classic_still_steps_the_grid_back() {
     let (mut app, _id, _dir) = sheet_app("classic", Some("Lite"));

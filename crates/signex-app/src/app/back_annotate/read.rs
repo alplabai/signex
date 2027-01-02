@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::app::design_read::{DesignGraph, LibraryRows, Resolver};
 use crate::app::project_sheets::{DiskStamps, ProjectSheetPlan};
 use crate::app::saved_channel_naming::SavedChannelNaming;
+use crate::app::unread_sheets::{UnreadSheet, unread_sheets_with_reasons};
 
 /// Where one part lives: the sheet file its placement reads, and whether
 /// that file is placed only once in the project.
@@ -42,6 +43,8 @@ pub struct BackRead {
     pub(crate) stamps: DiskStamps,
     /// Libraries whose adapter did not open, with why.
     pub(crate) library_errors: Vec<(PathBuf, String)>,
+    /// The project's sheets that were not read, for a command answer.
+    pub(crate) unread: Vec<UnreadSheet>,
 }
 
 /// Everything the worker reads, taken on the update thread.
@@ -134,6 +137,8 @@ pub(crate) fn compute_with<T>(
         .keys()
         .map(|path| (path.clone(), stamps.remove(path).flatten()))
         .collect();
+    let root = std::iter::once(request.plan.root().to_path_buf());
+    let declared: Vec<PathBuf> = request.plan.pages().iter().cloned().chain(root).collect();
     let read = BackRead {
         list,
         files,
@@ -141,6 +146,7 @@ pub(crate) fn compute_with<T>(
         loaded,
         stamps,
         library_errors: resolver.errors,
+        unread: unread_sheets_with_reasons(&set, &declared),
     };
     Ok((read, more))
 }

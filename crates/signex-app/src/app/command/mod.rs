@@ -63,7 +63,6 @@ pub(crate) mod bridge;
 mod change_component_operand_tests;
 mod change_component_operands;
 mod check_stop;
-mod component_operand;
 mod copper_findings;
 mod core_route;
 #[cfg(test)]
@@ -93,6 +92,8 @@ pub(crate) mod failed_pour_fixture;
 mod file_operand_tests;
 mod file_operands;
 #[cfg(test)]
+mod file_placement_operand_tests;
+#[cfg(test)]
 mod find_similar_sheet_tests;
 #[cfg(test)]
 mod footprint_assign_operand_tests;
@@ -113,7 +114,6 @@ mod footprint_text_operand_tests;
 mod headless_gui_only_tests;
 #[cfg(test)]
 mod hierarchy_operand_tests;
-mod hierarchy_operands;
 mod image_operands;
 #[cfg(test)]
 mod installed_rows_answer_tests;
@@ -164,6 +164,7 @@ mod net_tie_operand_tests;
 mod no_erc_operand_tests;
 #[cfg(test)]
 mod notebook_generate_tests;
+mod one_state_edits;
 mod opened;
 #[cfg(test)]
 mod operand_error_tests;
@@ -185,7 +186,6 @@ pub(crate) use part_height_operands::PartHeightsRead;
 mod part_operands;
 #[cfg(test)]
 mod placed_field_text_tests;
-mod placed_move;
 #[cfg(test)]
 pub(crate) mod placed_move_tests;
 #[cfg(test)]
@@ -237,7 +237,6 @@ mod sheet_entry_ref_tests;
 mod sheet_grid_snap_tests;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
-mod sheet_symbol_checks;
 #[cfg(test)]
 mod sheet_sync_operand_tests;
 mod sheet_sync_operands;
@@ -284,7 +283,6 @@ pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 use bridge::core_to_message_in;
 pub(crate) use check_stop::CheckStop;
-pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
 #[cfg(test)]
 pub(crate) use copper_findings::{CheckFailure, CheckResult};
@@ -295,6 +293,7 @@ pub(crate) use edit_reads::{PartKey, args_on_target};
 #[cfg(test)]
 pub(crate) use enablement::is_enabled;
 pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
+pub(crate) use one_state_edits::read_before_refusal;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
     AppCommands, AppCommandsBuilder, built_in_commands, refused, runs_headless_without_operands,
@@ -307,12 +306,14 @@ pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{
     set_parameter_font, set_parameter_shown, set_parameter_style,
 };
-pub(crate) use placed_operands::{set_sheet_text_size, set_text_style};
+pub(crate) use placed_operands::{rename_regroup_warning, set_sheet_text_size, set_text_style};
 pub(crate) use placement_operands::{
     OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
 };
+pub(crate) use replay::ReplayRefusal;
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
+pub(crate) use window_values::sheets_above_known;
 
 use iced::Task;
 // The tests under this module read an outcome's reason through it.

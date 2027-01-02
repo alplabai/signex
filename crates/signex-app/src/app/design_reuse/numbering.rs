@@ -26,11 +26,18 @@ pub(crate) struct ProjectDesignators {
 impl ProjectDesignators {
     /// The highest number in use per prefix over every sheet of the
     /// project: each part's own designator and those of its placements on a
-    /// child sheet placed more than once. Blocking: reads the sheets that are
-    /// not open.
+    /// child sheet placed more than once. A sheet that could not be read is
+    /// not counted and is named in Messages. Blocking: reads the sheets that
+    /// are not open.
     pub(crate) fn counters(&self) -> HashMap<String, u32> {
         let set =
             assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold);
+        for (path, why) in &set.unreadable {
+            crate::diagnostics::log_warning(format!(
+                "Designators of the sheet template: {} {why}, so its designators are not counted.",
+                path.display()
+            ));
+        }
         let references = set.sheets.values().flat_map(|sheet| {
             sheet
                 .symbols
@@ -61,5 +68,39 @@ impl Signex {
             root,
             fold: loaded.case_fold,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::handlers::menu::export::tests::sheet_with_net;
+
+    /// The numbers of a sheet that is not read are missing from the count, so
+    /// Messages names it.
+    #[test]
+    fn a_sheet_that_is_not_read_is_named() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let write = |name: &str, reference: &str| {
+            let sheet = sheet_with_net(reference, "N", &[]);
+            let text = signex_types::format::SnxSchematic::new(sheet).write_string();
+            let path = dir.path().join(name);
+            std::fs::write(&path, text.expect("encode")).expect("write");
+            path
+        };
+        let root = write("top.snxsch", "R4");
+        let page = write("page.txt", "R9");
+        let used = ProjectDesignators {
+            open: OpenSheets::new(),
+            pages: vec![root.clone(), page],
+            root,
+            fold: CaseFold::from_probe(true),
+        };
+        let caught = crate::test_scope::OwnLines::begin();
+
+        let counters = used.counters();
+
+        assert_eq!(counters.get("R"), Some(&4));
+        assert_eq!(caught.count("page.txt is not read"), 1);
     }
 }

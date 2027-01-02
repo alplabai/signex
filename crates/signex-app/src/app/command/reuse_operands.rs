@@ -1,24 +1,19 @@
 //! The snippet and template commands from their operands (#1283):
-//! `save_snippet name=.. [scope=..] [ids=..] [document=..] [overwrite=..]`,
-//! `place_snippet name=.. [scope=..] at=x,y [document=..]`, and the queries
-//! `list_snippets` and `list_templates [kind=..]`. A snippet is placed as a
-//! design block (`placement_extras_operands`); its file is read off the UI
-//! thread first (`edit_reads`), and a save or a listing is answered when its
-//! file work lands.
+//! `save_snippet name=.. [scope=..] [ids=..] [document=..] [overwrite=..]`
+//! and the queries `list_snippets` and `list_templates [kind=..]`. A save or
+//! a listing is answered when its file work lands. `place_snippet` is planned
+//! in the core (`state/commands/file_blocks.rs`); the listing it runs on is
+//! started here.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use crate::app::engine_ids::app_ids;
-use serde_json::json;
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
 use super::document_operands::named_sheet;
-use super::part_operands::place_from_payload;
-use super::placement_operands::run_on_document;
 use super::queries::{refused, text_operand};
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
 use crate::app::design_reuse::{self, ListAnswer, SavedSnippet};
 use crate::keymap::AppCommandId;
@@ -28,50 +23,6 @@ use super::Ran;
 /// The `scope` operand; `project` when left out.
 pub(super) fn scope_operand(args: &CommandArgs) -> Result<ReuseScope, String> {
     design_reuse::scope_of(text_operand(args, "scope"))
-}
-
-/// The snippet `name` of `scope` an edit of `sheet` names: its scope, its
-/// checked name and its file. Reads no disk.
-pub(super) fn snippet_file(
-    app: &Signex,
-    args: &CommandArgs,
-    sheet: &Path,
-) -> Result<(ReuseScope, String, PathBuf), String> {
-    let scope = scope_operand(args)?;
-    let name = design_reuse::checked_name(text_operand(args, "name").unwrap_or(""), "snippet")?;
-    let root = app.reuse_root(scope, Some(sheet))?;
-    let file = ReuseKind::Snippet.entry_path(&root, &name);
-    Ok((scope, name, file))
-}
-
-/// `place_snippet name=.. [scope=..] at=x,y [document=..]`: the snippet
-/// placed with its centre on `at` as one undo step; answers with what was
-/// placed.
-pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_on_document(app, args, |app| {
-        let (_, answer) = place_from_payload(app, |app, sheet| {
-            let (scope, name, file) = snippet_file(app, args, sheet)?;
-            let docs = &app.document_state;
-            let file = (docs.prefetched_snippet_file(&file).cloned())
-                .unwrap_or_else(|| app.reuse_file(ReuseKind::Snippet, &file));
-            let at = app.grid_point(sheet, args, "at")?;
-            let read = app
-                .document_state
-                .prefetched_sheet(&file)?
-                .ok_or_else(|| format!("the {} has no snippet named {name}", scope.token()))?;
-            let block = app.design_block_from(&file, Ok(Arc::new(read)))?;
-            let answer = json!({
-                "name": name,
-                "scope": scope.token(),
-                "file": file,
-                "placed": block.copied.payload.item_count(),
-                "skipped_sheet_symbols": block.skipped_sheet_symbols,
-            });
-            let commands = app.fragment_commands(&block.copied, sheet, at)?;
-            Ok((commands, answer))
-        })?;
-        Ok(CommandOutcome::Answered(answer))
-    })
 }
 
 /// `save_snippet name=.. [scope=..] [ids=..] [document=..]
@@ -279,16 +230,17 @@ fn snippet_root(
 }
 
 /// The project folder `new_schematic_sheet template=..` names its template
-/// in when its `document` names a project; the others are in view.
+/// in when its `document` names a project, or the run waited for one; the
+/// others are in view.
 fn template_root(app: &Signex, args: &CommandArgs) -> Option<(ReuseScope, PathBuf)> {
     if text_operand(args, "template").is_none() || scope_operand(args).ok()? != ReuseScope::Project
     {
         return None;
     }
-    let Some(OperandValue::Document(target)) = args.operand("document") else {
-        return None;
+    let project = match args.operand("document") {
+        Some(OperandValue::Document(target)) => app.project_named(target).ok()?,
+        _ => (app.document_state).project_by_id(app.agent.rerun_project?)?,
     };
-    let project = app.project_named(target).ok()?;
     Some((ReuseScope::Project, project.dir().to_path_buf()))
 }
 

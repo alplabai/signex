@@ -219,7 +219,8 @@ fn a_symbol_file_is_put_back_to_a_revision_as_one_undo_step() {
 fn a_repaired_symbol_is_not_restored_even_with_allow_dirty() {
     use signex_library::{Symbol, SymbolFile};
     let mut app = app_with(&[]);
-    let path = PathBuf::from("/lib/t.snxsym");
+    // A full path on every system: an operand names the document by it.
+    let path = path("t.snxsym");
     let file = SymbolFile::from_symbol(Symbol::empty("T"));
     let mut editor = crate::app::SymbolDocument::new(path.clone(), file);
     editor

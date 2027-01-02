@@ -107,7 +107,7 @@ fn after_a_refused_switch_no_query_waits() {
 /// does not answer it a second time.
 #[test]
 fn work_that_lands_after_the_query_was_answered_is_dropped() {
-    let query = "query_power_tree";
+    let query = "query_bom";
     let mut scene = Scene::new();
     let (asked, work) = scene.ask(query, &scene.folder.join(PROJECT));
     let CommandOutcome::Deferred { ticket } = asked else {
@@ -130,7 +130,7 @@ fn work_that_lands_after_the_query_was_answered_is_dropped() {
 /// never. The work does not take the place of the refusal.
 #[test]
 fn a_query_with_no_time_left_is_refused_without_its_work() {
-    let query = "query_power_tree";
+    let query = "query_bom";
     let mut scene = Scene::new();
     scene.app.agent.read_wait = Duration::ZERO;
     let (asked, work) = scene.ask(query, &scene.folder.join(PROJECT));
@@ -153,7 +153,7 @@ fn a_query_with_no_time_left_is_refused_without_its_work() {
 #[test]
 fn a_query_whose_work_is_lost_waits_with_a_timer_for_the_reload() {
     let mut scene = Scene::new();
-    let (_, work) = scene.ask("query_power_tree", &scene.folder.join(PROJECT));
+    let (_, work) = scene.ask("query_bom", &scene.folder.join(PROJECT));
     drop(work);
     assert!(!scene.is_waiting(), "its work runs");
 

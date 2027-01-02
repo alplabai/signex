@@ -12,7 +12,7 @@ use crate::app::project_git::{ProjectGitMsg, SwitchDone};
 use crate::app::{FileMsg, TabKind};
 
 /// Open `sheet` as `name` in a tab of the project, as its file has it.
-fn open_in_tab(scene: &mut Scene, name: &str, sheet: SchematicSheet) {
+pub(super) fn open_in_tab(scene: &mut Scene, name: &str, sheet: SchematicSheet) {
     scene.save(name, sheet.clone());
     scene.open(name, sheet);
     let path = scene.folder.join(name);
@@ -25,14 +25,14 @@ fn open_in_tab(scene: &mut Scene, name: &str, sheet: SchematicSheet) {
 }
 
 /// Start the checkout of another branch over the project folder.
-fn start_checkout(scene: &mut Scene) {
+pub(super) fn start_checkout(scene: &mut Scene) {
     let root = scene.folder.clone();
     scene.app.document_state.begin_branch_switch(root);
     scene.app.begin_checkout("other".to_string());
 }
 
 /// The checkout that changed the files `changed`, as it reports back.
-fn switch_done(scene: &Scene, changed: &[&str]) -> SwitchDone {
+pub(super) fn switch_done(scene: &Scene, changed: &[&str]) -> SwitchDone {
     SwitchDone {
         root: scene.folder.clone(),
         branch: "other".to_string(),
@@ -42,19 +42,22 @@ fn switch_done(scene: &Scene, changed: &[&str]) -> SwitchDone {
     }
 }
 
-fn report_checkout(scene: &mut Scene, result: Result<SwitchDone, SwitchRefusal>) -> Task<Message> {
+pub(super) fn report_checkout(
+    scene: &mut Scene,
+    result: Result<SwitchDone, SwitchRefusal>,
+) -> Task<Message> {
     let project_id = scene.project;
     let switched = ProjectGitMsg::BranchSwitched { project_id, result };
     scene.app.update(switched.into())
 }
 
 /// The messages `task` brings, not handled yet.
-fn landed(task: Task<Message>) -> Vec<Message> {
+pub(super) fn landed(task: Task<Message>) -> Vec<Message> {
     TaskDriver::new().outputs(task).expect("the step landed")
 }
 
 /// Handle `messages`; the tasks they start.
-fn handle(scene: &mut Scene, messages: Vec<Message>) -> Task<Message> {
+pub(super) fn handle(scene: &mut Scene, messages: Vec<Message>) -> Task<Message> {
     Task::batch(
         messages
             .into_iter()
@@ -111,7 +114,7 @@ fn a_query_asked_before_a_changed_project_reopened_answers_for_the_new_one() {
 }
 
 /// [`switch_done`] with the project's own file among `changed`.
-fn reopening(scene: &Scene, changed: &[&str]) -> SwitchDone {
+pub(super) fn reopening(scene: &Scene, changed: &[&str]) -> SwitchDone {
     let file = PathBuf::from("ProjectA.snxprj");
     SwitchDone {
         reopen: vec![file.clone()],

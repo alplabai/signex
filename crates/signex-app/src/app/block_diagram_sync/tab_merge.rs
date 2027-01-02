@@ -65,8 +65,7 @@ impl Signex {
         tab.sync.focused = None;
         if changed {
             tab.camera.hold_for_merge(&editor.diagram);
-            let before = std::mem::replace(&mut editor.diagram, merged.diagram);
-            editor.record(before, depth);
+            editor.take_resync(merged.diagram, depth);
             tab.prune(&editor.diagram);
         }
         // The review opens only for an unlink; one already open shows

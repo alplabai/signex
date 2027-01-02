@@ -336,6 +336,14 @@ unsaved (the dot, Save All and the quit gate see it), Ctrl+S writes it, and a
 closed tab with unsaved edits keeps them for Save All. Run profile and Run
 Selected on a job with unsaved edits save it first and run what was saved.
 
+With Autosave recovery copies on, unsaved edits are also kept in a recovery
+copy, offered after a crash when the job is opened again. Restore puts the
+copy in the tab, unsaved: it starts no run, and the triggers in it count once
+the job is saved, since automation reads the saved file. Runs recorded since
+the copy was written stay in the history. A job that was never saved has no
+file to open: its copy is offered when the next new job takes its name in the
+same project, and is not put over a new job edited since.
+
 - **Settings**: the outputs by group, each with its tick (in the shown
   profile; disabled while the output is switched off) and its Enabled
   switch; Add Output by group; the picked output's form (file or stem, PNG

@@ -36,10 +36,38 @@ pub struct LoadedBoard {
 #[derive(Debug, Clone)]
 pub enum BoardSource {
     /// Read the first of these that is there.
-    Search(Vec<PathBuf>),
+    Search(BoardFiles),
     /// The board of the last run: a new tolerance or a new match compares
     /// again without reading the disk.
     Loaded(Arc<LoadedBoard>),
+}
+
+/// Files a board is read from, tried in this order.
+#[derive(Debug, Clone)]
+pub struct BoardFiles {
+    paths: Vec<PathBuf>,
+    /// The person or the call named the file: it may have any name.
+    is_picked: bool,
+}
+
+impl BoardSource {
+    /// The first of `paths` that is there; none is read under a name no
+    /// board has.
+    pub fn search(paths: Vec<PathBuf>) -> Self {
+        Self::Search(BoardFiles {
+            paths,
+            is_picked: false,
+        })
+    }
+
+    /// The file `path`, which the person or the call named: it may have any
+    /// name.
+    pub fn picked(path: PathBuf) -> Self {
+        Self::Search(BoardFiles {
+            paths: vec![path],
+            is_picked: true,
+        })
+    }
 }
 
 /// One compare to run.
@@ -80,7 +108,7 @@ pub enum CompareFailure {
     NotFound(Vec<PathBuf>),
     /// The file is there and cannot be read.
     Unreadable { path: PathBuf, why: String },
-    /// The file was read and is not a board.
+    /// The file is not a board: what it holds, or the name it has.
     NotABoard { path: PathBuf, why: String },
     /// The worker failed.
     Worker(String),
@@ -269,8 +297,19 @@ fn is_loose(path: &Path, faces: &[(PathBuf, DiskBoardFaces)]) -> bool {
     (faces.iter()).any(|(file, faces)| file == path && matches!(faces, DiskBoardFaces::Loose))
 }
 
-fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
-    for path in candidates {
+fn read_first(candidates: &BoardFiles) -> Result<LoadedBoard, CompareFailure> {
+    for path in &candidates.paths {
+        if !candidates.is_picked
+            && let Err(why) = signex_types::listed_files::may_read_as_board(path)
+        {
+            if crate::io_ports::is_nothing_at(path) {
+                continue;
+            }
+            return Err(CompareFailure::NotABoard {
+                path: path.clone(),
+                why,
+            });
+        }
         match std::fs::read_to_string(path) {
             Ok(text) => return parse(path, &text),
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
@@ -282,7 +321,7 @@ fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
             }
         }
     }
-    Err(CompareFailure::NotFound(candidates.to_vec()))
+    Err(CompareFailure::NotFound(candidates.paths.clone()))
 }
 
 fn parse(path: &Path, text: &str) -> Result<LoadedBoard, CompareFailure> {

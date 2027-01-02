@@ -139,6 +139,7 @@ mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
 pub(crate) mod project_bodies;
+mod project_bom;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_open_notes;
@@ -338,7 +339,9 @@ pub use contracts::{
     TuneMsg, UiMsg, VersionControlScope, ViewAngleEntry, ViewRotationMsg, WindowMsg,
 };
 pub(crate) use document::{Document, DocumentKey};
-pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
+pub use document_setup::{
+    DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice, TemplateSheetAsked,
+};
 pub use documents::{
     ComponentEditorTab, FootprintDocument, FootprintEditorView, FootprintHistorySnapshot,
     GraphicFillPicker, LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView,
@@ -368,8 +371,7 @@ pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, grid_tiles, linear
 pub use new_project::{NewProjectMsg, NewProjectState, ProfileUndo};
 pub use output_job::{
     AutoMsg, Built, CheckCounts, JobDocMsg, JobRead, JobReport, JobTabMsg, JobWritten, ListPurpose,
-    NamingMode, OutputJobMsg, Packaged, PackagingSwitch, RunAsk, RunMsg, TabPage, TriggerEdit,
-    ValidateOutcome, WrittenOutput,
+    NamingMode, OutputJobMsg, Packaged, RunAsk, RunMsg, TabPage, ValidateOutcome, WrittenOutput,
 };
 pub use sheet_numbering::{NumberingProblem, SheetNumberingMsg, SheetNumberingState};
 pub use sheet_swap::SheetSwapMsg;

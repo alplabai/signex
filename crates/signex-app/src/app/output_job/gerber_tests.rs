@@ -14,11 +14,12 @@ use signex_types::output_job::{
 };
 
 use super::pipeline_tests::{profile_job, write_job};
-use super::tab::{GerberEdit, JobTabMsg};
+use super::tab::JobTabMsg;
 use super::tests::{headless, project_app, refusal};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
 use crate::app::output_job::file::read_output_job;
+use crate::app::state::commands::job_form::GerberEdit;
 use crate::app::{Message, Signex};
 use crate::layout_probe::lay_out_texts;
 

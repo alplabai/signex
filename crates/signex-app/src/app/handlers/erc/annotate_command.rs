@@ -15,9 +15,13 @@ use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
 use super::annotate_job::PassKind;
+use super::annotate_outcome::SkippedSheet;
+use super::annotate_settled::{RunBasis, sheets_read};
+use crate::app::command::queries::change_settled_over;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::project_sheets::ProjectSheetSet;
+use crate::app::unread_sheets::UnreadSheet;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -35,24 +39,47 @@ pub(super) fn annotate_refused(why: impl Into<String>) -> CommandOutcome {
     CommandOutcome::Disabled { reason }
 }
 
+const QUIETLY: &str = "annotate_schematic_quietly";
+const FORCE: &str = "force_annotate_all_schematics";
+
 /// `annotate_schematic_quietly` from its operands: number the `?` parts.
 pub(crate) fn annotate_quietly_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    annotate_by_operands(
-        app,
-        args,
-        "annotate_schematic_quietly",
-        AnnotateMode::Incremental,
-    )
+    from_one_state(app, args, QUIETLY, |app, args| {
+        annotate_by_operands(app, args, QUIETLY, AnnotateMode::Incremental)
+    })
 }
 
 /// `force_annotate_all_schematics` from its operands: reset and renumber.
 pub(crate) fn force_annotate_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    annotate_by_operands(
-        app,
-        args,
-        "force_annotate_all_schematics",
-        AnnotateMode::ResetAndRenumber,
-    )
+    from_one_state(app, args, FORCE, |app, args| {
+        annotate_by_operands(app, args, FORCE, AnnotateMode::ResetAndRenumber)
+    })
+}
+
+/// Run `run` of the command `id` once its project is of one state (#4445). A
+/// run that waits stays with the sheet in view now when `args` name none.
+fn from_one_state(
+    app: &mut Signex,
+    args: &CommandArgs,
+    id: &str,
+    run: fn(&mut Signex, &CommandArgs) -> Ran,
+) -> Ran {
+    let named = naming_the_sheet_in_view(app, args, id);
+    let later = named.as_ref().unwrap_or(args);
+    // With no sheet to number, `run` says so itself.
+    let Ok(Some(sheet)) = named_sheet(app, later, id) else {
+        return run(app, args);
+    };
+    let read = sheets_read(&app.document_state, &sheet);
+    change_settled_over(app, id, (args, later), read, run)
+}
+
+fn naming_the_sheet_in_view(app: &Signex, args: &CommandArgs, id: &str) -> Option<CommandArgs> {
+    if args.operand("document").is_some() {
+        return None;
+    }
+    let sheet = app.sheet_in_view()?;
+    args.with_document(app.commands.catalog(), &AppCommandId::new(id).ok()?, sheet)
 }
 
 /// The loaded sheet `document` names; `None` when the operand is left out.
@@ -92,7 +119,12 @@ fn annotate_by_operands(app: &mut Signex, args: &CommandArgs, id: &str, mode: An
     }
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    match app.begin_run_at(PassKind::Annotate(mode), None, anchor, Some(waiting)) {
+    match app.begin_run_at(
+        PassKind::Annotate(mode),
+        None,
+        anchor,
+        RunBasis::Caller(waiting),
+    ) {
         Ok(task) => (CommandOutcome::Deferred { ticket }, task),
         Err(why) => refused(why),
     }
@@ -207,8 +239,14 @@ fn mode_name(mode: AnnotateMode) -> &'static str {
     }
 }
 
-/// The answer: the run's mode, each change and how many sheets changed.
-pub(super) fn answer(mode: Option<AnnotateMode>, changes: &[DesignatorChange]) -> Value {
+/// The answer: the run's mode, each change, how many sheets changed, and the
+/// sheets it did not read or left as they were, each list empty when none.
+pub(super) fn answer(
+    mode: AnnotateMode,
+    changes: &[DesignatorChange],
+    unread: &[UnreadSheet],
+    skipped: &[SkippedSheet],
+) -> Value {
     let sheets: BTreeSet<&PathBuf> = changes.iter().map(|change| &change.sheet).collect();
     let rows: Vec<Value> = changes
         .iter()
@@ -222,9 +260,11 @@ pub(super) fn answer(mode: Option<AnnotateMode>, changes: &[DesignatorChange]) -
         })
         .collect();
     json!({
-        "mode": mode.map(mode_name),
+        "mode": mode_name(mode),
         "changes": rows,
         "sheets_changed": sheets.len(),
+        "unread_sheets": unread.iter().map(UnreadSheet::to_json).collect::<Vec<_>>(),
+        "skipped_sheets": skipped.iter().map(SkippedSheet::to_json).collect::<Vec<_>>(),
     })
 }
 
@@ -260,7 +300,7 @@ mod tests {
                 (PathBuf::from("b.snxsch"), "U?", "U1"),
             ]
         );
-        let value = answer(Some(AnnotateMode::Incremental), &changes);
+        let value = answer(AnnotateMode::Incremental, &changes, &[], &[]);
         assert_eq!(value["mode"], "incremental");
         assert_eq!(value["sheets_changed"], 2);
         assert_eq!(

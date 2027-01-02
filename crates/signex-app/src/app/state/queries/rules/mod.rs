@@ -1,6 +1,6 @@
 //! The reads of the Rules manager (#2398): `rules_list`, `rules_get`,
-//! `rules_effective`, `rules_explain`, `rules_conflicts` and
-//! `rules_matrix_get`. The Rules tab reads through the same functions.
+//! `rules_effective`, `rules_explain`, `rules_conflicts`, `rules_matrix_get`
+//! and `rules_preset_diff`. The Rules tab reads through the same functions.
 //! Shapes: `docs/DRC_RULES.md`, "Rules manager".
 
 use std::path::Path;
@@ -16,6 +16,7 @@ use super::{
 };
 use crate::app::state::commands::board_layers::board_copper_layer;
 use crate::app::state::commands::drc_rules::cell_json;
+use crate::app::state::commands::rule_presets::preview_json;
 use crate::app::state::commands::rule_sets::set_json;
 
 mod json;
@@ -246,4 +247,16 @@ pub(super) fn rules_matrix_get(
         "defaults_from_board": docs.rules_board(project).is_some(),
     })
     .into())
+}
+
+/// `rules_preset_diff document= preset=`: what applying `preset` changes.
+pub(super) fn rules_preset_diff(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let project = named_project(docs, call, operands)?.id;
+    let preset = text(operands, "preset").ok_or("needs the operand `preset`")?;
+    let preview = docs.preset_preview(project, preset, call.rule_profiles.as_deref())?;
+    Ok(preview_json(&preview).into())
 }

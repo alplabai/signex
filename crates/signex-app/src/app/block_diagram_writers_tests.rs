@@ -44,6 +44,10 @@ const WRITERS: &[(&str, &str, Cover)] = &[
         Asked(HISTORY, "handle_history_restore_clicked")),
     ("app/state/document_kinds/block_diagram.rs", "install",
         Asked(HISTORY, "handle_history_restore_clicked")),
+    ("app/state/document.rs", "take_block_diagram_copy",
+        Asked("app/handlers/autosave_recovery.rs", "restore_loaded")),
+    ("app/state/document_kinds/block_diagram.rs", "begin_copy",
+        Exempt("the recovery copy, not the diagram's file")),
         ("app/project_save_as/unsaved.rs", "encode_unlisted",
             Exempt("Save Project As, which writes the diagram into the copy only")),
 ];
@@ -53,6 +57,8 @@ const WRITERS: &[(&str, &str, Cover)] = &[
 const WRITE_SITES: &[&str] = &[
     "editor.record(",
     "editor.step(",
+    "editor.take_copy(",
+    "editor.take_resync(",
     "&mut editor.diagram",
     "write_block_diagram(",
     "encode_block_diagram(",

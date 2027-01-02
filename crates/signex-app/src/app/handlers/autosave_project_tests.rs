@@ -83,6 +83,7 @@ fn a_project_copy_is_not_restored_into_a_held_project_file() {
     let _task = app.restore_loaded(RestoreLoaded {
         path: path.clone(),
         offer,
+        looked_under: Default::default(),
         result: Ok(RestoredDocument::Project(Box::new(copy))),
     });
 

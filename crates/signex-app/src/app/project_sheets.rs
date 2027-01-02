@@ -24,6 +24,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_net::assemble::{self, AssembledSheets};
+use signex_types::listed_files::may_read_as_sheet;
 use signex_types::path_key::CaseFold;
 use signex_types::schematic::SchematicSheet;
 
@@ -33,7 +34,8 @@ pub(crate) use crate::app::core::project::paths::path_key_with as fold_key;
 use crate::app::core::project::paths::path_key_with;
 pub(crate) use crate::app::core::project::paths::{project_pages, project_root_sheet_path};
 use crate::app::core::unreadable_cause::UnreadableCause;
-use crate::app::state::{DocumentState, SheetUnreadable};
+use crate::app::document_ids::{NotReadable, open_sheets_inside, readable_in};
+use crate::app::state::{DocumentState, LoadedProject, SheetUnreadable};
 use crate::library::closed_sheets::FileStamp;
 /// The one resolution rule without the error log, for a caller that only
 /// asks where a reference leads.
@@ -228,8 +230,12 @@ pub(crate) fn resolve_netlist_root(document_state: &DocumentState) -> Option<Pat
 
 /// [`resolve_netlist_root`] for an explicit `source` document.
 pub(crate) fn resolve_netlist_root_for(document_state: &DocumentState, source: &Path) -> PathBuf {
-    document_state
-        .document_project(source)
+    netlist_root_of(document_state.document_project(source), source)
+}
+
+/// The root sheet `project` declares, else `source` itself.
+pub(crate) fn netlist_root_of(project: Option<&LoadedProject>, source: &Path) -> PathBuf {
+    project
         .and_then(project_root_sheet_path)
         .unwrap_or_else(|| source.to_path_buf())
 }
@@ -273,6 +279,20 @@ pub(crate) fn load_sheet_file(path: &Path) -> Result<Option<SchematicSheet>, Str
     load_sheet_with(&|_| None, path).map_err(|e| e.to_string())
 }
 
+/// [`load_sheet_file`] for a file a person or a call names itself: it is only
+/// looked at, so it may have any name, also when a project lists it.
+pub(crate) fn load_picked_sheet_file(path: &Path) -> Result<Option<SchematicSheet>, String> {
+    load_any_with(&|_| None, path).map_err(|e| e.to_string())
+}
+
+/// [`load_sheet_with`] for a file of any name.
+fn load_any_with(
+    open: &dyn Fn(&Path) -> Option<SchematicSheet>,
+    path: &Path,
+) -> Result<Option<SchematicSheet>, SheetUnreadable> {
+    load_sheet_guarded(open, &read_any, path)
+}
+
 /// [`load_sheet_with`] taking the text of a sheet that is not open from
 /// `read`, which may refuse it.
 fn load_sheet_guarded(
@@ -297,7 +317,7 @@ fn load_sheet_with(
     open: &dyn Fn(&Path) -> Option<SchematicSheet>,
     path: &Path,
 ) -> Result<Option<SchematicSheet>, SheetUnreadable> {
-    load_sheet_guarded(open, &read_any, path)
+    load_sheet_guarded(open, &read_sheet, path)
 }
 
 /// The sheet `text` read from `path`.
@@ -345,7 +365,7 @@ pub(crate) fn assemble_project_sheets(
         root_path,
         fold,
         true,
-        &read_any,
+        &read_sheet,
     )
 }
 
@@ -364,7 +384,7 @@ pub(crate) fn assemble_project_sheets_quiet(
         root_path,
         fold,
         false,
-        &read_any,
+        &read_sheet,
     )
 }
 
@@ -406,6 +426,9 @@ pub(crate) struct ProjectSheetPlan {
     fold: CaseFold,
 }
 
+/// The files a read was not allowed to take, each with why.
+pub(crate) type KeptOut = HashMap<PathBuf, NotReadable>;
+
 impl ProjectSheetPlan {
     /// The declared pages the assembly starts from.
     pub(crate) fn pages(&self) -> &[PathBuf] {
@@ -438,6 +461,25 @@ impl ProjectSheetPlan {
     /// [`Self::assemble`] raising no Messages line: a count that only reads.
     pub(crate) fn assemble_quiet(&self) -> ProjectSheetSet {
         assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
+    }
+
+    /// Blocking: [`Self::assemble_quiet`] of the folder `dir` only: no open
+    /// sheet from outside it, and why each file that is there may not be read.
+    pub(crate) fn assemble_inside(&self, dir: &Path) -> (ProjectSheetSet, KeptOut) {
+        let kept_out = std::cell::RefCell::new(KeptOut::new());
+        let guard = |path: &Path| match readable_in(dir, path) {
+            // The read says what is wrong with such a place.
+            Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => Ok(()),
+            Err(why) => {
+                let said = why.to_string();
+                kept_out.borrow_mut().insert(path.to_path_buf(), why);
+                Err(said)
+            }
+        };
+        let open = open_sheets_inside(&self.open, Some(dir));
+        let set =
+            assemble_project_sheets_guarded_from(&open, &self.pages, &self.root, self.fold, &guard);
+        (set, kept_out.into_inner())
     }
 
     /// [`Self::assemble`], plus the stamp of every sheet read from disk,
@@ -478,7 +520,7 @@ impl ProjectSheetPlan {
             &self.root,
             self.fold,
             true,
-            &read_any,
+            &read_sheet,
         );
         (set, stamps.into_inner())
     }
@@ -492,15 +534,25 @@ pub(crate) fn plan_project_sheets_for(
     document_state: &DocumentState,
     source: &Path,
 ) -> ProjectSheetPlan {
-    let project = document_state.document_project(source);
-    let fold = crate::app::state::project_case::fold_of(project);
-    let pages = project_pages(project);
-    let root = resolve_netlist_root_for(document_state, source);
+    plan_project_sheets_of(
+        document_state,
+        document_state.document_project(source),
+        source,
+    )
+}
+
+/// [`plan_project_sheets_for`] with the project already decided: `project`'s
+/// sheets, or `source` alone when it is in none.
+pub(crate) fn plan_project_sheets_of(
+    document_state: &DocumentState,
+    project: Option<&LoadedProject>,
+    source: &Path,
+) -> ProjectSheetPlan {
     ProjectSheetPlan {
         open: open_sheets_snapshot(document_state),
-        pages,
-        root,
-        fold,
+        pages: project_pages(project),
+        root: netlist_root_of(project, source),
+        fold: crate::app::state::project_case::fold_of(project),
     }
 }
 
@@ -517,7 +569,7 @@ pub(crate) fn assemble_project_sheets_from(
         root_path,
         fold,
         true,
-        &read_any,
+        &read_sheet,
     )
 }
 
@@ -535,7 +587,7 @@ pub(crate) fn assemble_project_sheets_quiet_from(
         root_path,
         fold,
         false,
-        &read_any,
+        &read_sheet,
     )
 }
 
@@ -553,7 +605,7 @@ pub(crate) fn assemble_from_seeds(
     let mut set = ProjectSheetSet::empty();
     set.fold = fold;
     let mut visited: HashSet<String> = skip.iter().map(|p| path_key_with(p, fold)).collect();
-    walk(open, seeds, &mut visited, &mut set, fold, true, &read_any);
+    walk(open, seeds, &mut visited, &mut set, fold, true, &read_sheet);
     set
 }
 
@@ -564,7 +616,20 @@ type ReadGuard<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
 /// why it is not read.
 type DiskRead<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, SheetUnreadable>;
 
-/// Every sheet may be read.
+/// Every sheet may be read that has a sheet's name. One that is not there is
+/// missing, whatever its name.
+pub(crate) fn read_sheet(path: &Path) -> Result<Option<String>, SheetUnreadable> {
+    if let Err(why) = may_read_as_sheet(path) {
+        if crate::io_ports::is_nothing_at(path) {
+            return Ok(None);
+        }
+        return Err(SheetUnreadable::new(UnreadableCause::NotASheet, why));
+    }
+    read_any(path)
+}
+
+/// The text of the file at `path`, whatever its name: not only sheets are
+/// read here (frame templates, a file a person picked).
 fn read_any(path: &Path) -> Result<Option<String>, SheetUnreadable> {
     use UnreadableCause::{NotARegularFile, ReadFailed};
     // A FIFO or device named like a sheet would block the read for good.
@@ -622,7 +687,7 @@ pub(crate) fn assemble_project_sheets_guarded_from(
 ) -> ProjectSheetSet {
     let read = |path: &Path| -> Result<Option<String>, SheetUnreadable> {
         guard(path).map_err(|why| SheetUnreadable::new(UnreadableCause::Refused, why))?;
-        read_any(path)
+        read_sheet(path)
     };
     let held = |p: &Path| open.get(p).cloned();
     assemble_project_sheets_with(&held, pages, root_path, fold, false, &read)
@@ -639,7 +704,14 @@ pub(crate) fn assemble_project_sheets_confined_from(
     fold: CaseFold,
     confine: Option<&Path>,
 ) -> ProjectSheetSet {
-    let read = |path: &Path| read_confined(confine, path);
+    let read = |path: &Path| {
+        if confine.is_none() {
+            return read_sheet(path);
+        }
+        may_read_as_sheet(path)
+            .map_err(|why| SheetUnreadable::new(UnreadableCause::NotASheet, why))?;
+        read_confined(confine, path)
+    };
     let held = |p: &Path| open.get(p).cloned();
     assemble_project_sheets_with(&held, pages, root_path, fold, false, &read)
 }

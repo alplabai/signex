@@ -18,12 +18,13 @@ use std::path::Path;
 
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
-use signex_types::schematic::Point;
+use signex_types::schematic::{Point, SelectedItem};
 
 use super::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::event::Notice;
+use crate::app::handlers::placement_session::{placed_symbols, warn_of_placed_versions};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice, log_notices};
 pub(crate) use crate::app::state::commands::RunShown;
@@ -31,18 +32,9 @@ use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepE
 use crate::extension::EditKind;
 
 /// One edit from operands (#2155, #2199) on the sheet the edit targets: the
-/// named `document`, else the active sheet. Refused with the reason when no
-/// schematic is open, the sheet is read-only, or `edit` refuses.
-pub(super) fn run_edit(
-    app: &mut Signex,
-    args: &CommandArgs,
-    edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
-) -> Ran {
-    run_edit_on_sheet(app, args, |app, _| edit(app))
-}
-
-/// [`run_edit`], for an edit that needs its sheet: `edit` is told which one
-/// and never works it out again.
+/// named `document`, else the active sheet. `edit` is told which one and never
+/// works it out again. Refused with the reason when no schematic is open, the
+/// sheet is read-only, or `edit` refuses.
 pub(super) fn run_edit_on_sheet(
     app: &mut Signex,
     args: &CommandArgs,
@@ -141,6 +133,9 @@ pub(crate) struct CallStep {
     pub label: String,
     /// Said before the step's own line; not when the run changed nothing.
     pub notices: Vec<Notice>,
+    /// The object the answer is about: a step that leaves the sheet without
+    /// it is taken back.
+    pub keeps: Option<SelectedItem>,
 }
 
 /// What a run left: what the handler kept, what the engine said, and whether
@@ -267,10 +262,17 @@ pub(crate) fn run_on_target<T>(
         .then(|| app.sheet_edit_to_record(&commands))
         .flatten();
     let asked_nothing = commands.is_empty();
+    let placed = (shown.warns_of_versions).then(|| placed_symbols(&commands));
     let failure = shown.failure;
     let (run, end) = match &step {
         Some(OwnStep::Request(step)) => {
-            (app.document_state).run_call_commands(&step.call, step.transport, commands, failure)
+            let CallStep {
+                call,
+                transport,
+                keeps,
+                ..
+            } = &**step;
+            (app.document_state).run_call_commands(call, *transport, commands, failure, *keeps)
         }
         shell_step => {
             let one = match shell_step {
@@ -286,6 +288,12 @@ pub(crate) fn run_on_target<T>(
     let (notices, landed_step) = show_run(app, shown, run, end)?;
     if changed && let Some(commands) = recorded {
         app.note_sheet_edit(commands);
+    }
+    if changed && let Some(placed) = &placed {
+        warn_of_placed_versions(app, &path, placed);
+    }
+    if shown.checks_fonts {
+        app.report_missing_fonts(&path);
     }
     if let Some(OwnStep::Request(step)) = step {
         if changed || asked_nothing {

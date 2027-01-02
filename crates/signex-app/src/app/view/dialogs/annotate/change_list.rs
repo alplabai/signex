@@ -17,9 +17,9 @@ use super::controls::{
 };
 use super::{SP, TS};
 use crate::app::handlers::erc::{
-    AnnotateListView, AnnotatePreviewEntry, change_count, changing_sheets, is_changing, listed_rows,
+    AnnotateListView, AnnotatePreviewEntry, change_count, changing_sheets, is_changing,
+    listed_rows, project_in_view,
 };
-use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::styles::{DialogIcon, PillTone};
 
 /// Column widths: the mock's 56 / 110 / 130 / 130 px at the 12 px body.
@@ -102,7 +102,7 @@ fn annotate_change_list_column(app: &Signex) -> Element<'_, Message> {
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let faint = crate::styles::tokens::resolve(tokens).ink4;
-    let standard = project_of_sheet_in_view(app).and_then(|p| p.data.designator_standard());
+    let standard = project_in_view(app).and_then(|p| p.data.designator_standard());
     column![
         app.annotate_banner(),
         app.annotate_list_header(standard.is_some()),
@@ -132,6 +132,11 @@ fn annotate_banner(app: &Signex) -> Element<'_, Message> {
     let (content, tone): (Element<'_, Message>, PillTone) = if preview.load_failed {
         (
             line(t!(i18n, ids::DIALOG_ANNOTATE_LOAD_FAILED)),
+            PillTone::Warn,
+        )
+    } else if let Some(why) = preview.undecided() {
+        (
+            line(t!(i18n, ids::DIALOG_ANNOTATE_UNDECIDED, "why" => why)),
             PillTone::Warn,
         )
     } else if preview.loading && entries.is_empty() {
@@ -309,7 +314,9 @@ fn annotate_table(app: &Signex) -> Element<'_, Message> {
             .padding([SP.m, SP.l])
             .boxed()
     };
-    if preview.entries.is_empty() {
+    if preview.undecided().is_some() {
+        // No row: the banner above says why.
+    } else if preview.entries.is_empty() {
         rows = rows.push(note(if preview.loading {
             ids::DIALOG_ANNOTATE_LOADING
         } else if preview.load_failed {

@@ -1,7 +1,7 @@
 //! Resolving a `Document` operand ([`DocumentTarget`], in `signex-commands`)
 //! to the document it names.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -10,7 +10,8 @@ use signex_types::document_id::DocumentId;
 
 use super::entries::DocumentEntry;
 use crate::app::Signex;
-use crate::app::core::call_context::{CallContext, CallIds};
+use crate::app::core::call_context::{CallContext, CallIds, IndexedNames, ReuseFolders};
+use crate::app::core::paste_numbering::PasteFacts;
 use crate::app::document::DocumentKey;
 use crate::app::engine_ids::app_ids;
 use crate::app::state::scope::path_key_with;
@@ -19,7 +20,8 @@ use crate::app::state::{DocumentState, WindowKind};
 impl Signex {
     /// What the shell tells the core with a call on `target` (`()` for a
     /// query): whether an agent's request is being served, the documents with
-    /// a window of their own, the app's id source and its catalog rows.
+    /// a window of their own, the app's id source, the day and the person an
+    /// edit is stamped with and the catalog rows.
     pub(crate) fn call_context<Target>(&self, target: Target) -> CallContext<Target> {
         call_context(self, target)
     }
@@ -71,8 +73,20 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         project_documents_only: app.agent.serving,
         in_own_window: shown.collect(),
         person_busy: None,
+        sketch_steps: None,
+        shown_designators: None,
+        rule_profiles: None,
         ids: CallIds::new(app_ids()),
+        stamp: app.checklist_stamp(),
         catalog: Arc::clone(app.commands.catalog()),
+        indexed_names: IndexedNames::default(),
+        sheets_above: HashSet::new(),
+        view_grid_mm: 0.0,
+        paste: PasteFacts::default(),
+        reuse_folders: ReuseFolders::default(),
+        implied_board: None,
+        linked_sheet: None,
+        from_view: false,
         library_refusals: HashMap::new(),
     }
 }

@@ -847,6 +847,8 @@ library-symbol-delete-rebind-row = Re-bind…
 library-symbol-delete-rebind-all = Re-bind all to…
 # Lists every affected row. $count is how many rows are listed then.
 library-symbol-delete-show-all = Show all { $count }
+# A Delete refused because a project changed or changes. $project is the file name of the project, or of an open sheet of none; $reason is a whole sentence.
+library-symbol-delete-not-known = Symbol "{ $name }" was not deleted, because its use in { $project } is not known. { $reason } Then press Delete again.
 # picker-and-change-component
 # Change Component header note: $reference is the part's designator, $sheet the sheet's file name.
 library-change-component-note = { $reference } · { $sheet }

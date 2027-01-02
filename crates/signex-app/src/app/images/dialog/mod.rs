@@ -319,7 +319,7 @@ fn place_from_dialog(app: &mut Signex) {
     match app.image_fragment(&picked, Some(width), &target) {
             Ok(copied) => {
                 app.ui_state.image_cache.dialog = None;
-                app.note_image_copy(&picked);
+                app.document_state.note_image_copy(&picked);
                 app.arm_fragment(copied, &target);
             }
             Err(reason) => crate::diagnostics::log_warning(

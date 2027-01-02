@@ -72,7 +72,7 @@ fn save_bom_column_preset(app: &mut Signex, id: ProjectId) -> Task<Message> {
             return Task::none();
         }
     };
-    let source = app.project_bom_source(id);
+    let source = app.document_state.bom_source(id);
     let i18n = &app.ui_state.i18n;
     let dialog = app
         .ui_state

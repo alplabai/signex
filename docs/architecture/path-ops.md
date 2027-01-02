@@ -28,6 +28,12 @@ An operation starts once the saves of its files that began before it have ended
 and again when it runs. The project folder rename is not one of these: it moves
 the folder itself (`project_rename_fs.rs`).
 
+The rename of a sheet looks for the sheets that place it once every open project
+with sheets is of one state (`rename_settled.rs`, #4445), and a Save As beside
+the sheet once its own project is (`save_as_settled.rs`). They wait at most 30
+seconds and are refused before the first file changes. No branch switch starts
+while an operation or a save runs.
+
 ## Registry (`app/path_ops.rs`)
 
 Filesystem moves and deletes that run off the UI thread (#859).
@@ -167,13 +173,24 @@ library's path.
 
 Neither pass reads a file in `update` (#859), and neither writes one at all
 (#2760). A run has two steps: a worker reads the project's sheets
-(`plan_project_sheets_for(..).assemble()`, the same reader ERC uses); ONE
+(`plan_project_sheets_of(..).assemble()`, the same reader ERC uses); ONE
 `update` numbers them, open sheets in place through their engines and each
 unopened sheet in a parked, unsaved engine, so undo restores it and its file
 changes only on the user's save. `PassSheetsRead` (under `AnnotateMsg`) carries
 the result back. The shared counters, the part grouping and the sheet order are
 untouched, so the designators are the ones the synchronous pass produced
 (`annotate_golden_tests.rs` pins them).
+
+**Whose project** (`handlers/erc/annotated_project.rs`). Pages, root, folder,
+scheme, sheet prefixes and Annotate undo come from one project: that of the
+sheet the command names, else of the sheet in view, by the rule of #4338. The
+run and the dialog's preview read by the same `NumberingPlan`. When the sheet
+sits in the folder of an open project that does not list it, and a sheet of
+that project is not in memory (`projects_in_doubt`), the worker reads that
+project's sheets first. The project holds the sheet when one of them places
+it; otherwise it is numbered on its own. When one of them cannot be read,
+nobody can tell: the run is refused, naming that sheet, and the preview shows
+the reason instead of rows.
 
 **Stale results are all or nothing.** A partly applied run could give two
 sheets the same designator, so when the read result arrives the run is dropped,
@@ -186,6 +203,14 @@ snapshot the worker read, so a symbol typed meanwhile is counted and kept. A
 sheet whose file a History restore, a read or a save still owns is skipped, as
 before.
 
+**One state of the project** (`annotate_settled.rs`, #4445). A run from the
+menu or from operands waits while a branch switch or a reload of an open
+document runs, and starts again when one came while it read, at most 30
+seconds in all. It waits for the project whose sheets it reads first
+(`numbered_project`, beside `NumberingPlan`). A run from the Annotate dialog or its reset confirm goes by
+the list shown: it is refused when the project changed since that list was
+read, and the list is read again.
+
 **Guards.** The run is registered in `pending_path_ops` (`ProjectRead`) while
 its sheets are read: the declared pages and root. A rename, delete or open of
 them is refused meanwhile. Saving an open sheet during the read is allowed (a
@@ -195,6 +220,9 @@ Re-prefix while a run is going. A Reset & Renumber that would skip a sheet
 (read-only, unreadable, or owned by a save, restore or read) refuses the whole
 run. Reset All and Reset Duplicates refuse for an unreadable or owned sheet, and
 leave a read-only one unchanged and named. Incremental still skips such a sheet.
+A run that goes on without a sheet it did not read, a missing one or one outside
+the folder names it in a notice, with why (`erc/annotate_unread.rs`). Reset
+Duplicates says there that duplicates on such a sheet are not found and not reset.
 One run at a time: a second request is refused with a notice rather than queued,
 because a queued run would number the project as it was when the first started.
 
@@ -227,10 +255,13 @@ Re-prefix reads through the same path-ops worker as Annotate and Reset
 Duplicate Designators (#1756); no sheet is read in `update`. Both halves ask a
 worker for the project's sheets first. The plan half
 (`start_reprefix_plan_read`) reads them to build the confirm. The apply half is
-an Annotate-style run (`begin_run(PassKind::Reprefix, ..)`, registered as
-`ProjectRead` like any other run): the worker reads, then
+an Annotate-style run (`start_shown_run(.., PassKind::Reprefix, ..)`,
+registered as `ProjectRead` like any other run): the worker reads, then
 ONE `update` re-plans over those sheets (open ones from their live engines),
-compares the plan with what the user was shown, and numbers it.
+compares the plan with what the user was shown, and numbers it. The plan read
+waits for one state of the project and starts again, always for the sheet that
+was in view when it was asked for; Confirm is refused when a
+branch switch or a reload came after the list was read (#4445).
 
 **All or nothing.** A sheet that exists but cannot be read stops the run before
 anything is changed (it would be left out of the plan and split its parts
@@ -253,3 +284,8 @@ disk), `unreadable` (present but unusable) and `refused` (a reference leaving
 its parent's folder). The assemblers' callers ignore the first and last, as
 before (the stitcher reports `MissingChild`); the scan turns all three into its
 unchecked list, so a failed read never makes a delete look safe.
+
+The open sheets and the closed ones have to be of one state (`delete_holds.rs`,
+#4445). The state of every open project with sheets is taken when Delete is
+pressed. When one was changing then, or changed before the scan landed or the
+warning was answered, the Delete is refused by the name of that project.

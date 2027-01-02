@@ -309,6 +309,10 @@ properties-sheet-variable-remove = Remove
 properties-sheet-variable-shows = Shows { $value }
 # Why a variable's `=` expression does not evaluate. $error is the reason.
 properties-sheet-variable-error = Error: { $error }
+# In Messages after an edit of a sheet's variables, for each one whose `=`
+# expression does not evaluate. $sheet is the sheet's path, $issue names the
+# variable and the reason.
+properties-sheet-variable-issue = { $sheet }: { $issue }
 # Why a new sheet variable named after an expression constant is refused
 # (#2684); $name is the name, `pi`.
 properties-sheet-variable-name-reserved = `{ $name }` is a constant in expressions, so no expression would read this variable; choose another name

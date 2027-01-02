@@ -232,10 +232,11 @@ fn output_job_reloaded(
     // The edits it drops are a change of the job (ADR-0008 D7).
     app.document_state.note_document_changed(&path);
     let held = app.has_output_job_tab(&path).then_some(job);
-    app.document_state.set_output_job(path, held);
+    app.document_state.set_output_job(path.clone(), held);
     crate::diagnostics::log_info(format!(
         "Export Job {name} reloaded from disk as the user chose; the unsaved edits were \
              dropped"
     ));
-    Task::none()
+    // The dropped edits' recovery copy goes with them (#4512).
+    app.drop_copy_of_saved(&path)
 }

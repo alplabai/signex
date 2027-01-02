@@ -270,8 +270,8 @@ fn a_library_draft_version_that_does_not_parse_is_written_and_said() {
     }
 }
 
-/// The files the document store restores. No kind claims `.txt`: a sheet
-/// symbol may name its sheet so.
+/// The files the document store restores. No kind claims `.txt`, so no sheet
+/// is opened from such a file; one that is held is restored as what it is.
 const STORED: [&str; 4] = ["flow.snxsch", "flow.txt", "flow.snxpcb", "flow.snxblk"];
 
 /// A version of the file `name` its reader takes.

@@ -7,12 +7,14 @@
 //! below holds. The area that needs one first adds it.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::Value;
 use signex_engine::Command;
 use signex_i18n_ids::{Translatable, ids};
 use signex_library::{Symbol, SymbolGraphic};
+use signex_types::image_asset::PickedImage;
 use signex_types::project::ProjectRules;
 use uuid::Uuid;
 
@@ -34,6 +36,7 @@ pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
 pub(crate) mod board_areas;
+mod board_component;
 pub(crate) mod board_dimensions;
 pub(crate) mod board_free;
 pub(crate) mod board_graphics;
@@ -45,6 +48,7 @@ mod board_operands;
 pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
+pub(crate) mod board_part_swap;
 mod board_pours;
 pub(crate) mod board_rooms;
 pub(crate) mod board_route;
@@ -54,21 +58,30 @@ pub(crate) mod board_then_check;
 mod board_tools;
 pub(crate) mod board_waivers;
 pub(crate) mod bus_entries;
+pub(crate) mod checklist;
 pub(crate) mod curves;
 pub(crate) mod dimensions;
 pub(crate) mod directives;
 pub(crate) mod drawing;
 pub(crate) mod drc_rules;
+mod dxf_import;
 mod edit_sheet;
+pub(crate) mod file_blocks;
 mod footprint_moves;
 mod footprint_pads;
+mod footprint_sketch;
 pub(crate) mod footprints;
+pub(crate) mod graphics_import;
 pub(crate) mod harness;
 pub(crate) mod hierarchy;
+pub(crate) mod image_files;
 pub(crate) mod images;
 pub(crate) mod job_edits;
-pub(crate) mod job_gerber;
-pub(crate) mod job_profiles;
+pub(crate) mod job_form;
+mod job_gerber;
+mod job_profiles;
+pub(crate) mod jobs;
+pub(crate) mod known_names;
 pub(crate) mod layout_rules;
 pub(crate) mod length_groups;
 mod length_tuning;
@@ -77,11 +90,16 @@ pub(crate) mod modules;
 mod net_class;
 pub(crate) mod net_classes;
 pub(crate) mod net_colors;
+mod note_source;
+pub(crate) mod object_texts;
 mod pad_shapes;
+pub(crate) mod pair_width;
 pub(crate) mod part_members;
+pub(crate) mod part_texts;
 pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
 pub(crate) mod place_room;
+pub(crate) mod placed_moves;
 pub(crate) mod placements;
 mod pour_slice;
 mod preview;
@@ -92,8 +110,12 @@ pub(crate) mod project_requirements;
 pub(crate) mod project_version_control;
 pub(crate) mod properties;
 pub(crate) mod reannotate;
+pub(crate) mod rename_nets;
 pub(crate) mod replace_text;
+mod reuse_blocks;
 pub(crate) mod room_answer;
+pub(crate) mod rooms_from_sheets;
+pub(crate) mod rule_presets;
 pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;
@@ -101,25 +123,40 @@ mod sheet_answer;
 pub(crate) mod sheet_drawings;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
+pub(crate) mod sheet_symbols;
+mod sheet_sync;
 pub(crate) mod sheet_table;
 pub(crate) mod sheet_targets;
+mod sheet_text_fonts;
+pub(crate) mod sheet_variables;
 pub(crate) mod split_wire;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
 mod transform;
+pub(crate) mod variant_edits;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use board_part_swap::PartSwapPlan;
 pub(crate) use board_then_check::BoardThenCheckPlan;
+pub(crate) use checklist::ChecklistPlan;
 pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
-pub(crate) use footprint_pads::{footprint_of, pad_centres, pads_answer};
+pub(crate) use dxf_import::DxfImportPlan;
+pub(crate) use footprint_pads::{pad_centres, pads_answer};
+pub(crate) use footprint_sketch::{Dragged, SketchMovePlan};
+pub(crate) use image_files::RelinkPlan;
+pub(crate) use jobs::JobPlan;
 pub(crate) use net_class::ClassPickPlan;
 pub(crate) use net_classes::NetClassPlan;
+use object_texts::DesignatorRefusal;
 pub(crate) use project_data::{ProjectAnswer, ProjectEdit};
+pub(crate) use reuse_blocks::{BlockNotPlaced, ReuseBlockPlan};
 pub(crate) use run_shown::RunShown;
-pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
+pub(crate) use sheet_answer::{ReadObject, ReadSheet, SheetAnswer};
+pub(crate) use sheet_sync::ChildPortsPlan;
+pub(crate) use variant_edits::VariantRefusal;
 
 /// The call a handler plans for. Its target is the document the `document`
 /// operand names, of any kind, or why it names none: each command refuses in
@@ -135,11 +172,33 @@ pub(crate) enum CommandPlan {
         plan: SheetPlan,
         refused_as: Translatable,
     },
+    /// The ports of a child sheet, which the call does not name.
+    ChildPorts(ChildPortsPlan),
+    /// A rich note's text. Once it has run, the editor open on `note` closes.
+    NoteSource {
+        plan: SheetPlan,
+        note: Uuid,
+    },
+    /// A sheet edit that places an image, whose file is copied into the
+    /// project when a sheet that names it is saved.
+    SheetWithImage {
+        plan: SheetPlan,
+        picked: Arc<PickedImage>,
+    },
+    /// Images pointed at another file, over the sheets of a project.
+    RelinkImages(RelinkPlan),
     /// The edit preview of this sheet taken away: no edit of the sheet.
     ClearPreview(PathBuf),
     Board(BoardPlan),
     /// A board edit whose answer waits for a DRC check of its copper.
     BoardThenCheck(BoardThenCheckPlan),
+    /// Pins or gates swapped on a board and on the sheet of their part, as
+    /// one step.
+    PartSwap(PartSwapPlan),
+    /// A design reuse block placed on a board.
+    ReuseBlock(ReuseBlockPlan),
+    /// A DXF file to read, then to import onto a board.
+    ImportDxf(DxfImportPlan),
     Project(ProjectPlan),
     LayoutRules(LayoutRulesPlan),
     Diagram(DiagramPlan),
@@ -153,6 +212,12 @@ pub(crate) enum CommandPlan {
     Symbol(SymbolPlan),
     /// An open footprint, edited in its draft.
     Footprint(FootprintPlan),
+    /// A drag tick on an open footprint's sketch, whose solve is owed.
+    SketchMove(SketchMovePlan),
+    /// An Export Job, edited in its draft or in its file.
+    Job(JobPlan),
+    /// A command on a project's design checklist that is not an edit alone.
+    Checklist(ChecklistPlan),
 }
 
 /// Engine commands for one sheet, run as one undo step.
@@ -267,13 +332,22 @@ pub(crate) enum PlanRefusal {
         refused_as: Translatable,
         reason: Box<PlanRefusal>,
     },
+    /// Answered as `reason` alone, and said in Messages as `warned_as` with
+    /// the reason as its `$why`, unless a view runs the command: that one
+    /// says it itself.
+    Warned {
+        warned_as: Translatable,
+        reason: String,
+    },
+    /// A design reuse block is not placed.
+    ReuseBlock(BlockNotPlaced),
     /// Said only when `sheet` takes an edit; else what bars it is said.
     OnSheet {
         sheet: PathBuf,
         reason: Box<PlanRefusal>,
     },
-    /// Said only when the symbol file at `path` takes an edit; else what bars
-    /// it is said.
+    /// Said only when the symbol file or footprint at `path` takes an edit;
+    /// else what bars it is said.
     OnEditor {
         path: PathBuf,
         reason: Box<PlanRefusal>,
@@ -293,9 +367,14 @@ pub(crate) enum PlanRefusal {
         refusal: ChildReferenceRefusal,
         reason: String,
     },
+    /// A part's designator is not written. The router says in Messages when
+    /// the placement is not known.
+    Designator(DesignatorRefusal),
     /// An edit of the DRC rules is refused; the Rules tab says it as the
     /// router does.
     Rules(RuleRefusal),
+    /// An edit of a variant's parts is refused over the sheets they are on.
+    Variants(VariantRefusal),
 }
 
 impl From<String> for PlanRefusal {
@@ -376,6 +455,25 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("set_image", DocumentState::plan_set_image),
     ("set_net_tie", DocumentState::plan_set_net_tie),
+    (
+        "set_object_position",
+        DocumentState::plan_set_object_position,
+    ),
+    (
+        "set_object_rotation",
+        DocumentState::plan_set_object_rotation,
+    ),
+    ("set_object_text", DocumentState::plan_set_object_text),
+    (
+        "apply_rich_note_edit",
+        DocumentState::plan_apply_rich_note_edit,
+    ),
+    ("set_part_text", DocumentState::plan_set_part_text),
+    ("set_sheet_variable", DocumentState::plan_set_sheet_variable),
+    (
+        "set_symbol_parameter",
+        DocumentState::plan_set_symbol_parameter,
+    ),
     (
         "set_sheet_symbol_size",
         DocumentState::plan_set_sheet_symbol_size,
@@ -485,6 +583,17 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("place_power_symbol", DocumentState::plan_place_power_symbol),
     ("place_sheet_entry", DocumentState::plan_place_sheet_entry),
+    ("place_sheet_symbol", DocumentState::plan_place_sheet_symbol),
+    (
+        "create_sheet_symbol_from_sheet",
+        DocumentState::plan_create_sheet_symbol_from_sheet,
+    ),
+    ("sync_sheet_entries", DocumentState::plan_sync_sheet_entries),
+    ("import_graphics", DocumentState::plan_import_graphics),
+    ("place_design_block", DocumentState::plan_place_design_block),
+    ("place_graphic", DocumentState::plan_place_graphic),
+    ("place_snippet", DocumentState::plan_place_snippet),
+    ("relink_image", DocumentState::plan_relink_image),
     ("place_text", DocumentState::plan_place_text),
     ("place_text_string", DocumentState::plan_place_text),
     ("place_wire", DocumentState::plan_place_wire),
@@ -575,8 +684,28 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("place_board_region", DocumentState::plan_place_board_region),
     (
+        "project_add_checklist_item",
+        DocumentState::plan_project_add_checklist_item,
+    ),
+    (
         "project_add_requirement",
         DocumentState::plan_project_add_requirement,
+    ),
+    (
+        "project_duplicate_variant",
+        DocumentState::plan_project_duplicate_variant,
+    ),
+    (
+        "project_set_variant_fit",
+        DocumentState::plan_project_set_variant_fit,
+    ),
+    (
+        "project_set_variant_alternate",
+        DocumentState::plan_project_set_variant_alternate,
+    ),
+    (
+        "project_set_variant_override",
+        DocumentState::plan_project_set_variant_override,
     ),
     (
         "project_add_variant",
@@ -585,6 +714,10 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "project_enable_requirement",
         DocumentState::plan_project_enable_requirement,
+    ),
+    (
+        "project_remove_checklist_item",
+        DocumentState::plan_project_remove_checklist_item,
     ),
     (
         "project_remove_requirement",
@@ -613,6 +746,30 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "project_set_board_coordinate_limit",
         DocumentState::plan_project_set_board_coordinate_limit,
+    ),
+    (
+        "project_set_checklist_item",
+        DocumentState::plan_project_set_checklist_item,
+    ),
+    (
+        "project_set_checklist_state",
+        DocumentState::plan_project_set_checklist_state,
+    ),
+    (
+        "project_start_checklist",
+        DocumentState::plan_project_start_checklist,
+    ),
+    (
+        "project_reset_checklist",
+        DocumentState::plan_project_reset_checklist,
+    ),
+    (
+        "project_run_checklist",
+        DocumentState::plan_project_run_checklist,
+    ),
+    (
+        "project_export_checklist_csv",
+        DocumentState::plan_project_export_checklist_csv,
     ),
     (
         "project_set_default_variant",
@@ -646,6 +803,7 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("rules_add", DocumentState::plan_rules_add),
     ("rules_enable", DocumentState::plan_rules_enable),
     ("rules_matrix_set", DocumentState::plan_rules_matrix_set),
+    ("rules_preset_apply", DocumentState::plan_rules_preset_apply),
     ("rules_remove", DocumentState::plan_rules_remove),
     ("rules_set", DocumentState::plan_rules_set),
     ("rules_set_apply", DocumentState::plan_rules_set_apply),
@@ -667,6 +825,10 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "footprint_move_pads",
         DocumentState::plan_footprint_move_pads,
+    ),
+    (
+        "footprint_sketch_move",
+        DocumentState::plan_footprint_sketch_move,
     ),
     ("project_move_sheet", DocumentState::plan_project_move_sheet),
     (
@@ -706,6 +868,14 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "swap_schematic_pins",
         DocumentState::plan_swap_schematic_pins,
     ),
+    ("import_dxf", DocumentState::plan_import_dxf),
+    ("import_dxf_outline", DocumentState::plan_import_dxf_outline),
+    (
+        "place_board_reuse_block",
+        DocumentState::plan_place_board_reuse_block,
+    ),
+    ("swap_gates", DocumentState::plan_swap_gates),
+    ("swap_pins", DocumentState::plan_swap_pins),
     ("add_bus_entry", DocumentState::plan_add_bus_entry),
     (
         "add_harness_connector",
@@ -718,6 +888,44 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("split_wire", DocumentState::plan_split_wire),
     ("tune_diff_pair", DocumentState::plan_tune_diff_pair),
     ("tune_net_length", DocumentState::plan_tune_net_length),
+    ("add_module_members", DocumentState::plan_add_module_members),
+    ("create_module", DocumentState::plan_create_module),
+    (
+        "set_net_drawing_policy",
+        DocumentState::plan_set_net_drawing_policy,
+    ),
+    (
+        "set_diff_pair_width",
+        DocumentState::plan_set_diff_pair_width,
+    ),
+    ("add_job_output", DocumentState::plan_add_job_output),
+    ("set_job_output", DocumentState::plan_set_job_output),
+    ("set_job_profile", DocumentState::plan_set_job_profile),
+    ("set_job_triggers", DocumentState::plan_set_job_triggers),
+    (
+        "set_job_gerber_units",
+        DocumentState::plan_set_job_gerber_units,
+    ),
+    (
+        "set_job_gerber_format",
+        DocumentState::plan_set_job_gerber_format,
+    ),
+    (
+        "set_job_gerber_zeros",
+        DocumentState::plan_set_job_gerber_zeros,
+    ),
+    (
+        "set_job_gerber_layers",
+        DocumentState::plan_set_job_gerber_layers,
+    ),
+    (
+        "set_job_gerber_apertures",
+        DocumentState::plan_set_job_gerber_apertures,
+    ),
+    (
+        "set_job_gerber_legend_clip",
+        DocumentState::plan_set_job_gerber_legend_clip,
+    ),
 ];
 
 /// The document the call names, or why it names none.
@@ -740,6 +948,14 @@ fn text<'a>(operands: &'a OperandValues, name: &str) -> Result<&'a str, String> 
     match operands.get(name) {
         Some(OperandValue::Text(value)) => Ok(value),
         _ => Err(format!("operand `{name}` is missing")),
+    }
+}
+
+/// The file operand `path`.
+fn path_operand(operands: &OperandValues) -> Result<&Path, String> {
+    match operands.get("path") {
+        Some(OperandValue::Path(path)) => Ok(Path::new(path)),
+        _ => Err("operand `path` is missing".to_string()),
     }
 }
 

@@ -7,6 +7,10 @@ mod binds_tests;
 mod bounds;
 mod one_state;
 mod rounds;
+mod variant_edits;
+mod variant_edits_state;
+mod whole_projects;
+mod whole_rules;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -105,7 +109,7 @@ fn unbound_scene(listed: &[&str]) -> Scene {
     }
 }
 
-/// `list_diff_pairs` asked and not answered yet.
+/// A query asked and not answered yet.
 struct Asked {
     ticket: u64,
     task: Task<Message>,
@@ -179,7 +183,12 @@ impl Scene {
 }
 
 fn ask(app: &mut Signex) -> Asked {
-    let command = AppCommandId::new("list_diff_pairs").expect("a catalog id");
+    ask_for(app, "list_diff_pairs")
+}
+
+/// `query` asked about the scene's project.
+fn ask_for(app: &mut Signex, query: &str) -> Asked {
+    let command = AppCommandId::new(query).expect("a catalog id");
     let file = app.document_state.projects[0].path.display();
     let operand = format!("document={file}");
     let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");

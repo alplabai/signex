@@ -2,6 +2,9 @@ use std::path::PathBuf;
 
 use super::TabInfo;
 
+pub(crate) mod admitted_writes;
+#[cfg(test)]
+mod admitted_writes_tests;
 mod agent_edits;
 mod benches;
 mod board_3d;
@@ -16,6 +19,8 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod checklist_runs;
+pub(crate) mod child_sheet_path;
 mod command_refusal;
 pub(crate) mod command_registry;
 pub(crate) mod commands;
@@ -23,6 +28,7 @@ mod confine;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
+mod copy_filing;
 pub(crate) mod cross_select;
 mod default_rule_profile;
 mod dirty;
@@ -59,6 +65,7 @@ mod footprint_steps;
 mod held_documents;
 mod history_restore;
 mod interaction;
+mod job_drafts;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
@@ -83,6 +90,7 @@ mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 pub(crate) mod parent_references;
+mod paste_numbering;
 mod pasted_pictures;
 mod path_op_cover;
 mod pcb_board;
@@ -108,6 +116,7 @@ mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
+mod project_checklist;
 mod project_entries;
 mod project_extension_data;
 mod project_files;
@@ -146,6 +155,7 @@ mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
 mod sheet_steps;
+mod sheet_symbol_files;
 mod spelling_save;
 mod step_lease;
 mod step_provenance;
@@ -157,6 +167,7 @@ mod typed_sheet_values;
 mod ui;
 pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
+pub(crate) mod variant_parts;
 mod version_commits;
 pub(crate) mod volume_case;
 #[cfg(test)]
@@ -173,7 +184,7 @@ pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub(crate) use crate::app::core::output_job_saves::WaitedJobSave;
 pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::CallSteps;
+pub(crate) use agent_edits::{CallSteps, EditNeeds, EditSheets};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
@@ -187,6 +198,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use copy_filing::RefileEnd;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
@@ -197,6 +209,7 @@ pub use exclude_saves::ExcludeSaves;
 pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
+pub(crate) use job_drafts::EditedJob;
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
@@ -205,6 +218,7 @@ pub use page_saves::PageExpect;
 pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
+pub(crate) use paste_numbering::numbers_in;
 pub(crate) use pasted_pictures::AfterPastedRead;
 pub(crate) use path_op_cover::names_one_of;
 #[cfg(test)]
@@ -241,7 +255,7 @@ pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
-pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
+pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
@@ -785,6 +799,9 @@ pub struct DocumentState {
     /// The last checks run for an edit's answer, reused as the next edit's
     /// check before it (#4139); written through `state/edit_checks.rs`.
     pub(crate) edit_checks: crate::app::core::checks::edit_checks::EditChecks,
+    /// The run of each project's checklist checks (#1291); written through
+    /// `state/checklist_runs.rs`.
+    pub(crate) checklist_runs: crate::app::core::checks::checklist_runs::ChecklistRuns,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

@@ -69,7 +69,7 @@ command-log-replay-paste-waiting = Not replayed: a paste on { $document } is sti
 command-log-replay-drops-layer-sizes = Not replayed: { $command } would remove a copper layer that items in { $document } still have sizes on.
 command-log-replay-tool-active =Not replayed: a tool is in progress, and running this on { $document } would disturb it. Finish or cancel the tool first.
 command-log-replay-no-change = The replayed command changed nothing.
-command-log-replay-numbers-unread = Not replayed: the copy needs numbers from the whole project, and a sheet of { $document }'s project is not open. Open its sheets and replay again.
+command-log-replay-numbers-unread = Not replayed: the copy needs numbers from the whole project, and a sheet of { $document }'s project is not open or is being read again. Open its sheets and replay again.
 # $missing lists each missing item's kind and id.
 command-log-replay-target-gone = Not replayed: { $count } recorded targets are no longer in { $document }: { $missing }
 command-log-replay-document-closed = Not replayed: { $document } is not open.

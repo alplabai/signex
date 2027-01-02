@@ -21,14 +21,16 @@ use crate::app::state::LoadedProject;
 pub(crate) enum NotReadable {
     /// The project folder itself does not resolve; the system's words.
     NoFolder(String),
+    /// What is there cannot be found out: the system refused to look.
+    Unresolved(PathBuf),
     /// Nothing is there now, or a link that leads nowhere.
     NotThere(PathBuf),
     /// Outside the project folder, or a link out of it.
     Outside(PathBuf),
     /// Not a regular file: a FIFO or device would hang the read.
     NotAFile(PathBuf),
-    /// Larger than [`crate::headless::MAX_FILE_BYTES`].
-    TooLarge(PathBuf),
+    /// `bytes` long, larger than [`crate::headless::MAX_FILE_BYTES`].
+    TooLarge { path: PathBuf, bytes: u64 },
 }
 
 impl fmt::Display for NotReadable {
@@ -39,6 +41,11 @@ impl fmt::Display for NotReadable {
                 f,
                 "{} is not in the project folder now; a headless run does not use what was read \
                  from it",
+                path.display()
+            ),
+            Self::Unresolved(path) => write!(
+                f,
+                "{} could not be looked at; a headless run does not use what was read from it",
                 path.display()
             ),
             Self::Outside(path) => write!(
@@ -52,7 +59,7 @@ impl fmt::Display for NotReadable {
                 "{} is not a regular file; a headless run does not read it",
                 path.display()
             ),
-            Self::TooLarge(path) => write!(
+            Self::TooLarge { path, .. } => write!(
                 f,
                 "{} is larger than {} bytes; a headless run does not read it",
                 path.display(),
@@ -70,11 +77,11 @@ impl From<NotReadable> for String {
     }
 }
 
-/// `checked` where a file that is not there passes: it cannot be read
-/// either, so it is no leak.
+/// `checked` where a file that is not there, or cannot be reached, passes:
+/// it cannot be read either, so it is no leak.
 fn or_not_there(checked: Result<(), NotReadable>) -> Result<(), String> {
     match checked {
-        Ok(()) | Err(NotReadable::NotThere(_)) => Ok(()),
+        Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => Ok(()),
         Err(why) => Err(why.to_string()),
     }
 }
@@ -90,7 +97,11 @@ fn inside_folder(dir: &Path, path: &Path) -> Result<(), NotReadable> {
         .map_err(|e| e.to_string())
         .map_err(NotReadable::NoFolder)?;
     let Ok(resolved) = std::fs::canonicalize(path) else {
-        return Err(NotReadable::NotThere(path.to_path_buf()));
+        return Err(if crate::io_ports::is_nothing_at(path) {
+            NotReadable::NotThere(path.to_path_buf())
+        } else {
+            NotReadable::Unresolved(path.to_path_buf())
+        });
     };
     if resolved.starts_with(&folder) {
         return Ok(());
@@ -122,7 +133,10 @@ pub(crate) fn readable_file(path: &Path) -> Result<(), NotReadable> {
         return Err(NotReadable::NotAFile(path.to_path_buf()));
     }
     if meta.len() > crate::headless::MAX_FILE_BYTES {
-        return Err(NotReadable::TooLarge(path.to_path_buf()));
+        return Err(NotReadable::TooLarge {
+            path: path.to_path_buf(),
+            bytes: meta.len(),
+        });
     }
     Ok(())
 }
@@ -222,7 +236,8 @@ impl Signex {
             return true;
         }
         match inside_project(project, path).and_then(|()| readable_file(path)) {
-            Ok(()) | Err(NotReadable::NotThere(_)) => true,
+            // As in `or_not_there`: the read gives the system's own reason.
+            Ok(()) | Err(NotReadable::NotThere(_) | NotReadable::Unresolved(_)) => true,
             Err(reason) => {
                 if said {
                     crate::diagnostics::log_warning(reason.to_string());
@@ -230,5 +245,47 @@ impl Signex {
                 false
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::super::tests::app_with_project;
+    use super::*;
+
+    fn set_mode(folder: &Path, mode: u32) {
+        let rights = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(folder, rights).expect("the rights of the folder");
+    }
+
+    /// The system refuses to show the file, which says nothing about where it
+    /// is: the read goes on and gives the system's own reason.
+    #[test]
+    fn a_file_in_a_locked_folder_is_not_called_outside_or_gone() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let locked = dir.path().join("locked");
+        let file = locked.join("in.snxpcb");
+        std::fs::create_dir(&locked).expect("a folder in it");
+        std::fs::write(&file, "x").expect("a file in it");
+        let mut app = app_with_project(dir.path());
+        app.agent.serving = true;
+
+        set_mode(&locked, 0o000);
+        let is_closed = std::fs::metadata(&file).is_err();
+        let may_read = app.may_read_referenced(&app.document_state.projects[0], &file);
+        let held = resolves_inside(dir.path(), &file);
+        set_mode(&locked, 0o700);
+
+        // The user of the test may look into every folder.
+        if !is_closed {
+            return;
+        }
+        assert!(may_read);
+        let told = held.expect_err("not resolved").to_string();
+        assert!(told.contains("could not be looked at"), "{told}");
+        assert!(!told.contains("is not in the project folder"), "{told}");
     }
 }

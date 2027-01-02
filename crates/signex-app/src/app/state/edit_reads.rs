@@ -10,11 +10,14 @@ use signex_types::image_asset::{ImageReadError, PickedImage};
 use signex_types::pcb::Footprint;
 use signex_types::schematic::SchematicSheet;
 
-use super::DocumentState;
+use super::commands::PlanRefusal;
 use super::project_case::fold_of;
+use super::reads::{ProjectReads, Settled, SheetReads, WholeRead};
 use super::scope::{CaseFold, path_key_with};
+use super::{DocumentState, EditNeeds, LoadedProject};
 use crate::app::command::{EditReads, PartKey};
 use crate::app::core::resolved_placement::ResolvedPlacement;
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::project_sheets::{
     ProjectSheetSet, assemble_project_sheets_quiet, project_pages, resolve_child_reference_quiet,
     resolve_netlist_root_for,
@@ -28,6 +31,38 @@ impl DocumentState {
         self.agent_edits.reads.as_deref()
     }
 
+    /// The sheets of `project` for the plan of an edit, as they were read for
+    /// it, or why they were not. The first plan is refused here with nothing
+    /// applied: `run_operands` reads them and runs the command again.
+    pub(crate) fn edit_sheets(&self, project: &LoadedProject) -> Result<&SheetReads, PlanRefusal> {
+        self.needed_for_edit(project, EditNeeds::Sheets)
+    }
+
+    /// Go on with the plan of an edit of `project` that needs none of its
+    /// sheets, unless the project is behind a branch switch. The first plan is
+    /// refused here, as by [`Self::edit_sheets`].
+    pub(crate) fn edit_one_state(&self, project: &LoadedProject) -> Result<(), PlanRefusal> {
+        self.needed_for_edit(project, EditNeeds::OneState)
+            .map(|_| ())
+    }
+
+    fn needed_for_edit(
+        &self,
+        project: &LoadedProject,
+        needs: EditNeeds,
+    ) -> Result<&SheetReads, PlanRefusal> {
+        match &self.agent_edits.sheets {
+            Some(read) if read.project == project.id => {
+                (read.sheets.as_ref()).map_err(|why| PlanRefusal::Named(why.clone()))
+            }
+            _ => {
+                let wanted = Some((project.id, needs));
+                self.agent_edits.sheets_wanted.set(wanted);
+                Err(NOT_READ.to_string().into())
+            }
+        }
+    }
+
     /// The project of `sheet` for an edit's check: the prefetched read with
     /// the open sheets in their live state, else, when every sheet is open,
     /// assembled from memory. Never read here.
@@ -35,6 +70,7 @@ impl DocumentState {
         let project = self
             .document_project(sheet)
             .ok_or("the sheet is in no project")?;
+        self.refuse_two_states(sheet)?;
         if let Some(read) = self.edit_reads().and_then(|reads| reads.project.as_ref()) {
             return Ok(read
                 .with_live_sheets(|path| self.engines.get(path).map(|engine| engine.document())));
@@ -49,6 +85,37 @@ impl DocumentState {
         }
         // `run_operands` reads the project and runs the command again.
         self.agent_edits.project_wanted.set(true);
+        Err(NOT_READ.to_string())
+    }
+
+    /// Refuse to join `sheet` with the other sheets of its project while they
+    /// are not of one state (#4445): what was read for the edit, else the open
+    /// sheets.
+    fn refuse_two_states(&self, sheet: &Path) -> Result<(), String> {
+        let is_of_one_state = match self.edit_reads() {
+            // A window's read keeps no state: it compares the revisions.
+            Some(reads) => (reads.taken.as_ref()).is_none_or(|taken| taken.still_holds(self)),
+            None => {
+                let read = self.whole_read_of(sheet, ProjectReads::Sheets);
+                self.whole_read_settled(&read) == Some(Settled::Yes)
+            }
+        };
+        self.settled_or_refused(is_of_one_state)
+    }
+
+    /// Refuse an edit that puts what a file holds on `sheet` while that is
+    /// being read again or is of the branch before a switch (#4445).
+    pub(crate) fn refuse_sheet_behind(&self, sheet: &Path) -> Result<(), String> {
+        let settled = self.whole_read_settled(&WholeRead::of_document(sheet));
+        self.settled_or_refused(settled == Some(Settled::Yes))
+    }
+
+    fn settled_or_refused(&self, is_settled: bool) -> Result<(), String> {
+        if is_settled {
+            return Ok(());
+        }
+        // `run_operands` waits, or gives the reason in its own words.
+        self.agent_edits.is_unsettled.set(true);
         Err(NOT_READ.to_string())
     }
 
@@ -77,6 +144,12 @@ impl DocumentState {
         true
     }
 
+    /// The sheets the dialog read for the rooms an edit makes (#2987); `None`
+    /// when no dialog handed them over.
+    pub(crate) fn prefetched_room_sheets(&self) -> Option<RoomSheets> {
+        self.edit_reads()?.room_sheets.clone()
+    }
+
     /// For a loose target, what its sheet symbols' files place, as read.
     pub(crate) fn prefetched_subtree(&self) -> Option<&ProjectSheetSet> {
         self.edit_reads()?.subtree.as_ref()
@@ -99,6 +172,29 @@ impl DocumentState {
             Some(read) => read.clone(),
             None => Err(NOT_READ.to_string()),
         }
+    }
+
+    /// [`Self::prefetched_sheet`] for the file of a design block, which may
+    /// have any name.
+    pub(crate) fn prefetched_block(&self, path: &Path) -> Result<Option<SchematicSheet>, String> {
+        if let Some(engine) = self.engines.get(path) {
+            return Ok(Some(engine.document().clone()));
+        }
+        match (self.edit_reads()).and_then(|reads| reads.blocks.get(path)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// [`Self::prefetched_sheet`] of the child at `path`, for an edit that
+    /// compares it with the sheet `parent`.
+    pub(crate) fn prefetched_child(
+        &self,
+        parent: &Path,
+        path: &Path,
+    ) -> Result<Option<SchematicSheet>, String> {
+        self.refuse_two_states(parent)?;
+        self.prefetched_sheet(path)
     }
 
     /// The file the snippet at `entry` (its entry path) is placed from

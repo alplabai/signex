@@ -142,7 +142,7 @@ fn a_locked_unannotated_unit_keeps_its_siblings_unannotated() {
 
 /// Rewrite the on-disk child as if a newer Signex had written it, and return
 /// its exact bytes so a test can prove it was left alone.
-fn make_child_newer_minor(dir: &std::path::Path) -> String {
+pub(super) fn make_child_newer_minor(dir: &std::path::Path) -> String {
     let path = dir.join("z_child.snxsch");
     let text = std::fs::read_to_string(&path).expect("child on disk");
     let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.99\"", 1);

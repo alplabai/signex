@@ -282,7 +282,7 @@ preferences-increment-step-help = How far the trailing number of a text moves ea
 preferences-paste-designators = Designators on paste
 preferences-paste-designators-help = What pasted parts are called. Keep unless taken, the default, keeps each designator the project does not use yet and gives a taken one the next unused number of its prefix; R? stays R?. Keep leaves the designators of the copy as they were (duplicates stay until Annotate runs). Reset turns them into R?, U?, ... for Annotate to number. Next free number gives each part the next unused number of its prefix in the project. Applies to Paste, Smart Paste, Duplicate, rubber-stamp copy and Paste Array; the units of one part always stay one part.
 preferences-autosave = Autosave recovery copies
-preferences-autosave-help = When on, { -brand-name } keeps a recovery copy of each schematic, symbol and footprint with unsaved changes about once a minute. The copy is a separate file in the { -brand-name } config folder (recovery); your own file is never touched by it. The copy is removed when you save the document, close it without keeping the changes, or quit with Discard All, even if you turn this off first. Off by default.
+preferences-autosave-help = When on, { -brand-name } keeps a recovery copy of each schematic, PCB, symbol, footprint, component, project, block diagram and Export Job with unsaved changes about once a minute. The copy is a separate file in the { -brand-name } config folder (recovery); your own file is never touched by it. The copy is removed when you save the document, close it without keeping the changes, or quit with Discard All, even if you turn this off first. Off by default.
 
 ## Schematic ▸ Annotation
 preferences-annotate-undo = Annotate undo
@@ -622,7 +622,7 @@ preferences-editing-section-files = FILES AND AGENTS
 preferences-move-keeps-wires-help-summary = Moving, rotating or mirroring symbols, child sheets or sheet pins drags the wires on their pins along, adding a bend where needed. Hold Alt through one drag to do the opposite.
 preferences-drag-direction-help-summary = Left to right selects only what the box fully contains; right to left selects everything the box touches. When off, the Inside / Touching mode (Shift+S) decides.
 preferences-paste-designators-help-summary = What pasted parts are called. Applies to Paste, Smart Paste, Duplicate, rubber-stamp copy and Paste Array; the units of one part always stay one part.
-preferences-autosave-help-summary = Keeps a recovery copy of each schematic, symbol and footprint with unsaved changes about once a minute, in the { -brand-name } config folder. Your own file is never touched. Off by default.
+preferences-autosave-help-summary = Keeps a recovery copy of each schematic, PCB, symbol, footprint, component, project, block diagram and Export Job with unsaved changes about once a minute, in the { -brand-name } config folder. Your own file is never touched. Off by default.
 preferences-agent-connections-help-summary = { -brand-name } listens for agents running as you on this computer, through a socket only you can open. Every request is listed in Messages. Off by default.
 preferences-editing-fast-grid-1-help = Snap grid set by the Fast grid 1 command. Cycle fast grid steps between the two fast grids. Default 1.27 mm (50 mil).
 preferences-editing-fast-grid-2-help = Snap grid set by the Fast grid 2 command. Default 2.54 mm (100 mil).

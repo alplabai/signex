@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use signex_io::{
-    BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, ListOutcome,
-    OperationOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey,
-    StoreRoots, VersionToken, WriteOutcome,
+    BindEpoch, BindOutcome, ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Failure,
+    ListOutcome, Made, OperationOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry,
+    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use crate::app::{ProjectId, Signex, TabKind};
@@ -186,6 +186,14 @@ impl DocumentStore for RecordingStore {
 
     fn list(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
         self.native.list(scope, folder, reply);
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {
+        self.native.make_folder(scope, folder, reply);
+    }
+
+    fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        self.native.take_back(scope, made, reply);
     }
 
     fn retarget_entry(

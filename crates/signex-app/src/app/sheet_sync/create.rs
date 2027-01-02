@@ -4,9 +4,9 @@
 //! every port, as one undo step, on the sheet the command was asked on: the
 //! active sheet, or an undocked window's sheet. That sheet travels with the
 //! messages, so the dialog answering on the main window still lands on it.
-//! The checks and the placement are the operand form's
-//! (`place_symbol_from_sheet_file`), so one command id has one behaviour. The
-//! symbol goes to the cursor's last point on this sheet, else under the
+//! The checks and the plan are the operand form's
+//! (`DocumentState::plan_symbol_from_sheet`), so one command id has one
+//! behaviour. The symbol goes to the cursor's last point on this sheet, else under the
 //! sheet's content.
 
 use std::collections::BTreeMap;
@@ -18,8 +18,9 @@ use signex_i18n::ids;
 use signex_types::schematic::Point;
 
 use super::SheetSyncMsg;
-use crate::app::command::EditReads;
-use crate::app::handlers::dock::row_edit::refuse_early;
+use crate::app::command::{EditReads, RunShown, sheets_above_known};
+use crate::app::core::call_context::CallContext;
+use crate::app::handlers::dock::row_edit::{refuse_early, row_edit_reporting};
 use crate::app::{Message, Signex};
 
 const LABEL: &str = "Create Sheet Symbol From Sheet";
@@ -163,7 +164,16 @@ impl Signex {
         let file = path.to_string_lossy().into_owned();
         let placed = self.on_edit_target(&target, |app| {
             app.with_gui_reads(&target, &revisions, reads, |app| {
-                app.place_symbol_from_sheet_file(&target, &file, at, false)
+                let call = CallContext {
+                    sheets_above: sheets_above_known(app, &target),
+                    ..app.call_context(())
+                };
+                let (placed, command) = (app.document_state)
+                    .plan_symbol_from_sheet(&call, &target, &file, at, false)?;
+                if !row_edit_reporting(app, RunShown::COMMAND_OVERLAY_KEPT, vec![command])? {
+                    return Err("nothing was placed".to_string());
+                }
+                Ok(placed)
             })
         });
         match placed {

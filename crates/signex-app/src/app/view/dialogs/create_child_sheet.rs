@@ -172,23 +172,25 @@ fn create_child_sheet_file_row<'a>(
     let fold = crate::app::state::project_case::fold_of(
         app.document_state.document_project(&confirm.parent),
     );
-    let folder =
-        match crate::app::handlers::canvas::relative_within(&confirm.project_dir, parent_dir, fold)
-        {
-            Some(rel) if rel.as_os_str().is_empty() => {
-                t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO_PROJECT)
-            }
-            Some(rel) => t!(
-                i18n,
-                ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO,
-                "folder" => format!("{}/", rel.display())
-            ),
-            None => t!(
-                i18n,
-                ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO,
-                "folder" => full_folder.clone()
-            ),
-        };
+    let folder = match crate::app::state::child_sheet_path::relative_within(
+        &confirm.project_dir,
+        parent_dir,
+        fold,
+    ) {
+        Some(rel) if rel.as_os_str().is_empty() => {
+            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO_PROJECT)
+        }
+        Some(rel) => t!(
+            i18n,
+            ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO,
+            "folder" => format!("{}/", rel.display())
+        ),
+        None => t!(
+            i18n,
+            ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO,
+            "folder" => full_folder.clone()
+        ),
+    };
     let label_line = row![
         dialog_field_label(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_FILE_LABEL), tokens),
         Space::new().width(Length::Fill),

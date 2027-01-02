@@ -720,6 +720,7 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
             reply: call.reply,
             token: app.agent.token().map(|t| t.as_str().to_string()),
             if_revision: deferred.if_revision,
+            asked_at: app.document_state.read_revision(),
             events: Some(app.agent.request_events.end()),
             closed: false,
         };

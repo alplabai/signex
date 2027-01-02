@@ -13,6 +13,7 @@ use signex_engine::pcb::eco::Direction;
 use signex_i18n::{MessageId, ids};
 
 use super::job::JobMode;
+use crate::app::command::queries::change_chosen_settled;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::{DocumentKind, NoProjectNamed};
 use crate::app::project_sheets::project_root_sheet_path;
@@ -134,7 +135,13 @@ fn compare_target(
 /// and the dialog's Apply runs: one board undo step and one schematic undo
 /// group. Refused, with nothing applied, when an id is unknown or named
 /// twice, a direction is blocked, or the board is not at `expect_revision`.
+/// The ids were chosen from an earlier check, so an Apply that meets a branch
+/// switch or a reload is refused and never made on the new state (#4445).
 pub(crate) fn apply_board_schematic_differences(app: &mut Signex, args: &CommandArgs) -> Ran {
+    change_chosen_settled(app, APPLY, args, apply_from_one_state)
+}
+
+fn apply_from_one_state(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = match AppCommandId::new(APPLY) {
         Ok(command) => command,
         Err(reason) => return refused(reason),

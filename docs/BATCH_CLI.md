@@ -98,7 +98,7 @@ it is refused only when no sheet is printed. A page that nothing prints is
 refused for `--pages`.
 
 A sheet that is there but cannot be used (not UTF-8, not parseable, over the
-size cap) exits 2 instead of passing: a check of part of a project must not
+size cap, or a name that does not end in `.snxsch`) exits 2 instead of passing: a check of part of a project must not
 read as a pass. The same exit 2 covers a missing project file, a file that is
 not a `.snxprj`, and a project whose root sheet is missing. A page or a child
 sheet that is merely absent does not stop the run; for `erc`, `bom`, `pdf`

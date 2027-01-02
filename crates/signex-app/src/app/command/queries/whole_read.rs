@@ -19,26 +19,53 @@
 //! The export of a command reads the same way and goes through [`export`].
 //! It is refused in its own words. One that writes in a later step than it
 //! reads in asks [`Signex::read_again_if_changed`] before its first file; the
-//! checkout holds the landing of its work, so it always waits for that.
+//! checkout holds the landing of its work, so it always waits for that. A
+//! command that changes documents by what it read goes through [`change`] and
+//! is checked the same way before its first change; a checkout may refuse the
+//! landing of its work instead, which answers its caller. A command that
+//! carries a choice from an earlier answer has a row in [`CHOSEN_BEFORE`] and
+//! goes through [`change_chosen`], which refuses it where another one waits or
+//! starts again. An [`edit`] at a point or a pin waits, and is refused once a
+//! switch changed the branch.
 
 use iced::Task;
 
 use super::read_wait::{
-    ParkedQuery, ReadWait, may_export, may_read, not_exported_in_time, project_closed,
+    ParkedQuery, Purpose, ReadWait, may_read, may_work, not_in_time, out_of_date, project_closed,
     still_changing,
 };
 use super::reading::{query_answered, wait_ended_message};
 use super::shell_queries::ShellQueryHandler;
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{WaitingCommand, waiting_on};
 use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::notebook_project::{because, refusal};
 use crate::app::state::DocumentState;
 use crate::app::state::command_registry::ShellQuery;
-use crate::app::state::reads::{ProjectReads, ReadRevision, ReadScope, WholeRead};
+use crate::app::state::reads::{ProjectReads, ProjectTaken, ReadRevision, ReadScope, WholeRead};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use signex_i18n_ids::Translatable;
+use signex_i18n_ids::{Translatable, ids};
+
+/// The commands whose operands carry a choice from an earlier answer (the ids
+/// of differences, the designator of a part, the names of rooms), with what
+/// each reads. One with an operand here carries the choice only when that is
+/// given. [`chosen_reads`] reads it, also after the person's Allow.
+const CHOSEN_BEFORE: [(&str, Option<&str>, ProjectReads); 5] = [
+    (
+        "apply_board_schematic_differences",
+        None,
+        ProjectReads::SheetsAndBoards,
+    ),
+    (
+        "create_rooms_from_sheets",
+        Some("rooms"),
+        ProjectReads::SheetsAndBoards,
+    ),
+    ("project_set_variant_alternate", None, ProjectReads::Sheets),
+    ("project_set_variant_fit", None, ProjectReads::Sheets),
+    ("project_set_variant_override", None, ProjectReads::Sheets),
+];
 
 /// When an export writes the files it made from its project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +83,29 @@ pub(crate) enum Writes {
 enum Asks {
     Answer,
     Files(Writes),
+    /// It changes documents of the project once its work landed; the step
+    /// that lands it asks [`Signex::read_again_if_changed`] first.
+    Change,
+    /// [`Self::Change`] by what the caller chose from an earlier answer. A
+    /// new state gives the choice another meaning, so it neither waits nor
+    /// starts again: it is refused.
+    Choice,
+    /// [`Self::Change`] at a point or a pin its caller read before. It waits,
+    /// and is refused once the branch changed.
+    Place,
+}
+
+impl Asks {
+    /// `None` for a query.
+    fn purpose(self) -> Option<Purpose> {
+        match self {
+            Self::Answer => None,
+            Self::Files(_) => Some(Purpose::Export),
+            Self::Change => Some(Purpose::Change),
+            Self::Choice => Some(Purpose::Choice),
+            Self::Place => Some(Purpose::Place),
+        }
+    }
 }
 
 /// Such a query between its request and its answer.
@@ -113,6 +163,129 @@ pub(crate) fn export(
     run_over(app, id, args, (reads, Asks::Files(writes)), run)
 }
 
+/// Run `run` of the command `id`, which changes documents by what it read of
+/// the project, waiting first while that project changes. It reads off the UI
+/// thread and makes its change in the step that ends it. `later` are the
+/// arguments a run that waited or starts again has: those of `args`, with the
+/// document named that they stand for now.
+pub(crate) fn change(
+    app: &mut Signex,
+    id: &str,
+    (args, later): (&CommandArgs, &CommandArgs),
+    reads: ProjectReads,
+    run: OperandHandler,
+) -> Ran {
+    match read_named(app, later, reads) {
+        Some(read) => change_over(app, id, (args, later), read, run),
+        None => run(app, args),
+    }
+}
+
+/// [`change`] for a run that chose its project itself: it goes by `read`.
+pub(crate) fn change_over(
+    app: &mut Signex,
+    id: &str,
+    (args, later): (&CommandArgs, &CommandArgs),
+    read: WholeRead,
+    run: OperandHandler,
+) -> Ran {
+    let command = match AppCommandId::new(id) {
+        Ok(command) => command,
+        Err(reason) => return refusal(because(reason)),
+    };
+    ask_over(app, (&command, later), read, Asks::Change, |app| {
+        run(app, args)
+    })
+}
+
+/// Whether [`change_over`] would run over `read` now: no wait, no refusal.
+pub(crate) fn may_change_now(app: &Signex, read: &WholeRead) -> bool {
+    matches!(may_start(&app.document_state, read, Asks::Change), Ok(true))
+}
+
+/// What the command `id` reads, when `args` carry a choice from an earlier
+/// answer by [`CHOSEN_BEFORE`]; `None` for any other command.
+pub(crate) fn chosen_reads(id: &str, args: &CommandArgs) -> Option<ProjectReads> {
+    let is_given = |name: &str| match args.operand(name) {
+        Some(OperandValue::Text(text)) => !text.trim().is_empty(),
+        given => given.is_some(),
+    };
+    let (_, operand, reads) = CHOSEN_BEFORE.iter().find(|(command, ..)| *command == id)?;
+    operand.is_none_or(is_given).then_some(*reads)
+}
+
+/// Run `run` as [`change`] does, for a command of [`CHOSEN_BEFORE`]. It is
+/// refused while its project changes, and when that changed before the change
+/// is made. A command with no row there does not run.
+pub(crate) fn change_chosen(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    run: OperandHandler,
+) -> Ran {
+    match chosen_reads(id, args) {
+        Some(reads) => run_over(app, id, args, (reads, Asks::Choice), run),
+        None => refusal(because(format!("`{id}` has no row in `CHOSEN_BEFORE`"))),
+    }
+}
+
+/// Run `start`, an edit that joins the sheets `read` stands for: as
+/// [`change_over`] does, or as [`change_chosen`] for a [`Purpose::Choice`]. One
+/// for a [`Purpose::Place`] waits, and is refused once the branch changed.
+pub(crate) fn edit(
+    app: &mut Signex,
+    call: (&AppCommandId, &CommandArgs),
+    read: WholeRead,
+    purpose: Purpose,
+    start: impl FnOnce(&mut Signex) -> Ran,
+) -> Ran {
+    let asks = match purpose {
+        Purpose::Choice => Asks::Choice,
+        Purpose::Place => Asks::Place,
+        Purpose::Change | Purpose::Export => Asks::Change,
+    };
+    ask_over(app, call, read, asks, start)
+}
+
+/// The refusal of an edit by what was `taken` for it, which does not hold.
+pub(crate) fn edit_taken_before(
+    docs: &DocumentState,
+    taken: &ProjectTaken,
+    purpose: Purpose,
+) -> Translatable {
+    let read_before = match purpose {
+        Purpose::Choice | Purpose::Place => ids::COMMAND_NEEDS_CHOICE_READ_BEFORE,
+        Purpose::Change | Purpose::Export => ids::COMMAND_NEEDS_CHANGE_READ_BEFORE,
+    };
+    out_of_date(docs, (&taken.read, taken.taken_at()), purpose, read_before)
+}
+
+/// The refusal of an edit whose caller chose an item, a point or a pin by the
+/// branch before the one there is now; `read` was taken for it at `taken_at`.
+/// `None` for any other edit, and while no switch changed files since.
+pub(crate) fn edit_of_another_branch(
+    docs: &DocumentState,
+    (read, taken_at): (&WholeRead, ReadRevision),
+    purpose: Purpose,
+) -> Option<Translatable> {
+    let read_before = match purpose {
+        Purpose::Choice => ids::COMMAND_NEEDS_CHOICE_READ_BEFORE,
+        Purpose::Place => ids::COMMAND_NEEDS_PLACE_READ_BEFORE,
+        Purpose::Change | Purpose::Export => return None,
+    };
+    if !docs.branch_changed_since(taken_at) {
+        return None;
+    }
+    Some(out_of_date(docs, (read, taken_at), purpose, read_before))
+}
+
+/// Whether the command running now waited, and a switch changed files since its
+/// caller asked: what the caller agreed to replace may be another file.
+pub(crate) fn branch_changed_since_asked(app: &Signex) -> bool {
+    let asked_at = app.agent.rerun_asked_at;
+    asked_at.is_some_and(|asked_at| app.document_state.branch_changed_since(asked_at))
+}
+
 /// Answer the command `id`, no query of the shell, by `run`, which reads its
 /// project as one does.
 pub(crate) fn answer(
@@ -147,13 +320,6 @@ fn run_over(
     })
 }
 
-/// Whether the command running now waited, and a switch changed files since its
-/// caller asked: what the caller agreed to replace may be another file.
-fn branch_changed_since_asked(app: &Signex) -> bool {
-    let asked_at = app.agent.rerun_asked_at;
-    asked_at.is_some_and(|asked_at| app.document_state.branch_changed_since(asked_at))
-}
-
 fn ask_over(
     app: &mut Signex,
     (command, args): (&AppCommandId, &CommandArgs),
@@ -163,8 +329,18 @@ fn ask_over(
 ) -> Ran {
     match may_start(&app.document_state, &read, asks) {
         Ok(true) => {}
+        // No wait makes an earlier choice, or a point of the branch before,
+        // one of the project as it will be.
+        Ok(false)
+            if asks == Asks::Choice
+                || (asks == Asks::Place && app.document_state.is_behind_a_switch(&read)) =>
+        {
+            let reason = not_in_time(&app.document_state, &read, Purpose::Choice);
+            return (CommandOutcome::Disabled { reason }, Task::none());
+        }
         Ok(false) => {
-            let run = new_run(app, (command, args), read, asks);
+            let waiting = app.wait_for_command(command, args);
+            let run = new_run(app, waiting, read, asks);
             let ticket = run.waiting.ticket;
             return (CommandOutcome::Deferred { ticket }, go_on(app, run));
         }
@@ -175,8 +351,9 @@ fn ask_over(
     if asks != Asks::Files(Writes::AtOnce)
         && let CommandOutcome::Deferred { ticket } = &outcome
     {
-        let mut run = new_run(app, (command, args), read, asks);
-        run.waiting.ticket = *ticket;
+        // The work it started holds the ticket: a second one would be lost.
+        let waiting = waiting_on(app, *ticket, command, args);
+        let mut run = new_run(app, waiting, read, asks);
         run.is_working = true;
         park(app, run);
     }
@@ -185,7 +362,11 @@ fn ask_over(
 
 /// What the document `args` names stands for. `None` when it names none: the
 /// query then says so itself.
-fn read_named(app: &Signex, args: &CommandArgs, reads: ProjectReads) -> Option<WholeRead> {
+pub(crate) fn read_named(
+    app: &Signex,
+    args: &CommandArgs,
+    reads: ProjectReads,
+) -> Option<WholeRead> {
     let Some(OperandValue::Document(named)) = args.operand("document") else {
         return None;
     };
@@ -201,8 +382,8 @@ fn read_named(app: &Signex, args: &CommandArgs, reads: ProjectReads) -> Option<W
 }
 
 fn may_start(docs: &DocumentState, read: &WholeRead, asks: Asks) -> Result<bool, Translatable> {
-    if asks != Asks::Answer {
-        return may_export(docs, read);
+    if let Some(purpose) = asks.purpose() {
+        return may_work(docs, read, purpose);
     }
     let settled = docs.whole_read_settled(read).ok_or_else(project_closed)?;
     may_read(settled, read.folder())
@@ -210,24 +391,19 @@ fn may_start(docs: &DocumentState, read: &WholeRead, asks: Asks) -> Result<bool,
 
 /// The refusal of `run` when its time to wait or start again is over.
 fn too_late(docs: &DocumentState, run: &WholeRun) -> Translatable {
-    match run.asks {
-        Asks::Answer => still_changing(),
-        Asks::Files(_) => not_exported_in_time(docs, &run.read),
+    match run.asks.purpose() {
+        None => still_changing(),
+        Some(purpose) => not_in_time(docs, &run.read, purpose),
     }
 }
 
-/// A run of the state the project is in now, on a ticket of its own and for
-/// the caller of this step.
-fn new_run(
-    app: &mut Signex,
-    (command, args): (&AppCommandId, &CommandArgs),
-    read: WholeRead,
-    asks: Asks,
-) -> Box<WholeRun> {
+/// A run of the state the project is in now, which `waiting` is the request
+/// of.
+fn new_run(app: &Signex, waiting: WaitingCommand, read: WholeRead, asks: Asks) -> Box<WholeRun> {
     let revision = app.document_state.read_revision();
     Box::new(WholeRun {
         asks,
-        waiting: app.wait_for_command(command, args),
+        waiting,
         serving: app.call_context(()).project_documents_only,
         read,
         asked_at: app.agent.rerun_asked_at.unwrap_or(revision),
@@ -255,18 +431,35 @@ fn read_again_if_changed(app: &mut Signex, ticket: u64) -> Option<Task<Message>>
     let docs = &app.document_state;
     let counts = match run.asks {
         Asks::Answer => docs.accepts(&run.read, run.revision),
-        Asks::Files(_) => docs.still_holds(&run.read, run.revision),
+        Asks::Files(_) | Asks::Change | Asks::Choice | Asks::Place => {
+            docs.still_holds(&run.read, run.revision)
+        }
     };
     if counts {
         return None;
     }
     run.is_working = false;
+    if run.asks == Asks::Choice {
+        let read_before = ids::COMMAND_NEEDS_CHOICE_READ_BEFORE;
+        let taken = (&run.read, run.revision);
+        let why = out_of_date(docs, taken, Purpose::Choice, read_before);
+        return Some(refused(app, *run, why));
+    }
     Some(start_again(app, run))
+}
+
+/// Why `run` may not go on, whatever its time: what its caller chose is of the
+/// branch before.
+fn left_its_branch(docs: &DocumentState, run: &WholeRun) -> Option<Translatable> {
+    edit_of_another_branch(docs, (&run.read, run.revision), run.asks.purpose()?)
 }
 
 /// What `run` read does not count: it reads again while it has time left.
 pub(super) fn start_again(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
     run.wait.end();
+    if let Some(why) = left_its_branch(&app.document_state, &run) {
+        return refused(app, *run, why);
+    }
     if run.wait.left(app.agent.read_wait).is_zero() {
         let why = too_late(&app.document_state, &run);
         return refused(app, *run, why);
@@ -277,7 +470,10 @@ pub(super) fn start_again(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Mess
 /// The timer of `run` ended, or what it waited for.
 pub(super) fn wait_ended(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
     if run.wait.end() {
-        return go_on(app, run);
+        return match left_its_branch(&app.document_state, &run) {
+            Some(why) => refused(app, *run, why),
+            None => go_on(app, run),
+        };
     }
     // What it waited for ended first and its work runs already.
     park(app, run);
@@ -322,8 +518,11 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
     } = run;
     let ticket = waiting.ticket;
     let outer = app.agent.rerun_asked_at.replace(asked_at);
+    let project = app.document_state.project_of_read(&read).map(|of| of.id);
+    let outer_project = std::mem::replace(&mut app.agent.rerun_project, project);
     let (task, next) = app.rerun_waiting(waiting, read.file(), serving);
     app.agent.rerun_asked_at = outer;
+    app.agent.rerun_project = outer_project;
     if is_working {
         app.agent.readings.insert(ticket, ParkedQuery::LateWork);
     }

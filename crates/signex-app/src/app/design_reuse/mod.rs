@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_types::reuse::{NameRefusal, ReuseKind, ReuseListing, ReuseScope};
+use signex_types::reuse::{ReuseKind, ReuseListing, ReuseScope};
 
 pub use picker::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
 pub(crate) use save_template::PickerOwner;
@@ -34,8 +34,12 @@ pub(crate) use store::{
 };
 
 use crate::app::agent::WaitingCommand;
-use crate::app::command::{CommandArgs, CommandOutcome, args_on_target};
-use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
+use crate::app::command::{CommandArgs, CommandOutcome, args_on_target, read_before_refusal};
+use crate::app::core::call_context::ReuseFolders;
+pub(crate) use crate::app::core::reuse_names::{checked_name, scope_of};
+use crate::app::state::DocumentState;
+use crate::app::state::reads::ReadRevision;
+use crate::app::{EditMsg, Message, PlacementExtrasMsg, ProjectId, Signex};
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -93,10 +97,41 @@ impl ListAnswer {
 pub struct RerunAs {
     /// Over the agent socket.
     pub serving: bool,
+    /// The state of the documents when the listing started.
+    pub(crate) asked_at: ReadRevision,
     /// The sheet edits went to when `place_snippet` or `save_snippet` was
     /// asked for: it runs there also when another one is in view by now.
     /// `None` for a command whose `document` is not a sheet.
     pub sheet: Option<PathBuf>,
+    /// The project in view then, or the one a run that waited was asked for:
+    /// a command that names none runs there, whatever is in view by now.
+    pub(crate) project: Option<AskedProject>,
+}
+
+/// The open project a command was asked for. A branch switch opens one whose
+/// file changed again under a new id, so its file goes with the id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AskedProject {
+    id: ProjectId,
+    /// Empty for a project that was closed already.
+    file: PathBuf,
+}
+
+impl AskedProject {
+    fn new(docs: &DocumentState, id: ProjectId) -> Self {
+        let file = docs.project_by_id(id).map(|project| project.path.clone());
+        Self {
+            id,
+            file: file.unwrap_or_default(),
+        }
+    }
+
+    /// The id it is open under now. A closed one keeps its id, so that the
+    /// command is refused and does not run in the project in view.
+    fn id_now(&self, docs: &DocumentState) -> ProjectId {
+        docs.project_read(self.id, &self.file)
+            .map_or(self.id, |project| project.id)
+    }
 }
 
 /// Whether `command` acts on one sheet, the one its `document` names or else
@@ -110,33 +145,6 @@ pub(crate) fn user_library_root() -> Option<PathBuf> {
     Some(crate::config_root::config_root()?.join(LIBRARY_FOLDER))
 }
 
-/// `name` trimmed, or why it cannot name a `what` (a snippet, a template).
-pub(crate) fn checked_name(name: &str, what: &str) -> Result<String, String> {
-    signex_types::reuse::checked_name(name).map_err(|refusal| {
-        let name = name.trim();
-        match refusal {
-            NameRefusal::Empty => format!("a {what} needs a name"),
-            NameRefusal::TooLong => format!(
-                "a {what} name is at most {} characters",
-                signex_types::reuse::MAX_NAME_CHARS
-            ),
-            NameRefusal::Characters => format!(
-                "`{name}` cannot name a {what}: use letters, digits, spaces, `-`, `_` and `.` inside"
-            ),
-            NameRefusal::Reserved => format!("`{name}` is a name the system keeps for itself"),
-        }
-    })
-}
-
-/// The `scope` text as a scope: `project` when left out.
-pub(crate) fn scope_of(token: Option<&str>) -> Result<ReuseScope, String> {
-    match token {
-        None => Ok(ReuseScope::Project),
-        Some(token) => ReuseScope::from_token(token)
-            .ok_or_else(|| format!("`scope` is `project` or `library`, not `{token}`")),
-    }
-}
-
 impl Signex {
     /// The folder `scope` keeps its entries under: the folder of the project
     /// of `sheet` (else the project in view), or the user's library folder.
@@ -145,20 +153,13 @@ impl Signex {
         scope: ReuseScope,
         sheet: Option<&Path>,
     ) -> Result<PathBuf, String> {
-        match scope {
-            ReuseScope::Library => user_library_root()
-                .ok_or_else(|| "this machine has no user folder for a library".to_string()),
-            ReuseScope::Project => {
-                let docs = &self.document_state;
-                sheet
-                    .and_then(|sheet| docs.document_project(sheet))
-                    .or_else(|| self.project_in_view().and_then(|id| docs.project_by_id(id)))
-                    .map(|project| project.dir().to_path_buf())
-                    .ok_or_else(|| {
-                        "no project is open; keep it in the `library` scope instead".to_string()
-                    })
-            }
-        }
+        self.document_state
+            .reuse_folder(&self.reuse_folders(), scope, sheet)
+    }
+
+    /// The folders entries are kept under when no sheet's project says it.
+    pub(crate) fn reuse_folders(&self) -> ReuseFolders {
+        folders_in_view(self)
     }
 
     /// The folders a listing reads: the project in view's, when one is
@@ -208,9 +209,12 @@ impl Signex {
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let sheet = self.document_state.edit_path();
+        let project = (self.agent.rerun_project).or_else(|| self.project_in_view());
         let rerun_as = RerunAs {
             serving: self.agent.serving,
             sheet: (sheet.filter(|_| acts_on_a_sheet(command))).map(Path::to_path_buf),
+            asked_at: self.document_state.read_revision(),
+            project: project.map(|id| AskedProject::new(&self.document_state, id)),
         };
         let task = Task::perform(
             async move {
@@ -255,7 +259,8 @@ impl Signex {
     /// ([`Self::reuse_file`]), so a file made outside the app since the last
     /// listing is found. The person's Save as Snippet runs again as the
     /// person; nobody waits on its ticket. A snippet command stays on the
-    /// sheet it was asked for on ([`args_on_target`]).
+    /// sheet it was asked for on ([`args_on_target`]). One that names a point
+    /// is refused when the branch changed since the listing started (#4445).
     fn rerun_on_listing(
         &mut self,
         mut waiting: WaitingCommand,
@@ -272,6 +277,11 @@ impl Signex {
                 }
             }
         }
+        let call = (&waiting.command, &waiting.args);
+        if let Some(reason) = read_before_refusal(self, call, rerun_as.asked_at) {
+            let refused = CommandOutcome::Disabled { reason };
+            return self.finish_waiting_command(waiting, Path::new(""), |_| refused);
+        }
         let WaitingCommand {
             ticket,
             command,
@@ -279,13 +289,26 @@ impl Signex {
             origin,
         } = waiting;
         let previous = self.document_state.swap_reuse_listing(Some(listing));
+        let project = (rerun_as.project).map(|asked| asked.id_now(&self.document_state));
+        let outer_project = std::mem::replace(&mut self.agent.rerun_project, project);
         let task = if args.context.from_view {
             self.save_selection_on_listing(&command, &args)
         } else {
             self.rerun_on_reuse_listing(ticket, &command, &args, origin, rerun_as.serving)
         };
+        self.agent.rerun_project = outer_project;
         self.document_state.swap_reuse_listing(previous);
         task
+    }
+}
+
+fn folders_in_view(app: &Signex) -> ReuseFolders {
+    let in_view = app.project_in_view();
+    ReuseFolders {
+        library: user_library_root(),
+        project_in_view: in_view
+            .and_then(|id| app.document_state.project_by_id(id))
+            .map(|project| project.dir().to_path_buf()),
     }
 }
 

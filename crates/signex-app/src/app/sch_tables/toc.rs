@@ -285,7 +285,7 @@ impl Signex {
                 let path = project_dir.join(&entry.filename);
                 super::rows::DeclaredPage {
                     name: entry.name.clone(),
-                    file: crate::app::handlers::canvas::link_from(dir, &path, fold),
+                    file: crate::app::state::child_sheet_path::link_from(dir, &path, fold),
                     title: self
                         .document_state
                         .engines

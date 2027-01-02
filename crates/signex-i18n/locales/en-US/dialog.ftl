@@ -2,7 +2,7 @@
 
 # Autosave recovery prompt, the recovery copy's row: how long ago the copy
 # was written and when. $age is an already-worded duration, such as
-# "5 minutes ago"; $time is a clock time, such as "14:26" or "Nov 16 17:40".
+# "5 minutes ago"; $time is the date and time, such as "Nov 16, 2026, 5:40 PM".
 dialog-autosave-recovery-autosaved-age = autosaved { $age } · { $time }
 
 ## Tools ▸ Assign Footprints (#2248): the project's placed parts and the
@@ -133,6 +133,8 @@ dialog-annotate-col-proposed = Proposed
 dialog-annotate-col-location = Location
 dialog-annotate-loading = Loading project sheets…
 dialog-annotate-load-failed = Could not load the project's sheets - see the Messages panel.
+# $why says why it is not known which project the sheet in view belongs to.
+dialog-annotate-undecided = This sheet cannot be numbered: { $why }.
 dialog-annotate-nothing-to-number = No symbols need annotation — every reference has a number.
 # Banner when no designator changes. $total is a whole number.
 dialog-annotate-summary-nothing = Nothing to number: all { $total } designators are set. Reset All or Reset & Renumber renumbers from scratch.

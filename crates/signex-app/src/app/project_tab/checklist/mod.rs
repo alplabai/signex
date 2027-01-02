@@ -32,11 +32,15 @@ mod view;
 mod words;
 
 #[cfg(test)]
+mod command_tests;
+#[cfg(test)]
 mod library_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
 mod narrow_tests;
+#[cfg(test)]
+mod run_command_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -51,26 +55,21 @@ use signex_types::project::{
     NewChecklistItem, SavedTemplate, TemplateRef,
 };
 
-pub(crate) use commands::{
-    project_add_checklist_item, project_remove_checklist_item, project_run_checklist,
-    project_set_checklist_item, project_set_checklist_state, project_start_checklist,
-};
+pub(crate) use commands::run_checklist_plan;
 pub use links::LinkLanded;
 pub(crate) use links::project_open_checklist_link;
 pub use templates::LibraryUse;
-pub(crate) use templates::{
-    project_checklist_templates, project_reset_checklist, project_save_checklist_template,
-};
+pub(crate) use templates::{project_checklist_templates, project_save_checklist_template};
 pub use transfer::Imported;
-pub(crate) use transfer::{project_export_checklist_csv, project_import_checklist};
+pub(crate) use transfer::project_import_checklist;
 
-pub use tab_state::{
-    ChecklistFilter, ChecklistNotice, ChecklistRun, ChecklistTabState, SavedTemplates,
-};
+pub use tab_state::{ChecklistNotice, ChecklistTabState, SavedTemplates};
 
 use super::ProjectTabMsg;
 use crate::app::agent::WaitingCommand;
+use crate::app::core::checks::checklist_runs::ChecklistRun;
 use crate::app::state::ProjectId;
+use crate::app::state::queries::checklist::ChecklistFilter;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::ignore::IgnoreResult;
 
@@ -190,7 +189,7 @@ pub(super) fn message(project_id: ProjectId, msg: ChecklistMsg) -> Message {
 impl Signex {
     /// The day and the editor an edit is stamped with: today by the host
     /// clock (`IoPorts::clock`), and the git identity once it is known.
-    pub(super) fn checklist_stamp(&self) -> EditStamp {
+    pub(crate) fn checklist_stamp(&self) -> EditStamp {
         checklist_stamp(self)
     }
 
@@ -292,21 +291,17 @@ impl Signex {
         if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
             return Err(ChecklistProblem::Held(line));
         }
-        let document = &mut self.document_state;
-        document.note_project_clean_state(project_id);
-        let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {
+        if self.document_state.project_by_id(project_id).is_none() {
             crate::diagnostics::log_warning(
                 "Design Checklist: the project was closed; the edit was dropped",
             );
             return Ok(false);
-        };
-        let history = document.general_history.entry(project_id).or_default();
-        if !history.apply_checklist(&mut project.data, command)? {
-            return Ok(false);
         }
-        document.sync_project_history_dirty(project_id, false);
-        self.after_project_general_change(false);
-        Ok(true)
+        let changed = (self.document_state).apply_project_checklist(project_id, command)?;
+        if changed {
+            self.after_project_general_change(false);
+        }
+        Ok(changed)
     }
 }
 
@@ -408,7 +403,7 @@ fn dispatch_checklist_more(
         ChecklistMsg::RunPressed => app.run_checklist_in_tab(project_id, None),
         ChecklistMsg::ItemRunPressed { item } => app.run_checklist_in_tab(project_id, Some(item)),
         ChecklistMsg::RunFinished { run, only } => {
-            app.checklist_run_finished(project_id, run, only);
+            (app.document_state).finish_checklist_run(project_id, run, only.as_deref());
             Task::none()
         }
         ChecklistMsg::MoreToggled => {

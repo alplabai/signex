@@ -51,7 +51,10 @@ fn resistor(n: u128, reference: &str) -> Symbol {
 /// when given (not at all when `None`); with `repeated`, it also places
 /// `child.snxsch` (R5) as `Repeat(CH, 1, 3)`. The root and the repeated
 /// child are open; Lite is defined.
-fn project_with(bytes: Option<&[u8]>, repeated: bool) -> (Signex, ProjectId, tempfile::TempDir) {
+pub(super) fn project_with(
+    bytes: Option<&[u8]>,
+    repeated: bool,
+) -> (Signex, ProjectId, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
     let mut children = vec![child(1, "Unread", "unread.snxsch")];

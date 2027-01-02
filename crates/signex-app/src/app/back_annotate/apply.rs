@@ -155,6 +155,9 @@ impl Signex {
         else {
             return Task::none();
         };
+        if let Some(why) = self.back_annotate_change_refusal() {
+            return self.refuse_back_annotate_execute(why);
+        }
         if self.back_annotate_stale() {
             let why = t!(self.ui_state.i18n, ids::BACK_ANNOTATE_STALE).into_string();
             return self.refuse_back_annotate_execute(why);
@@ -283,6 +286,9 @@ impl Signex {
         let (Some(list), Some(read)) = (state.ready_list(), state.read.clone()) else {
             return Err(String::new());
         };
+        if let Some(why) = self.back_annotate_change_refusal() {
+            return Err(why);
+        }
         if self.back_annotate_stale() {
             return Err(t!(self.ui_state.i18n, ids::BACK_ANNOTATE_STALE).into_string());
         }

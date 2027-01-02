@@ -98,7 +98,16 @@ pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
     ("highlight_board_net", Some(highlight_board_net)),
     ("select_all", None),
     ("unselect_all", None),
-    // #1114, mockup row 203: the note editor, short of the commit.
+    // #1114, mockup row 203: the note editor, short of the commit, and the
+    // compile of a note.
+    (
+        "compile_rich_note",
+        Some(
+            // It leaves the note as it is. On a line of its own, as the IO
+            // census lists it.
+            crate::app::rich_note::compile_rich_note,
+        ),
+    ),
     (
         "cancel_rich_note_edit",
         Some(crate::app::rich_note::cancel_rich_note_edit),

@@ -13,7 +13,7 @@ use chrono::{DateTime, Local};
 
 /// A time limit on the monotonic clock, for a wait bounded across several
 /// steps: setting the wall clock back does not lengthen it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TimeLimit(Instant);
 
 impl TimeLimit {

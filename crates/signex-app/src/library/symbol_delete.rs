@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::closed_sheets::ClosedSheetScan;
 use super::drift::split_lib_id;
 use super::state::{EditorAddress, OpenLibrary};
+use crate::app::command::queries::ReadHold;
 use crate::panels::{PanelMsg, SymbolDeleteWarning, SymbolUsageEntry, SymbolUsageKey};
 
 /// Names listed per cell before the rest is counted or behind "Show all".
@@ -45,6 +46,9 @@ pub struct PendingSymbolDelete {
     /// A Re-bind was started from this warning: it stays up for the user's
     /// answer even once nothing uses the symbol (no delete without asking).
     pub rebound: bool,
+    /// The state of the projects looked through when Delete was pressed; it
+    /// is refused once one of them changed (#4445).
+    pub(crate) holds: Vec<ReadHold>,
     pub warning: SymbolDeleteWarning,
 }
 
@@ -75,6 +79,7 @@ impl PendingSymbolDelete {
             closed_placed: Vec::new(),
             closed_unreadable: Vec::new(),
             rebound: false,
+            holds: Vec::new(),
             warning: SymbolDeleteWarning {
                 idx: subject.idx,
                 name: subject.name,

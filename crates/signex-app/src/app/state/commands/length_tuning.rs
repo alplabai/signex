@@ -30,6 +30,11 @@ use super::{CommandCall, CommandPlan, PlanRefusal, targets};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 
+/// The refusal of a call that names both a net and tracks.
+pub(super) const NET_AND_TRACKS: &str =
+    "name the nets with `net` or their tracks with `ids`, not both";
+pub(super) const NOT_ONE_PAIR: &str = "the tracks are not the tracks of one differential pair";
+
 /// The commands of a tuning, the nets they lengthen, the length those
 /// reach, and each net left as it was with the reason.
 struct Tuning {
@@ -78,8 +83,7 @@ impl DocumentState {
         let (rules, classes) = self.board_design_rules(&path, board)?;
         let pair = diff_pair_of(board, &classes, net).ok_or_else(|| no_pair(board, net))?;
         if nets.iter().any(|net| !pair.nets().contains(net)) {
-            let reason = "the tracks are not the tracks of one differential pair";
-            return Err(reason.to_string().into());
+            return Err(NOT_ONE_PAIR.to_string().into());
         }
         let tuning = tuned_pair(board, &rules, pair, || (&call.ids).next_id())
             .map_err(|why| why.to_string())?;
@@ -107,16 +111,13 @@ fn target_length(raw: &str) -> Result<f64, PlanRefusal> {
 fn named_nets(board: &PcbBoard, operands: &OperandValues) -> Result<Vec<u32>, PlanRefusal> {
     let tracks = targets(operands);
     match text(operands, "net") {
-        Some(_) if !tracks.is_empty() => {
-            let reason = "name the nets with `net` or their tracks with `ids`, not both";
-            Err(reason.to_string().into())
-        }
+        Some(_) if !tracks.is_empty() => Err(NET_AND_TRACKS.to_string().into()),
         Some(name) => Ok(vec![net_called(board, name)?]),
         None => nets_of_tracks(board, tracks),
     }
 }
 
-fn net_called(board: &PcbBoard, name: &str) -> Result<u32, String> {
+pub(super) fn net_called(board: &PcbBoard, name: &str) -> Result<u32, String> {
     (board.nets.iter())
         .find(|net| net.name == name && net.number != 0)
         .map(|net| net.number)
@@ -147,7 +148,7 @@ fn no_pair(board: &PcbBoard, net: u32) -> PlanRefusal {
 }
 
 /// The name of `net` on `board`, else its number.
-fn net_name(board: &PcbBoard, net: u32) -> String {
+pub(super) fn net_name(board: &PcbBoard, net: u32) -> String {
     (board.nets.iter())
         .find(|n| n.number == net)
         .map_or_else(|| net.to_string(), |n| n.name.clone())

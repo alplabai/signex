@@ -79,6 +79,7 @@ mod sheet_entry_sync;
 mod sheet_swap;
 mod timing_draft_close;
 mod update_pcb;
+mod variant_edits;
 mod view_rotate;
 mod window_layout;
 mod wire_golden;
@@ -365,4 +366,17 @@ pub(in crate::app) fn park_a_request(app: &mut Signex) {
     let args = json!({"document": doc, "at": [5, 0], "color": "#336699"});
     let _waiting = call_pending(app, "color_net", args);
     assert_eq!(app.agent.permission.pending.len(), 1, "one request waits");
+}
+
+/// Send `id` from process 4242 to an app that takes agent connections and
+/// asks the person about each edit. Its reply arrives on the receiver.
+pub(in crate::app) fn ask_the_person(
+    app: &mut Signex,
+    id: &str,
+    args: Value,
+) -> iced::futures::channel::oneshot::Receiver<String> {
+    app.ui_state.agent_connections_enabled = true;
+    app.agent.endpoint = Some("test-endpoint".into());
+    app.agent.permission.project_modes.clear();
+    call_pending(app, id, args).answer
 }

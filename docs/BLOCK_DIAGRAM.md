@@ -48,6 +48,10 @@ tab behaves.
   keeps the layout (`regenerate_block_diagram apply=true`). On the open
   diagram it is one undo step and writes nothing until Save; an edit made
   while it read the hierarchy wins and Messages says nothing was applied.
+  While a branch switch or a reload of an open document runs it waits, at
+  most 30 seconds, and it reads again when one came while it read. When the
+  tab listed changes that were read before that, Re-sync merges nothing,
+  Messages says why, and the banner lists the changes there are now (#4445).
 - Added blocks and renamed or moved sheets apply at once. A block whose
   sheet left the project is not unlinked at once: the "Re-sync from sheets"
   side sheet (mockup row 210) opens in Properties' place, with one checked
@@ -168,3 +172,11 @@ not overwritten: the save is refused with a notice and the edits stay
 its path. Closing the tab of a diagram with unsaved edits keeps the diagram
 held: Save All and the quit prompt see it, and opening the file again shows
 the edits.
+
+With Autosave recovery copies on, unsaved edits are also kept in a recovery
+copy, offered after a crash when the diagram is opened again. Restore puts
+the copy in as one undo step and writes nothing to the file. A diagram that
+was never saved has no file to open: its copy is offered when the next new
+diagram takes its name in the same project, and is not put over a new diagram
+edited since. A diagram of a newer format takes no edit, so its
+copy is not offered and stays.

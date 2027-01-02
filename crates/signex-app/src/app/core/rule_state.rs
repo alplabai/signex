@@ -15,6 +15,15 @@ pub struct RuleState {
 }
 
 impl RuleState {
+    /// The rule state `data` holds now.
+    pub fn of(data: &ProjectData) -> Self {
+        Self {
+            rules: data.rules.clone(),
+            router_tool_diameter: data.router_tool_diameter(),
+            router_tool_unread: Self::router_tool_unread_of(data),
+        }
+    }
+
     /// The unread stored router tool diameter of `data`, when it has one.
     pub fn router_tool_unread_of(data: &ProjectData) -> Option<UnreadValue> {
         data.unread(UnreadSetting::RouterToolDiameter).cloned()

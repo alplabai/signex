@@ -6,7 +6,7 @@
   "zone_holes": 0,
   "copper_layers": 2,
   "layer_rows": 31,
-  "fill_triangles": 9127,
+  "fill_triangles": 8679,
   "cutouts": 0,
   "keepouts": 0,
   "mounting_holes": 0,
@@ -14,7 +14,7 @@
   "overlay_lines": 146,
   "overlay_circles": 1,
   "overlay_polygons": 0,
-  "geometry_hash": "80a8183ea60f0ae2",
+  "geometry_hash": "7f43453371e4b7b1",
   "overlay_hash": "79b3148796a163bc",
   "text_hash": "e326d8aefbdc9dfb",
   "colour_hash": "bc9183099e58fd03"

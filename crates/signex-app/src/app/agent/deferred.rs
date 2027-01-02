@@ -13,17 +13,20 @@ use iced::Task;
 use signex_commands::admission::{RuleId, Subject};
 use signex_i18n::{Translatable, ids, t};
 
-use super::answered_refusal::{PROJECT_MOVED, journal_answered_denial, project_moved};
+use super::answered_refusal::{
+    PROJECT_MOVED, answered_reason, journal_answered_denial, project_moved,
+};
 use super::reply::{RequestMessages, outcome_verdict};
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
 use crate::app::command::request::admission_reason;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
-    RequestSurface,
+    RequestSurface, read_before_refusal,
 };
 use crate::app::core::event::DocumentChanged;
 use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, OwedMark};
+use crate::app::state::reads::ReadRevision;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -39,6 +42,9 @@ pub(crate) struct WaitingReply {
     pub(super) reply: AgentReply,
     pub(super) token: Option<String>,
     pub(super) if_revision: Option<u64>,
+    /// The state of the documents when it was asked for: a point or a pin it
+    /// names was read by then (#4445).
+    pub(super) asked_at: ReadRevision,
     /// What it changed before it began to wait, for its reply. `None` while
     /// it runs on.
     pub(super) events: Option<Vec<DocumentChanged>>,
@@ -302,7 +308,8 @@ impl Signex {
     /// the gate again, in this order (connections on, the same token, its
     /// document open, admission again for the subject stamped when it
     /// arrived, its row and a mode that does not refuse it (ADR-0008 D7, D9;
-    /// #3684), then its `if_revision`), then runs as `origin` and that
+    /// #3684), then its `if_revision` and the branch a point or a pin it
+    /// names was read on (#4445)), then runs as `origin` and that
     /// subject as it would have at once, one undo step and journaled. An
     /// edit that now waits for its reads moves its reply to that ticket.
     /// `project` is the named document's project, whose journal a
@@ -321,7 +328,8 @@ impl Signex {
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
     /// is written), else `run`. `owed` says whether its work has had an
-    /// effect yet (files already `Written` are reported, never turned away),
+    /// effect yet (files already `Written` are reported, never turned away
+    /// and whatever the document's revision is by then),
     /// and the origin it runs as.
     fn run_waiting(
         &mut self,
@@ -423,8 +431,19 @@ fn wait_for_command(
 ) -> WaitingCommand {
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
+    let ticket = edits.tickets;
+    waiting_on(app, ticket, command, args)
+}
+
+/// The request running now, which waits on `ticket`.
+pub(crate) fn waiting_on(
+    app: &Signex,
+    ticket: u64,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> WaitingCommand {
     WaitingCommand {
-        ticket: edits.tickets,
+        ticket,
         command: command.clone(),
         args: args.clone(),
         origin: app.agent.origin.clone(),
@@ -511,6 +530,9 @@ fn finish_owed_command(
 
 fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Message> {
     let ticket = loaded.ticket;
+    if let Some(goes_on) = app.read_again_if_changed(ticket) {
+        return goes_on;
+    }
     let id = loaded.command.as_str().to_string();
     // The reply reports what this run does: what other requests or the
     // person changed and logged while the reads ran is not the agent's
@@ -686,7 +708,7 @@ fn run_after_approval(
     let gate = match consent {
         Err(rule) => {
             journal_answered_denial(app, ticket, &origin, (&command, &args), rule);
-            Some(admission_reason(&command, rule))
+            Some(answered_reason(app, ticket, (&command, &args), rule))
         }
         // The person was asked about the project the document was in then
         // (#4338): which project an open board is in follows its tab, so a
@@ -707,13 +729,11 @@ fn run_after_approval(
         app.answer_waiting(ticket, &id, caught, &before, Waited::Ran(outcome));
         return task;
     }
-    let expected = app.agent.waiting.get(&ticket).and_then(|w| w.if_revision);
-    if let Some(expected) = expected
-        && let Some(refusal) = app.revision_refusal(&args, expected)
-    {
-        app.answer_waiting(ticket, &id, caught, &before, Waited::Request(refusal));
+    if let Some(refused) = changed_since_asked(app, ticket, (&command, &args)) {
+        app.answer_waiting(ticket, &id, caught, &before, refused);
         return Task::none();
     }
+    let args = still_agreed(app, ticket, args);
     let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
     // The subject the socket stamped when the request arrived.
     let subject = match app.agent.waiting.get(&ticket) {
@@ -733,6 +753,36 @@ fn run_after_approval(
     }
     app.answer_waiting(ticket, &id, caught, &before, Waited::Request(outcome));
     task
+}
+
+/// Why the request the person allowed does not run: its document is not at
+/// its `if_revision`, or it names a place of the branch before or carries a
+/// choice from an answer about that (#4445).
+fn changed_since_asked(
+    app: &mut Signex,
+    ticket: u64,
+    (command, args): (&AppCommandId, &CommandArgs),
+) -> Option<Waited> {
+    let waiting = app.agent.waiting.get(&ticket)?;
+    let (expected, asked_at) = (waiting.if_revision, waiting.asked_at);
+    if let Some(expected) = expected
+        && let Some(refusal) = app.revision_refusal(args, expected)
+    {
+        return Some(Waited::Request(refusal));
+    }
+    let reason = read_before_refusal(app, (command, args), asked_at)?;
+    Some(Waited::Ran(CommandOutcome::Disabled { reason }))
+}
+
+/// `args` as they hold at the person's Allow: the word to replace a file does
+/// not when a switch changed files since the request was sent, because another
+/// file may be there now (#4445).
+fn still_agreed(app: &Signex, ticket: u64, args: CommandArgs) -> CommandArgs {
+    let asked_at = (app.agent.waiting.get(&ticket)).map(|waiting| waiting.asked_at);
+    if asked_at.is_some_and(|asked_at| app.document_state.branch_changed_since(asked_at)) {
+        return args.without_replacing();
+    }
+    args
 }
 
 /// The socket request of `ticket` goes on: its events gather again, after
@@ -762,10 +812,9 @@ fn run_waiting(
         }
         None => None,
     };
-    let expected = app
-        .agent
-        .waiting
-        .get(&ticket)
+    // Written files are reported: "nothing ran" would be wrong of them.
+    let expected = (app.agent.waiting.get(&ticket))
+        .filter(|_| owed != OwedWork::Written)
         .and_then(|waiting| waiting.if_revision);
     if let Some(expected) = expected
         && let Some(refusal) = app.revision_refusal(args, expected)

@@ -4,8 +4,8 @@
 //! start from; Reset from template puts the template's items back. The file
 //! is read and written off the UI thread, atomically, and a file this build
 //! cannot read is never written over. Catalog commands:
-//! `project_checklist_templates`, `project_save_checklist_template` and
-//! `project_reset_checklist`; `project_start_checklist` takes `user:<name>`.
+//! `project_checklist_templates` and `project_save_checklist_template`;
+//! `project_start_checklist` takes `user:<name>`, and a reset reads it again.
 
 use std::path::PathBuf;
 
@@ -18,13 +18,13 @@ use signex_types::project::{
     TEMPLATE_LIBRARY_FILE, TemplateRef,
 };
 
-use super::commands::{Ran, edit, edit_in_tab, named_project, refused, required};
+use super::commands::{Ran, edit_in_tab, named_project, refused, required};
 use super::library_file::{read_library_file, save_into_library_file};
-use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, SavedTemplates, message};
 use crate::app::agent::{OwedWork, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -169,19 +169,15 @@ fn command_id(id: &str) -> Result<AppCommandId, Translatable> {
     })
 }
 
-/// Wait for the library read of `then`, for the command `id`.
-fn deferred_read(
+/// Wait for the library read of `then`, for `command`.
+pub(super) fn deferred_read(
     app: &mut Signex,
     project_id: ProjectId,
-    id: &str,
+    command: &AppCommandId,
     args: &CommandArgs,
     then: LibraryUse,
 ) -> Ran {
-    let command = match command_id(id) {
-        Ok(command) => command,
-        Err(reason) => return refused(reason),
-    };
-    let waiting = app.wait_for_command(&command, args);
+    let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let task = read_library(project_id, then, Some(waiting));
     (CommandOutcome::Deferred { ticket }, task)
@@ -190,14 +186,12 @@ fn deferred_read(
 /// `project_checklist_templates {document}`: the built-in templates and the
 /// user's saved ones, each with its item count per stage.
 pub(crate) fn project_checklist_templates(app: &mut Signex, args: &CommandArgs) -> Ran {
-    match named_project(app, args) {
-        Ok(id) => deferred_read(
-            app,
-            id,
-            "project_checklist_templates",
-            args,
-            LibraryUse::List,
-        ),
+    let id = match named_project(app, args) {
+        Ok(id) => id,
+        Err(reason) => return refused(reason),
+    };
+    match command_id("project_checklist_templates") {
+        Ok(command) => deferred_read(app, id, &command, args, LibraryUse::List),
         Err(reason) => refused(reason),
     }
 }
@@ -227,46 +221,6 @@ pub(crate) fn project_save_checklist_template(app: &mut Signex, args: &CommandAr
     (CommandOutcome::Deferred { ticket }, task)
 }
 
-/// `project_start_checklist` with `template=user:<name>`: the library is
-/// read first.
-pub(super) fn start_from_saved(
-    app: &mut Signex,
-    id: ProjectId,
-    args: &CommandArgs,
-    name: String,
-) -> Ran {
-    deferred_read(
-        app,
-        id,
-        "project_start_checklist",
-        args,
-        LibraryUse::Start(name),
-    )
-}
-
-/// `project_reset_checklist {document}`: the template the checklist started
-/// from, its items put back in place of every item, as one undo step.
-pub(crate) fn project_reset_checklist(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    match app.checklist_template_ref(id) {
-        Ok(TemplateRef::Builtin(template)) => {
-            let command = app.reset_command(template);
-            edit(app, id, &command)
-        }
-        Ok(TemplateRef::Saved(name)) => deferred_read(
-            app,
-            id,
-            "project_reset_checklist",
-            args,
-            LibraryUse::Reset(name),
-        ),
-        Err(problem) => refused(problem_refusal(&problem)),
-    }
-}
-
 impl Signex {
     /// Read the user's saved templates into the tab.
     pub(crate) fn read_checklist_templates(&mut self, project_id: ProjectId) -> Task<Message> {
@@ -281,11 +235,6 @@ impl Signex {
     /// The start from the saved `template`.
     pub(super) fn saved_start_command(&self, template: &SavedTemplate) -> ProjectChecklistCommand {
         saved_start_command(self, template)
-    }
-
-    /// The template project `id`'s checklist started from.
-    fn checklist_template_ref(&self, id: ProjectId) -> Result<TemplateRef, ChecklistProblem> {
-        checklist_template_ref(self, id)
     }
 
     /// Project `id`'s checklist as a template called `name`.
@@ -385,22 +334,6 @@ fn saved_start_command(app: &Signex, template: &SavedTemplate) -> ProjectCheckli
         items: template.new_items(),
         stamp: app.checklist_stamp(),
     }
-}
-
-fn checklist_template_ref(app: &Signex, id: ProjectId) -> Result<TemplateRef, ChecklistProblem> {
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or(ChecklistProblem::NotStarted)?;
-    let checklist = project
-        .data
-        .design_checklist()?
-        .ok_or(ChecklistProblem::NotStarted)?;
-    checklist
-        .template
-        .as_deref()
-        .and_then(TemplateRef::parse)
-        .ok_or(ChecklistProblem::NoTemplate)
 }
 
 fn checklist_as_template(
@@ -596,7 +529,7 @@ fn checklist_library_read(
 
 fn reset_from_tab(app: &mut Signex, project_id: ProjectId) {
     app.checklist_tab(project_id).more_open = false;
-    let command = match app.checklist_template_ref(project_id) {
+    let command = match app.document_state.checklist_template(project_id) {
         Ok(TemplateRef::Builtin(template)) => app.reset_command(template),
         Ok(TemplateRef::Saved(name)) => {
             let found = app

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use serde_json::json;
 use signex_i18n::RenderTranslatable;
 use signex_types::check::{CheckReport, Finding, RequirementNote, Severity};
-use signex_types::format::SnxSchematic;
-use signex_types::project::{ChecklistTemplate, ItemState, RequirementEntry, SheetEntry};
+use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::project::{ChecklistTemplate, ItemState, RailEdit, RequirementEntry, SheetEntry};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 
 use super::library_tests::{app_as_jberg, click, shows};
@@ -542,6 +542,74 @@ fn link_requirement(app: &mut Signex, id: ProjectId, item: &str, req: &str) {
         link: format!("requirement:{req}"),
     };
     let _ = send(app, id, picked);
+}
+
+/// A project with the listed board `board.snxpcb`, whose rail +3V3 has a
+/// source of 1 A and a load of 0.25 A, and item 4 linked to the requirement
+/// that the rail keeps its budget.
+fn app_with_a_linked_rail() -> (Signex, ProjectId, tempfile::TempDir) {
+    let (mut app, id, dir) = app_as_jberg();
+    let rail_part = |n: u128, reference: &str, key: &str, value: &str| Symbol {
+        uuid: uuid::Uuid::from_u128(n),
+        reference: reference.into(),
+        lib_id: "Device:R".into(),
+        fields: [(key.to_string(), value.to_string())].into(),
+        ..Default::default()
+    };
+    let sheet = SchematicSheet {
+        symbols: vec![
+            rail_part(0x21, "U1", "Rail Supply +3V3", "1A"),
+            rail_part(0x22, "U2", "Rail Load +3V3", "0.25"),
+        ],
+        ..Default::default()
+    };
+    let path = app.document_state.projects[0].dir().join("a.snxsch");
+    crate::app::handlers::menu::export::tests::open_with(&mut app.document_state, &path, sheet);
+    let data = &mut app.document_state.projects[0].data;
+    data.pcb_file = Some("board.snxpcb".into());
+    let rail = RailEdit {
+        voltage: Some("3.3".into()),
+        ..Default::default()
+    };
+    data.set_rail("+3V3", &rail).expect("a rail");
+    data.requirements.push(RequirementEntry::read(
+        json!({"id": "REQ-9", "kind": "rail_budget", "net": "+3V3"}),
+    ));
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    let picked = ChecklistMsg::LinkPicked {
+        item: "4".into(),
+        link: "requirement:REQ-9".into(),
+    };
+    let _ = send(&mut app, id, picked);
+    (app, id, dir)
+}
+
+/// The item passes with the board read. Once the board cannot be read, a
+/// check of the same parts proves nothing, so the item no longer passes.
+#[test]
+fn an_item_linked_to_a_rail_budget_does_not_pass_without_the_board() {
+    let (mut app, _id, dir) = app_with_a_linked_rail();
+    let board = dir.path().join("board.snxpcb");
+    let empty = serde_json::from_value(json!({"uuid": uuid::Uuid::from_u128(0xb0)}));
+    let text = SnxPcb::new(empty.expect("a board")).write_string();
+    std::fs::write(&board, text.expect("encode")).expect("the board");
+
+    answer_run(&mut app, "item=4");
+    let read = answer(&mut app, "project_checklist", &[]);
+    std::fs::write(&board, "not a board").expect("corrupt the board");
+    answer_run(&mut app, "item=4");
+    let unread = answer(&mut app, "project_checklist", &[]);
+
+    assert_eq!(read["items"][3]["result"], "passes", "{read}");
+    assert_eq!(read["items"][3]["check_passes"], true, "{read}");
+    assert_eq!(unread["items"][3]["result"], "fails", "{unread}");
+    assert_eq!(unread["items"][3]["check_passes"], false, "{unread}");
+}
+
+/// The checklist's own Run check, done.
+fn answer_run(app: &mut Signex, item: &str) {
+    let outcome = run(app, "project_run_checklist", &[item]);
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
 }
 
 /// #3937: the warnings are counted only for a link that passes or is

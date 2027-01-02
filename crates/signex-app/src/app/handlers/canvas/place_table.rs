@@ -79,7 +79,7 @@ fn table_link_path(app: &Signex, link: &str) -> Option<std::path::PathBuf> {
     let docs = &app.document_state;
     let known = docs.document_project(carrier).is_some_and(|project| {
         let fold = crate::app::state::project_case::fold_of(Some(project));
-        super::relative_within(project.dir(), &target, fold).is_some()
+        crate::app::state::child_sheet_path::relative_within(project.dir(), &target, fold).is_some()
             || docs
                 .compiled_design
                 .results

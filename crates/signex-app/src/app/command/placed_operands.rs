@@ -1,40 +1,37 @@
-//! The placed-object edits (#2418): `set_object_position`,
-//! `set_object_rotation` and `set_symbol_parameter` from operands, and the
-//! Properties rows of every placed object. A row plans the same engine
-//! command as its id, also where the id runs in the core
-//! (`state/commands/properties.rs`, `hierarchy.rs`), so a typed value, a CLI
-//! call and an agent's edit end in one undo step. Coordinates are stored mm
-//! (Y down from the paper's top), as every operand point is; the Properties
-//! rows convert the shown unit and page origin before they call in. Rules:
-//! `docs/CLI.md`, "Editing placed objects". `set_object_text` (#2953) is in
-//! `text`, `set_part_text` (#4070) in `part_text`.
+//! The Properties rows of every placed object (#2418). A row plans the same
+//! engine command as its id, which runs in the core
+//! (`state/commands/placed_moves.rs`, `properties.rs`, `part_texts.rs`,
+//! `hierarchy.rs`, `object_texts.rs`), so a typed value, a CLI call and a
+//! command client's edit end in one undo step. Coordinates are stored mm (Y
+//! down from the paper's top), as every operand point is; the rows convert
+//! the shown unit and page origin before they call in. Rules: `docs/CLI.md`,
+//! "Editing placed objects".
 
 #[cfg(test)]
 mod core_edit_tests;
 pub(crate) mod field_text;
-mod part_text;
+#[cfg(test)]
+mod moved_edit_tests;
+#[cfg(test)]
+mod moved_text_tests;
+#[cfg(test)]
+mod part_text_tests;
 mod sheet_text;
 #[cfg(test)]
 mod sheet_text_tests;
 mod text;
-mod text_nets;
-pub(super) use part_text::set_part_text;
 pub(crate) use sheet_text::set_sheet_text_size;
-pub(super) use text::set_object_text;
-pub(crate) use text::set_text_style;
+pub(crate) use text::{rename_regroup_warning, set_text_style};
 
-use serde_json::{Value, json};
-use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
+use std::path::Path;
 
-use super::placed_move::{Kept, plan_keeping_wires, plan_move};
-use super::placement_operands::{
-    Planned, RunShown, run_edit, run_from_row, run_on_document, run_on_target, text,
-};
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use serde_json::Value;
+use signex_types::corner::DragWiringMode;
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem};
+
+use super::placement_operands::{Planned, run_from_row};
 use crate::app::Signex;
-use crate::app::state::commands::{hierarchy, properties};
-
-use super::Ran;
+use crate::app::state::commands::{hierarchy, placed_moves, properties};
 
 /// Why an edit did not happen. `logged` is set when the run already put
 /// the reason in Messages, so a Properties row does not say it twice.
@@ -55,100 +52,7 @@ impl PlacedRefusal {
 
 type Placed = Result<Value, PlacedRefusal>;
 
-/// `set_object_position id=.. at=x,y [keep_wires=..] [wiring=..] [document=..]`.
-/// A wire's or bus's position is its start, and setting it stretches the
-/// start only, the end kept, as the Properties Start row does (#2640).
-pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_keeping_wires(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let at = properties::coordinate(&args.operands.values, "at")?;
-        let wiring = super::placed_move::wiring(args)?;
-        let keep_wires = super::placed_move::keep_wires(args);
-        if matches!(item.kind, SelectedKind::Wire | SelectedKind::Bus) {
-            let answer = app.set_run_end(item, true, at).map_err(|r| r.reason)?;
-            return Ok(Planned {
-                commands: Vec::new(),
-                kept: Kept::Answer(answer),
-                step: None,
-            });
-        }
-        plan_move(app, item, at, keep_wires, wiring).map_err(|r| r.reason)
-    })
-}
-
-/// A move or a turn from operands: `plan` on the sheet the edit targets, its
-/// commands run by the core, and the answer with the wires that changed.
-fn run_keeping_wires(
-    app: &mut Signex,
-    args: &CommandArgs,
-    plan: impl FnOnce(&mut Signex) -> Result<Planned<Kept>, String>,
-) -> Ran {
-    run_on_document(app, args, |app| {
-        let landed = run_on_target(app, RunShown::COMMAND, plan)?;
-        answered(landed.kept.answer(app, &landed.notices))
-    })
-}
-
-/// `set_object_rotation id=.. rotation=deg [keep_wires=..] [document=..]`.
-pub(super) fn set_object_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_keeping_wires(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let Some(OperandValue::Angle(degrees)) = args.operand("rotation") else {
-            return Err("operand `rotation` is missing".to_string());
-        };
-        let keep_wires = super::placed_move::keep_wires(args);
-        plan_rotation(app, item, *degrees, keep_wires).map_err(|r| r.reason)
-    })
-}
-
-/// `set_symbol_parameter id=.. name=.. [value=..] [document=..]`.
-pub(super) fn set_symbol_parameter(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let name = text(args, "name")?;
-        let value = text(args, "value").unwrap_or_default();
-        answered(app.set_symbol_parameter(item, &name, &value))
-    })
-}
-
-/// `set_sheet_variable name=.. [value=..] [remove=true] [document=..]`: the
-/// Sheet Variables rows' [`Signex::set_sheet_variable`]. Answers with the
-/// variable as stored and the sheet's variables.
-pub(super) fn set_sheet_variable(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let name = text(args, "name")?.trim().to_string();
-        let remove = matches!(args.operand("remove"), Some(OperandValue::Bool(true)));
-        let value = match (remove, args.operand("value")) {
-            (true, Some(_)) => return Err("`remove=true` takes no `value`".to_string()),
-            (true, None) => None,
-            (false, _) => Some(text(args, "value").unwrap_or_default().trim().to_string()),
-        };
-        app.set_sheet_variable(&name, value)?;
-        let variables = app
-            .document_state
-            .edit_engine()
-            .map(|engine| engine.document().variables.clone())
-            .unwrap_or_default();
-        Ok(CommandOutcome::Answered(json!({
-            "name": name,
-            "value": variables.get(&name),
-            "variables": variables,
-        })))
-    })
-}
-
-fn answered(placed: Placed) -> Result<CommandOutcome, String> {
-    placed
-        .map(CommandOutcome::Answered)
-        .map_err(|refusal| refusal.reason)
-}
-
 impl Signex {
-    /// The placed object the `id` operand names on the sheet the edit acts on.
-    pub(super) fn placed_item_operand(&self, args: &CommandArgs) -> Result<SelectedItem, String> {
-        placed_item_operand(self, args)
-    }
-
     /// Run `command` on the sheet an edit acts on, unless a lock holds what
     /// it touches: the lock's reason then, with nothing sent.
     pub(crate) fn apply_placed_edit(
@@ -207,8 +111,7 @@ impl Signex {
 
     /// Turn the part or label `item` to `degrees` (stored, counter-clockwise),
     /// a part's wires following when `keep_wires`: the Rotation row, which
-    /// passes the person's "keep wires" preference. The answer adds
-    /// `moved_wires`, `removed_wires` and `fallbacks`, as a move does (#2947).
+    /// passes the person's "keep wires" preference.
     pub(crate) fn set_placed_rotation(
         &mut self,
         item: SelectedItem,
@@ -246,15 +149,6 @@ impl Signex {
     }
 }
 
-fn placed_item_operand(app: &Signex, args: &CommandArgs) -> Result<SelectedItem, String> {
-    let id = properties::object_id(&args.operands.values)?;
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?;
-    properties::placed_object(engine.document(), id)
-}
-
 fn apply_placed_edit(
     app: &mut Signex,
     command: signex_engine::Command,
@@ -288,17 +182,20 @@ fn run_placed_edits(
 }
 
 fn end_parameter_typing_run(app: &mut Signex) {
-    if let Some(engine) = app.document_state.edit_engine_mut() {
-        engine.end_field_edit_run();
+    if let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) {
+        app.document_state.end_typing_run_on(&sheet);
     }
 }
 
 fn placed_answer(app: &Signex, item: SelectedItem) -> Placed {
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-    properties::placed_answer(engine.document(), item).map_err(PlacedRefusal::new)
+    properties::placed_answer(edited_sheet(app)?, item).map_err(PlacedRefusal::new)
+}
+
+/// The sheet an edit acts on.
+fn edited_sheet(app: &Signex) -> Result<&SchematicSheet, PlacedRefusal> {
+    (app.document_state.edit_engine())
+        .map(|engine| engine.document())
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))
 }
 
 fn set_placed_position(
@@ -307,12 +204,9 @@ fn set_placed_position(
     at: Point,
     keep_wires: bool,
 ) -> Placed {
-    let wiring = signex_types::corner::DragWiringMode::Auto;
-    let command = app
-        .document_state
-        .edit_engine()
-        .and_then(|e| signex_engine::move_to_command(e.document(), &item, at, keep_wires, wiring))
-        .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
+    let wiring = DragWiringMode::Auto;
+    let command = placed_moves::position_command(edited_sheet(app)?, item, at, keep_wires, wiring)
+        .map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
     app.placed_answer(item)
 }
@@ -322,19 +216,8 @@ fn run_end(sheet: &SchematicSheet, item: &SelectedItem) -> Option<Point> {
 }
 
 fn set_run_end(app: &mut Signex, item: SelectedItem, start: bool, to: Point) -> Placed {
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-    let sheet = engine.document();
-    let (from, end) = signex_engine::run_ends(sheet, &item)
-        .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
-    let kept = if start { end } else { from };
-    if signex_net::pt_key(&to) == signex_net::pt_key(&kept) {
-        return Err(PlacedRefusal::new("the two ends would meet"));
-    }
-    let command = signex_engine::run_end_command(sheet, &item, start, to)
-        .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
+    let command = placed_moves::end_command(edited_sheet(app)?, item, start, to)
+        .map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
     app.placed_answer(item)
 }
@@ -360,27 +243,10 @@ fn set_placed_rotation(
     degrees: f64,
     keep_wires: bool,
 ) -> Placed {
-    let planned = plan_rotation(app, item, degrees, keep_wires)?;
-    let (kept, notices) = run_from_row(app, planned).map_err(|reason| PlacedRefusal {
-        reason,
-        logged: true,
-    })?;
-    kept.answer(app, &notices)
-}
-
-/// The command that turns `item` to `degrees`, a part's wires following when
-/// `keep_wires`.
-fn plan_rotation(
-    app: &Signex,
-    item: SelectedItem,
-    degrees: f64,
-    keep_wires: bool,
-) -> Result<Planned<Kept>, PlacedRefusal> {
-    let refused = || PlacedRefusal::new("only a part or a label has a rotation to set");
-    let engine = app.document_state.edit_engine().ok_or_else(refused)?;
-    let command = signex_engine::rotate_to_command(engine.document(), &item, degrees, keep_wires)
-        .ok_or_else(refused)?;
-    plan_keeping_wires(engine, item, command)
+    let command = placed_moves::rotation_command(edited_sheet(app)?, item, degrees, keep_wires)
+        .map_err(PlacedRefusal::new)?;
+    app.apply_placed_edit(command)?;
+    app.placed_answer(item)
 }
 
 fn set_sheet_symbol_size_body(app: &mut Signex, item: SelectedItem, size: (f64, f64)) -> Placed {
@@ -395,31 +261,14 @@ fn set_symbol_parameter_body(
     name: &str,
     value: &str,
 ) -> Placed {
-    let name = name.trim();
-    if item.kind != SelectedKind::Symbol {
-        return Err(PlacedRefusal::new("only a placed part has parameters"));
-    }
-    if name.is_empty() {
-        return Err(PlacedRefusal::new("a parameter needs a name"));
-    }
-    if signex_engine::is_reserved_symbol_key(name) {
-        return Err(PlacedRefusal::new(format!(
-            "`{name}` has its own row and command; it is not a parameter"
-        )));
-    }
+    let command = properties::parameter_command(item, name, value).map_err(PlacedRefusal::new)?;
     // A commit is a whole value, not a keystroke: it neither joins nor
     // is joined by a typing run of the same cell (one undo step each).
     app.end_parameter_typing_run();
-    let applied = app.apply_placed_edit(signex_engine::Command::SetSymbolField {
-        symbol_id: item.uuid,
-        key: name.to_string(),
-        value: value.to_string(),
-    });
+    let applied = app.apply_placed_edit(command);
     app.end_parameter_typing_run();
     applied?;
-    let mut answer = app.placed_answer(item)?;
-    answer["parameter"] = json!({ "name": name, "value": value });
-    Ok(answer)
+    app.placed_answer(item)
 }
 
 fn set_net_tie_body(app: &mut Signex, item: SelectedItem, on: bool) -> Result<(), PlacedRefusal> {

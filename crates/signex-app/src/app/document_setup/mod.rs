@@ -17,6 +17,7 @@ use signex_types::project::{
     ProjectData, ProjectDefaults, ProjectSetup, ResolvedSetup, SheetDefaults, UserProfile,
 };
 
+use crate::app::command::queries::ReadHold;
 use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::{NewProjectMsg, NewProjectState};
 use crate::app::state::ProjectId;
@@ -124,6 +125,16 @@ pub struct SheetChoice {
     pub template: Option<std::path::PathBuf>,
 }
 
+/// The sheet Create asked for in New Schematic from template.
+#[derive(Debug, Clone)]
+pub struct TemplateSheetAsked {
+    pub(crate) project: ProjectId,
+    pub(crate) choice: SheetChoice,
+    /// The state of the project its parts were numbered on from (#4445);
+    /// `None` without a template, which takes no numbers.
+    pub(crate) hold: Option<ReadHold>,
+}
+
 /// What happened in the New PCB or New Schematic dialog.
 #[derive(Debug, Clone)]
 pub enum DocumentSetupMsg {
@@ -144,7 +155,7 @@ pub enum DocumentSetupMsg {
     /// New Schematic from template's sheet was made off the update thread
     /// (#3456); it opens unsaved.
     TemplateSheetMade {
-        project: ProjectId,
+        asked: Box<TemplateSheetAsked>,
         result: Result<
             (
                 std::path::PathBuf,
@@ -152,7 +163,6 @@ pub enum DocumentSetupMsg {
             ),
             String,
         >,
-        designators: Option<DesignatorStandard>,
     },
     SubmitRequested,
     CancelRequested,

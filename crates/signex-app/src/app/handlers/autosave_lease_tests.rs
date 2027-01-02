@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::block_diagram::BlockDiagramEditor;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::autosave_row::row_snapshot_bytes;
 use crate::app::handlers::menu::export::tests as fx;
@@ -181,6 +182,60 @@ pub(super) fn row() -> Case {
     }
 }
 
+/// A saved, empty diagram, and a copy with one block.
+pub(super) fn diagram() -> Case {
+    use signex_types::block_diagram as bd;
+    let read = |diagram: &bd::BlockDiagram| {
+        let text = bd::encode_block_diagram(diagram).expect("encodes");
+        bd::parse_block_diagram(&text).expect("reads")
+    };
+    let mut app = fx::app_workspace("/w/restore-lease", &[]);
+    let path = PathBuf::from("/w/restore-lease/power.snxblk");
+    let mut content = bd::BlockDiagram::new();
+    let editor = BlockDiagramEditor::opened(read(&content));
+    let editors = &mut app.document_state.block_diagrams.editors;
+    editors.insert(path.clone(), editor);
+    push_tab(&mut app, &path, TabKind::BlockDiagram(path.clone()));
+    let fields = bd::BlockFields::named("Buck", signex_types::schematic::Point::new(0.0, 0.0));
+    content
+        .add_block(&mut signex_types::object_id::UuidV7Ids, fields)
+        .expect("a block");
+    let at = path.clone();
+    Case {
+        app,
+        held: path.clone(),
+        path,
+        copy: RestoredDocument::BlockDiagram(Box::new(read(&content))),
+        unchanged: Box::new(move |app| {
+            let editor = &app.document_state.block_diagrams.editors[&at];
+            editor.diagram.blocks.is_empty() && !editor.can_step(true)
+        }),
+    }
+}
+
+/// A saved, empty job, and a copy with another output folder.
+pub(super) fn job() -> Case {
+    use signex_types::output_job::OutputJob;
+    let mut app = fx::app_workspace("/w/restore-lease", &[]);
+    let path = PathBuf::from("/w/restore-lease/fab.snxout");
+    let read = crate::persist::ContentHash::of(b"read");
+    app.document_state
+        .install_read_output_job(path.clone(), OutputJob::default(), read);
+    push_tab(&mut app, &path, TabKind::OutputJob);
+    let copy = OutputJob {
+        folder: "copied".into(),
+        ..OutputJob::default()
+    };
+    let at = path.clone();
+    Case {
+        app,
+        held: path.clone(),
+        path,
+        copy: RestoredDocument::OutputJob(Box::new(copy)),
+        unchanged: Box::new(move |app| app.document_state.output_jobs[&at] == OutputJob::default()),
+    }
+}
+
 /// A held document that was also edited meanwhile: the edits are the reason
 /// given, and the extension that holds it is not asked.
 #[test]
@@ -207,6 +262,7 @@ fn a_copy_for_an_edited_and_held_sheet_is_refused_for_the_edits() {
     let _task = app.restore_loaded(RestoreLoaded {
         path: path.clone(),
         offer,
+        looked_under: Default::default(),
         result: Ok(copy),
     });
 
@@ -230,6 +286,8 @@ fn a_copy_is_not_restored_into_a_held_document_of_any_kind() {
         ("footprint", footprint),
         ("pcb", pcb),
         ("row", row),
+        ("diagram", diagram),
+        ("job", job),
     ] {
         let Case {
             app,
@@ -252,6 +310,7 @@ fn a_copy_is_not_restored_into_a_held_document_of_any_kind() {
         let _task = app.restore_loaded(RestoreLoaded {
             path: path.clone(),
             offer,
+            looked_under: Default::default(),
             result: Ok(copy),
         });
 

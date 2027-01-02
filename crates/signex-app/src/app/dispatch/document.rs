@@ -134,8 +134,12 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
         EditMsg::PasteArrayRequested => app.request_paste(PasteIntent::Array),
         EditMsg::PasteTextRead { request, text } => app.handle_paste_text_read(request, text),
         EditMsg::PasteCountersSeeded { request, seed } => {
-            // An open Paste Array dialog's read is not a waiting paste.
-            if request.intent != PasteIntent::ArraySeed {
+            // A read for an open Paste Array dialog or for the copy on the
+            // cursor is not a waiting paste.
+            if !matches!(
+                request.intent,
+                PasteIntent::ArraySeed | PasteIntent::Numbers
+            ) {
                 let path = request.path.as_deref();
                 app.ui_state.command_replay.note_paste_answered(path);
             }

@@ -20,6 +20,7 @@ use crate::app::agent::WaitingCommand;
 use crate::app::command::queries::{ReadHold, SettledWork};
 use crate::app::output_job::run::{JobAsked, RunAsk, read_job};
 use crate::app::output_job::write::JobReport;
+use crate::app::state::commands::jobs::check_job_file;
 use crate::app::state::reads::{ProjectReads, ProjectTaken};
 use crate::app::{Message, Signex};
 use crate::io_ports::Stopwatch;
@@ -284,7 +285,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result
     if let Some(why) = why_busy(app, job_path) {
         return Err(why);
     }
-    super::super::operands::check_job_file(job_path)?;
+    check_job_file(job_path)?;
     app.refuse_while_project_moves(job_path, "run the Export Job")
         .map_err(|e| e.to_string())?;
     let scope = app.output_job_scope(job_path)?;

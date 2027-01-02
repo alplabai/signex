@@ -16,6 +16,7 @@ use signex_net::assemble::{
 };
 use signex_types::format::SnxSchematic;
 use signex_types::lexical_path::lexically_normalize;
+use signex_types::listed_files::may_read_as_sheet;
 use signex_types::path_key::CaseFold;
 use signex_types::project::{ProjectData, ProjectError, parse_project_bytes};
 use signex_types::schematic::SchematicSheet;
@@ -190,6 +191,13 @@ fn load_sheet(
     path: &Path,
     bodies_pending: &mut Vec<PathBuf>,
 ) -> Result<Option<SchematicSheet>, String> {
+    if let Err(why) = may_read_as_sheet(path) {
+        // A file that is not there is missing, whatever its name.
+        if files.has_entry(path) {
+            return Err(why);
+        }
+        return Ok(None);
+    }
     let bytes = match files.read_capped(path, MAX_FILE_BYTES) {
         Ok(bytes) => bytes,
         Err(FileError::NotFound) => return Ok(None),

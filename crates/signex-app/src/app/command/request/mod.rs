@@ -14,13 +14,22 @@ mod tests;
 mod undo_group;
 #[cfg(test)]
 mod undo_group_tests;
+mod write_check;
+#[cfg(test)]
+mod write_check_tests;
+#[cfg(test)]
+mod write_footprint_confirmed_tests;
+
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::StepProvenance;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
 pub(crate) use subject::{admission_reason, admission_refusal};
+use write_check::{RunWrites, check_writes, watch_writes};
 
 use super::{CommandArgs, OperandValue};
 use crate::app::{Message, Signex};
@@ -116,7 +125,7 @@ impl Signex {
         surface: RequestSurface,
         subject: &Subject,
         request: CommandRequest,
-    ) -> (RequestOutcome, Task<Message>) {
+    ) -> (RequestOutcome, Task<Message>, RunWrites) {
         run_admitted_request(self, surface, subject, request)
     }
 
@@ -130,6 +139,19 @@ impl Signex {
         args: &CommandArgs,
     ) -> Task<Message> {
         run_window_drag_tick(self, command, args)
+    }
+
+    /// Run a row of the Command Log again, as the window's `command`:
+    /// admitted once as any window request, then `run`, which is Replay's
+    /// own way to run that row, with its undo steps stamped. Refused, `run`
+    /// is never called.
+    pub(crate) fn run_window_replay(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        run: impl FnOnce(&mut Self) -> Task<Message>,
+    ) -> Result<Task<Message>, RequestOutcome> {
+        run_window_replay(self, command, args, run)
     }
 
     /// The agent channel's runner: a window-layout command runs as its menu
@@ -178,7 +200,8 @@ fn run_command_request(
     app.extensions.fix();
     // A refusal's name belongs to the request that gave it (#4132).
     app.document_state.clear_refusal_code();
-    let (outcome, task) = app.run_admitted_request(surface, &subject, request);
+    // What the run wrote is only reported, inside (ADR-0008 D10).
+    let (outcome, task, _) = app.run_admitted_request(surface, &subject, request);
     // A request run outside `update` starts the board job it owes, as
     // the end of `update` does (#3971), after the glyphs its strings owe
     // (#4383).
@@ -192,7 +215,7 @@ fn run_admitted_request(
     surface: RequestSurface,
     subject: &Subject,
     request: CommandRequest,
-) -> (RequestOutcome, Task<Message>) {
+) -> (RequestOutcome, Task<Message>, RunWrites) {
     let CommandRequest {
         command,
         args,
@@ -201,12 +224,12 @@ fn run_admitted_request(
     let (peer, origin) = app.request_source(surface);
     let rule = match app.request_admission((&command, &args), surface, subject, &peer) {
         Ok(rule) => rule,
-        Err(refusal) => return (refusal, Task::none()),
+        Err(refusal) => return (refusal, Task::none(), RunWrites::Nothing),
     };
     if let Some(expected) = if_revision
         && let Some(refusal) = app.revision_refusal(&args, expected)
     {
-        return (refusal, Task::none());
+        return (refusal, Task::none(), RunWrites::Nothing);
     }
     // Every step the request records carries its command (#3067) and
     // the rule admission let it go on by (D7), and its client's name.
@@ -220,6 +243,7 @@ fn run_admitted_request(
             let label = app.client_step_label(&command, &args);
             (label, crate::app::agent::Origin::Agent { pid, client })
         });
+    let writes = watch_writes(app, (&command, &args), surface);
     let watch = app.watch_run();
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
@@ -242,7 +266,9 @@ fn run_admitted_request(
     if let (Some((label, origin)), Some(group)) = (client_step, outcome.undo_group()) {
         app.record_client_step(group, label, &origin);
     }
-    (outcome, task)
+    let ended = (&outcome, task.units() > 0);
+    let wrote = check_writes(app, &writes, (subject, &peer, rule), ended);
+    (outcome, task, wrote)
 }
 
 fn run_window_drag_tick(
@@ -250,13 +276,9 @@ fn run_window_drag_tick(
     command: &AppCommandId,
     args: &CommandArgs,
 ) -> Task<Message> {
-    let surface = RequestSurface::Gui { window: None };
-    let person = app.window_subject();
-    let (peer, origin) = app.request_source(surface);
-    let Ok(rule) = app.request_admission((command, args), surface, &person, &peer) else {
+    let Ok(provenance) = admit_from_main_window(app, command, args) else {
         return Task::none();
     };
-    let provenance = step_provenance(command, args, (origin, &peer), rule);
     app.stamped(&provenance, |app| {
         let person = crate::app::agent::Origin::Person;
         let (_, task) = app.logged_drag_tick(command, args, |app| {
@@ -264,6 +286,31 @@ fn run_window_drag_tick(
         });
         task
     })
+}
+
+fn run_window_replay(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    run: impl FnOnce(&mut Signex) -> Task<Message>,
+) -> Result<Task<Message>, RequestOutcome> {
+    app.document_state.clear_refusal_code();
+    let provenance = admit_from_main_window(app, command, args)?;
+    Ok(app.stamped(&provenance, run))
+}
+
+/// Admission of the person's `command` from the main window, and what its
+/// undo steps are stamped with.
+fn admit_from_main_window(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Result<Arc<StepProvenance>, RequestOutcome> {
+    let surface = RequestSurface::Gui { window: None };
+    let person = app.window_subject();
+    let (peer, origin) = app.request_source(surface);
+    let rule = app.request_admission((command, args), surface, &person, &peer)?;
+    Ok(step_provenance(command, args, (origin, &peer), rule))
 }
 
 fn run_agent_request(

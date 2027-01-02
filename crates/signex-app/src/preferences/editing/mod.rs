@@ -255,7 +255,7 @@ mod tests {
         );
         assert_eq!(
             en.message_plain(ids::PREFERENCES_AUTOSAVE_HELP, &[]),
-            "When on, Signex keeps a recovery copy of each schematic, symbol and footprint with unsaved changes about once a minute. The copy is a separate file in the Signex config folder (recovery); your own file is never touched by it. The copy is removed when you save the document, close it without keeping the changes, or quit with Discard All, even if you turn this off first. Off by default."
+            "When on, Signex keeps a recovery copy of each schematic, PCB, symbol, footprint, component, project, block diagram and Export Job with unsaved changes about once a minute. The copy is a separate file in the Signex config folder (recovery); your own file is never touched by it. The copy is removed when you save the document, close it without keeping the changes, or quit with Discard All, even if you turn this off first. Off by default."
         );
     }
 

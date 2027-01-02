@@ -5,46 +5,25 @@
 //! and left unsaved, nothing is written to disk but the picked file's copy
 //! into `assets/images/` when a changed sheet is saved. The Properties
 //! buttons read the picked file and the project's closed sheets in a
-//! `Task`; `relink_image` reads them as an edit's reads. Both end in
-//! [`Signex::relink_images`].
+//! `Task`; `relink_image` reads them as an edit's reads. Both are planned in
+//! the core (`state/commands/image_files.rs`) and end in
+//! [`Signex::run_relink`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use serde_json::{Value, json};
-use signex_engine::Command;
+use serde_json::Value;
 use signex_i18n::{ids, t};
 use signex_types::image_asset::{ImageReadError, PickedImage};
-use signex_types::schematic::{SchDrawing, SchImage, SchematicSheet};
-use uuid::Uuid;
 
 use super::ImagesMsg;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
+use crate::app::state::commands::image_files::{
+    ProjectSheets, RelinkPlan, RelinkScope, relink_commands,
+};
 use crate::app::{Message, Signex, UndoGroupKind};
-
-/// Which images a relink points at the new file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RelinkScope {
-    /// Every image naming this project-relative file, on every sheet of the
-    /// project (Relink…).
-    File(String),
-    /// One image of the sheet the edit acts on (Replace…).
-    Image(Uuid),
-}
-
-impl RelinkScope {
-    fn takes(&self, image: &SchImage) -> bool {
-        match self {
-            Self::File(file) => image.file == *file,
-            Self::Image(id) => image.uuid == *id,
-        }
-    }
-}
-
-/// The sheets of a project by path, closed ones as read from disk.
-pub type ProjectSheets = HashMap<PathBuf, SchematicSheet>;
 
 /// What a Properties Relink… or Replace… read off the UI thread.
 #[derive(Debug, Clone)]
@@ -63,38 +42,11 @@ pub(super) fn refusal_text(refusal: SheetWriteRefusal) -> String {
     }
 }
 
-/// The commands that point the images `scope` takes on `sheet` at `picked`.
-fn relink_commands(
-    sheet: &SchematicSheet,
-    scope: &RelinkScope,
-    picked: &PickedImage,
-) -> Vec<Command> {
-    let px = [picked.facts.width_px, picked.facts.height_px];
-    sheet
-        .drawings
-        .iter()
-        .filter_map(|d| match d {
-            SchDrawing::Image(image) if scope.takes(image) => Some(Command::UpdateSchDrawing {
-                drawing: SchDrawing::Image(image.relinked(&picked.file, &picked.facts.hash, px)),
-            }),
-            _ => None,
-        })
-        .collect()
-}
-
 impl Signex {
-    /// Point the images `scope` names at `picked`, as one undo step across
-    /// the sheets that hold them. `target` is the sheet the edit acts on;
-    /// `project` its project's sheets (closed ones as read), `None` for a
-    /// loose sheet. Answers with how many images and which sheets changed.
-    pub(crate) fn relink_images(
-        &mut self,
-        target: &Path,
-        scope: &RelinkScope,
-        picked: &PickedImage,
-        project: Option<&ProjectSheets>,
-    ) -> Result<Value, String> {
-        relink_images(self, target, scope, picked, project)
+    /// Run `plan` as one undo step across its sheets and answer it: how many
+    /// images and which sheets changed.
+    pub(crate) fn run_relink(&mut self, plan: RelinkPlan) -> Result<Value, String> {
+        run_relink(self, plan)
     }
 
     /// Relink… or Replace… was pressed in Properties: ask for the file.
@@ -125,82 +77,30 @@ impl Signex {
     }
 }
 
-fn relink_images(
-    app: &mut Signex,
-    target: &Path,
-    scope: &RelinkScope,
-    picked: &PickedImage,
-    project: Option<&ProjectSheets>,
-) -> Result<Value, String> {
-    let mut candidates: Vec<(PathBuf, SchematicSheet)> = Vec::new();
-    let live = |path: &Path| {
-        app.document_state
-            .engines
-            .get(path)
-            .map(|engine| engine.document().clone())
-    };
-    match (scope, project) {
-        (RelinkScope::File(_), Some(sheets)) => {
-            for (path, read) in sheets {
-                let sheet = live(path).unwrap_or_else(|| read.clone());
-                candidates.push((path.clone(), sheet));
-            }
-            if !sheets.contains_key(target)
-                && let Some(sheet) = live(target)
-            {
-                candidates.push((target.to_path_buf(), sheet));
-            }
-        }
-        _ => {
-            let sheet = live(target).ok_or("no schematic is open")?;
-            candidates.push((target.to_path_buf(), sheet));
-        }
-    }
-    let mut edits: BTreeMap<PathBuf, ()> = BTreeMap::new();
-    let mut loaded: HashMap<PathBuf, SchematicSheet> = HashMap::new();
-    let mut images = 0;
-    for (path, sheet) in candidates {
-        let count = relink_commands(&sheet, scope, picked).len();
-        if count == 0 {
-            continue;
-        }
-        images += count;
-        if !app.document_state.engines.contains_key(&path) {
-            loaded.insert(path.clone(), sheet);
-        }
-        edits.insert(path, ());
-    }
-    if edits.is_empty() {
-        return Err(match scope {
-            RelinkScope::File(file) => format!("no image names {file}"),
-            RelinkScope::Image(id) => format!("no image {id} on this sheet"),
-        });
-    }
-    let sheets: Vec<PathBuf> = edits.keys().cloned().collect();
+fn run_relink(app: &mut Signex, plan: RelinkPlan) -> Result<Value, String> {
+    let RelinkPlan {
+        target: _,
+        scope,
+        picked,
+        sheets,
+        loaded,
+        answer,
+    } = plan;
     let write = SheetWrite {
         label: "relink_image",
         outcome: "relinked",
         kind: UndoGroupKind::ImageRelink,
         loaded: &loaded,
     };
-    let scope_for = scope.clone();
-    let picked_for = picked.clone();
+    let edits: BTreeMap<PathBuf, ()> = sheets.into_iter().map(|sheet| (sheet, ())).collect();
+    let relinked_to = Arc::clone(&picked);
     app.write_sheets_as_group(&write, edits, move |sheet, _| {
-        relink_commands(sheet, &scope_for, &picked_for)
+        relink_commands(sheet, &scope, &relinked_to)
     })
     .map_err(refusal_text)?;
-    app.note_image_copy(picked);
+    app.document_state.note_image_copy(&picked);
     app.ui_state.image_cache.retry_missing();
-    Ok(json!({
-        "relinked": images,
-        "sheets": sheets,
-        "file": picked.file,
-        "hash": picked.facts.hash,
-        "format": picked.facts.format.as_str(),
-        "width_px": picked.facts.width_px,
-        "height_px": picked.facts.height_px,
-        "copied_on_save": picked.needs_copy,
-    }))
+    Ok(answer)
 }
 
 fn relink_dialog(app: &mut Signex, scope: RelinkScope) -> Task<Message> {
@@ -296,7 +196,9 @@ fn relink_read(
             return;
         }
     };
-    match app.relink_images(target, scope, &picked, read.project.as_deref()) {
+    let (scope, project) = (scope.clone(), read.project.as_deref());
+    let planned = (app.document_state).plan_relink(target, scope, Arc::clone(&picked), project);
+    match planned.and_then(|plan| app.run_relink(plan)) {
         Ok(answer) => {
             let count = answer["relinked"].as_u64().unwrap_or(0);
             crate::diagnostics::log_info(

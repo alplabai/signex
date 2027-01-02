@@ -132,6 +132,7 @@ fn write_all(
 ) -> Result<(), String> {
     let mut placed = Some(PlacedPictures::of(
         &plan.listed,
+        plan.board.as_deref(),
         &plan.open_sheet_pictures,
         &plan.table_pictures,
         plan.i18n.clone(),

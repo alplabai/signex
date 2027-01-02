@@ -287,6 +287,45 @@ fn the_history_keeps_the_newest_runs_and_a_record_leaves_the_rest_of_the_file() 
     assert_eq!(read.outputs, saved.outputs);
 }
 
+#[test]
+fn a_merged_history_holds_the_newest_runs_of_both_once() {
+    let run = |day: u32| RunRecord {
+        started: format!("2026-12-{day:02} 10:00:00"),
+        ..record(0)
+    };
+    let with = |days: &[u32]| OutputJob {
+        history: days.iter().map(|day| run(*day)).collect(),
+        ..job()
+    };
+    let mut diverged = with(&[2, 1]);
+    diverged.merge_history(&with(&[3, 1]).history);
+    assert_eq!(diverged, with(&[3, 2, 1]));
+
+    let odd: Vec<u32> = (1..=14).rev().map(|n| 2 * n - 1).collect();
+    let even: Vec<u32> = (1..=14).rev().map(|n| 2 * n).collect();
+    let mut full = with(&odd);
+    full.merge_history(&with(&even).history);
+    let newest: Vec<u32> = (1..=28).rev().take(MAX_HISTORY).collect();
+    assert_eq!(full, with(&newest));
+}
+
+/// A run is the same run only when its whole record is: two that started in
+/// the same second both stay.
+#[test]
+fn a_merged_history_keeps_two_runs_of_the_same_second() {
+    let complete = record(1);
+    let stopped = RunRecord {
+        result: RunResult::Stopped,
+        ..record(1)
+    };
+    let mut merged = OutputJob {
+        history: vec![complete.clone()],
+        ..job()
+    };
+    merged.merge_history(std::slice::from_ref(&stopped));
+    assert_eq!(merged.history, [complete, stopped]);
+}
+
 /// A run record is added to the file as it is: its comments stay, the
 /// newest record comes first and the oldest past the limit go (#3247).
 #[test]

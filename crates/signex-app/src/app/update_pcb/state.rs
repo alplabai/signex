@@ -10,6 +10,7 @@ use signex_engine::pcb::eco::{EcoChangeList, EcoRow, GroupTicks};
 
 use super::design::DesignSnapshot;
 use super::table::{TableGroup, TableState};
+use crate::app::command::queries::ListHolds;
 use crate::app::state::ProjectId;
 
 /// Where the change list is.
@@ -96,6 +97,8 @@ pub struct UpdatePcbState {
     pub(crate) validation: Option<Result<(), String>>,
     /// Filters, folds and the focused row of the table.
     pub(crate) table: TableState,
+    /// The state of the project its list was read in.
+    pub(crate) holds: ListHolds,
 }
 
 impl Deref for UpdatePcbState {
@@ -188,6 +191,7 @@ impl UpdatePcbState {
             core: UpdatePcbCore::new(project, project_name, board, apply),
             validation: None,
             table: TableState::default(),
+            holds: ListHolds::default(),
         }
     }
 

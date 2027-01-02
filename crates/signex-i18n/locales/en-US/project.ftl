@@ -491,6 +491,11 @@ variant-manager-override-field = override
 variant-manager-parameter-value = Value
 variant-manager-parameter-footprint = Footprint
 variant-manager-settings-unreadable = The project's variant settings could not be read. They are kept as they are and cannot be changed.
+# Why a value typed for a part is not stored after the sheets changed, and the
+# line under each refusal that names the kept value.
+variant-value-part-replaced = Nothing was changed, because { $designator } is another part now than when the value was typed.
+variant-value-part-gone = Nothing was changed, because there is no part { $designator } any more on the sheets that were read.
+variant-value-kept = The value `{ $value }` typed for { $designator } is kept. Press Esc to drop it; while its box has the cursor, the first Esc only leaves the box.
 # Per-channel variant state (#2662): the matrix row of a part on a repeated
 # sheet stands for every channel's copy of it. $count is the number of copies.
 project-variants-channel-copies =
@@ -508,6 +513,11 @@ variant-manager-every-channel-as-on-sheets = Every channel as on the sheets
 # Refusals of the variant part commands (#3038). $designator is a part as
 # the Variant Manager lists it, CH2_R5 for a channel's copy.
 variant-command-no-part = The project has no part { $designator }.
+# $sheets is the variant-sheet-* items joined: the part may be on one of them.
+variant-command-part-not-found = Nothing was changed: { $designator } is on no sheet that was read, and { $count ->
+    [one] one sheet
+   *[other] { $count } sheets
+} could not be read: { $sheets }
 variant-command-bad-scope = The scope is part or channels.
 variant-command-not-repeated = { $designator } is not on a repeated sheet, so it has no other channels.
 variant-command-alternate-needs-mpn = An alternate part needs its part number (mpn).
@@ -627,6 +637,8 @@ variant-edit-parameters-note = Orange: already overridden in { $variant }. To ch
 # Messages lines after OK and Reset to base. $parameter is the parameter's name.
 variant-edit-value-done = { $part } { $parameter } is { $value } in { $variant }.
 variant-edit-reset-done = { $part } { $parameter } is the Base value again in { $variant }.
+# The same when the edit left the project as it was.
+variant-edit-nothing-set = Nothing was set for { $part } in { $variant }: the project was not changed.
 # The canvas marks of a part the active variant changes (mockup rows 208,
 # 209), and their hover lines.
 variant-mark-alt = alt

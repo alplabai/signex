@@ -11,7 +11,7 @@ The code is `signex_engine::provenance` (the stamp a step carries, the
 helpers every stamped history shares and the objects a sheet step touched),
 `signex_engine::pcb::provenance` (a board's steps), the `applied_steps_since`
 of each history, `app::command::request::provenance` (stamping) and
-`app::command::queries::provenance` (the query).
+`app::state::queries::provenance` (the query).
 
 ## How a step gets its provenance
 
@@ -27,7 +27,8 @@ of each history, `app::command::request::provenance` (stamping) and
   mark before it runs the request and, once the request returns, gives the
   request's provenance to every step recorded after the mark in any of the
   histories above. The second run of a waiting agent request
-  (`app/agent/deferred.rs`) stamps the same way.
+  (`app/agent/deferred.rs`), a canvas sketch drag and a row the Command Log
+  replays stamp the same way.
 - **A stamp is never replaced.** A request run inside another (an undocked
   window's Undo, an agent request's own command) stamps first and keeps its
   provenance. An undo or a redo records no step, so it stamps nothing.
@@ -45,7 +46,9 @@ of each history, `app::command::request::provenance` (stamping) and
   keeps no command: it answers `"command": null` with the origin `window`, so
   the edit is never credited to a CLI or socket client. A command that moved
   into the core closes the run on the sheet it acts on, before and after it
-  and also when it is refused, so its edit is always a step of its own.
+  and also when it is refused, so its edit is always a step of its own. A
+  command that names the sheet only to find its project leaves the run as it
+  is, where `docs/DECISIONS.md`, 2027-01-02, says so.
 - **Origin.** It comes from the transport, never from what the request says
   (#3685, ADR-0008 D3). A window request is `window`. A headless run is
   `cli`. An agent socket request is `socket`, whatever `client` name it

@@ -80,7 +80,9 @@ fn view_annotate_dialog_body(app: &Signex) -> Element<'_, Message> {
 }
 
 fn annotate_undo_is_one_step(app: &Signex) -> bool {
-    app.annotate_undo_of(app.sheet_in_view()) == crate::annotate_undo::AnnotateUndo::Project
+    let sheet = app.sheet_in_view();
+    let project = sheet.and_then(|_| crate::app::handlers::erc::dialog_project(app));
+    app.annotate_undo_of(project) == crate::annotate_undo::AnnotateUndo::Project
 }
 
 fn view_annotate_dialog_body_inner(app: &Signex, draggable: bool) -> Element<'_, Message> {

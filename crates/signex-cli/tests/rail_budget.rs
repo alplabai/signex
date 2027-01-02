@@ -112,6 +112,67 @@ fn a_rail_budget_and_a_layer_count_pass_on_one_project_and_fail_on_another() {
     assert_eq!(layers["max_layers"], 4, "{unmet}");
 }
 
+/// The run only says that the query was answered. That the board was missing
+/// stands in the answer, and no rail reads as within its budget.
+#[test]
+fn a_rail_budget_without_its_board_says_so_in_fields_of_the_answer() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    give_rail_parameters(&fx.sheet, "0.4");
+    write_board_rail_and_requirements(&fx.dir, &fx.project, 4);
+    std::fs::remove_file(fx.dir.join("board.snxpcb")).expect("remove the board");
+    let out = run_cli(
+        &["run", fx.project.to_str().unwrap()],
+        jsonl(&[json!({"id": "query_rail_budget", "args": {"document": "demo.snxprj"}})]),
+    );
+    let line = &out.lines[0];
+    assert_eq!(line["status"], "answered", "{}", out.stdout);
+    let data = &line["data"];
+    assert_eq!(data["incomplete"], true, "{}", out.stdout);
+    assert_eq!(data["unread_boards"][0]["reason"], "missing");
+    let rails = data["rails"].as_array().expect("rails");
+    assert_eq!(rails.len(), 2, "{}", out.stdout);
+    for rail in rails {
+        assert_eq!(rail["incomplete"], true, "{rail}");
+        assert!(rail["headroom_a"].is_null(), "{rail}");
+        assert_ne!(rail["problems"], json!([]), "{rail}");
+    }
+}
+
+/// The load is within the supply, so with the board read the requirement is
+/// met; without it nothing says so.
+#[test]
+fn a_rail_requirement_without_its_board_is_not_checked_and_not_passed() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    give_rail_parameters(&fx.sheet, "0.4");
+    write_board_rail_and_requirements(&fx.dir, &fx.project, 4);
+    std::fs::remove_file(fx.dir.join("board.snxpcb")).expect("remove the board");
+    let out = run_cli(
+        &["run", fx.project.to_str().unwrap()],
+        jsonl(&[json!({"id": "check_requirements", "args": {"document": "demo.snxprj"}})]),
+    );
+    let line = &out.lines[0];
+    assert_eq!(line["status"], "answered", "{}", out.stdout);
+    let data = &line["data"];
+    assert!(data.get("passed").is_none(), "nothing passed: {data}");
+    let verdicts = data["verdicts"].as_array().expect("verdicts");
+    let rails = (verdicts.iter()).find(|verdict| verdict["id"] == "rails");
+    let rails = rails.expect("the verdict");
+    assert_eq!(rails["status"], "not_checked", "{rails}");
+    let evidence = &rails["evidence"][0]["evidence"];
+    assert_eq!(evidence["reason"], "missing", "{rails}");
+    let board = evidence["board"].as_str().expect("the board");
+    assert!(board.ends_with("board.snxpcb"), "{rails}");
+    assert!(evidence["rail"]["headroom_a"].is_null(), "{rails}");
+    let findings = data["findings"].as_array().expect("findings");
+    let said = findings.iter().any(|finding| {
+        let message = finding["message"].as_str().unwrap_or_default();
+        finding["rule"] == "req::rails" && message.contains("(missing)")
+    });
+    assert!(said, "{data}");
+}
+
 #[test]
 fn the_rails_are_set_and_their_budget_answered_and_nothing_is_written() {
     let (_guard, root) = temp_root();

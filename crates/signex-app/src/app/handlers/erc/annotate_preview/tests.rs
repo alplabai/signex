@@ -410,7 +410,7 @@ fn lock_all_waits_for_a_pending_reload() {
 fn fingerprint_in_view(app: &Signex) -> u64 {
     super::fingerprint(
         &app.document_state,
-        super::project_of_sheet_in_view(app),
+        super::project_in_view(app),
         app.sheet_in_view(),
     )
 }

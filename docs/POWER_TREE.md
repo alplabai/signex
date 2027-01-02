@@ -6,7 +6,11 @@ block. It is generated from the schematic every time it is asked for; nothing
 of it is stored. The domain code is `signex_net::power_tree`; the command is
 `query_power_tree` ([CLI.md](CLI.md), "Power tree"). The block diagram tab
 draws it ([BLOCK_DIAGRAM.md](BLOCK_DIAGRAM.md), "Power tree view") from the
-same run.
+same computation (`app::power_tree::PowerTreePlan`).
+
+Over a sheet of the project that was not read the two differ: the query is
+refused and names the sheet, and the tab and its export draw the tree of the
+others with a warning that names it.
 
 ## Rails
 

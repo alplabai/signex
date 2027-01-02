@@ -84,6 +84,8 @@ fn an_unbound_project_with_a_sheet_closed_is_refused_with_the_binds_reason() {
         let folder = format!("`{}`", scene.folder.display());
         assert!(text.contains(&folder), "{text}");
         assert!(text.contains(&reason), "{reason}: {text}");
+        // The word, then the cause when the store gave one.
+        assert!(text.contains("(folder_not_bound"), "{text}");
         assert_names_paths_only_in_backticks(&text, &scene.folder);
         assert_eq!(scene.read(), Vec::<String>::new());
     }

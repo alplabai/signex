@@ -16,7 +16,7 @@ use super::super::board_reannotate::radio_mark;
 use super::super::graphite_annotate as ga;
 use super::controls::section_heading;
 use super::{SP, TS};
-use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::handlers::erc::dialog_project;
 
 /// The page the option results show when the active sheet's page is not
 /// known (continuous numbering reads no pages): the mockup's sheet 2.
@@ -189,7 +189,7 @@ fn annotate_numbering_block(app: &Signex) -> Element<'_, Message> {
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let faint = crate::styles::tokens::resolve(tokens).ink4;
-    let project = project_of_sheet_in_view(app);
+    let project = dialog_project(app);
     let scheme = project
         .map(|project| project.data.annotate_numbering())
         .unwrap_or_default();

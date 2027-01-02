@@ -5,7 +5,7 @@
 //! holds it. A request that got no answer is a failure with a reason, never
 //! a success.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -21,7 +21,7 @@ use crate::app::core::ports::effect::{
     Effect, EffectResult, InstalledPorts, RecoveryOutcome, RecoveryRequest, RenamedFolder,
 };
 use crate::app::core::project::paths::path_key_with;
-use crate::app::core::recovery_names::{document_key, folder_key, recovery_names};
+use crate::app::core::recovery_names::{CopyKey, document_key, folder_key};
 use crate::app::root_binding::perform_here;
 use crate::app::state::document_kinds::{CopiedDocument, ReadRefusal, RecoveryCopies, copy_kind};
 use crate::app::{CaseFold, Signex};
@@ -36,12 +36,24 @@ pub(crate) struct RecoveryJob {
     dir: PathBuf,
     /// Or why the job may ask nothing; each request then says so.
     grant: Result<(Arc<InstalledPorts>, Admitted), String>,
+    /// What the copies of its documents are filed under, as it was known when
+    /// the job started; any other document's copy is filed by its path.
+    filed: HashMap<PathBuf, CopyKey>,
 }
 
 impl RecoveryJob {
     /// A job that writes, removes or moves the copies of `documents`.
     pub(crate) fn keeping(app: &Signex, documents: &[&Path]) -> Self {
-        Self::keeping_keys(app, keys_of(documents))
+        Self {
+            filed: filed_under(app, documents),
+            ..Self::keeping_keys(app, keys_of(documents))
+        }
+    }
+
+    /// The job, with the copy of `document` filed under `key`.
+    pub(crate) fn filed_as(mut self, document: &Path, key: CopyKey) -> Self {
+        self.filed.insert(document.to_path_buf(), key);
+        self
     }
 
     /// A job that carries the copies of the closed documents of a folder
@@ -59,11 +71,15 @@ impl RecoveryJob {
 
     /// A job that compares or reads the copy of `document`.
     pub(crate) fn checking(app: &Signex, document: &Path) -> Self {
-        Self::granted(app, |admission, subject| {
+        let granted = Self::granted(app, |admission, subject| {
             let key = document_key(document).map_err(|error| error.to_string())?;
             let admitted = admission.admit_recovery_check(subject, key);
             admitted.map_err(|refused| refused.to_string())
-        })
+        });
+        Self {
+            filed: filed_under(app, &[document]),
+            ..granted
+        }
     }
 
     /// The start's job over the whole recovery folder. It is about no one
@@ -91,6 +107,7 @@ impl RecoveryJob {
         Self {
             dir: dir.to_path_buf(),
             grant,
+            filed: HashMap::new(),
         }
     }
 
@@ -107,11 +124,22 @@ impl RecoveryJob {
 
     /// Move the copy of `from` to where `to` looks for it.
     pub(crate) fn move_copy(&self, from: &Path, to: &Path) -> Result<CopyMove, String> {
-        let request = RecoveryRequest::Move {
-            from: self.names(from)?,
-            to: self.names(to)?,
-        };
-        match self.ask(request)? {
+        self.move_names(self.names(from)?, self.names(to)?)
+    }
+
+    /// File the copy of `document` under `key` from now on. Of two copies
+    /// the newest stays and the other is set aside.
+    pub(crate) fn file_under(&self, document: &Path, key: CopyKey) -> Result<CopyMove, String> {
+        self.move_names(self.names(document)?, names_under(document, key)?)
+    }
+
+    /// [`Self::remove`] the copy of `document` filed under `key`.
+    pub(crate) fn remove_under(&self, document: &Path, key: CopyKey) -> Result<(), String> {
+        self.done(RecoveryRequest::Remove(names_under(document, key)?))
+    }
+
+    fn move_names(&self, from: RecoveryNames, to: RecoveryNames) -> Result<CopyMove, String> {
+        match self.ask(RecoveryRequest::Move { from, to })? {
             RecoveryOutcome::Moved(noted) => self.worded(Step::Copies, noted),
             _ => Err(unexpected()),
         }
@@ -200,6 +228,28 @@ impl RecoveryJob {
             CopyState::Differs(copy) => Some(Recoverable::beside_a_file(&copy, now)),
             CopyState::NoCopy | CopyState::RemovedIdentical | CopyState::KeptIdentical => None,
         })
+    }
+
+    /// [`Self::check`] for a document that was never saved: it has no file
+    /// yet, so any copy of it holds edits that are nowhere else. The answer
+    /// says under which key the copy was found. No recorded move leads to it:
+    /// the store finishes one only for a document that is there.
+    pub(crate) fn check_unsaved(
+        &self,
+        document: &Path,
+        now: SystemTime,
+    ) -> Result<Option<Recoverable>, String> {
+        for key in self.key_of(document).looked_up() {
+            let names = names_under(document, key)?;
+            let state = self.compare(names, CompareWith::Bytes(Vec::new()))?;
+            if let CopyState::Differs(copy) = state {
+                return Ok(Some(Recoverable {
+                    filed_as: key,
+                    ..Recoverable::beside_a_file(&copy, now)
+                }));
+            }
+        }
+        Ok(None)
     }
 
     /// [`Self::check`] for a Component Preview row, which is no file: its
@@ -349,12 +399,11 @@ impl RecoveryJob {
 
     /// The names of `document`'s copy.
     pub(crate) fn names(&self, document: &Path) -> Result<RecoveryNames, String> {
-        recovery_names(document, CaseFold::from_probe).map_err(|error| {
-            format!(
-                "{error}: {} names no document to keep a recovery copy of",
-                document.display()
-            )
-        })
+        names_under(document, self.key_of(document))
+    }
+
+    pub(crate) fn key_of(&self, document: &Path) -> CopyKey {
+        self.filed.get(document).copied().unwrap_or_default()
     }
 
     fn done(&self, request: RecoveryRequest) -> Result<(), String> {
@@ -438,6 +487,21 @@ fn read_copy(
 
 fn unexpected() -> String {
     "the recovery store answered something else".into()
+}
+
+fn names_under(document: &Path, key: CopyKey) -> Result<RecoveryNames, String> {
+    key.names(document, CaseFold::from_probe).map_err(|error| {
+        format!(
+            "{error}: {} names no document to keep a recovery copy of",
+            document.display()
+        )
+    })
+}
+
+fn filed_under(app: &Signex, documents: &[&Path]) -> HashMap<PathBuf, CopyKey> {
+    let autosave = &app.document_state.autosave;
+    let keyed = |document: &&Path| (document.to_path_buf(), autosave.copy_key(document));
+    documents.iter().map(keyed).collect()
 }
 
 fn keys_of(documents: &[&Path]) -> Result<BTreeSet<StoreKey>, String> {
@@ -539,6 +603,7 @@ pub(crate) mod support {
             Self {
                 dir: dir.to_path_buf(),
                 grant: keys.map(|keys| (ports, recovery_stamp_for_tests(keys, reach))),
+                filed: HashMap::new(),
             }
         }
 

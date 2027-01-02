@@ -118,6 +118,63 @@ fn the_notes_follow_which_version_is_newer() {
     assert!(has(&newer_file, "autosaved 2 days ago · "));
 }
 
+/// The prompt for a new diagram or job with no file (#4512): the date and
+/// time of the copy, the document's name and its path in the project, and no
+/// word about a saved file there is none of.
+#[test]
+fn a_document_never_saved_is_named_with_its_path_and_the_date_of_its_copy() {
+    for file in ["power.snxblk", "fab.snxout"] {
+        let path = std::path::PathBuf::from("/w/p").join(file);
+        let (mut app, _boot) = Signex::new();
+        let docs = &mut app.document_state;
+        if file.ends_with(".snxblk") {
+            let diagram = signex_types::block_diagram::BlockDiagram::new();
+            let editor = crate::app::block_diagram::BlockDiagramEditor::created(diagram);
+            docs.block_diagrams.editors.insert(path.clone(), editor);
+        } else {
+            docs.start_output_job_draft(&path);
+        }
+        let offer = RecoveryOffer {
+            path: path.clone(),
+            saved_age_secs: None,
+            ..offer(false)
+        };
+        let window = iced::Size::new(540.0, 600.0);
+        let shown: Vec<String> = lay_out_texts(app.view_autosave_recovery_window(&offer), window)
+            .iter()
+            .map(|t| plain(&t.text))
+            .collect();
+        let has = |needle: &str| shown.iter().any(|t| t.contains(needle));
+
+        let lead = format!("a recovery copy of {file}, a document that was never saved.");
+        assert!(has(&lead), "{shown:#?}");
+        assert!(has(&path.display().to_string()), "{shown:#?}");
+        assert!(has("New document, not saved yet"), "{shown:#?}");
+        let at = instant_before(checked_at(), offer.age_secs);
+        let written = (app.ui_state.i18n).date_time(at, DateLength::Medium);
+        let line = format!("autosaved 6 minutes ago · {}", plain(&written));
+        assert!(has(&line), "{line}: {shown:#?}");
+        for untrue in ["aved file", "newer", "cannot be undone", "file is opened"] {
+            assert!(!has(untrue), "{untrue}: {shown:#?}");
+        }
+    }
+}
+
+/// The copy's row gives its date, however old it is, for every kind.
+#[test]
+fn the_copy_of_a_saved_document_is_dated_too() {
+    let (app, _boot) = Signex::new();
+    for older in [false, true] {
+        let offer = offer(older);
+        let at = instant_before(checked_at(), offer.age_secs);
+        let date = plain(&app.ui_state.i18n.date(at, DateLength::Medium));
+        let shown = laid_out(&offer);
+        let row = shown.iter().find(|t| t.text.contains("autosaved "));
+        let row = plain(&row.expect("the copy's row").text);
+        assert!(row.contains(&date), "{date}: {row}");
+    }
+}
+
 /// Mockup row 15: a long saved path gives up its middle, so the line fits
 /// beside the pill and keeps the file name and the time.
 #[test]

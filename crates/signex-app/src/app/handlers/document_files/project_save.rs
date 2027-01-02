@@ -21,6 +21,7 @@ use super::project_store_save::begin_project_store_write;
 use super::save_port::SaveRoute;
 use super::save_start::may_save_start;
 
+use crate::app::handlers::autosave_filing::start_due_refiles;
 use crate::app::state::{CommitBytes, DiskCheck, ProjectId, ProjectWriteEnd, save_order};
 use crate::app::{Message, Signex};
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
@@ -134,10 +135,12 @@ impl Signex {
         }
         // Later saves compare with what this one wrote.
         self.note_written_baseline(path, &saved);
-        if (self.document_state).project_save_landed(project_id, path, &saved) {
+        let is_clean = (self.document_state).project_save_landed(project_id, path, &saved);
+        let refiled = start_due_refiles(self);
+        if is_clean {
             self.commit_clean_project_save(path, saved);
             // The file holds what the copy held: the copy goes (#2141).
-            return self.autosave_after_save(path);
+            return Task::batch([refiled, self.autosave_after_save(path)]);
         }
         if self.document_state.is_document_dirty(path) {
             crate::diagnostics::log_info(format!(
@@ -145,7 +148,7 @@ impl Signex {
                 path.display()
             ));
         }
-        Task::none()
+        refiled
     }
 
     /// Record the write's outcome and say it. True when the file was written,

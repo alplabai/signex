@@ -3,29 +3,28 @@
 //! `import_dxf_outline` makes its largest closed shape the board outline.
 //! A copper layer is refused: a drawing there would be copper nothing
 //! electrical reads. The file is picked and read off the UI thread; the
-//! import itself is one board undo step built by `signex_engine::pcb::dxf`.
-//! A refusal changes nothing and says why in the Messages panel; run with
-//! operands, the command is answered with the import's summary or refusal
-//! once the file is read. Design note: `docs/BOARD_IMPORT_AND_REUSE.md`,
-//! "DXF import".
+//! import itself is one board undo step, made in the core
+//! (`state/commands/dxf_import.rs`), which also plans the command run with
+//! operands. A refusal changes nothing and says why in the Messages panel;
+//! run with operands, the command is answered with the import's summary or
+//! refusal once the file is read. Design note:
+//! `docs/BOARD_IMPORT_AND_REUSE.md`, "DXF import".
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::pcb::dxf::{DxfImportSummary, DxfTarget, check_dxf_target, dxf_import_command};
+use signex_engine::pcb::dxf::{DxfImportSummary, DxfTarget, check_dxf_target};
 use signex_i18n::{ids, t};
-use signex_types::format::parse_pcb_layer;
 
 use crate::app::agent::WaitingCommand;
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document_ids::DocumentKind;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::engine_ids::app_ids;
+use crate::app::state::commands::DxfImportPlan;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{DxfImportMsg, Message, PcbMsg, Signex};
 use crate::ignore::IgnoreResult;
 use crate::keymap::AppCommandId;
 use crate::pcb_canvas::layer_style;
-
-type Ran = (CommandOutcome, Task<Message>);
 
 impl Signex {
     pub(crate) fn handle_dxf_import(&mut self, event: DxfImportMsg) -> Task<Message> {
@@ -58,6 +57,18 @@ impl Signex {
         text: Result<String, String>,
     ) -> Result<DxfImportSummary, String> {
         run_dxf_import(self, board, target, text)
+    }
+
+    /// Start the read of the file `plan` names. `command` is answered once it
+    /// is read ([`CommandOutcome::Deferred`]): the summary, or why nothing
+    /// changed.
+    pub(crate) fn start_dxf_import(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        plan: DxfImportPlan,
+    ) -> (CommandOutcome, Task<Message>) {
+        start_dxf_import(self, command, args, plan)
     }
 }
 
@@ -207,27 +218,16 @@ fn run_dxf_import(
     let text = text?;
     let i18n = &app.ui_state.i18n;
     let label = t!(i18n, ids::PCB_DXF_IMPORT_STEP).into_string();
-    let Some(engine) = app.document_state.board_engine(board) else {
-        return Err(t!(i18n, ids::PCB_PRIM_BOARD_GONE, "what" => label.clone()).into_string());
-    };
-    if engine.board().unknown.newer_minor_source.is_some() {
-        return Err(t!(i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-    }
-    let revision = engine.revision();
-    let (command, summary) = dxf_import_command(
-        engine.board(),
-        &text,
-        target,
-        &mut crate::app::engine_ids::app_ids(),
-    )
-    .map_err(|e| e.to_string())?;
+    let import = (app.document_state)
+        .dxf_import(board, target, &text, &mut app_ids())
+        .map_err(|why| why.render(i18n))?;
     let step = CheckedStep {
         label: &label,
-        expected_revision: revision,
+        expected_revision: import.revision,
     };
-    app.execute_board_commands(board, vec![command], Some(step))
+    app.execute_board_commands(board, vec![import.command], Some(step))
         .map_err(|e| e.to_string())?;
-    Ok(summary)
+    Ok(import.summary)
 }
 
 /// The outcome a command run with operands answers with: the summary, or
@@ -279,79 +279,21 @@ pub(crate) fn requested(outline: bool) -> Message {
     Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::Requested { outline }))
 }
 
-/// `import_dxf path=.. [layer=..] [document=..]`: the file onto `layer` (a
-/// layer token; the active layer when left out) of the named board, else
-/// the board in view.
-pub(crate) fn import_dxf(app: &mut Signex, args: &CommandArgs) -> Ran {
-    operand_import(app, args, "import_dxf", false)
-}
-
-/// `import_dxf_outline path=.. [document=..]`: the file's largest closed
-/// shape as the board outline.
-pub(crate) fn import_dxf_outline(app: &mut Signex, args: &CommandArgs) -> Ran {
-    operand_import(app, args, "import_dxf_outline", true)
-}
-
-/// Checked up front, then answered once the file is read
-/// ([`CommandOutcome::Deferred`]): the summary, or why nothing changed.
-fn operand_import(app: &mut Signex, args: &CommandArgs, id: &str, outline: bool) -> Ran {
-    let refused = |reason: String| (CommandOutcome::disabled(reason), Task::none());
-    let command = match AppCommandId::new(id) {
-        Ok(command) => command,
-        Err(reason) => return refused(reason),
-    };
-    let path = match args.operand("path") {
-        Some(OperandValue::Path(path)) => PathBuf::from(path),
-        _ => return refused(format!("`{id}` needs the operand `path`")),
-    };
-    let board = match operand_board(app, args, id) {
-        Ok(board) => board,
-        Err(reason) => return refused(reason),
-    };
-    let target = if outline {
-        DxfTarget::Outline
-    } else {
-        match args.operand("layer") {
-            Some(OperandValue::Text(token)) => match parse_pcb_layer(token) {
-                Some(layer) => DxfTarget::Layer(layer),
-                None => return refused(format!("`{id}`: {token:?} is not a board layer")),
-            },
-            _ => DxfTarget::Layer(app.pcb_layer_view(&board).active()),
-        }
-    };
-    if let Err(why) = check_dxf_target(target) {
-        return refused(format!("`{id}`: {why}"));
-    }
-    let waiting = app.wait_for_command(&command, args);
+fn start_dxf_import(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    plan: DxfImportPlan,
+) -> (CommandOutcome, Task<Message>) {
+    let DxfImportPlan {
+        board,
+        target,
+        path,
+    } = plan;
+    let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let task = read_dxf(board, target, path, Some(waiting));
     (CommandOutcome::Deferred { ticket }, task)
-}
-
-/// The board the `document` operand names, else the board in view.
-fn operand_board(app: &Signex, args: &CommandArgs, id: &str) -> Result<PathBuf, String> {
-    let Some(OperandValue::Document(named)) = args.operand("document") else {
-        return match (app.has_active_pcb(), app.active_tab_path()) {
-            (true, Some(path)) => Ok(path),
-            _ => Err(format!(
-                "`{id}` needs a board in view or the operand `document`"
-            )),
-        };
-    };
-    let entry = app.resolve_document_target(named)?;
-    if entry.kind != DocumentKind::Pcb {
-        return Err(format!(
-            "`{id}` imports onto a board, and {} is not one",
-            entry.name
-        ));
-    }
-    let path = entry
-        .path
-        .ok_or_else(|| format!("{} has no file", entry.name))?;
-    if app.document_state.board_engine(&path).is_none() {
-        return Err(format!("`{id}`: {} is not open", entry.name));
-    }
-    Ok(path)
 }
 
 #[cfg(test)]

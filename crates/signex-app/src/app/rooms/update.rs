@@ -9,7 +9,7 @@ use std::sync::Arc;
 use iced::Task;
 use pcb_geom::ItemRef;
 use signex_engine::pcb::BoardCommand;
-use signex_engine::pcb::rooms::{SheetMembers, pull_moves};
+use signex_engine::pcb::rooms::pull_moves;
 use signex_i18n::{MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::parse_length_field_mm;
@@ -21,8 +21,9 @@ use signex_engine::pcb::rooms::part_box;
 use signex_types::object_id::short_id;
 use signex_types::schematic::InstancePath;
 
-use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg};
+use super::{CreateRoomsMsg, RoomField, RoomMsg, settled};
 use crate::app::command::{CommandOutcome, EditReads, OperandValue, translator};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::project_sheets::{
     ProjectSheetPlan, plan_project_sheets_for, project_root_sheet_path,
@@ -283,8 +284,7 @@ impl Signex {
             return self.read_room_sheets();
         }
         if let CreateRoomsMsg::SheetsRead { job, result } = msg {
-            self.open_create_rooms(job, result);
-            return Task::none();
+            return settled::land_dialog_read(self, job, result);
         }
         if let CreateRoomsMsg::SheetsReadFor {
             waiting,
@@ -347,59 +347,25 @@ impl Signex {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
             return Task::none();
         };
-        let Some((plan, project_dir, project_file)) = self.room_sheet_source(&path) else {
-            let line = t!(self.ui_state.i18n, ids::ROOMS_NO_PROJECT);
-            crate::diagnostics::log_warning(line.into_string());
-            return Task::none();
-        };
-        let rooms = &mut self.ui_state.rooms;
-        rooms.reads += 1;
-        rooms.pending = Some((path, project_file));
-        let job = rooms.reads;
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || sheet_members(plan, &project_dir))
-                    .await
-                    .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
-            },
-            move |result| Message::from(CreateRoomsMsg::SheetsRead { job, result }),
-        )
+        settled::start_dialog_read(self, path)
     }
 
-    /// The sheets came back: open the dialog, or say why not.
-    fn open_create_rooms(&mut self, job: u64, result: Result<Vec<SheetMembers>, String>) {
-        let rooms = &mut self.ui_state.rooms;
-        if job != rooms.reads {
-            return;
-        }
-        let Some((board, project_file)) = rooms.pending.take() else {
-            return;
-        };
-        match result {
-            Ok(sheets) if sheets.is_empty() => {
-                let line = t!(self.ui_state.i18n, ids::ROOMS_NO_SHEETS);
-                crate::diagnostics::log_warning(line.into_string());
-            }
-            Ok(sheets) => {
-                rooms.create = Some(Box::new(CreateRoomsDialog::new(
-                    board,
-                    project_file,
-                    sheets,
-                )));
-            }
-            Err(why) => {
-                let line = t!(self.ui_state.i18n, ids::ROOMS_READ_FAILED, "why" => why);
-                crate::diagnostics::log_warning(line.into_string());
-            }
-        }
+    /// Why the open dialog may not make its rooms any more (#4445).
+    pub(crate) fn create_rooms_refusal(&self) -> Option<String> {
+        settled::change_refusal(self)
     }
 
     /// Create: the ticked rooms and their part moves as one step on the
     /// board the dialog was opened on, made by the operand handler the CLI
     /// runs, on the sheets the dialog read, handed over as the handler's
     /// read (#2987). Rooms of a name already on the board that are kept are
-    /// said in Messages. Returns what the step left to do.
+    /// said in Messages. A list whose project went to another state makes no
+    /// room, and the dialog stays open. Returns what the step left to do.
     fn create_rooms(&mut self) -> Task<Message> {
+        if let Some(why) = self.create_rooms_refusal() {
+            crate::diagnostics::log_worded_warning(why);
+            return Task::none();
+        }
         let Some(dialog) = self.ui_state.rooms.create.take() else {
             return Task::none();
         };
@@ -412,7 +378,10 @@ impl Signex {
             return Task::none();
         };
         let reads = EditReads {
-            room_sheets: Some(dialog.sheets),
+            room_sheets: Some(RoomSheets {
+                placed: dialog.sheets,
+                unread: dialog.unread,
+            }),
             ..EditReads::default()
         };
         self.document_state.agent_edits.reads = Some(Arc::new(reads));
@@ -543,35 +512,4 @@ fn sheet_choices(board: &PcbBoard, room: &Room, i18n: &signex_i18n::I18n) -> Vec
             }
         }))
         .collect()
-}
-
-/// The sheets placed directly under the project's root, each with every
-/// placement in design order; a sheet placed twice is one entry with two
-/// placements.
-pub(super) fn sheet_members(
-    plan: ProjectSheetPlan,
-    project_dir: &Path,
-) -> Result<Vec<SheetMembers>, String> {
-    let set = plan.assemble();
-    let design = crate::app::design_read::DesignGraph::read(&set, project_dir)?;
-    let mut sheets: Vec<SheetMembers> = Vec::new();
-    for (placement, _, file) in design.placed() {
-        if placement.chain().len() != 1 {
-            continue;
-        }
-        let stem = |p: Option<&std::ffi::OsStr>| {
-            p.map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-        let (name, file) = (stem(file.file_stem()), stem(file.file_name()));
-        match sheets.iter_mut().find(|s| s.file == file) {
-            Some(sheet) => sheet.placements.push(placement),
-            None => sheets.push(SheetMembers {
-                name,
-                file,
-                placements: vec![placement],
-            }),
-        }
-    }
-    Ok(sheets)
 }

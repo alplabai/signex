@@ -53,6 +53,8 @@ mod commands_tests;
 #[cfg(test)]
 mod held_section_tests;
 #[cfg(test)]
+mod layout_commands_tests;
+#[cfg(test)]
 mod layout_modules_tests;
 #[cfg(test)]
 mod layout_rules_tests;
@@ -76,10 +78,8 @@ mod undo_routing_tests;
 pub(crate) use bom_alternates::{bom_add_alternate, bom_remove_alternate, bom_set_alternate_order};
 pub use checklist::{ChecklistMsg, ChecklistTabState};
 pub(crate) use checklist::{
-    project_add_checklist_item, project_checklist_templates, project_export_checklist_csv,
-    project_import_checklist, project_open_checklist_link, project_remove_checklist_item,
-    project_reset_checklist, project_run_checklist, project_save_checklist_template,
-    project_set_checklist_item, project_set_checklist_state, project_start_checklist,
+    project_checklist_templates, project_import_checklist, project_open_checklist_link,
+    project_save_checklist_template, run_checklist_plan,
 };
 pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
@@ -89,7 +89,7 @@ pub(crate) use fonts::{
     problem_words as font_problem_words, project_add_font, project_remove_font,
 };
 pub use general::ProjectGeneralFacts;
-pub(crate) use layout::{add_module_members, create_module, set_net_drawing_policy};
+pub(crate) use layout::indexed_names;
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;
@@ -99,11 +99,9 @@ pub use requirements::{RequirementsMsg, RequirementsTabState};
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
-pub(crate) use variants::{PartsRead, WholeReadError, read_failed, read_whole_parts};
 pub(crate) use variants::{
-    alternate_parameters, parts_read_holds, project_duplicate_variant,
-    project_set_variant_alternate, project_set_variant_fit, project_set_variant_override,
-    variant_parameters_command,
+    PartsRead, WholeReadError, copy_name, no_parts_words, part_not_found, parts_read_holds,
+    read_failed, read_whole_parts, unread_refusal,
 };
 
 use crate::app::state::ProjectId;
@@ -240,6 +238,10 @@ pub struct ProjectTabState {
     /// The whole-list edit last refused for those sheets, shown under the
     /// variant list until the next draft clear.
     pub variant_unread_refused: Option<variants::UnreadEdit>,
+    /// Why the last edit of a variant's parts was refused, shown in the same
+    /// place: the project is not of one state after a branch switch, its
+    /// parts are not read again yet, or a typed value's part has changed.
+    pub variant_edit_refused: Option<signex_i18n::Translatable>,
     /// The Variant Manager tab's selected cell and typed value (mockup row
     /// 32).
     pub variant_manager: variants::VariantManagerUi,
@@ -281,6 +283,7 @@ impl ProjectTabState {
         self.variant_rename = None;
         self.variant_problem = None;
         self.variant_unread_refused = None;
+        self.variant_edit_refused = None;
         self.parameter_rename = None;
         self.parameter_rename_refused = false;
         self.fonts.clear_drafts();

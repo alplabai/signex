@@ -126,7 +126,7 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
     let Some(tab) = app.document_view.bom_studio_tabs.get(&id) else {
         return Task::none();
     };
-    let source = app.project_bom_source(id);
+    let source = app.document_state.bom_source(id);
     let alternates = source
         .map(|source| app.bom_alternates_of(&source))
         .unwrap_or_default();

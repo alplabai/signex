@@ -25,6 +25,8 @@ update-pcb-create-pcb = Create PCB
 update-pcb-board-missing = The board { $board } could not be opened.
 update-pcb-no-schematic = This project has no schematic to update the board from.
 update-pcb-not-in-project = This document is not part of a project.
+# The project was closed after the dialog opened.
+update-pcb-project-closed = The project is no longer open.
 
 # Summary tiles (the count is drawn above the word): click one to list only
 # its rows. The Add, Change and Remove tiles use the action words below.

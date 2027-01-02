@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::{ScopeTarget, Subject};
 use signex_io::{BindRefusal, StoreKey};
 use signex_types::lexical_path::lexically_normalize;
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 
 use super::queries::{QueryAnswer, QueryRefusal};
 use super::{DocumentState, LoadedProject, ProjectId};
@@ -18,17 +19,35 @@ use crate::app::core::operand_value::OperandValues;
 use crate::app::core::ports::admission::{Action, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, Issued};
 use crate::app::root_binding::folder_key;
+use crate::app::unread_sheets::UnreadReason;
 
+mod compare_variants;
 mod diff_pairs;
+mod edit;
+mod power_tree;
+mod rail_budget;
+mod sheet_set;
 mod sheets;
+mod start_page;
+mod variant_parts;
 mod whole;
 
-pub(crate) use sheets::SheetReads;
-pub(crate) use whole::{ProjectReads, ProjectTaken, ReadScope, WholeRead};
+pub(crate) use crate::app::core::sheet_reads::{BoardUnread, BodiesRead, SheetReads};
+pub(crate) use crate::app::core::whole_read::{
+    ProjectReads, ProjectTaken, ReadRevision, ReadScope, WholeRead,
+};
+pub(crate) use sheet_set::{no_sheet_listed, refuse_over};
+pub(crate) use sheets::{BodiesAt, bodies_at};
+pub(crate) use start_page::StartPage;
+pub(crate) use variant_parts::parts_of_reads;
 
 /// The queries of the core that may read files, as the app registers them.
-pub(crate) const READING_QUERIES: &[(&str, ReadingQuery)] =
-    &[("list_diff_pairs", diff_pairs::LIST_DIFF_PAIRS)];
+pub(crate) const READING_QUERIES: &[(&str, ReadingQuery)] = &[
+    ("compare_variants", compare_variants::COMPARE_VARIANTS),
+    ("list_diff_pairs", diff_pairs::LIST_DIFF_PAIRS),
+    ("query_power_tree", power_tree::QUERY_POWER_TREE),
+    ("query_rail_budget", rail_budget::QUERY_RAIL_BUDGET),
+];
 
 /// One step of a reading query, over its project and what has landed so far.
 type ReadStep<T> = fn(
@@ -42,6 +61,9 @@ type ReadStep<T> = fn(
 /// A query that may need files which are not open.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ReadingQuery {
+    /// Which open documents the answer joins with files: one of them that is
+    /// behind a branch switch holds the query back.
+    pub(crate) reads: ProjectReads,
     /// The open project the query is about.
     pub(crate) project:
         fn(&DocumentState, &CallContext<()>, &OperandValues) -> Result<ProjectId, QueryRefusal>,
@@ -63,13 +85,33 @@ pub(crate) enum Wanted {
     Sheet(PathBuf),
     /// The project file a sheet names for its symbol bodies.
     Bodies(PathBuf),
+    Board(PathBuf),
 }
 
 impl Wanted {
     pub(crate) fn path(&self) -> &Path {
         match self {
-            Self::Sheet(path) | Self::Bodies(path) => path,
+            Self::Sheet(path) | Self::Bodies(path) | Self::Board(path) => path,
         }
+    }
+
+    /// Whether the file has the name it is wanted under; a sheet or a board
+    /// without the name of one is not read.
+    pub(crate) fn has_its_name(&self) -> bool {
+        self.misnamed().is_none()
+    }
+
+    /// The reason word of a file that is not read for its name, and the rule
+    /// in words.
+    pub(crate) fn misnamed(&self) -> Option<(UnreadReason, String)> {
+        let (named, reason) = match self {
+            Self::Sheet(path) => (may_read_as_sheet(path), UnreadReason::NotASheet),
+            Self::Board(path) => (may_read_as_board(path), UnreadReason::NotABoard),
+            Self::Bodies(_) => return None,
+        };
+        let why = named.err()?;
+        let rule = why.strip_prefix("is not read: ").unwrap_or(&why);
+        Some((reason, rule.to_string()))
     }
 }
 
@@ -82,20 +124,6 @@ pub(crate) enum ReadPlace {
     Bound(StoreKey),
     /// It is not bound; why, when the store refused the bind.
     Unbound(Option<BindRefusal>),
-}
-
-/// Which state of the open documents and their files a query reads. It moves
-/// when a document is opened, reloaded, saved or closed, when a file or a
-/// folder is renamed, moved or deleted, when the reload of a document starts,
-/// and when a branch switch starts or lands. An edit does not move it: an open
-/// sheet is taken as it is held when the answer is made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ReadRevision {
-    documents: u64,
-    branch_switches: u64,
-    reloads: u64,
-    /// The sheet content count when a branch switch last changed files.
-    files_changed_at: u64,
 }
 
 /// Whether a query may read a project now.
@@ -130,23 +158,23 @@ pub(crate) fn why_not_bound(refusal: &BindRefusal) -> String {
 
 impl DocumentState {
     pub(crate) fn read_revision(&self) -> ReadRevision {
-        ReadRevision {
-            documents: self.documents_epoch,
-            branch_switches: self.disk_poll.branch_switches(),
-            reloads: self.disk_poll.reloads(),
-            files_changed_at: self.disk_poll.sheet_files_changed_at(),
-        }
+        ReadRevision::new(
+            self.documents_epoch,
+            self.disk_poll.branch_switches(),
+            self.disk_poll.reloads(),
+            self.disk_poll.sheet_files_changed_at(),
+        )
     }
 
     /// Whether a branch switch, of any repository, started after `revision`.
     pub(crate) fn switched_since(&self, revision: ReadRevision) -> bool {
-        self.disk_poll.branch_switches() != revision.branch_switches
+        self.disk_poll.branch_switches() != revision.branch_switches()
     }
 
     /// Whether a branch switch, of any repository, changed files after
     /// `revision`. One that failed and put them back did not.
     pub(crate) fn branch_changed_since(&self, revision: ReadRevision) -> bool {
-        self.disk_poll.sheet_files_changed_at() != revision.files_changed_at
+        self.disk_poll.sheet_files_changed_at() != revision.files_changed_at()
     }
 
     /// The project a query is about: `id`, or the one opened since from the
@@ -156,10 +184,10 @@ impl DocumentState {
             .or_else(|| self.projects.iter().find(|project| project.path == file))
     }
 
-    /// Whether the open sheets of `project` and its files are of one state. No
-    /// query planned here reads a board, so one that is behind holds none back.
-    pub(crate) fn settled(&self, project: &LoadedProject) -> Settled {
-        self.settled_over(&project.path, Some(project.id), ProjectReads::Sheets)
+    /// Whether the open documents of `project` that `reads` names and its
+    /// files are of one state.
+    pub(crate) fn settled(&self, project: &LoadedProject, reads: ProjectReads) -> Settled {
+        self.settled_over(&project.path, Some(project.id), reads)
     }
 
     /// [`Self::settled`] for what `reads` joins with the files in the folder

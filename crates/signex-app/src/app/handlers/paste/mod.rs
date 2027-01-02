@@ -6,7 +6,9 @@
 //! chain of steps, each a `Task` so `update` never waits on I/O:
 //!
 //! 1. when Next free numbering needs the project's designators, read them off
-//!    the UI thread (`seed`), once;
+//!    the UI thread (`seed`), once and from one state of the project
+//!    (`settled`); any other numbering waits only while the sheet it lands on
+//!    is read again;
 //! 2. ask the OS clipboard for its text; a Signex fragment in it becomes the
 //!    copy, anything else leaves the copy made in this window in charge;
 //! 3. arm, place or open the dialog.
@@ -20,6 +22,7 @@ mod array;
 mod at_once;
 mod designators;
 mod seed;
+mod settled;
 mod stamp;
 
 #[cfg(test)]
@@ -32,6 +35,7 @@ use signex_engine::CopiedSelection;
 
 pub(crate) use at_once::PlacedPaste;
 pub use seed::PasteSeed;
+pub(crate) use settled::{may_place, refuse_click, rule_in_force, sheet_refusal};
 
 use crate::app::handlers::clipboard_workflows::CopyOutcome;
 use crate::app::state::PlacementKind;
@@ -45,14 +49,10 @@ impl Signex {
         // rule held only for the copies it put on the cursor (mockup row 155).
         self.interaction_state.paste_designators_override = None;
         let request = self.new_paste_request(intent);
-        match self.paste_seed_task(&request) {
-            Some(seeding) => {
-                if let Some(path) = request.path.clone() {
-                    self.ui_state.command_replay.note_paste_waiting(path);
-                }
-                seeding
-            }
-            None => self.continue_paste(request),
+        if self.paste_reads_numbers(&request) {
+            settled::read_numbers(self, request)
+        } else {
+            settled::start_copy(self, request)
         }
     }
 
@@ -93,6 +93,10 @@ impl Signex {
                 self.finish_update()
             }
             PasteIntent::ArraySeed => self.finish_update(),
+            PasteIntent::Numbers => {
+                self.refresh_paste_ghost();
+                self.finish_update()
+            }
         }
     }
 
@@ -119,8 +123,14 @@ impl Signex {
             };
             dialog.seed_pending = false;
         }
+        if request.intent == PasteIntent::Numbers {
+            settled::mark(self, &request, false);
+        }
         if self.paste_request_is_stale(&request) {
             return self.finish_update();
+        }
+        if let Some(again) = settled::read_again(self, &request, seed) {
+            return again;
         }
         self.store_paste_seed(&request, seed);
         self.continue_paste(request)

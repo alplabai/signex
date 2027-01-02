@@ -15,8 +15,11 @@ use signex_i18n::{ids, t};
 
 use super::read::compute;
 use super::{BackAnnotateMsg, BackRead, OperandRead};
+use crate::app::command::queries::change_settled;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::reads::ProjectReads;
+use crate::app::unread_sheets::UnreadSheet;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -59,8 +62,14 @@ fn named_project_board(app: &Signex, args: &CommandArgs) -> Result<(ProjectId, P
 }
 
 /// `back_annotate_schematics` from its operands: read on a worker, answered
-/// when the read lands ([`CommandOutcome::Deferred`]).
+/// when the read lands ([`CommandOutcome::Deferred`]). It carries one state of
+/// the project back (#4445).
 pub(crate) fn back_annotate_schematics(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = ProjectReads::SheetsAndBoards;
+    change_settled(app, ID, (args, args), reads, annotate_from_one_state)
+}
+
+fn annotate_from_one_state(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = match AppCommandId::new(ID) {
         Ok(command) => command,
         Err(why) => return refused(why),
@@ -203,9 +212,11 @@ fn blocked_id(row: &BackRow) -> Option<&'static str> {
 
 fn list_answer(board: &std::path::Path, list: &BackChangeList, read: &BackRead) -> Value {
     let rows: Vec<Value> = list.rows.iter().map(|row| row_answer(row, read)).collect();
+    let unread: Vec<Value> = read.unread.iter().map(UnreadSheet::to_json).collect();
     json!({
         "board": board.display().to_string(),
         "rows": rows,
+        "unread_sheets": unread,
     })
 }
 

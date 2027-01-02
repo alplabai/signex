@@ -15,64 +15,61 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_types::schematic::{SchDrawing, TableSource};
 
-use crate::app::core::unreadable_cause::UnreadableCause;
+pub(crate) use crate::app::core::unread_reason::UnreadReason;
+use crate::app::document_ids::NotReadable;
 use crate::app::project_sheets::{
     ChildReferenceRefusal, OpenSheets, ProjectSheetSet, lexically_normalize,
     resolve_child_reference_quiet,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::headless::MAX_FILE_BYTES;
 
-/// Why a sheet of a project was not read, as a command answer names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnreadReason {
-    /// Nothing is on disk where the sheet should be.
-    Missing,
-    /// A sheet symbol's reference leaves its sheet's folder.
-    OutsideProject,
-    /// The read's guard did not allow it: in a headless or confined run, a
-    /// file outside the project folder, not a regular file, or too large.
-    Refused,
-    /// Larger than a read takes.
-    TooLarge,
-    /// A folder, device or FIFO where the sheet should be.
-    NotAFile,
-    /// The system refused the read.
-    ReadFailed,
-    /// Written by a newer Signex.
-    NewerFormat,
-    /// The text is not a sheet this build reads.
-    NotASheet,
-    /// The symbols of the sheet are neither in the open project nor in the
-    /// project file the sheet names.
-    SymbolBodiesMissing,
-}
-
+/// The sentences and the JSON of a reason.
 impl UnreadReason {
-    /// The word a command answer carries.
-    pub(crate) fn as_str(self) -> &'static str {
+    /// [`Self::as_str`] for a message, with why a file was refused.
+    pub(crate) fn in_words(self) -> String {
+        let word = self.as_str();
         match self {
-            Self::Missing => "missing",
-            Self::OutsideProject => "outside_project",
-            Self::Refused => "refused",
-            Self::TooLarge => "too_large",
-            Self::NotAFile => "not_a_file",
-            Self::ReadFailed => "read_failed",
-            Self::NewerFormat => "newer_format",
-            Self::NotASheet => "not_a_sheet",
-            Self::SymbolBodiesMissing => "symbol_bodies_missing",
+            Self::OverLimit { bytes } => {
+                format!("{word}: {bytes} bytes, the limit is {MAX_FILE_BYTES} bytes")
+            }
+            Self::RefusedOutside => format!("{word}: outside the project folder"),
+            Self::RefusedNotAFile => format!("{word}: not a regular file"),
+            Self::Missing
+            | Self::OutsideProject
+            | Self::Refused
+            | Self::TooLarge
+            | Self::NotAFile
+            | Self::ReadFailed
+            | Self::NewerFormat
+            | Self::NotASheet
+            | Self::NotABoard
+            | Self::SymbolBodiesMissing
+            | Self::FolderNotBound => word.to_string(),
         }
     }
 
-    /// The reason for a sheet the reader gave `cause` for.
-    pub(crate) fn of_cause(cause: Option<UnreadableCause>) -> Self {
-        match cause {
-            Some(UnreadableCause::NotARegularFile) => Self::NotAFile,
-            Some(UnreadableCause::TooLarge) => Self::TooLarge,
-            Some(UnreadableCause::NewerFormat) => Self::NewerFormat,
-            Some(UnreadableCause::NotASheet) => Self::NotASheet,
-            Some(UnreadableCause::Refused) => Self::Refused,
-            Some(UnreadableCause::ReadFailed) | None => Self::ReadFailed,
+    /// The reason for a file found at a path that may not be read. Only one
+    /// that is not there is `missing`.
+    pub(crate) fn of_refusal(why: &NotReadable) -> Self {
+        match why {
+            NotReadable::NotThere(_) => Self::Missing,
+            NotReadable::NoFolder(_) | NotReadable::Unresolved(_) => Self::ReadFailed,
+            NotReadable::Outside(_) => Self::RefusedOutside,
+            NotReadable::NotAFile(_) => Self::RefusedNotAFile,
+            NotReadable::TooLarge { bytes, .. } => Self::OverLimit { bytes: *bytes },
         }
+    }
+
+    /// `{"path", "reason"}`, and `size` and `limit` in bytes for a file
+    /// refused for its size.
+    fn to_json(self, path: &Path) -> Value {
+        let mut json = json!({ "path": path.display().to_string(), "reason": self.as_str() });
+        if let Self::OverLimit { bytes } = self {
+            json["size"] = json!(bytes);
+            json["limit"] = json!(MAX_FILE_BYTES);
+        }
+        json
     }
 }
 
@@ -81,13 +78,96 @@ impl UnreadReason {
 pub(crate) struct UnreadSheet {
     pub(crate) path: PathBuf,
     pub(crate) reason: UnreadReason,
+    /// For a sheet without its symbol bodies, the project file it names for
+    /// them when that file is there and was not read, and why.
+    pub(crate) bodies_file: Option<(PathBuf, UnreadReason)>,
 }
 
 impl UnreadSheet {
-    /// `{"path", "reason"}`.
-    pub(crate) fn to_json(&self) -> Value {
-        json!({ "path": self.path.display().to_string(), "reason": self.reason.as_str() })
+    pub(crate) fn new(path: impl Into<PathBuf>, reason: UnreadReason) -> Self {
+        Self {
+            path: path.into(),
+            reason,
+            bodies_file: None,
+        }
     }
+
+    /// The sheet at `path` read without its symbol bodies, with what the
+    /// read of the project file it names came to. A file that is not there
+    /// adds nothing to the reason.
+    pub(crate) fn without_bodies(
+        path: impl Into<PathBuf>,
+        file: Option<(PathBuf, UnreadReason)>,
+    ) -> Self {
+        Self {
+            bodies_file: file.filter(|(_, reason)| *reason != UnreadReason::Missing),
+            ..Self::new(path, UnreadReason::SymbolBodiesMissing)
+        }
+    }
+
+    /// `{"path", "reason"}`, `size` and `limit` in bytes for a file refused
+    /// for its size, and `bodies_file` of the same shape.
+    pub(crate) fn to_json(&self) -> Value {
+        let mut json = self.reason.to_json(&self.path);
+        if let Some((file, reason)) = &self.bodies_file {
+            json["bodies_file"] = reason.to_json(file);
+        }
+        json
+    }
+
+    /// The sheet in a message: its path in backticks, then why.
+    pub(crate) fn in_words(&self) -> String {
+        format!("`{}` ({})", self.path.display(), self.why_in_words())
+    }
+
+    /// The reason, and after it the project file that was not read for the
+    /// symbol bodies, with its own.
+    pub(crate) fn why_in_words(&self) -> String {
+        let why = self.reason.in_words();
+        match &self.bodies_file {
+            Some((file, reason)) => {
+                format!("{why}; `{}`: {}", file.display(), reason.in_words())
+            }
+            None => why,
+        }
+    }
+}
+
+/// The sheets without which a result over the whole project would be wrong:
+/// [`unread_sheets_noted`], and every other sheet of `set` that still waits
+/// for its symbol bodies. The one rule of every query that needs each sheet.
+pub(crate) fn sheets_a_whole_result_lacks(
+    set: &ProjectSheetSet,
+    declared: &[PathBuf],
+    noted: &dyn Fn(&Path) -> Option<UnreadSheet>,
+) -> Vec<UnreadSheet> {
+    let mut out = unread_sheets_noted(set, declared, noted);
+    let waiting: Vec<UnreadSheet> = (set.sheets.iter())
+        .filter(|(path, sheet)| {
+            sheet.unknown.bodies_pending && !out.iter().any(|listed| listed.path == **path)
+        })
+        .map(|(path, _)| UnreadSheet::without_bodies(path, None))
+        .collect();
+    out.extend(waiting);
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// [`unread_sheets_with_reasons`], where `noted` is what the reader itself
+/// said of a sheet, if anything: its word counts before the set's, and a
+/// sheet of the set it names is listed too. Sorted by path.
+pub(crate) fn unread_sheets_noted(
+    set: &ProjectSheetSet,
+    declared: &[PathBuf],
+    noted: &dyn Fn(&Path) -> Option<UnreadSheet>,
+) -> Vec<UnreadSheet> {
+    let mut out: Vec<UnreadSheet> = unread_sheets_with_reasons(set, declared)
+        .into_iter()
+        .map(|sheet| noted(&sheet.path).unwrap_or(sheet))
+        .collect();
+    out.extend(set.sheets.keys().filter_map(|path| noted(path)));
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
 }
 
 /// The sheets of `set` a command answer lists as not read: every sheet
@@ -109,16 +189,13 @@ pub(crate) fn unread_sheets_with_reasons(
             } else {
                 UnreadReason::OutsideProject
             };
-            UnreadSheet { path, reason }
+            UnreadSheet::new(path, reason)
         })
         .collect();
     for page in declared {
         let listed = out.iter().any(|sheet| key(&sheet.path) == key(page));
         if !listed && absent.contains(&key(page)) {
-            out.push(UnreadSheet {
-                path: page.clone(),
-                reason: UnreadReason::Missing,
-            });
+            out.push(UnreadSheet::new(page, UnreadReason::Missing));
         }
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -206,6 +283,7 @@ fn joined(dir: &Path, reference: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::core::unreadable_cause::UnreadableCause;
     use crate::app::handlers::menu::export::tests::sheet_with_net;
     use crate::app::project_sheets::RefusedChild;
 
@@ -357,13 +435,72 @@ mod tests {
 
     #[test]
     fn an_unread_sheet_answers_its_path_and_reason() {
-        let sheet = UnreadSheet {
-            path: PathBuf::from("page.snxsch"),
-            reason: UnreadReason::Missing,
-        };
+        let sheet = UnreadSheet::new("page.snxsch", UnreadReason::Missing);
         assert_eq!(
             sheet.to_json(),
             json!({ "path": "page.snxsch", "reason": "missing" })
         );
+    }
+
+    /// A program matches on `refused`; a person reads why.
+    #[test]
+    fn a_refused_file_says_why_after_the_word() {
+        let at = |why: fn(PathBuf) -> NotReadable| {
+            let reason = UnreadReason::of_refusal(&why(PathBuf::from("/far.snxsch")));
+            assert_eq!(reason.as_str(), "refused");
+            reason.in_words()
+        };
+        assert_eq!(
+            at(NotReadable::Outside),
+            "refused: outside the project folder"
+        );
+        assert_eq!(at(NotReadable::NotAFile), "refused: not a regular file");
+    }
+
+    /// The one set of reason words a program reads in an answer or a refusal
+    /// (Hakan, 2027-01-02). A word is not changed once it is out: a client
+    /// matches on it. Each is in the table of `docs/CLI.md`, which
+    /// `docs/AGENT_SOCKET.md` points to.
+    #[test]
+    fn the_reason_words_are_these_and_are_documented() {
+        use UnreadReason as R;
+        let words = |reason| match reason {
+            R::Missing => "missing",
+            R::OutsideProject => "outside_project",
+            R::Refused | R::RefusedOutside | R::RefusedNotAFile | R::OverLimit { .. } => "refused",
+            R::TooLarge => "too_large",
+            R::NotAFile => "not_a_file",
+            R::ReadFailed => "read_failed",
+            R::NewerFormat => "newer_format",
+            R::NotASheet => "not_a_sheet",
+            R::NotABoard => "not_a_board",
+            R::SymbolBodiesMissing => "symbol_bodies_missing",
+            R::FolderNotBound => "folder_not_bound",
+        };
+        let cli = include_str!("../../../../docs/CLI.md");
+        let table = cli.split("{#unread-reasons}").nth(1).expect("the section");
+        let table = table.split("\n## ").next().expect("its text");
+        for reason in [
+            R::Missing,
+            R::OutsideProject,
+            R::Refused,
+            R::RefusedOutside,
+            R::RefusedNotAFile,
+            R::OverLimit { bytes: 1 },
+            R::TooLarge,
+            R::NotAFile,
+            R::ReadFailed,
+            R::NewerFormat,
+            R::NotASheet,
+            R::NotABoard,
+            R::SymbolBodiesMissing,
+            R::FolderNotBound,
+        ] {
+            assert_eq!(reason.as_str(), words(reason));
+            let row = format!("| `{}` |", reason.as_str());
+            assert!(table.contains(&row), "{row}");
+        }
+        let socket = include_str!("../../../../docs/AGENT_SOCKET.md");
+        assert!(socket.contains("CLI.md#unread-reasons"));
     }
 }

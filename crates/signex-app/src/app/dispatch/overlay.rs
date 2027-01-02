@@ -365,7 +365,9 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
             project_id,
             path,
             choice,
-        } => app.handle_add_new_schematic_picked(project_id, path, choice),
+        } => crate::app::handlers::dock::project_navigation::add_schematic(
+            app, project_id, path, choice,
+        ),
         ProjectMsg::GitCommitDone {
             project_root,
             rel_path,
@@ -994,7 +996,7 @@ fn dispatch_rename_message(app: &mut Signex, msg: RenameMsg) -> Task<Message> {
             app.handle_rename_buffer_changed(s);
             Task::none()
         }
-        RenameMsg::Submit => app.handle_rename_submit(),
+        RenameMsg::Submit => crate::app::handlers::dock::project_navigation::submit_rename(app),
         RenameMsg::Close => {
             // A folder move in flight reports its result into this
             // dialog; closing it would hide that outcome.

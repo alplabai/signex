@@ -4,7 +4,8 @@
 //! a pipeline (`pipeline/`): Validate, each output, Package, Summary.
 //! Profiles run on save, to keep outputs up to date, or before close
 //! (`auto.rs`). `run_output_job` runs a job from the palette or a command;
-//! the catalog commands that edit a job are in `commands.rs`;
+//! the catalog commands that edit a job are planned in the core
+//! (`state/commands/jobs.rs`) and run in `commands.rs`;
 //! `export_sheet_png` writes the pages of a schematic's project as PNG
 //! files. Every file is read and written off the UI thread. Rules:
 //! `docs/OUTPUT_JOBS.md`.
@@ -16,7 +17,6 @@ mod disk;
 mod document;
 mod draft_save;
 pub(crate) mod file;
-mod gerber_commands;
 mod operands;
 mod pipeline;
 mod png;
@@ -40,6 +40,8 @@ mod history_tests;
 #[cfg(test)]
 mod job_again_tests;
 #[cfg(test)]
+mod job_edit_tests;
+#[cfg(test)]
 mod one_state_tests;
 #[cfg(test)]
 mod package_tests;
@@ -49,6 +51,8 @@ mod pipeline_tests;
 mod png_tests;
 #[cfg(test)]
 mod quit_tests;
+#[cfg(test)]
+mod recovery_tests;
 #[cfg(test)]
 mod sink_package_tests;
 #[cfg(test)]
@@ -75,21 +79,17 @@ pub use auto::AutoMsg;
 pub(crate) use auto::ScannedJobs;
 pub(crate) use board_work::render_board;
 pub(crate) use commands::{
-    add_job_output, new_output_job, open_output_job, read_output_job_command, set_job_output,
-    set_job_profile, set_job_triggers, stop_output_job, view_output_job_run,
+    new_output_job, open_output_job, read_output_job_command, run_job_edit, stop_output_job,
+    view_output_job_run,
 };
 pub use document::{JobDocMsg, ListPurpose};
-pub(crate) use gerber_commands::{
-    set_job_gerber_apertures, set_job_gerber_format, set_job_gerber_layers,
-    set_job_gerber_legend_clip, set_job_gerber_units, set_job_gerber_zeros,
-};
 pub(crate) use operands::{export_sheet_png, run_output_job};
 pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};
 #[cfg(test)]
 pub(crate) use pipeline::{Layout, package_for_parity};
 use run::JobAsked;
 pub use run::RunAsk;
-pub use tab::{JobTabMsg, NamingMode, OutputJobUi, PackagingSwitch, TabPage, TriggerEdit};
+pub use tab::{JobTabMsg, NamingMode, OutputJobUi, TabPage};
 pub use write::{CheckCounts, JobReport, WrittenOutput};
 
 impl From<OutputJobMsg> for Message {

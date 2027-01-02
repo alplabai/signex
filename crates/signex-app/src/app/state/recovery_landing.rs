@@ -9,14 +9,35 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n_ids::{Translatable, ids};
 
-use super::document_kinds::recovery_kinds;
+use super::document_kinds::{NeverSaved, recovery_kinds};
 use super::sheet_refs::file_label;
-use super::{DocumentState, untranslated};
+use super::{DocumentState, ProjectId, untranslated};
+use crate::app::core::recovery_names::CopyKey;
 use crate::autosave::recovery::LoadError;
 use crate::autosave::{
     RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded, RestoredDocument,
 };
 use crate::library::state::{EditorAddress, RowDraft};
+
+/// How a recovery check ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CheckEnd {
+    /// The copy is on offer, or there is none to offer.
+    Settled,
+    /// The copy could not be judged, for this reason.
+    Unjudged(String),
+    /// The first save of the document, or a save of its project with another
+    /// id, landed while its copy was looked for: the copy is to move to the
+    /// key of now, and to be looked at there.
+    KeyChanged {
+        path: PathBuf,
+        from: CopyKey,
+        to: CopyKey,
+    },
+    /// None was found under the key the document had then, and it has
+    /// another now: look there before autosave may write.
+    LookAgain { path: PathBuf },
+}
 
 /// What the person's answer to an offered copy starts.
 #[derive(Debug)]
@@ -46,12 +67,49 @@ pub(crate) enum CopyRead {
     },
     /// The open document stays as it is, for this reason.
     Refused(Translatable),
+    /// The copy was gone from the key the document had then, and it has
+    /// another now: look there before autosave may write.
+    LookAgain { path: PathBuf },
 }
 
 impl DocumentState {
     /// The documents opened since the last call whose recovery check is due.
     pub(crate) fn take_due_recovery_checks(&mut self) -> Vec<PathBuf> {
         std::mem::take(&mut self.recovery_check_due)
+    }
+
+    /// The document at `path` is held from now on: autosave waits until an
+    /// earlier run's copy of it was looked for, and the look is due.
+    pub(crate) fn owe_recovery_check(&mut self, path: &Path) {
+        if self.autosave.dir().is_none() {
+            return;
+        }
+        // A document New made here before, and closed, was never saved; this
+        // one was read from its file.
+        if !self.autosave.has_written(path) {
+            self.autosave.file_copy_under(path, CopyKey::Path);
+        }
+        self.autosave.begin_check(path);
+        self.recovery_check_due.push(path.to_path_buf());
+    }
+
+    /// [`Self::owe_recovery_check`] for a document New made at `path` in
+    /// `project`. Until its first save its copy is filed under the project's
+    /// id too, so no copy of another project that had this path is found.
+    pub(crate) fn owe_new_document_check(&mut self, path: &Path, project: Option<ProjectId>) {
+        // The id in the file, which the next run reads, not one given since.
+        let in_file = (project.and_then(|id| self.project_by_id(id))).and_then(|project| {
+            (self.document_ids).id_in_project_file(project.id, project.data.document_id)
+        });
+        self.owe_recovery_check(path);
+        let key = CopyKey::NeverSaved { project: in_file };
+        self.autosave.file_new_copy_under(path, key, project);
+    }
+
+    /// The document held at `path` has no file yet, and what that means for
+    /// a copy; `None` for any other.
+    pub(crate) fn never_saved(&self, path: &Path) -> Option<NeverSaved> {
+        recovery_kinds().find_map(|kind| kind.never_saved(self, path))
     }
 
     /// The copy of `path` could not be judged, so it may hold edits nobody
@@ -63,28 +121,53 @@ impl DocumentState {
     }
 
     /// A recovery check ended: offer the copy it found when the document is
-    /// still held (`is_held`, a parked one too). Returns why the copy could
-    /// not be judged.
+    /// still held (`is_held`, a parked one too).
     pub(crate) fn recovery_check_ended(
         &mut self,
         checked: RecoveryChecked,
         is_held: bool,
-    ) -> Option<String> {
-        let RecoveryChecked { path, result } = checked;
-        match result {
-            Ok(found) => {
-                // An offer queued here takes over the protection of the copy.
-                self.autosave.finish_check(&path);
-                if let Some(copy) = found.filter(|_| is_held) {
-                    self.autosave.offer(RecoveryOffer::new(path, &copy));
-                }
-                None
-            }
+    ) -> CheckEnd {
+        let RecoveryChecked {
+            path,
+            looked_under,
+            result,
+        } = checked;
+        let found = match result {
+            Ok(found) => found,
             Err(reason) => {
                 self.keep_unjudged_copy(&path);
-                Some(reason)
+                return CheckEnd::Unjudged(reason);
             }
+        };
+        // An offer queued here takes over the protection of the copy.
+        self.autosave.finish_check(&path);
+        if !is_held {
+            return CheckEnd::Settled;
         }
+        let Some(copy) = found else {
+            // The copy may have moved to the new key before the look.
+            return match self.autosave.copy_key(&path) == looked_under {
+                true => CheckEnd::Settled,
+                false => CheckEnd::LookAgain { path },
+            };
+        };
+        let filed_as = copy.filed_as;
+        let now = match self.never_saved(&path) {
+            Some(_) => self.autosave.copy_key(&path),
+            None => CopyKey::Path,
+        };
+        if filed_as != CopyKey::Path && !now.looked_up().contains(&filed_as) {
+            let from = filed_as;
+            return CheckEnd::KeyChanged {
+                path,
+                from,
+                to: now,
+            };
+        }
+        // What the answer reads or removes is this very copy.
+        self.autosave.file_copy_under(&path, filed_as);
+        self.autosave.offer(RecoveryOffer::new(path, &copy));
+        CheckEnd::Settled
     }
 
     /// The person answered the offer shown; `is_held` says whether its
@@ -152,6 +235,7 @@ impl DocumentState {
         let RestoreLoaded {
             path: read_at,
             mut offer,
+            looked_under,
             result,
         } = loaded;
         let path = self.autosave.finish_restore(&read_at);
@@ -167,6 +251,10 @@ impl DocumentState {
         }
         let document = match result {
             Ok(document) => document,
+            Err(LoadError::Missing(_)) if self.autosave.copy_key(&path) != looked_under => {
+                self.autosave.allow_writes(&path);
+                return CopyRead::LookAgain { path };
+            }
             Err(error) => return self.copy_not_read(&path, offer, error),
         };
         if !self.holds_document_of(&path, &document) {
@@ -243,6 +331,9 @@ impl DocumentState {
 
     /// Does the document at `path` hold edits its file or library does not?
     fn has_edits_a_copy_would_drop(&self, path: &Path) -> bool {
+        if self.never_saved(path) == Some(NeverSaved::TakesCopy) {
+            return false;
+        }
         self.is_document_dirty(path)
             || (self.document_saves.is_saving(path)
                 && recovery_kinds().any(|kind| kind.waits_for_its_save(self, path)))
@@ -299,6 +390,7 @@ mod tests {
             older_than_file: false,
             saved_age_secs: Some(0),
             checked_at: SystemTime::UNIX_EPOCH,
+            filed_as: CopyKey::Path,
         }
     }
 
@@ -318,6 +410,7 @@ mod tests {
         let read = docs.recovery_copy_read(RestoreLoaded {
             path: path.clone(),
             offer: offer(&path),
+            looked_under: Default::default(),
             result: Ok(RestoredDocument::Symbol(Box::new(file))),
         });
 
@@ -335,15 +428,16 @@ mod tests {
         let docs = &mut app.document_state;
         docs.autosave.begin_check(&path);
 
-        let failure = docs.recovery_check_ended(
+        let ended = docs.recovery_check_ended(
             RecoveryChecked {
                 path: path.clone(),
+                looked_under: CopyKey::Path,
                 result: Ok(Some(copy())),
             },
             false,
         );
 
-        assert!(failure.is_none());
+        assert_eq!(ended, CheckEnd::Settled);
         assert!(docs.autosave.current_offer().is_none());
         assert!(docs.autosave.needs_write(&path, STAMP));
     }

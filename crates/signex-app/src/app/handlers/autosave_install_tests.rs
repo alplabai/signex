@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use signex_i18n::RenderTranslatable as _;
 use signex_library::{Symbol, SymbolFile};
 
-use super::autosave_lease_tests::{Case, footprint, pcb, row, schematic, symbol};
+use super::autosave_lease_tests::{Case, diagram, footprint, job, pcb, row, schematic, symbol};
 use crate::app::sheet_repairs::tests::repaired_sheet;
 use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{Signex, SymbolDocument, TabKind};
@@ -39,6 +39,7 @@ fn land(app: &mut Signex, path: &Path, copy: RestoredDocument) {
     let _task = app.restore_loaded(RestoreLoaded {
         path: path.to_path_buf(),
         offer,
+        looked_under: Default::default(),
         result: Ok(copy),
     });
 }
@@ -64,12 +65,14 @@ fn assert_restored(app: &Signex, path: &Path, what: &str) {
 
 #[test]
 fn a_copy_goes_into_the_open_document_and_brings_its_tab_forward() {
-    let cases: [NamedCase; 5] = [
+    let cases: [NamedCase; 7] = [
         ("schematic", schematic),
         ("symbol", symbol),
         ("footprint", footprint),
         ("pcb", pcb),
         ("row", row),
+        ("diagram", diagram),
+        ("job", job),
     ];
     for (what, case) in cases {
         let Case {

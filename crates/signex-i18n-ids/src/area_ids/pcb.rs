@@ -285,6 +285,7 @@ define_ids! {
     PCB_SCHEMATIC_SWAP_NOTHING = "pcb-schematic-swap-nothing";
     PCB_REUSE_BLOCK_SAVED = "pcb-reuse-block-saved";
     PCB_REUSE_BLOCK_NOT_WRITTEN = "pcb-reuse-block-not-written";
+    PCB_REUSE_BLOCK_REPLACED = "pcb-reuse-block-replaced";
     PCB_REUSE_BLOCK_PLACED = "pcb-reuse-block-placed";
     PCB_REUSE_BLOCK_REFUSED = "pcb-reuse-block-refused";
     PCB_REUSE_BLOCKS_UNREAD = "pcb-reuse-blocks-unread";

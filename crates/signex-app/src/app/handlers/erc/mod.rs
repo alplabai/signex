@@ -2,6 +2,8 @@
 
 mod annotate;
 #[cfg(test)]
+mod annotate_answer_tests;
+#[cfg(test)]
 mod annotate_colour_tests;
 mod annotate_command;
 #[cfg(test)]
@@ -15,6 +17,7 @@ mod annotate_job_tests;
 mod annotate_lease_tests;
 #[cfg(test)]
 mod annotate_mixed_versions_tests;
+mod annotate_outcome;
 #[cfg(test)]
 mod annotate_parked_tests;
 mod annotate_pass;
@@ -24,11 +27,18 @@ mod annotate_preview;
 mod annotate_reset_tests;
 #[cfg(test)]
 mod annotate_session_tests;
+mod annotate_settled;
 mod annotate_sheet_prefix;
 #[cfg(test)]
 mod annotate_sheet_prefix_tests;
 #[cfg(test)]
 mod annotate_tests;
+mod annotate_unread;
+#[cfg(test)]
+mod annotate_unread_tests;
+mod annotated_project;
+#[cfg(test)]
+mod annotated_project_tests;
 mod erc_check;
 mod erc_job;
 #[cfg(test)]
@@ -59,6 +69,7 @@ pub(crate) use annotate_preview::{
     AnnotatePreviewCache, AnnotatePreviewEntry, AnnotatePreviewLoad,
 };
 pub(crate) use annotate_sheet_prefix::StoredSheetPrefixes;
+pub(crate) use annotated_project::{dialog_project, project_in_view};
 pub(crate) use erc_check::ERC_CHECK;
 pub(crate) use live::{LiveErc, LiveErcMsg};
 pub(crate) use reprefix_confirm::ReprefixConfirm;

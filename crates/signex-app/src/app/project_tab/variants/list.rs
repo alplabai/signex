@@ -8,13 +8,13 @@
 
 use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
-use signex_i18n::{ids, t};
+use signex_i18n::{I18n, Localized, RenderTranslatable as _, ids, t};
 use signex_widgets::{button, text, text_input};
 
 use super::super::general::tab_message;
 use super::super::look::with_tip;
 use super::super::table::{SP, TS, problem};
-use super::super::{ProjectTabMsg, VariantRenameDraft};
+use super::super::{ProjectTabMsg, ProjectTabState, VariantRenameDraft};
 use super::edits::problem_words;
 use super::unread::unread_lines;
 use super::{GLYPH_PLUS, GLYPH_STAR, Manager, VariantManagerMsg, glyph, medium, pill, semibold};
@@ -40,8 +40,11 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     }
     let refused = (m.tab.and_then(|tab| tab.variant_problem.as_ref()))
         .map(|refused| problem_words(refused, m.i18n));
+    let waits = (m.tab.and_then(|tab| tab.variant_edit_refused.as_ref()))
+        .map(|refused| refused.localized(m.i18n));
+    let kept = m.tab.and_then(|tab| kept_value_line(tab, m.i18n));
     let unread = (m.tab.map(|tab| unread_lines(tab, m.i18n))).unwrap_or_default();
-    for words in refused.into_iter().chain(unread) {
+    for words in (refused.into_iter().chain(waits).chain(kept)).chain(unread) {
         rows = rows.push(
             container(problem(words, m.tokens))
                 .padding([SP.xs, SP.m])
@@ -71,6 +74,19 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
             ti(m.tokens.border),
         ))
         .boxed()
+}
+
+/// The typed value a refusal kept, and how to drop it.
+fn kept_value_line(tab: &ProjectTabState, i18n: &I18n) -> Option<Localized> {
+    tab.variant_edit_refused.as_ref()?;
+    let manager = &tab.variant_manager;
+    let (draft, cell) = manager.draft.as_ref().zip(manager.cell.as_ref())?;
+    Some(t!(
+        i18n,
+        ids::VARIANT_VALUE_KEPT,
+        "value" => draft.text.as_str(),
+        "designator" => cell.designator.as_str()
+    ))
 }
 
 /// "VARIANTS", the count, and `+`.

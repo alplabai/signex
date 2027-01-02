@@ -476,6 +476,36 @@ fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     assert!(unknown.contains("no sheet symbol `Nope`"));
 }
 
+/// The place check of `place_sheet_symbol`: a child behind a linked folder is
+/// refused, and the symbol keeps its entries.
+#[cfg(unix)]
+#[test]
+fn sync_sheet_pins_asks_the_place_check_of_placing_a_sheet_symbol() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = dir.path().join("project");
+    let parts = project.join("parts");
+    std::fs::create_dir_all(&parts).expect("the folder");
+    write_child(&parts, "charger.snxsch", &["SDA"]);
+    let mut app = app_in(&project, SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "parts/charger.snxsch"));
+    let first = answered(sync(&mut app));
+    assert_eq!(first["added"], json!(["SDA"]), "{first}");
+
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::rename(&parts, &elsewhere).expect("the folder moves");
+    std::os::unix::fs::symlink(&elsewhere, &parts).expect("a link");
+    write_child(&elsewhere, "charger.snxsch", &["SCL"]);
+    let reason = refusal(sync(&mut app));
+
+    assert!(
+        reason.contains("the sheet must be inside the project folder"),
+        "{reason}"
+    );
+    let pins = &doc(&app).child_sheets[0].pins;
+    assert_eq!(pins.len(), 1);
+    assert_eq!(pins[0].name, "SDA");
+}
+
 /// A sheet symbol whose file leaves the folder: the sync is refused and
 /// Messages names the file. A read-only sheet says only that it is read-only.
 #[test]

@@ -4,8 +4,8 @@
 //! answered once their run lands, and
 //! the Rules manager reads `rules_list`, `rules_get`, `rules_effective`,
 //! `rules_explain`, `rules_conflicts`, `rules_matrix_get` and
-//! `rules_preset_diff` (#2398, `app::rules_tab`; a profile preset reads the
-//! rule profile library, read off the update loop first), the notebook's
+//! `rules_preset_diff` (#2398, `app::state::queries::rules`; a profile preset
+//! needs the rule profile library, read off the update loop first), the notebook's
 //! `notebook_measurements`, `notebook_timeline` and `notebook_attachments`
 //! (mockup row 199, `app::notebook_measurements`), and the board
 //! queries `measure_board`, `query_board_nets` and `find_similar_items`
@@ -24,8 +24,8 @@
 //! `query_library` (#2944, the rows of an open library),
 //! `list_annotations` (mockup row 198, the project's notebook files),
 //! `query_cross_references` (#1273, once the project's net index is
-//! current), `query_power_tree` (#1313, `app::power_tree`, run by
-//! `off_thread`) and `render_view` (#3075, a sheet or a board drawn to a
+//! current), `query_power_tree` (#1313, `app::power_tree`) and
+//! `render_view` (#3075, a sheet or a board drawn to a
 //! PNG), answered once their reads land, `query_provenance` (#3067, who
 //! made each undo step) and `describe` (#2326, a command's schemas). Each
 //! answers with data through [`CommandOutcome::Answered`], never a bare
@@ -61,18 +61,18 @@ mod documents;
 mod holders;
 mod images;
 mod library;
-pub(crate) use library::{library_json, row_json, rows_answer};
-mod off_thread;
-mod provenance;
-mod provenance_sub_steps;
+mod list_holds;
 pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
-mod power_tree;
-mod rail_budget;
+pub(crate) use library::{library_json, row_json, rows_answer};
+pub(crate) use list_holds::ListHolds;
+
 mod read;
 mod read_wait;
-pub(crate) use read_wait::ParkedQuery;
+pub(crate) use read_wait::{ParkedQuery, Purpose};
 mod reading;
 pub use reading::ReadingLanded;
+mod reading_edit;
+pub(super) use reading_edit::read_then_edit;
 mod reading_files;
 mod render_raster;
 mod render_view;
@@ -85,7 +85,12 @@ pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
 mod whole_read;
-pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
+pub(crate) use whole_read::{
+    Writes, answer as answer_settled, branch_changed_since_asked, change as change_settled,
+    change_chosen as change_chosen_settled, change_over as change_settled_over, chosen_reads,
+    edit as edit_settled, edit_of_another_branch, edit_taken_before, export as export_settled,
+    may_change_now, read_named,
+};
 
 use iced::Task;
 use serde_json::Value;
@@ -93,6 +98,8 @@ use signex_i18n::RenderTranslatable;
 
 use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::core::call_context::{CallContext, SketchSteps};
+use crate::app::rules_tab::rules_refused;
 use crate::app::state::command_registry::QueryRoute;
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
@@ -167,6 +174,7 @@ fn run_query(
             run_core_query(app, command, query, &args)
         }
         QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
+        QueryRoute::Counts(query) => unrouted::ask(app, command, args, query),
         QueryRoute::Shell(query) => whole_read::ask(app, command, args, query),
         QueryRoute::Outside(query) => (query.answer(args), Task::none()),
     })
@@ -180,7 +188,15 @@ pub(crate) fn run_core_query(
     query: CoreQuery,
     args: &CommandArgs,
 ) -> (CommandOutcome, Task<Message>) {
-    let mut call = app.call_context(());
+    let mut call = CallContext {
+        sketch_steps: (query.lists_sketch_steps)
+            .then(|| sketch_steps(app))
+            .flatten(),
+        rule_profiles: (query.takes_rule_profiles)
+            .then(|| app.told_rule_profiles())
+            .flatten(),
+        ..app.call_context(())
+    };
     if query.asks_libraries {
         call.library_refusals = app.library_refusals();
     }
@@ -190,19 +206,36 @@ pub(crate) fn run_core_query(
     {
         return waiting;
     }
-    let outcome = match answer {
-        Ok(answer) => CommandOutcome::Answered(in_words(answer)),
-        Err(QueryRefusal::Text(reason)) => CommandOutcome::disabled(reason),
-        Err(QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason)) => {
+    let (outcome, started) = match answer {
+        Ok(answer) => (CommandOutcome::Answered(in_words(answer)), Task::none()),
+        Err(QueryRefusal::Rules(refusal)) => rules_refused(refusal),
+        Err(refusal) => (refusal_outcome(refusal), Task::none()),
+    };
+    if !query.reads_heads {
+        return (outcome, started);
+    }
+    let heads = app.read_all_missing_document_headers();
+    (outcome, Task::batch([started, heads]))
+}
+
+/// The outcome of a query refused at once.
+fn refusal_outcome(refusal: QueryRefusal) -> CommandOutcome {
+    match refusal {
+        QueryRefusal::Text(reason) => CommandOutcome::disabled(reason),
+        QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason) => {
             CommandOutcome::Disabled { reason }
         }
-    };
-    let task = if query.reads_heads {
-        app.read_all_missing_document_headers()
-    } else {
-        Task::none()
-    };
-    (outcome, task)
+        QueryRefusal::Rules(refusal) => rules_refused(refusal).0,
+    }
+}
+
+/// Every applied step of the board sketch being drawn, if one is.
+fn sketch_steps(app: &Signex) -> Option<SketchSteps> {
+    let session = app.interaction_state.board_sketch.as_ref()?;
+    Some(SketchSteps {
+        board: session.board_path.clone(),
+        steps: session.editor.applied_steps_since(0),
+    })
 }
 
 /// The data of `answer` with its catalog texts written in, in English as
@@ -297,6 +330,8 @@ mod path_keys_tests;
 #[cfg(test)]
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
+mod provenance_answer_tests;
+#[cfg(test)]
 mod query_ids_tests;
 #[cfg(test)]
 mod rail_budget_tests;
@@ -314,5 +349,7 @@ mod render_view_tests;
 pub(crate) mod schema_check;
 #[cfg(test)]
 mod typed_reply_tests;
+#[cfg(test)]
+mod unrouted_pins_tests;
 #[cfg(test)]
 mod unrouted_tests;

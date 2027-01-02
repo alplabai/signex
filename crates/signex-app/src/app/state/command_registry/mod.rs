@@ -28,7 +28,7 @@ use std::sync::Arc;
 use signex_commands::catalog::{CommandMetadata, DuplicateRow, InstalledCatalog};
 
 use super::commands::CoreHandler;
-use super::queries::CoreQuery;
+use super::queries::{CoreQuery, CountingQuery};
 use super::reads::{ProjectReads, ReadingQuery};
 
 /// The commands of the window alone, one list per area. The table sits with
@@ -67,6 +67,8 @@ pub(crate) enum QueryRoute<Q, Y = Infallible> {
     Core(CoreQuery),
     /// This query of the core, which may need files that are not open.
     Reads(ReadingQuery),
+    /// This query of the core, over the connection counts of a board.
+    Counts(CountingQuery),
     /// The shell: the query has not moved yet.
     Shell(ShellQuery<Q>),
     /// This query an extension added.
@@ -232,6 +234,15 @@ impl<H, Q, X, Y> CommandRegistryBuilder<H, Q, X, Y> {
     ) -> Self {
         let routes = table.into_iter();
         self.with(routes.map(|(id, query)| (id, CommandRoute::Query(QueryRoute::Reads(query)))))
+    }
+
+    /// Register each id with the query of the core over connection counts.
+    pub(crate) fn counting_queries(
+        self,
+        table: impl IntoIterator<Item = (&'static str, CountingQuery)>,
+    ) -> Self {
+        let routes = table.into_iter();
+        self.with(routes.map(|(id, query)| (id, CommandRoute::Query(QueryRoute::Counts(query)))))
     }
 
     /// Register each id with the query the shell still answers.

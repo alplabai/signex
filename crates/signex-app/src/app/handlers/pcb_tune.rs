@@ -126,25 +126,9 @@ pub(crate) fn selected_tracks(app: &Signex, path: &Path, event: TuneMsg) -> Vec<
     picked.into_iter().map(|(_, track)| track).collect()
 }
 
-pub(crate) fn outcome(ran: Result<serde_json::Value, String>) -> (CommandOutcome, Task<Message>) {
-    match ran {
-        Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
-        Err(reason) => (CommandOutcome::disabled(reason), Task::none()),
-    }
-}
-
 pub(crate) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.trim()).filter(|t| !t.is_empty()),
         _ => None,
     }
-}
-
-/// The number of the net called `name` on the board at `path`.
-pub(crate) fn net_named(app: &Signex, path: &Path, name: &str) -> Result<u32, String> {
-    app.document_state
-        .pcb_board(path)
-        .and_then(|board| board.nets.iter().find(|n| n.name == name && n.number != 0))
-        .map(|n| n.number)
-        .ok_or_else(|| format!("the board has no net called `{name}`"))
 }

@@ -7,19 +7,70 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_i18n::{ids, t};
+use signex_i18n::{Translatable, ids, t};
 
 use super::{
-    MAX_READS, RailProblem, RailRead, RailRename, RailRenameMsg, RunningRename, holds_rail, nets,
-    rail_commands, read_rail,
+    MAX_READS, RailProblem, RailRead, RailRename, RailRenameMsg, holds_rail, nets, rail_commands,
+    read_rail,
 };
+use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::path_op_jobs::run_blocking;
 use crate::app::project_sheets::plan_project_sheets_for;
 use crate::app::sheet_write::{SheetWrite, disk_changed};
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex, UndoGroupKind};
 use crate::library::closed_sheets::FileStamp;
 
 const LABEL: &str = "Rename power rail";
+
+/// The read of the running rename `job`, once its project is of one state.
+struct RailReading {
+    job: u64,
+}
+
+impl SettledWork for RailReading {
+    fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
+        read_running_rail(app, self.job, hold)
+    }
+
+    fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {
+        if app.document_state.rail_rename.is_running(self.job) {
+            app.stop_rail(&RailProblem::Unsettled(why));
+        }
+        Task::none()
+    }
+
+    fn purpose(&self) -> Purpose {
+        Purpose::Change
+    }
+}
+
+/// Read the project of the running rename `job`, which is of one state.
+fn read_running_rail(app: &mut Signex, job: u64, hold: ReadHold) -> Task<Message> {
+    let docs = &app.document_state;
+    let running = docs.rail_rename.running.as_ref().filter(|r| r.job == job);
+    // It may have been dropped with its sheet's other edits while it waited.
+    let Some(rename) = running.map(|r| r.rename.clone()) else {
+        return Task::none();
+    };
+    let Some(project) = docs.document_project(&rename.sheet).map(|p| p.id) else {
+        app.stop_rail(&RailProblem::Stale);
+        return Task::none();
+    };
+    let plan = plan_project_sheets_for(docs, &rename.sheet);
+    let open: HashSet<PathBuf> = docs.engines.keys().cloned().collect();
+    app.document_state.rail_rename_reads(project);
+    Task::perform(
+        run_blocking(move || read_rail(&plan, &open, &rename.old)),
+        move |result| {
+            Message::from(RailRenameMsg::Read {
+                job,
+                hold,
+                result: result.map(Arc::new),
+            })
+        },
+    )
+}
 
 impl Signex {
     /// The rename typing `new` on symbol `port` of `sheet` asks for, when that
@@ -78,40 +129,22 @@ impl Signex {
         let Some(rename) = state.queue.pop_front() else {
             return Task::none();
         };
-        let owner = self.document_state.document_project(&rename.sheet);
-        let Some(project) = owner.map(|p| p.id) else {
+        let docs = &self.document_state;
+        let Some(project) = docs.document_project(&rename.sheet).map(|p| p.id) else {
             self.refuse_rail(&rename, &RailProblem::Stale);
             return Task::none();
         };
-        let plan = plan_project_sheets_for(&self.document_state, &rename.sheet);
-        let open: HashSet<PathBuf> = self.document_state.engines.keys().cloned().collect();
-        let old = rename.old.clone();
-        let epoch = self.document_state.documents_epoch;
-        let state = &mut self.document_state.rail_rename;
-        state.next_job += 1;
-        let job = state.next_job;
-        state.running = Some(RunningRename {
-            job,
-            rename,
-            epoch,
-            project,
-            read: None,
-        });
-        Task::perform(
-            run_blocking(move || read_rail(&plan, &open, &old)),
-            move |result| {
-                Message::from(RailRenameMsg::Read {
-                    job,
-                    result: result.map(Arc::new),
-                })
-            },
-        )
+        let read = docs.whole_read_of(&rename.sheet, ProjectReads::Sheets);
+        let job = self.document_state.run_rail_rename(rename, project);
+        self.start_settled(read, Box::new(RailReading { job }))
     }
 
     pub(crate) fn dispatch_rail_rename(&mut self, msg: RailRenameMsg) -> Task<Message> {
         match msg {
-            RailRenameMsg::Read { job, result } => self.rail_read_finished(job, result),
-            RailRenameMsg::DiskChecked { job, result } => self.rail_disk_checked(job, result),
+            RailRenameMsg::Read { job, hold, result } => self.rail_read_finished(job, hold, result),
+            RailRenameMsg::DiskChecked { job, hold, result } => {
+                self.rail_disk_checked(job, hold, result)
+            }
             RailRenameMsg::NetsCompared(compared) => {
                 nets::say_nets(self, &compared);
                 Task::none()
@@ -122,6 +155,7 @@ impl Signex {
     fn rail_read_finished(
         &mut self,
         job: u64,
+        hold: ReadHold,
         result: Result<Arc<RailRead>, String>,
     ) -> Task<Message> {
         if !self.document_state.rail_rename.is_running(job) {
@@ -134,9 +168,8 @@ impl Signex {
                 return Task::none();
             }
         };
-        if self.rail_read_is_stale() {
-            self.read_rail_again();
-            return Task::none();
+        if self.rail_read_is_stale(&hold) {
+            return self.read_rail_again(hold);
         }
         if let Some((path, _)) = read.unreadable.first() {
             self.stop_rail(&RailProblem::Unreadable(path.clone()));
@@ -153,13 +186,14 @@ impl Signex {
         }
         Task::perform(
             run_blocking(move || disk_changed(&to_check)),
-            move |result| Message::from(RailRenameMsg::DiskChecked { job, result }),
+            move |result| Message::from(RailRenameMsg::DiskChecked { job, hold, result }),
         )
     }
 
     fn rail_disk_checked(
         &mut self,
         job: u64,
+        hold: ReadHold,
         result: Result<Vec<PathBuf>, String>,
     ) -> Task<Message> {
         if !self.document_state.rail_rename.is_running(job) {
@@ -167,8 +201,8 @@ impl Signex {
         }
         match result {
             Err(why) => self.stop_rail(&RailProblem::ReadFailed(why)),
-            Ok(changed) if !changed.is_empty() || self.rail_read_is_stale() => {
-                self.read_rail_again();
+            Ok(changed) if !changed.is_empty() || self.rail_read_is_stale(&hold) => {
+                return self.read_rail_again(hold);
             }
             Ok(_) => {
                 let running = self.document_state.rail_rename.running.as_ref();
@@ -180,24 +214,28 @@ impl Signex {
         Task::none()
     }
 
-    /// A document was opened, saved, closed or moved since the read.
-    fn rail_read_is_stale(&self) -> bool {
-        let epoch = self.document_state.documents_epoch;
-        (self.document_state.rail_rename.running.as_ref()).is_some_and(|r| r.epoch != epoch)
+    /// A document was opened, saved, closed or moved since the read, or the
+    /// project is no longer of the state it was read in.
+    fn rail_read_is_stale(&self, hold: &ReadHold) -> bool {
+        let docs = &self.document_state;
+        let epoch = docs.documents_epoch;
+        !hold.holds(docs) || (docs.rail_rename.running.as_ref()).is_some_and(|r| r.epoch != epoch)
     }
 
-    /// Put the running rename back to be read again, a bounded number of times.
-    fn read_rail_again(&mut self) {
+    /// Read the project of the running rename again, a bounded number of times
+    /// and within the time that is left of its first wait.
+    fn read_rail_again(&mut self, hold: ReadHold) -> Task<Message> {
         let Some(running) = self.document_state.rail_rename.running.take() else {
-            return;
+            return Task::none();
         };
         let mut rename = running.rename;
         rename.attempts += 1;
         if rename.attempts >= MAX_READS {
             self.refuse_rail(&rename, &RailProblem::Stale);
-        } else {
-            self.document_state.rail_rename.queue.push_front(rename);
+            return Task::none();
         }
+        let job = self.document_state.run_rail_rename(rename, running.project);
+        self.start_again_settled(hold, Box::new(RailReading { job }))
     }
 
     fn stop_rail(&mut self, problem: &RailProblem) {
@@ -291,8 +329,7 @@ impl Signex {
     /// Say in Messages that nothing changed and why, quoting the typed name.
     /// Kept whole: most reasons follow a full sheet path (#3489).
     pub(super) fn refuse_rail(&self, rename: &RailRename, problem: &RailProblem) {
-        let (id, path) = problem.why();
-        let why = t!(self.ui_state.i18n, id, "path" => path).into_string();
+        let why = problem.why().render(&self.ui_state.i18n);
         crate::diagnostics::log_worded_warning(
             t!(self.ui_state.i18n, ids::PROPERTIES_RAIL_RENAME_REFUSED,
                 "old" => rename.old.as_str(),

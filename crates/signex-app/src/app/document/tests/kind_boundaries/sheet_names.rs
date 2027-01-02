@@ -239,11 +239,12 @@ fn a_list_of_edits_with_another_kinds_name_changes_nothing() {
     });
 }
 
-/// A project that already has such a sheet: opening it is not changed, and a
-/// save writes every edit to the file and leaves it saved. What follows a save
-/// is in `document_files/save_misnamed_sheet_tests.rs`.
+/// A project that already has such a sheet: it does not open (`listed_names`),
+/// and a save of one that is held writes every edit to the file and leaves it
+/// saved. What follows a save is in
+/// `document_files/save_misnamed_sheet_tests.rs`.
 #[test]
-fn a_sheet_that_already_has_another_kinds_name_opens_and_is_written() {
+fn a_sheet_that_already_has_another_kinds_name_is_not_opened_and_a_held_one_is_written() {
     for name in ["sub.snxsym", "SUB.SNXFPT"] {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch", name]);
@@ -252,8 +253,25 @@ fn a_sheet_that_already_has_another_kinds_name_opens_and_is_written() {
         let text = SnxSchematic::new(SchematicSheet::default())
             .write_string()
             .expect("encode");
-        std::fs::write(&path, text).expect("a sheet's text");
-        assert!(app.open_or_focus_sheet_path(path.clone()), "{name} opens");
+        std::fs::write(&path, &text).expect("a sheet's text");
+        let _ = app.open_or_focus_sheet_path(path.clone());
+        assert!(app.document_state.tabs.is_empty(), "{name}: not opened");
+        assert!(!app.document_state.engines.contains_key(&path), "{name}");
+        let on_disk = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(on_disk, text, "{name}: untouched");
+
+        let engine =
+            signex_engine::Engine::new_with_path(SchematicSheet::default(), Some(path.clone()))
+                .expect("engine");
+        app.document_state.engines.insert(path.clone(), engine);
+        app.record_disk_baseline(&path, crate::persist::ContentHash::of(text.as_bytes()));
+        app.document_state.tabs.push(TabInfo {
+            title: "sub".into(),
+            path: path.clone(),
+            project_id: None,
+            kind: TabKind::Schematic,
+        });
+        app.document_state.active_path = Some(path.clone());
 
         let junction = signex_types::schematic::Junction {
             uuid: Uuid::now_v7(),

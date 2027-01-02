@@ -10,6 +10,8 @@ notice-version-control-failed = Version Control Setup Failed
 notice-version-control-paused = Version Control Paused
 notice-link-failed = Could Not Open Link
 notice-annotate-refused = Annotate Refused
+# The run went through, but not over every sheet of the project.
+notice-annotate-incomplete = Annotate Left Out Sheets
 notice-delete-refused = Delete Refused
 notice-exclude-refused = Exclude Refused
 # A quit was held because a rename or delete is still running.
@@ -285,6 +287,16 @@ notice-run-refused = { $label } was not run: { $reason }
 notice-run-would-skip = { $label } was not run: it would skip { $sheets }, and renumbering around a sheet can repeat its designators. Nothing was changed; try again once the sheet is free.
 # $summary lists the skipped sheets.
 notice-run-skipped-read-only = { $label } skipped read-only sheets. { $summary }
+# The same when an extension holds one of them; $summary lists the sheets and why.
+notice-run-skipped-held = { $label } left sheets as they are. { $summary }
+# $sheets lists the sheets the run went on without, each with why, in English.
+notice-run-unread-sheets = { $label } did not read { $sheets }. The designators on a sheet it did not read are unknown, so new ones may repeat them.
+# The same for a reset of duplicate designators.
+notice-run-unread-duplicates = { $label } did not read { $sheets }. Duplicates on a sheet it did not read are not found and not reset.
+# $earlier is another notice of the same run, $unread one of the two sentences
+# above it (notice-run-unread-sheets, notice-run-unread-duplicates). After a
+# refusal $earlier is why, and $unread the notice over the skipped sheets.
+notice-run-unread-and-more = { $earlier } { $unread }
 # $path is a sheet in the project being renamed.
 notice-run-project-moving = { $label } was not run: { $path } is in a project whose folder is being renamed. Try again once the rename has finished.
 # $path is a sheet in the project being renamed.
@@ -424,6 +436,15 @@ notice-sync-pins-added = Sync Sheet Pins: updated pins for '{ $file }': added { 
 notice-sync-pins-removed = Sync Sheet Pins: updated pins for '{ $file }': removed { $removed }
 notice-sync-pins-updated = Sync Sheet Pins: updated pins for '{ $file }'
 notice-sync-pins-match = Sync Sheet Pins: pins for '{ $file }' already match its labels
+# What a DXF import left out (#1667). $count is how many entities of the file
+# $file (a path) are of a kind the import does not read.
+notice-import-graphics-skipped = Import graphics: { $count } entit(ies) in { $file } are not lines, circles, arcs or polylines and were skipped.
+# What a placed design block or snippet leaves out (#1667). $count is how many
+# sheet symbols the file $file (a path) has.
+notice-design-block-skipped = Place design block: { $count } sheet symbol(s) in { $file } are not placed; a design block carries parts, wires, labels, text and drawings.
+# A sheet $file (a path) of the project was not read for the reason $why when
+# the parts of a block or a snippet were numbered (#4445).
+notice-design-block-uncounted = Designators on paste: { $file } could not be read ({ $why }), so its designators and net names are not counted.
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.

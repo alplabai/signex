@@ -12,8 +12,8 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
-    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
@@ -496,6 +496,10 @@ impl RecoveryCopies for ProjectKind {
 
     fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
         false
+    }
+
+    fn never_saved(&self, _docs: &DocumentState, _path: &Path) -> Option<NeverSaved> {
+        None
     }
 
     fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {

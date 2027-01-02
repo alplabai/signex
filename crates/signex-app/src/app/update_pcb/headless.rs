@@ -162,6 +162,13 @@ fn finish_update_pcb_list(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message
         return Task::none();
     };
     let target = app.update_pcb_run_target();
+    // When its project was read again meanwhile, the command starts as a new
+    // run, which it could not while this one is there.
+    let run = app.agent.update_pcb_run.take();
+    if let Some(goes_on) = app.read_again_if_changed(waiting.ticket) {
+        return goes_on;
+    }
+    app.agent.update_pcb_run = run;
     let mut follow = Task::none();
     let answered = app.finish_waiting_command(waiting, &target, |app| {
         let (outcome, task) = app.answer_update_pcb_list(dry_run);

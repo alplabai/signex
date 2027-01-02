@@ -312,9 +312,11 @@ by Caner on 2026-11-27). Four modes:
   no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
-  still open, admission, its `if_revision`); Allow for this session also
-  lets the client process's next requests of the same class (edit, or
-  write) run unasked until its last connection closes; Deny refuses it
+  still open, admission, its `if_revision`, and no branch switch since the
+  request when it names a point, a pin or an item by its id, or carries another
+  choice from an earlier answer, #4445); Allow for this session also lets the
+  client process's next requests of the same class (edit, or write)
+  run unasked until its last connection closes; Deny refuses it
   ("The person denied ..."). A request nobody answers is refused after 60 s
   ("No answer from the person within 60 s"), and one whose connection closes
   is refused then; when a process's last connection closes, its session
@@ -386,7 +388,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `board_status` (#2460), each answered once its reads land
   ([CLI.md](CLI.md), "Board against schematic" and "Board status"),
   `query_rail_budget` (#2943), answered once its parts are read
-  ([CLI.md](CLI.md), "Rail budgets"), the BOM's `bom_lines` (#1988;
+  ([CLI.md](CLI.md), "Rail budgets"; why a file was not read is one of the
+  [words that `signex-cli` uses](CLI.md#unread-reasons)), the BOM's
+  `bom_lines` (#1988;
   [CLI.md](CLI.md), "BOM lines"), `query_power_tree` (#1313), answered
   once its run lands ([CLI.md](CLI.md), "Power tree"), the project's image
   assets `list_image_assets` (#1116), answered once its scan lands
@@ -482,8 +486,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `tune_net_length` and `tune_diff_pair` (#2389; one undo step on the named
   board, for the net `net` names or the tracks `ids` names, answered with
   the tuned nets and their lengths as JSON), the pair
-  width `set_diff_pair_width` (#2585; one undo step, answered with the pair,
-  its nets, the tracks changed and the gap), the length-matching commands
+  width `set_diff_pair_width` (#2585; one undo step, for the pair of the net
+  `net` names or the tracks `ids` names and those coupled to them, answered
+  with the pair, its nets, the tracks changed and the gap), the
+  length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
   `remove_length_group` (#2797; one undo step each,
   [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), the mechanical layer
@@ -515,7 +521,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   answered with the plan as JSON), and the board's `swap_pins`, `swap_gates`,
   `save_board_reuse_block` and `place_board_reuse_block` (#2410; a swap is
   one undo step across the board and its sheet, a save writes the block's
-  file in the project's `reuse-blocks` folder, and a place may wait for the
+  file in the project's `reuse-blocks` folder and is answered when it is
+  written or is not, and a place may wait for the
   project's blocks to be read like an edit waiting for its reads; a swap or
   a place names its component by `ids`, its uuid, or by `designator`,
   exactly one), and the same swaps on a sheet, `swap_schematic_pins` and

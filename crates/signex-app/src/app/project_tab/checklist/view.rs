@@ -25,6 +25,7 @@ use super::words::{
 };
 use super::{ChecklistMsg, ChecklistTabState, message};
 use crate::app::Message;
+use crate::app::core::checks::checklist_runs::{ChecklistRun, ChecklistRuns};
 use crate::app::state::queries::project_reads::LinkChoice;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::kit::{surface, tab_faces};
@@ -41,6 +42,9 @@ pub(super) struct Ctx<'s> {
     pub(super) project_id: ProjectId,
     pub(super) data: &'s ProjectData,
     pub(super) state: Option<&'s ChecklistTabState>,
+    /// A run of the linked checks is under way.
+    pub(super) running: bool,
+    last_run: Option<&'s ChecklistRun>,
     pub(super) report: Option<&'s CheckReport>,
     /// Who Mine is: the user's name, empty until it is known.
     pub(super) me: &'s str,
@@ -90,6 +94,7 @@ impl<'s> Ctx<'s> {
 
 /// What [`view`] shows beside the project and the tab's state.
 pub(super) struct Seen<'s> {
+    pub(super) runs: &'s ChecklistRuns,
     pub(super) me: &'s str,
     pub(super) choices: &'s [LinkChoice],
     pub(super) i18n: &'s I18n,
@@ -107,7 +112,9 @@ pub(super) fn view<'a>(
         project_id: project.id,
         data: &project.data,
         state,
-        report: state.and_then(ChecklistTabState::report),
+        running: seen.runs.is_running(project.id),
+        last_run: seen.runs.last(project.id),
+        report: seen.runs.report(project.id),
         me: seen.me,
         choices: seen.choices,
         i18n: seen.i18n,
@@ -180,8 +187,7 @@ fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist, width: f32) -> Element<'a
 
 /// Why the last run did not finish, when it did not.
 fn run_failed(ctx: &Ctx) -> Option<Localized> {
-    let run = ctx.state?.last_run.as_deref()?;
-    let reason = run.report.as_ref().err()?;
+    let reason = ctx.last_run?.report.as_ref().err()?;
     Some(t!(ctx.i18n, ids::CHECKLIST_RUN_FAILED, "reason" => reason.as_str()))
 }
 

@@ -232,6 +232,7 @@ fn hold_read_diagram(app: &mut Signex, path: &Path, file: DiagramFile) {
     if editors.contains_key(path) {
         return;
     }
+    let is_read_only = file.read.is_read_only();
     editors.insert(path.to_path_buf(), BlockDiagramEditor::opened(file.read));
     // Seen now, tab or not: a copy opened later yields to it.
     app.document_state.note_block_diagram_seen(path);
@@ -240,6 +241,10 @@ fn hold_read_diagram(app: &mut Signex, path: &Path, file: DiagramFile) {
         .document_saves
         .set_baseline_from_read(path.to_path_buf(), file.hash);
     app.reconcile_document_ids();
+    // A diagram that takes no edit is not offered its copy, which stays.
+    if !is_read_only {
+        app.document_state.owe_recovery_check(path);
+    }
 }
 
 fn block_diagram_read(
@@ -283,6 +288,7 @@ fn block_diagram_saved(
     let docs = &mut app.document_state;
     docs.block_diagrams.saving.remove(&path);
     docs.document_saves.finish(&path);
+    let mut cleanup = Task::none();
     match result {
         Ok(()) => {
             if let Some(editor) = docs.block_diagrams.editors.get_mut(&path) {
@@ -291,6 +297,7 @@ fn block_diagram_saved(
             docs.document_saves.set_baseline(path.clone(), hash);
             docs.document_saves.clear_failure(&path);
             docs.sync_block_diagram_dirty_flag(&path);
+            cleanup = app.drop_copy_of_saved(&path);
             let line = t!(
                 app.ui_state.i18n,
                 ids::BLOCK_DIAGRAM_LOG_SAVED,
@@ -307,7 +314,7 @@ fn block_diagram_saved(
         Err(failure) => app.say_save_failed(&path, failure),
     }
     app.refresh_panel_ctx();
-    Task::none()
+    cleanup
 }
 
 fn say_save_failed(app: &mut Signex, path: &Path, failure: FileFailure) {

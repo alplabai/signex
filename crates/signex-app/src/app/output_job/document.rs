@@ -19,7 +19,7 @@ use super::draft_save::DraftSave;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
 use crate::app::output_job::file::{RecordWrite, read_output_job_hashed};
-use crate::app::{Message, Signex, TabInfo, TabKind};
+use crate::app::{Message, ProjectId, Signex, TabInfo, TabKind};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
 /// The calls that wait on the writes of one job. Which write follows which
@@ -199,9 +199,14 @@ impl Signex {
         project_jobs_listed(self, folder, stem, purpose, result)
     }
 
-    /// A new, empty job at `path`, unsaved, in its tab: Save writes it.
-    pub(crate) fn new_output_job_draft(&mut self, path: PathBuf) -> Task<Message> {
-        new_output_job_draft(self, path)
+    /// A new, empty job of `project` at `path`, unsaved, in its tab: Save
+    /// writes it.
+    pub(crate) fn new_output_job_draft(
+        &mut self,
+        path: PathBuf,
+        project: Option<ProjectId>,
+    ) -> Task<Message> {
+        new_output_job_draft(self, path, project)
     }
 
     /// Ctrl+S or Save All on `job`: write its draft. A draft that cannot be
@@ -461,7 +466,8 @@ fn output_job_loaded(
             (app.output_jobs_mut().auto).remember(&path, &job, found_at);
             // A draft held meanwhile keeps its own baseline.
             if !app.document_state.output_jobs.contains_key(&path) {
-                app.document_state.install_read_output_job(path, job, hash);
+                (app.document_state).install_read_output_job(path.clone(), job, hash);
+                app.document_state.owe_recovery_check(&path);
             }
         }
         Err(why) => {
@@ -496,11 +502,22 @@ fn project_jobs_listed(
     }
     let drafts: Vec<PathBuf> = app.document_state.output_jobs.keys().cloned().collect();
     let path = free_job_path(folder, stem, &jobs, &drafts);
-    app.new_output_job_draft(path)
+    let stem = std::ffi::OsStr::new(stem);
+    let mut projects = app.document_state.projects.iter();
+    let project = projects
+        .find(|project| project.dir() == folder && project.path.file_stem() == Some(stem))
+        .map(|project| project.id);
+    app.new_output_job_draft(path, project)
 }
 
-fn new_output_job_draft(app: &mut Signex, path: PathBuf) -> Task<Message> {
+fn new_output_job_draft(
+    app: &mut Signex,
+    path: PathBuf,
+    project: Option<ProjectId>,
+) -> Task<Message> {
     app.document_state.start_output_job_draft(&path);
+    // One never saved before a crash had this name.
+    (app.document_state).owe_new_document_check(&path, project);
     app.open_output_job_tab(path)
 }
 
@@ -544,6 +561,7 @@ fn output_job_written(
         .save_calls
         .remove(&path)
         .unwrap_or_default();
+    let mut cleanup = Task::none();
     if let Err(why) = &result {
         crate::diagnostics::log_warning(format!(
             "Export Job {} was not saved: {why}",
@@ -569,13 +587,14 @@ fn output_job_written(
         if unchanged && !app.has_output_job_tab(&path) {
             app.document_state.output_jobs.remove(&path);
         }
+        cleanup = app.drop_copy_of_saved(&path);
     }
     // A draft dropped above was written whole: its queued calls are
     // answered by this write.
     let is_held = app.document_state.output_jobs.contains_key(&path);
     let next = ended.next(result.is_ok(), is_held);
     let follows = next.is_some();
-    let mut tasks = vec![app.answer_job_write(&path, calls.waiting, &result)];
+    let mut tasks = vec![cleanup, app.answer_job_write(&path, calls.waiting, &result)];
     if let Some(next) = next {
         let save = DraftSave::waited(next, calls.queued);
         tasks.push(app.write_job_draft_for(&path, save));

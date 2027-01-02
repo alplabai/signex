@@ -594,7 +594,10 @@ Right-click one placed part in a variant ▸ In variant ▸ Alternate… (mockup
 row 208) opens the Alternate part picker over the editor; Edit value for
 this variant… (mockup row 209) opens a popover where the menu opened. Both
 are greyed in Base, without one part selected and on a repeated sheet
-before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
+before a compile. Behind a branch switch Apply, OK and Reset are refused as
+the commands are: the card stays open with the reason and what was picked or
+typed. Fitted, Not fitted, `Shift+N` and the channel rows say why in Messages.
+Code: `crates/signex-app/src/app/variant_part_edit/`.
 
 - **Picker.** The Base part on top (MPN, manufacturer, value, footprint,
   pins, and "Fitted in <variant>" or "Not fitted in <variant>": the
@@ -770,11 +773,17 @@ active) answers `project`, `from`, `to` (names as defined; `Base`),
 designator order, with `designator`, `from` and `to` (`fitted`,
 `parameters` by name: `Value`, `Footprint`, fields) and `changes`
 (`{"kind": "fit"}` or `{"kind": "parameter", "parameter": <name>}`).
+`start_page` and `root_declared` say which sheet the project was read from
+and whether it is the declared root; without one it is the first page.
 `variant_bom document=<…> name=<variant>?` (none is the active variant,
 `Base` is Base) answers `project`, `variant`, `parts` (the fitted count)
-and `lines` (`designators`, `quantity`, `name`, `value`, `footprint`), the
-lines Open in BOM Studio opens on. A project with no variant besides Base,
-an unknown name or no open sheet is refused with the reason.
+and `lines` (`designators`, `quantity`, `name`, `value`, `footprint`), with
+`start_page` and `root_declared` as above. In a project that declares its
+root sheet these are the lines Open in BOM Studio opens on. A project with no
+variant besides Base, an unknown name or no open sheet is refused with the
+reason. Both queries are also refused over a sheet of the project that was
+not read
+([Queries that need every sheet](CLI.md#every-sheet)).
 
 The Variant Manager's part edits and Duplicate are commands too (#3038).
 A part is named by `designator` as the Variant Manager lists it (`CH2_R5`
@@ -802,6 +811,60 @@ variant… make the same edits through the same section commands; see
 is `project_set_default_variant`. A part the read does not list, a `scope`
 of `channels` on a part that is not on a repeated sheet, Base and an
 unknown variant are refused with the reason.
+
+The commands read a sheet that is not open through the bound project folder,
+as the queries do ([Queries that need every sheet](CLI.md#every-sheet)): an
+edit waits while the folder is being bound or moved, a branch switch over it
+runs or an open document is read again, at most 30 seconds, and then runs in
+one step. When every sheet is open, and for a copy of Base, nothing is read.
+In a project whose folder is not bound, a part on an open sheet is still set;
+a part that is on no open sheet, `scope` `channels` and a copy of another
+variant are refused, and the refusal names the sheet and says that the folder
+is not bound. A sheet larger than 64 MiB counts as not read, and so do one
+whose symbol bodies did not load and one outside the project folder; the
+refusal gives the reason, for a large one its size and the limit.
+The reason is one of the words in [Why a file was not
+read](CLI.md#unread-reasons), in brackets after the file. What the system or
+the reader itself said about the file is not in the refusal. It is a warning
+in Messages and in the log.
+
+A part that is not found while a sheet was not read is refused with the name
+of each such sheet and why, because it may be on one of them. "The project has
+no part" is said only when every sheet was read.
+
+A part on an open sheet can also be refused while a closed sheet is still to
+be read: when the folder is still being bound after 30 seconds, when it is no
+longer there or was replaced, and when the read itself fails. Open the other
+sheets, and nothing has to be read.
+
+All four commands are refused behind a branch switch: while an open sheet was
+not read again after it, and while the project was kept open as it was before.
+Close the sheet or reload it from disk, or close the project and open it
+again.
+
+The window refuses the same edits for the same reasons: the fit, a value, its
+reset, Duplicate and every channel in the Variant Manager, which says why
+under the variant list, and the edits on the canvas (above). It does not wait
+as a command does: while a switch runs or a document is read again it says to
+try again in a moment. `Shift+N` on a board is also refused while an open
+board of the project was not read again after the switch.
+
+The fit, a value, its reset and every channel name their part by the link of
+the row shown. An ordinary change of the sheets therefore refuses none of
+them, and the parts are read again after the edit. After a branch switch that
+changed files, one click is refused when nothing has read the parts since; it
+starts that read. Without any parts list they are refused too.
+
+A refused value is kept, its cell stays selected, and a line under the
+refusal names it. It is stored once the sheets as they are have been read.
+Esc drops it and writes nothing; while its box has the cursor, the first Esc
+only leaves the box. A value is stored only on the part it was typed for:
+when the parts read since show another part or none under its designator, it
+is refused and kept.
+
+The Variant Manager still reads the sheets itself. The other edits of the
+project settings are not refused behind a switch. A project kept open as it
+was before the switch is not saved until it is closed and opened again.
 
 A project sheet the parts read cannot take (#4221: damaged, missing, saved
 by a newer version, or placed from outside its folder) leaves its parts,

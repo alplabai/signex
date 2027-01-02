@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
-use signex_types::designator::seed_counters;
 
-use crate::app::project_sheets::ProjectSheetSet;
-use crate::app::state::PasteCounters;
+use crate::app::command::queries::ReadHold;
+use crate::app::project_sheets::{ProjectSheetPlan, ProjectSheetSet};
+use crate::app::state::{PasteCounters, numbers_in};
 use crate::app::{EditMsg, Message, PasteIntent, PasteRequest, Signex};
 
 /// What the numbering read found.
@@ -27,22 +27,19 @@ pub struct PasteSeed {
     pub unread_sheets: Vec<PathBuf>,
     /// The read itself did not finish; `counters` says nothing.
     pub failed: bool,
+    /// The state of the project it was read in (#4445).
+    pub hold: Option<ReadHold>,
 }
 
 impl PasteSeed {
     /// What `set`, the project's sheets as read, holds for a paste.
     pub(crate) fn of(set: &ProjectSheetSet) -> Self {
-        let references = || {
-            set.sheets
-                .values()
-                .flat_map(|sheet| sheet.symbols.iter())
-                .filter(|s| !s.is_power && !s.reference.starts_with('#'))
-                .map(|s| s.reference.as_str())
-        };
+        let (counters, used) = numbers_in(set);
         Self {
             failed: false,
-            counters: seed_counters(references()),
-            used: references().map(|r| r.trim().to_owned()).collect(),
+            hold: None,
+            counters,
+            used,
             net_names: set
                 .sheets
                 .values()
@@ -80,11 +77,11 @@ impl PasteSeed {
 }
 
 impl Signex {
-    /// The task that reads the numbers `request` will hand out from, or
-    /// `None` when its numbering needs none (Keep and Reset) or there is no
-    /// sheet. Paste Array reads them only when its dialog opens on Next free;
-    /// a later choice of Next free asks for them with `ArraySeed`.
-    pub(crate) fn paste_seed_task(&self, request: &PasteRequest) -> Option<Task<Message>> {
+    /// Whether `request` waits for the numbers it will hand out from: not
+    /// when its numbering needs none (Keep and Reset) or there is no sheet.
+    /// Paste Array reads them only when its dialog opens on Next free; a later
+    /// choice of Next free asks for them with `ArraySeed`.
+    pub(crate) fn paste_reads_numbers(&self, request: &PasteRequest) -> bool {
         // The Smart Paste dialog offers Next free whatever the preference.
         let needs = request.intent == PasteIntent::ArraySeed
             || (request.intent == PasteIntent::SmartPaste
@@ -94,33 +91,7 @@ impl Signex {
                 .settings
                 .paste_designators
                 .reads_project();
-        if !needs {
-            return None;
-        }
-        let target = request.path.clone()?;
-        let plan =
-            crate::app::project_sheets::plan_project_sheets_for(&self.document_state, &target);
-        let request = request.clone();
-        Some(Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || PasteSeed::of(&plan.assemble()))
-                    .await
-                    .unwrap_or_else(|error| PasteSeed {
-                        failed: true,
-                        counters: HashMap::new(),
-                        used: HashSet::new(),
-                        net_names: HashSet::new(),
-                        unreadable: vec![(target, format!("the numbering task failed: {error}"))],
-                        unread_sheets: Vec::new(),
-                    })
-            },
-            move |seed| {
-                Message::Edit(EditMsg::PasteCountersSeeded {
-                    request: request.clone(),
-                    seed: Arc::new(seed),
-                })
-            },
-        ))
+        needs && request.path.is_some()
     }
 
     /// Keep the numbers for the commits that follow, and name any sheet that
@@ -145,13 +116,40 @@ impl Signex {
         if seed.failed {
             return;
         }
-        self.interaction_state.paste_counters = Some(PasteCounters {
+        self.interaction_state.paste_counters = Some(Box::new(PasteCounters {
             target,
             counters: seed.counters.clone(),
             used: seed.used.clone(),
             net_names: seed.net_names.clone(),
-        });
+            hold: seed.hold.clone(),
+        }));
     }
+}
+
+/// Read the numbers for `request` off the UI thread from `plan`, the project
+/// of `target` in the state `hold` stands for.
+pub(super) fn seed_from(
+    plan: ProjectSheetPlan,
+    hold: ReadHold,
+    request: PasteRequest,
+    target: PathBuf,
+) -> Task<Message> {
+    let read = async move {
+        crate::io_ports::worker::run_job(move || PasteSeed::of(&plan.assemble()))
+            .await
+            .unwrap_or_else(|error| PasteSeed {
+                failed: true,
+                unreadable: vec![(target, format!("the numbering task failed: {error}"))],
+                ..PasteSeed::default()
+            })
+    };
+    Task::perform(read, move |seed| {
+        let hold = Some(hold);
+        Message::Edit(EditMsg::PasteCountersSeeded {
+            request,
+            seed: Arc::new(PasteSeed { hold, ..seed }),
+        })
+    })
 }
 
 #[cfg(test)]

@@ -6,22 +6,31 @@
 use iced::Task;
 use serde_json::{Map, Value};
 
-use super::{CommandArgs, CommandOutcome, OperandError};
+use super::{CommandArgs, CommandOutcome, OperandError, RequestOutcome};
 use crate::app::agent::Origin;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
+/// Why a logged row's operands did not run again.
+pub(crate) enum ReplayRefusal {
+    /// The recorded texts no longer parse, so nothing was asked for.
+    Operands(OperandError),
+    /// The request path refused the command.
+    Request(RequestOutcome),
+}
+
 impl Signex {
-    /// Replay a logged row's operands as the person's command, logged as a
-    /// new row with `operands`. `Err` when the recorded texts no longer
-    /// parse: nothing ran. The caller has already passed Replay's gate, which
-    /// refuses a read-only query row (DECISIONS 2026-11-23).
+    /// Replay a logged row's operands as the person's command, by the
+    /// window's request path ([`Signex::run_window_replay`]), logged as a
+    /// new row with `operands`. On `Err` nothing ran. The caller has already
+    /// passed Replay's gate, which refuses a read-only query row (DECISIONS
+    /// 2026-11-23).
     pub(crate) fn replay_operands(
         &mut self,
         command: &AppCommandId,
         operands: Map<String, Value>,
         texts: &[String],
-    ) -> Result<Task<Message>, OperandError> {
+    ) -> Result<Task<Message>, ReplayRefusal> {
         replay_operands(self, command, operands, texts)
     }
 
@@ -41,13 +50,16 @@ fn replay_operands(
     command: &AppCommandId,
     operands: Map<String, Value>,
     texts: &[String],
-) -> Result<Task<Message>, OperandError> {
+) -> Result<Task<Message>, ReplayRefusal> {
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let args = app.parse_operands(command, &refs)?;
-    let (_, task) = app.logged_command(command, operands, None, |app| {
-        app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
-    });
-    Ok(task)
+    let args = (app.parse_operands(command, &refs)).map_err(ReplayRefusal::Operands)?;
+    app.run_window_replay(command, &args, |app| {
+        let (_, task) = app.logged_command(command, operands, None, |app| {
+            app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
+        });
+        task
+    })
+    .map_err(ReplayRefusal::Request)
 }
 
 fn run_headless_operands(

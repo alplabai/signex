@@ -12,7 +12,7 @@ use signex_widgets::{button, text};
 use super::super::graphite_annotate as ga;
 use super::controls::{order_dropdown, order_help, pill, section_heading};
 use super::{SP, TS};
-use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::handlers::erc::dialog_project;
 use crate::styles::PillTone;
 
 /// Width of a key in the Fixed options list.
@@ -122,7 +122,7 @@ fn annotate_sheets_block(app: &Signex) -> Element<'_, Message> {
     // Under the sheet prefix scheme (#3458) each sheet's prefix is typed
     // in the Start column's place.
     let session = &app.ui_state.annotate_session;
-    let by_prefix = project_of_sheet_in_view(app)
+    let by_prefix = dialog_project(app)
         .is_some_and(|p| p.data.annotate_numbering() == NumberingScheme::SheetPrefix);
     let start_column = if by_prefix {
         ga::StartColumn::Prefixes {

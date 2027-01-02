@@ -8,16 +8,14 @@ use crate::app::command::RunShown;
 mod child_sheet_create;
 #[cfg(test)]
 mod child_sheet_create_tests;
-mod child_sheet_path;
 #[cfg(test)]
 mod commit_order_tests;
 #[cfg(test)]
 mod cursor_after_gesture_tests;
 #[cfg(test)]
 mod cursor_moved_tests;
-pub(crate) use child_sheet_path::{
-    escapes_through_symlink, link_from, reference_from, relative_within, resolve_new_sheet_path,
-};
+mod symlink_escape;
+pub(crate) use symlink_escape::escapes_through_symlink;
 mod break_wire_tool;
 mod clicked;
 pub(in crate::app::handlers) use clicked::WirePoint;

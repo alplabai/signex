@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::{DocumentPatch, UndoGroupId};
 
-use super::DocumentState;
+use super::{DocumentState, ProjectId};
 pub(crate) use crate::app::core::call_steps::CallSteps;
+pub(crate) use crate::app::core::edit_sheets::{EditNeeds, EditSheets};
 use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
 
@@ -33,6 +34,17 @@ pub struct AgentEdits {
     /// Set by a check that needed the project's closed sheets, not read yet:
     /// the command is run again once they are (`run_operands`).
     pub(crate) project_wanted: std::cell::Cell<bool>,
+    /// Set by a plan that needs this project, or its sheets, closed ones too
+    /// ([`DocumentState::edit_sheets`]): they are read and the command is run
+    /// again.
+    pub(crate) sheets_wanted: std::cell::Cell<Option<(ProjectId, EditNeeds)>>,
+    /// Set by a check that would have joined sheets of two states of the
+    /// project (#4445): `run_operands` waits or says why it is refused.
+    pub(crate) is_unsettled: std::cell::Cell<bool>,
+    /// What was read for it (nothing for `EditNeeds::OneState`), set while the
+    /// command runs again. Boxed: the app is made on the stack
+    /// (`tests/window_boot_stack.rs`).
+    pub(crate) sheets: Option<Box<EditSheets>>,
     /// The reuse listing a command that names a snippet or template by name
     /// runs on, set while it runs again once the listing landed (#3756).
     pub(crate) reuse_listing: Option<std::sync::Arc<signex_types::reuse::ReuseListing>>,
@@ -102,6 +114,24 @@ impl DocumentState {
     /// call, and forget that it did.
     pub(crate) fn take_project_wanted(&self) -> bool {
         self.agent_edits.project_wanted.take()
+    }
+
+    /// The project a plan asked for since the last call, with what it needs,
+    /// forget that it did.
+    pub(crate) fn take_sheets_wanted(&self) -> Option<(ProjectId, EditNeeds)> {
+        self.agent_edits.sheets_wanted.take()
+    }
+
+    /// Give the plan of an edit the sheets read for it; `None` takes them
+    /// away once it ran.
+    pub(crate) fn give_edit_sheets(&mut self, sheets: Option<EditSheets>) {
+        self.agent_edits.sheets = sheets.map(Box::new);
+    }
+
+    /// Whether a check found the project in two states since the last call,
+    /// and forget that it did.
+    pub(crate) fn take_unsettled(&self) -> bool {
+        self.agent_edits.is_unsettled.take()
     }
 
     /// Keep `steps`, the edits of the call that landed as `group` (#4132).

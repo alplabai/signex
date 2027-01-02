@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_types::format_version::FormatVersion;
-use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
+use signex_types::output_job::{
+    OUTPUT_JOB_EXTENSION, OutputJob, SNXOUT_VERSION, encode_output_job_draft, parse_output_job,
+};
 
+use super::file_reader::text_of;
 use super::{
-    AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    TrackedStates, WaitingSave,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NeverSaved, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SavedMarks, SettleFor,
+    SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
@@ -20,6 +23,7 @@ use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct OutputJobKind;
 
@@ -56,7 +60,7 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn noun(&self) -> &'static str {
-        "output job"
+        "Export Job"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -268,9 +272,8 @@ impl OpenDocumentKind for OutputJobKind {
         Task::none()
     }
 
-    /// None today: a crash loses the unsaved draft.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
-        None
+        Some(&OutputJobKind)
     }
 
     fn rekey_refusal(
@@ -311,4 +314,101 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
+}
+
+/// #4512. A restore takes the draft's place and nothing else: no run starts,
+/// and the automation goes on with the job as its file holds it.
+impl RecoveryCopies for OutputJobKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.output_jobs.keys().cloned().collect()
+    }
+
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.output_jobs.keys())
+            .filter(|path| self.holds_edits(app, path))
+            .cloned()
+            .collect()
+    }
+
+    /// A new job is unsaved from the start; an untouched one holds nothing
+    /// to recover.
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        let docs = &app.document_state;
+        docs.output_jobs.contains_key(path)
+            && docs.is_document_dirty(path)
+            && self.never_saved(docs, path) != Some(NeverSaved::TakesCopy)
+    }
+
+    /// A draft that cannot be saved yet, its folder half typed, has a copy
+    /// too.
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        let draft = app.document_state.output_jobs.get(path)?;
+        let bytes = encode_output_job_draft(draft)
+            .map(String::into_bytes)
+            .map_err(|error| error.to_string());
+        app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_output_job(text_of(bytes)?)
+            .map(|job| RestoredDocument::OutputJob(Box::new(job)))
+            .map_err(ReadRefusal::malformed)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::OutputJob(_)) && docs.output_jobs.contains_key(path)
+    }
+
+    /// Its dirty mark stays until the save lands.
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    /// A draft no read or save has given a baseline. A new job is empty until
+    /// somebody edits it.
+    fn never_saved(&self, docs: &DocumentState, path: &Path) -> Option<NeverSaved> {
+        let draft = docs.output_jobs.get(path)?;
+        if docs.document_saves.baseline(path).is_some() {
+            return None;
+        }
+        Some(if *draft == OutputJob::default() {
+            NeverSaved::TakesCopy
+        } else {
+            NeverSaved::HasEdits
+        })
+    }
+
+    /// A job has no document id.
+    fn keep_live_id(&self, _docs: &DocumentState, _path: &Path, _copy: &mut RestoredDocument) {}
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::OutputJob(job) => {
+                app.document_state.take_output_job_copy(path, *job);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
 }

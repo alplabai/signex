@@ -65,6 +65,9 @@ pub struct PlacementSession {
     /// Designators on paste preference says: a reuse block's Keep unless
     /// taken (#3512). `None`, as every other session has: the paste rule.
     pub designators: Option<crate::paste_prefs::PasteDesignators>,
+    /// Whether the project's numbers are being read again for this copy, as
+    /// the project changed since it was armed (#4445).
+    pub reads_numbers: bool,
 }
 
 impl PlacementSession {
@@ -79,6 +82,7 @@ impl PlacementSession {
             kind,
             ghost,
             designators: None,
+            reads_numbers: false,
         }
     }
 
@@ -101,6 +105,8 @@ pub struct PasteCounters {
     pub used: std::collections::HashSet<String>,
     /// Every net name the project's sheets write, for Smart Paste (#2744).
     pub net_names: std::collections::HashSet<String>,
+    /// The state of the project they were read in (#4445).
+    pub hold: Option<crate::app::command::queries::ReadHold>,
 }
 
 /// What "Repeat last item" arms again: the text-bearing tool that placed

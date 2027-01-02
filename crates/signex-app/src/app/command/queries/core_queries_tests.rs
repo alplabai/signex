@@ -99,7 +99,7 @@ fn only_some_queries_read_the_missing_heads() {
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let sheet = &*doc("a.snxsch");
     let wire = &*format!("id={}", uid(WIRE_A));
-    let reading: [(&str, &[&str]); 14] = [
+    let reading: [(&str, &[&str]); 15] = [
         ("measure_board", &[sheet, "start=0,0", "end=1,1"]),
         ("describe", &["command=undo"]),
         ("list_documents", &["kind=pcb"]),
@@ -114,19 +114,22 @@ fn only_some_queries_read_the_missing_heads() {
         ("layout_plan_status", &[sheet]),
         ("query_timing_diagrams", &[sheet]),
         ("document_info", &[sheet]),
+        ("query_provenance", &[sheet]),
     ];
     for (id, operands) in reading {
         assert!(jobs_started(&mut app, id, operands) > 0, "{id}");
     }
-    let quiet: [(&str, &[&str]); 10] = [
+    let quiet: [(&str, &[&str]); 12] = [
         ("rules_list", &[sheet]),
         ("rules_get", &[sheet, "id=none"]),
         ("rules_effective", &[sheet, "net=GND"]),
         ("rules_explain", &[sheet, "violation=0"]),
         ("rules_conflicts", &[sheet]),
         ("rules_matrix_get", &[sheet]),
+        ("rules_preset_diff", &[sheet, "preset=tier:hdi"]),
         ("get_schematic_layout_rules", &[sheet]),
         ("list_modules", &[sheet]),
+        ("project_checklist", &[sheet]),
         ("project_checklist_link_choices", &[sheet]),
         ("query_block_diagram", &[sheet]),
     ];

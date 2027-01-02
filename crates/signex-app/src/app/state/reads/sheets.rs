@@ -1,4 +1,4 @@
-//! What one query knows of a project's sheets: which open ones it may take,
+//! What one query knows of a project's sheets and board: which open sheets it may take,
 //! and what the reads of the others landed as. An open sheet always counts as
 //! it is held; a landed one only while its file is not open.
 
@@ -6,19 +6,54 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::{StartPage, Wanted};
+use signex_i18n_ids::Translatable;
 use signex_net::assemble::assemble_sheets;
-use signex_types::path_key::CaseFold;
-use signex_types::project::ProjectLibSymbols;
+use signex_output::bom::board_left_out;
+use signex_types::format::FormatError;
+use signex_types::format_version::FormatVersionError;
+use signex_types::pcb::SymbolLink;
 use signex_types::schematic::SchematicSheet;
 
-use super::Wanted;
-use crate::app::core::project::paths::{path_key_with, project_pages, project_root_sheet_path};
+use crate::app::core::project::paths::project_pages;
+use crate::app::core::sheet_reads::{BoardUnread, ReadLanding, SheetReads, UnreadBodies};
+use crate::app::core::unread_reason::UnreadReason;
 use crate::app::project_bodies::body_table_path;
+use crate::app::state::queries::project_reads::board_path;
 use crate::app::state::{DocumentState, LoadedProject};
-use crate::app::unread_sheets::UnreadReason;
 
 /// The sheets of an answer by path key.
 pub(super) type TakenSheets = HashMap<String, TakenSheet>;
+
+impl From<UnreadReason> for BoardUnread {
+    fn from(reason: UnreadReason) -> Self {
+        Self {
+            reason,
+            told: reason.in_words(),
+        }
+    }
+}
+
+/// What a person is told.
+impl From<BoardUnread> for String {
+    fn from(unread: BoardUnread) -> Self {
+        unread.told
+    }
+}
+
+impl BoardUnread {
+    /// A board whose text did not parse, with the parser's text.
+    pub(crate) fn not_parsed(error: &FormatError) -> Self {
+        let reason = match error {
+            FormatError::Version(FormatVersionError::Newer { .. }) => UnreadReason::NewerFormat,
+            _ => UnreadReason::NotABoard,
+        };
+        Self {
+            reason,
+            told: error.to_string(),
+        }
+    }
+}
 
 /// One sheet of an answer.
 pub(super) enum TakenSheet {
@@ -26,30 +61,7 @@ pub(super) enum TakenSheet {
     Whole(Arc<SchematicSheet>),
     /// Read, but its symbol bodies were nowhere: unread for the answer, while
     /// the sheets it places still count.
-    WithoutBodies(Arc<SchematicSheet>),
-    Unread(UnreadReason),
-}
-
-/// What one query probed and read so far. Keys are `path_key_with(path,
-/// fold)`, as in the walk, so one file under two spellings is read once.
-#[derive(Debug)]
-pub(crate) struct SheetReads {
-    fold: CaseFold,
-    landed: HashMap<String, Landed>,
-    /// The symbol bodies of a project file; `None` when it gave none.
-    bodies: HashMap<String, Option<Arc<ProjectLibSymbols>>>,
-    /// The open sheets asked about, and whether the caller may take each.
-    probed: HashMap<String, bool>,
-}
-
-/// What the read of one sheet landed as.
-#[derive(Debug, Clone)]
-enum Landed {
-    Sheet(Arc<SchematicSheet>),
-    /// Parsed; its symbol bodies are in the project file named here.
-    WaitsForBodies(Arc<SchematicSheet>, PathBuf),
-    /// Parsed; its symbol bodies are nowhere.
-    WithoutBodies(Arc<SchematicSheet>),
+    WithoutBodies(Arc<SchematicSheet>, UnreadBodies),
     Unread(UnreadReason),
 }
 
@@ -76,7 +88,7 @@ struct Walked {
 /// The sheet the walk of `project` starts from: its declared root, else its
 /// first page.
 pub(super) fn first_sheet(project: &LoadedProject) -> Option<PathBuf> {
-    project_root_sheet_path(project).or_else(|| project_pages(Some(project)).into_iter().next())
+    StartPage::of(project).map(|start| start.path)
 }
 
 /// The open sheets `project` owns, reached by a walk or not.
@@ -89,56 +101,55 @@ pub(super) fn owned_open_sheets(docs: &DocumentState, project: &LoadedProject) -
 }
 
 impl SheetReads {
-    /// Nothing probed or read yet, under the project's key rules `fold`.
-    pub(crate) fn new(fold: CaseFold) -> Self {
-        Self {
-            fold,
-            landed: HashMap::new(),
-            bodies: HashMap::new(),
-            probed: HashMap::new(),
-        }
-    }
-
-    /// Whether nothing was probed or read yet.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.landed.is_empty() && self.bodies.is_empty() && self.probed.is_empty()
-    }
-
-    pub(crate) fn fold(&self) -> CaseFold {
-        self.fold
-    }
-
-    pub(super) fn key(&self, path: &Path) -> String {
-        path_key_with(path, self.fold)
-    }
-
     /// The open sheets of `project` that were not asked about yet.
     pub(crate) fn unprobed(&self, docs: &DocumentState, project: &LoadedProject) -> Vec<PathBuf> {
         let owned = owned_open_sheets(docs, project);
         let mut unprobed = self.walk(docs, project).unprobed;
         unprobed.extend(owned);
-        unprobed.retain(|path| !self.probed.contains_key(&self.key(path)));
+        unprobed.retain(|path| self.may_take(path).is_none());
         unprobed.sort();
         unprobed.dedup();
         unprobed
     }
 
-    /// Whether the caller may take each of these open sheets.
-    pub(crate) fn note_probed(&mut self, probed: impl IntoIterator<Item = (PathBuf, bool)>) {
-        for (path, may_take) in probed {
-            self.probed.insert(self.key(&path), may_take);
-        }
-    }
-
     /// What is still to be read before every sheet of `project` is known,
     /// sorted by path.
-    pub(super) fn wanted(&self, docs: &DocumentState, project: &LoadedProject) -> Vec<Wanted> {
+    pub(crate) fn wanted(&self, docs: &DocumentState, project: &LoadedProject) -> Vec<Wanted> {
         let mut wanted = self.walk(docs, project).wanted;
         wanted.sort_by(|a, b| a.path().cmp(b.path()));
         // Several sheets may name one project file.
         let mut seen = HashSet::new();
         wanted.retain(|wanted| seen.insert(self.key(wanted.path())));
         wanted
+    }
+
+    /// The board file of `project`, while it is not open and not read yet.
+    pub(super) fn wanted_board(
+        &self,
+        docs: &DocumentState,
+        project: &LoadedProject,
+    ) -> Option<Wanted> {
+        let path = board_path(project)?;
+        let is_known = docs.pcb_board(&path).is_some() || self.board(&path).is_some();
+        (!is_known).then_some(Wanted::Board(path))
+    }
+
+    /// The parts the board of `project` leaves out of the BOM, from the open
+    /// board or the one read, or why it was not read; `None` when the project
+    /// has no board.
+    pub(super) fn left_out_by_board(
+        &self,
+        docs: &DocumentState,
+        project: &LoadedProject,
+    ) -> Option<(PathBuf, Result<Vec<SymbolLink>, BoardUnread>)> {
+        let path = board_path(project)?;
+        let left_out = match (docs.pcb_board(&path), self.board(&path)) {
+            (Some(board), _) => Ok(board_left_out(board)),
+            (None, Some(Ok(board))) => Ok(board_left_out(board)),
+            (None, Some(Err(why))) => Err(why.clone()),
+            (None, None) => Err(UnreadReason::ReadFailed.into()),
+        };
+        Some((path, left_out))
     }
 
     /// The read of the sheet at `path` landed. One that waits for its symbol
@@ -150,31 +161,28 @@ impl SheetReads {
         path: &Path,
         read: Result<SchematicSheet, UnreadReason>,
     ) {
-        let landed = match read {
-            Err(reason) => Landed::Unread(reason),
+        let landing = match read {
+            Err(reason) => ReadLanding::Unread(reason),
             Ok(sheet) => land(project, path, sheet),
         };
-        self.landed.insert(self.key(path), landed);
-        self.give_bodies();
+        self.note_landing(path, landing);
     }
 
-    /// The read of the project file at `path` landed: the bodies it holds,
-    /// or `None` when it gives none.
-    pub(crate) fn land_bodies(&mut self, path: &Path, bodies: Option<Arc<ProjectLibSymbols>>) {
-        self.bodies.insert(self.key(path), bodies);
-        self.give_bodies();
-    }
-
-    /// Settle every sheet whose project file was read.
-    fn give_bodies(&mut self) {
-        for landed in self.landed.values_mut() {
-            let Landed::WaitsForBodies(sheet, named) = &*landed else {
-                continue;
-            };
-            if let Some(bodies) = self.bodies.get(&path_key_with(named, self.fold)) {
-                *landed = with_bodies(sheet, bodies.as_deref());
+    /// None of `files` is read, because the project folder is not bound:
+    /// `why` names the first and says so.
+    pub(crate) fn land_not_bound(&mut self, files: &[Wanted], why: Translatable) {
+        for file in files {
+            match file {
+                Wanted::Sheet(path) => {
+                    self.note_landing(path, ReadLanding::Unread(UnreadReason::ReadFailed));
+                }
+                Wanted::Bodies(path) => self.land_bodies(path, Err(UnreadReason::ReadFailed)),
+                Wanted::Board(path) => {
+                    self.land_board(path, Err(UnreadReason::FolderNotBound.into()));
+                }
             }
         }
+        self.note_not_bound(why);
     }
 
     /// The sheets for an answer: the open ones as they are held now, the
@@ -186,17 +194,22 @@ impl SheetReads {
         let mut taken = TakenSheets::new();
         for path in paths {
             let key = self.key(&path);
-            let sheet = match (open.get(&key), self.landed.get(&key)) {
-                (Some(_), _) if self.probed.get(&key) != Some(&true) => {
-                    TakenSheet::Unread(UnreadReason::Refused)
+            let sheet = match (open.get(&key), self.landing(&path)) {
+                (Some(sheet), _) => match self.may_take(&path) {
+                    Some(true) => TakenSheet::Whole(Arc::new((*sheet).clone())),
+                    Some(false) => TakenSheet::Unread(UnreadReason::RefusedOutside),
+                    // Not looked at, so nothing says where it is.
+                    None => TakenSheet::Unread(UnreadReason::Refused),
+                },
+                (None, Some(ReadLanding::Sheet(sheet))) => TakenSheet::Whole(Arc::clone(sheet)),
+                (None, Some(ReadLanding::WithoutBodies(sheet, file))) => {
+                    TakenSheet::WithoutBodies(Arc::clone(sheet), file.clone())
                 }
-                (Some(sheet), _) => TakenSheet::Whole(Arc::new((*sheet).clone())),
-                (None, Some(Landed::Sheet(sheet))) => TakenSheet::Whole(Arc::clone(sheet)),
-                (None, Some(Landed::WithoutBodies(sheet))) => {
-                    TakenSheet::WithoutBodies(Arc::clone(sheet))
+                (None, Some(ReadLanding::Unread(reason))) => TakenSheet::Unread(*reason),
+                // Not read yet, which is not proof that it is not there.
+                (None, Some(ReadLanding::WaitsForBodies(..)) | None) => {
+                    TakenSheet::Unread(UnreadReason::ReadFailed)
                 }
-                (None, Some(Landed::Unread(reason))) => TakenSheet::Unread(*reason),
-                (None, Some(Landed::WaitsForBodies(..)) | None) => continue,
             };
             taken.insert(key, sheet);
         }
@@ -210,18 +223,19 @@ impl SheetReads {
     }
 
     fn find<'a>(&'a self, open: &HashMap<String, &'a SchematicSheet>, path: &Path) -> Found<'a> {
-        let key = self.key(path);
-        if let Some(&sheet) = open.get(&key) {
-            return match self.probed.get(&key) {
+        if let Some(&sheet) = open.get(&self.key(path)) {
+            return match self.may_take(path) {
                 Some(true) => Found::Sheet(sheet),
                 Some(false) => Found::Unread,
                 None => Found::Unprobed,
             };
         }
-        match self.landed.get(&key) {
-            Some(Landed::Sheet(sheet) | Landed::WithoutBodies(sheet)) => Found::Sheet(sheet),
-            Some(Landed::WaitsForBodies(sheet, named)) => Found::WaitsForBodies(sheet, named),
-            Some(Landed::Unread(_)) => Found::Unread,
+        match self.landing(path) {
+            Some(ReadLanding::Sheet(sheet) | ReadLanding::WithoutBodies(sheet, _)) => {
+                Found::Sheet(sheet)
+            }
+            Some(ReadLanding::WaitsForBodies(sheet, named)) => Found::WaitsForBodies(sheet, named),
+            Some(ReadLanding::Unread(_)) => Found::Unread,
             None => Found::Unknown,
         }
     }
@@ -257,7 +271,7 @@ impl SheetReads {
             load,
             &project_pages(Some(project)),
             &first,
-            self.fold,
+            self.fold(),
             |_| {},
         );
         walked
@@ -272,27 +286,40 @@ pub(super) fn references_of(sheet: &SchematicSheet) -> SchematicSheet {
     }
 }
 
-/// The parsed `sheet` read from `path`, with its symbol bodies if the open
-/// `project` holds them.
-fn land(project: &LoadedProject, path: &Path, mut sheet: SchematicSheet) -> Landed {
+/// Where the symbol bodies of a sheet are once it was parsed.
+pub(crate) enum BodiesAt {
+    /// In the sheet: it held them, or the open project gave them.
+    Sheet,
+    /// In the project file the sheet names, still to be read.
+    File(PathBuf),
+    Nowhere,
+}
+
+/// Give the `sheet` parsed from `path` its symbol bodies if the open
+/// `project` holds them, and say where they are. The one rule of every query
+/// that reads a sheet which is not open.
+pub(crate) fn bodies_at(
+    project: &LoadedProject,
+    path: &Path,
+    sheet: &mut SchematicSheet,
+) -> BodiesAt {
     let data = &project.data;
-    let is_whole = !sheet.unknown.bodies_pending
-        || (data.gives_bodies() && data.lib_symbols.hydrate(&mut sheet));
+    let is_whole =
+        !sheet.unknown.bodies_pending || (data.gives_bodies() && data.lib_symbols.hydrate(sheet));
     if is_whole {
-        return Landed::Sheet(Arc::new(sheet));
+        return BodiesAt::Sheet;
     }
     let pointer = sheet.unknown.body_table.as_deref();
     match pointer.and_then(|pointer| body_table_path(path, pointer)) {
-        Some(named) => Landed::WaitsForBodies(Arc::new(sheet), named),
-        None => Landed::WithoutBodies(Arc::new(sheet)),
+        Some(named) => BodiesAt::File(named),
+        None => BodiesAt::Nowhere,
     }
 }
 
-fn with_bodies(sheet: &Arc<SchematicSheet>, bodies: Option<&ProjectLibSymbols>) -> Landed {
-    let mut whole = SchematicSheet::clone(sheet);
-    if bodies.is_some_and(|bodies| bodies.hydrate(&mut whole)) {
-        Landed::Sheet(Arc::new(whole))
-    } else {
-        Landed::WithoutBodies(Arc::clone(sheet))
+fn land(project: &LoadedProject, path: &Path, mut sheet: SchematicSheet) -> ReadLanding {
+    match bodies_at(project, path, &mut sheet) {
+        BodiesAt::Sheet => ReadLanding::Sheet(Arc::new(sheet)),
+        BodiesAt::File(named) => ReadLanding::WaitsForBodies(Arc::new(sheet), named),
+        BodiesAt::Nowhere => ReadLanding::WithoutBodies(Arc::new(sheet), None),
     }
 }

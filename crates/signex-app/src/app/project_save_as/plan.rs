@@ -38,6 +38,8 @@ pub(crate) struct CopyPlan {
     /// The open project's folder: only ever read.
     pub source_dir: PathBuf,
     pub listed: Vec<Listed>,
+    /// Which of the `listed` files the project lists as its board.
+    pub board: Option<PathBuf>,
     pub name: String,
     pub location: PathBuf,
     /// The new `.snxprj`, encoded in this build's format.
@@ -186,6 +188,7 @@ pub(crate) fn plan_copy(
     Ok(CopyPlan {
         source_dir: source_dir.to_path_buf(),
         listed: listed(data)?,
+        board: data.pcb_file.as_deref().and_then(inside),
         name: name.to_string(),
         location: location.to_path_buf(),
         project_bytes: copy_bytes(data, name, &folder)?,

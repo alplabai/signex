@@ -22,7 +22,7 @@ use crate::app::command::{
 use crate::app::command_palette::CommandAction;
 use crate::app::core::ports::admission::{Action, Admission};
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS, COUNTING_QUERIES};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{CommandPaletteMsg, ContextAction, ContextMenuMsg, Message, Signex, Tool, UiMsg};
 use crate::command::catalog::{CatalogTextExt as _, metadata_for_str};
@@ -338,8 +338,9 @@ fn every_core_command_and_query_is_allowed_to_the_desktop_person_and_agent() {
     let commands = CORE_COMMANDS.iter().map(|(id, _)| *id);
     let queries = (CORE_QUERIES.iter().chain(CORE_REPORTS)).map(|(id, _)| *id);
     let reading = READING_QUERIES.iter().map(|(id, _)| *id);
+    let counting = COUNTING_QUERIES.iter().map(|(id, _)| *id);
     let subjects = [app.window_subject(), app.agent_subject()];
-    for name in commands.chain(queries).chain(reading) {
+    for name in commands.chain(queries).chain(reading).chain(counting) {
         let row = metadata_for_str(name);
         assert!(row.is_some(), "{name} has no catalog row");
         for subject in &subjects {

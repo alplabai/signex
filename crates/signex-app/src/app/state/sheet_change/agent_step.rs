@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::{Command, DocumentPatch, EngineError, StepOrigin};
 use signex_i18n_ids::MessageId;
+use signex_types::schematic::SelectedItem;
 
 use super::edit_commands::{CommandsRun, OneCommand};
 use super::step::{LandedStep, StepLanding, StepRefused};
@@ -17,6 +18,7 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::event::CoreEvent;
 use crate::app::core::mutation_outcome::MutationOutcome;
 use crate::app::state::DocumentState;
+use crate::app::state::commands::properties::placed_answer;
 
 /// How a command on a named sheet starts.
 #[derive(Debug)]
@@ -56,19 +58,21 @@ impl DocumentState {
     /// edit target, as one undo step of its own when `transport` makes one.
     /// The end of that step comes with the run, for its own events. No
     /// commands is a step that changed nothing, which still takes a group id.
-    /// `failure` is as in [`OneCommand::Alone`].
+    /// `failure` is as in [`OneCommand::Alone`]. A step that leaves the sheet
+    /// without the object it `keeps` is taken back: its command has no answer.
     pub(crate) fn run_call_commands(
         &mut self,
         call: &CallContext,
         transport: StepOrigin,
         commands: Vec<Command>,
         failure: MessageId,
+        keeps: Option<SelectedItem>,
     ) -> (CommandsRun, Option<StepEnd>) {
         // The step sets the target itself: under one it would owe its repaint
         // to an edit list, and there is none.
         let target = self.agent_edits.target.take();
         let ran = match self.open_agent_step(&call.target, transport) {
-            StepStart::Open(step) => self.run_in_step(step, commands, failure),
+            StepStart::Open(step) => self.run_in_step(step, commands, failure, keeps),
             StepStart::Plain => {
                 self.agent_edits.target = target;
                 let one = OneCommand::Alone(failure);
@@ -88,8 +92,16 @@ impl DocumentState {
         step: OpenStep,
         commands: Vec<Command>,
         failure: MessageId,
+        keeps: Option<SelectedItem>,
     ) -> (CommandsRun, Option<StepEnd>) {
         let mut run = self.run_edit_commands(&step.path, commands, OneCommand::Alone(failure));
+        let gone = keeps
+            .filter(|_| run.outcome != MutationOutcome::Failed)
+            .zip(self.engines.get(&step.path))
+            .and_then(|(item, engine)| placed_answer(engine.document(), item).err());
+        if let Some(reason) = gone {
+            run = refused_run(reason, run.events);
+        }
         let end = self.close_agent_step(step, run.outcome != MutationOutcome::Failed);
         if let StepEnd::Refused(refused) = &end {
             run = refused_run(refused.reason.clone(), run.events);

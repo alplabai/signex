@@ -9,14 +9,15 @@ use signex_engine::ProjectSectionCommand;
 use signex_i18n::{I18n, ids};
 use signex_output::VariantMatrix;
 use signex_types::pcb::SymbolLink;
-use signex_types::project::{
-    BASE_VARIANT, PlacedPart, ProjectData, SheetFit, VariantSettings, is_base_variant,
-};
+use signex_types::project::{BASE_VARIANT, PlacedPart, ProjectData, SheetFit, is_base_variant};
 
 use super::super::{ProjectTabState, VariantRenameDraft};
+use super::UnreadEdit;
+use super::edit_gate::{read_after_part_edit, refused_to_edit_parts, refused_to_store};
 use super::manager::{OverrideDraft, VariantCell, VariantManagerMsg};
-use super::unread::{UnreadEdit, refused_for_unread};
+use super::unread::{refused_behind_switch, refused_for_unread};
 use crate::app::state::ProjectId;
+use crate::app::state::variant_parts::{fit_repeats_sheets, sheet_fits_in};
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -69,25 +70,33 @@ impl Signex {
         repeats_sheet_fit(self, project_id, cell, part, picked)
     }
 
+    /// `text` typed for `parameter` of the selected cell. The draft keeps the
+    /// part it was begun for; typing in another parameter stores the first.
+    fn type_variant_override(&mut self, project_id: ProjectId, parameter: String, text: String) {
+        type_variant_override(self, project_id, parameter, text)
+    }
+
     /// Typing moved on to another parameter or another cell: what was typed
-    /// is stored, as Enter stores it.
-    fn store_variant_draft(&mut self, project_id: ProjectId) {
+    /// is stored, as Enter stores it. False when that is refused
+    /// (`edit_gate`): the box keeps what was typed.
+    fn store_variant_draft(&mut self, project_id: ProjectId) -> bool {
         store_variant_draft(self, project_id)
     }
 
     /// Enter in a parameter value: store what was typed; an empty value is
-    /// the Base value again.
-    fn submit_variant_override(&mut self, project_id: ProjectId, cell: VariantCell) {
+    /// the Base value again. False as [`Self::store_variant_draft`].
+    fn submit_variant_override(&mut self, project_id: ProjectId, cell: VariantCell) -> bool {
         submit_variant_override(self, project_id, cell)
     }
 
+    /// False when refused (`edit_gate`).
     fn set_variant_override(
         &mut self,
         project_id: ProjectId,
         cell: VariantCell,
         parameter: String,
         value: Option<String>,
-    ) {
+    ) -> bool {
         set_variant_override(self, project_id, cell, parameter, value)
     }
 
@@ -108,31 +117,44 @@ fn dispatch_variant_manager(
 ) -> iced::Task<Message> {
     match msg {
         VariantManagerMsg::CellSelected(cell) => {
-            app.store_variant_draft(project_id);
-            if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+            let is_edit = app.variant_draft(project_id).is_some();
+            if app.store_variant_draft(project_id)
+                && let Some(tab) = app.document_view.project_tabs.get_mut(&project_id)
+            {
                 tab.variant_manager.cell = Some(cell);
                 tab.variant_manager.draft = None;
+            }
+            if is_edit {
+                return read_after_part_edit(app, project_id);
             }
         }
         VariantManagerMsg::FitPicked { cell, fitted } => {
             app.pick_variant_fit(project_id, cell, fitted);
+            return read_after_part_edit(app, project_id);
         }
         VariantManagerMsg::OverrideEdited { parameter, text } => {
-            let moved_on = app
+            // Typing in another parameter stores the first: a part edit.
+            let is_edit = app
                 .variant_draft(project_id)
                 .is_some_and(|draft| draft.parameter != parameter);
-            if moved_on {
-                app.store_variant_draft(project_id);
-            }
-            if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
-                tab.variant_manager.draft = Some(OverrideDraft { parameter, text });
+            app.type_variant_override(project_id, parameter, text);
+            if is_edit {
+                return read_after_part_edit(app, project_id);
             }
         }
         VariantManagerMsg::OverrideSubmitted { cell } => {
             app.submit_variant_override(project_id, cell);
+            return read_after_part_edit(app, project_id);
+        }
+        VariantManagerMsg::OverrideCancelled => {
+            if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+                tab.variant_manager.draft = None;
+                tab.variant_edit_refused = None;
+            }
         }
         VariantManagerMsg::OverrideReset { cell, parameter } => {
             app.set_variant_override(project_id, cell, parameter, None);
+            return read_after_part_edit(app, project_id);
         }
         VariantManagerMsg::DuplicateRequested { from } => {
             // Refused for an unread sheet: read again, so a sheet repaired
@@ -155,6 +177,7 @@ fn dispatch_variant_manager(
             if app.pick_channel_part_fit(project_id, variant, &part, fitted) {
                 return app.read_variant_parts(project_id, true);
             }
+            return read_after_part_edit(app, project_id);
         }
         VariantManagerMsg::SettingsOpened => app.open_variant_settings(project_id),
         VariantManagerMsg::SettingsClosed => app.close_variant_settings(project_id),
@@ -195,6 +218,7 @@ fn apply_variant_manager_edit(
     tab.variant_problem = outcome.as_ref().err().cloned();
     if matches!(outcome, Ok(true)) {
         tab.variant_unread_refused = None;
+        tab.variant_edit_refused = None;
     }
     matches!(outcome, Ok(true))
 }
@@ -227,6 +251,9 @@ fn pick_variant_fit(
     let Some(variant) = cell.variant.clone() else {
         return;
     };
+    if refused_to_edit_parts(app, project_id) {
+        return;
+    }
     let part = app.variant_part_link(project_id, &cell.designator);
     if let Some(picked) = fitted
         && app.repeats_sheet_fit(project_id, &cell, part.as_ref(), picked)
@@ -265,29 +292,51 @@ fn repeats_sheet_fit(
     )
 }
 
-fn store_variant_draft(app: &mut Signex, project_id: ProjectId) {
+fn type_variant_override(app: &mut Signex, project_id: ProjectId, parameter: String, text: String) {
+    let begun = (app.variant_draft(project_id)).map(|draft| draft.parameter == parameter);
+    if begun == Some(false) && !app.store_variant_draft(project_id) {
+        return;
+    }
+    let (part, was_refused) = match app.variant_draft(project_id) {
+        Some(draft) => (draft.part.clone(), draft.was_refused),
+        None => (selected_part_link(app, project_id), false),
+    };
+    if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+        tab.variant_manager.draft = Some(OverrideDraft {
+            parameter,
+            text,
+            part,
+            was_refused,
+        });
+    }
+}
+
+/// The placed part of the selected cell, as the parts read shown lists it.
+fn selected_part_link(app: &Signex, project_id: ProjectId) -> Option<SymbolLink> {
+    let tab = app.document_view.project_tabs.get(&project_id)?;
+    let cell = tab.variant_manager.cell.as_ref()?;
+    app.variant_part_link(project_id, &cell.designator)
+}
+
+fn store_variant_draft(app: &mut Signex, project_id: ProjectId) -> bool {
     let cell = app
         .document_view
         .project_tabs
         .get(&project_id)
         .filter(|tab| tab.variant_manager.draft.is_some())
         .and_then(|tab| tab.variant_manager.cell.clone());
-    if let Some(cell) = cell {
-        app.submit_variant_override(project_id, cell);
-    }
+    cell.is_none_or(|cell| app.submit_variant_override(project_id, cell))
 }
 
-fn submit_variant_override(app: &mut Signex, project_id: ProjectId, cell: VariantCell) {
-    let Some(draft) = app
-        .document_view
-        .project_tabs
-        .get_mut(&project_id)
-        .and_then(|tab| tab.variant_manager.draft.take())
-    else {
-        return;
+fn submit_variant_override(app: &mut Signex, project_id: ProjectId, cell: VariantCell) -> bool {
+    let Some(draft) = app.variant_draft(project_id).cloned() else {
+        return true;
     };
+    if cell.variant.is_some() && refused_to_store(app, project_id, &cell, &draft) {
+        return false;
+    }
     let value = Some(draft.text).filter(|text| !text.trim().is_empty());
-    app.set_variant_override(project_id, cell, draft.parameter, value);
+    app.set_variant_override(project_id, cell, draft.parameter, value)
 }
 
 fn set_variant_override(
@@ -296,10 +345,17 @@ fn set_variant_override(
     cell: VariantCell,
     parameter: String,
     value: Option<String>,
-) {
+) -> bool {
     let Some(variant) = cell.variant else {
-        return;
+        // A Base cell takes no value: what was typed is dropped.
+        if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+            tab.variant_manager.draft = None;
+        }
+        return true;
     };
+    if refused_to_edit_parts(app, project_id) {
+        return false;
+    }
     let command = ProjectSectionCommand::SetVariantPartParameter {
         variant,
         part: app.variant_part_link(project_id, &cell.designator),
@@ -311,9 +367,13 @@ fn set_variant_override(
     if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
         tab.variant_manager.draft = None;
     }
+    true
 }
 
 fn duplicate_variant(app: &mut Signex, project_id: ProjectId, from: Option<String>) -> bool {
+    if refused_behind_switch(app, project_id) {
+        return false;
+    }
     // A copy of Base takes no sheet fit, so an unread sheet leaves it whole.
     let copies_sheet_fits = from.as_deref().is_some_and(|from| !is_base_variant(from));
     if copies_sheet_fits && refused_for_unread(app, project_id, UnreadEdit::Duplicate) {
@@ -364,57 +424,9 @@ fn sheet_fits_of(
     Some(sheet_fits_in(matrix, from.as_deref()))
 }
 
-/// The fit `from`'s sheets give each part of `matrix` (a parts read, no
-/// settings over it) where it differs from Base: what Duplicate copies.
-pub(super) fn sheet_fits_in(matrix: &VariantMatrix, from: Option<&str>) -> Vec<SheetFit> {
-    let Some(column) = matrix.column(from) else {
-        return Vec::new();
-    };
-    matrix
-        .rows
-        .iter()
-        .filter(|row| {
-            row.fitted
-                .get(column)
-                .is_some_and(|&f| f != row.base_fitted())
-        })
-        .map(|row| SheetFit {
-            designator: row.designator.clone(),
-            part: row.link.clone(),
-            fitted: !row.base_fitted(),
-        })
-        .collect()
-}
-
-/// Whether picking `picked` for `placed` in `variant` repeats what is there:
-/// the settings give the part no fit of its own and its sheets (`matrix`, a
-/// parts read) fit it as `picked` already. Such a pick records nothing.
-pub(super) fn fit_repeats_sheets(
-    settings: &VariantSettings,
-    matrix: &VariantMatrix,
-    variant: Option<&str>,
-    placed: PlacedPart<'_>,
-    picked: bool,
-) -> bool {
-    if settings
-        .part(variant, placed)
-        .is_some_and(|own| own.fitted.is_some())
-    {
-        return false;
-    }
-    let sheets = matrix.column(variant).and_then(|column| {
-        let row = matrix
-            .rows
-            .iter()
-            .find(|row| row.designator == placed.designator)?;
-        row.fitted.get(column).copied()
-    });
-    sheets == Some(picked)
-}
-
 /// The first free "<from> copy", then "<from> copy 2", ... in the language
 /// of `i18n`; `None` when no candidate is a name the project may take.
-pub(super) fn copy_name(data: &ProjectData, from: &str, i18n: &I18n) -> Option<String> {
+pub(crate) fn copy_name(data: &ProjectData, from: &str, i18n: &I18n) -> Option<String> {
     let from = if is_base_variant(from) {
         i18n.message_plain(ids::PROJECT_VARIANTS_BASE, &[])
     } else {

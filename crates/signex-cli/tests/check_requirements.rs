@@ -79,3 +79,30 @@ fn check_requirements_answers_with_a_report_and_compares_with_its_baseline() {
         "a check writes nothing"
     );
 }
+
+/// The answer has the word for a board that does not parse; the text of the
+/// parser is on this machine only, in the log.
+#[test]
+fn the_parsers_text_about_the_board_is_in_the_log_and_not_in_the_answer() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    write_board_and_requirements(&fx.dir, &fx.project);
+    let damaged = "not a board";
+    std::fs::write(fx.dir.join("board.snxpcb"), damaged).expect("damage the board");
+
+    let out = run_cli(
+        &["run", fx.project.to_str().unwrap()],
+        jsonl(&[json!({"id": "check_requirements", "args": {"document": "demo.snxprj"}})]),
+    );
+
+    let line = &out.lines[0];
+    assert_eq!(line["status"], "answered", "{}", out.stdout);
+    let evidence = &line["data"]["findings"][0]["evidence"];
+    assert_eq!(evidence["reason"], "not_a_board", "{}", out.stdout);
+    let parser = signex_types::format::SnxPcb::parse(damaged).expect_err("no board");
+    // One line of it: JSON escapes the line breaks.
+    let parser = parser.to_string();
+    let parser = parser.lines().next().expect("a line");
+    assert!(!out.stdout.contains(parser), "{}", out.stdout);
+    assert!(out.stderr.contains(parser), "{}", out.stderr);
+}

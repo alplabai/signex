@@ -18,6 +18,7 @@ use super::ChecklistMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex, TabKind};
 use crate::keymap::AppCommandId;
 
@@ -256,11 +257,14 @@ fn run_checks_lands_its_report_in_the_tab_off_the_ui_thread() {
     let (mut app, id, _dir) = app();
     start(&mut app, id, ChecklistTemplate::PrototypeBuild);
     let task = send(&mut app, id, ChecklistMsg::RunPressed);
-    assert!(tab(&app, id).running, "the run is under way");
+    assert!(
+        app.document_state.checklist_runs.is_running(id),
+        "the run is under way"
+    );
     settle(&mut app, task);
-    let state = tab(&app, id);
-    assert!(!state.running);
-    let report = state.report().expect("a finished run");
+    let runs = &app.document_state.checklist_runs;
+    assert!(!runs.is_running(id));
+    let report = runs.report(id).expect("a finished run");
     // The project lists no board, so its DRC check cannot pass.
     assert!(
         report
@@ -357,8 +361,8 @@ fn the_commands_edit_through_the_same_path_and_refuse_with_the_reason() {
         CommandOutcome::Ran
     ));
     assert!(
-        tab(&app, id).last_run.is_some(),
-        "the run landed in the tab"
+        app.document_state.checklist_runs.last(id).is_some(),
+        "the run landed"
     );
 
     // Each edit was one step: five undos reach the project without one.
@@ -406,7 +410,7 @@ fn an_edit_is_stamped_with_the_day_of_the_host_clock() {
 /// The tab's refusal line, in en-US.
 fn tab_problem(app: &Signex, id: ProjectId) -> Option<String> {
     let problem = tab(app, id).problem.as_ref()?;
-    Some(super::words::problem_refusal(problem).render_en_us())
+    Some(problem_refusal(problem).render_en_us())
 }
 
 /// #3076: while an extension holds the project file, neither the tab nor

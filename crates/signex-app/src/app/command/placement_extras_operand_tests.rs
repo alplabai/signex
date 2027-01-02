@@ -17,6 +17,7 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn run(app: &mut Signex, command: &str, operands: &[String]) -> CommandOutcome {
     let command = AppCommandId::new(command).expect("a catalog id");
@@ -146,6 +147,24 @@ fn place_design_block_off_the_grid_is_refused_and_places_nothing() {
     assert!(doc(&app).wires.is_empty());
 }
 
+/// The call names a design block's file itself and only looks at it, so it is
+/// read under any name.
+#[test]
+fn place_design_block_takes_a_file_with_another_extension() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let block = dir.path().join("block.txt");
+    std::fs::rename(write_block(dir.path()), &block).expect("rename");
+    let mut app = app_in(dir.path(), empty_sheet());
+
+    let answer = answered(run(
+        &mut app,
+        "place_design_block",
+        &[format!("path={}", block.display()), "at=50.8,50.8".into()],
+    ));
+
+    assert_eq!(answer, json!({"placed": 3, "skipped_sheet_symbols": 0}));
+}
+
 #[test]
 fn place_design_block_of_a_missing_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -185,6 +204,63 @@ fn import_graphics_places_the_drawings_and_counts_what_it_skipped() {
     };
     assert!((end.x - start.x - 10.16).abs() < 1e-9, "the length is kept");
     undo(&mut app);
+    assert!(doc(&app).drawings.is_empty());
+}
+
+/// The line that counts what an import left out is in Messages once, and the
+/// centre of the drawings is the point of the view's grid nearest to it
+/// (2.54 mm here, where the sheet's own is 1.27 mm).
+#[test]
+fn import_graphics_says_what_it_skipped_and_centres_on_the_view_grid() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dxf = dir.path().join("short.dxf");
+    std::fs::write(
+        &dxf,
+        "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n2.54\n21\n0\n\
+         0\nTEXT\n10\n0\n20\n0\n1\nhi\n0\nENDSEC\n0\nEOF\n",
+    )
+    .expect("dxf written");
+    let mut app = app_in(dir.path(), empty_sheet());
+    let operands = [format!("path={}", dxf.display()), "at=50.8,50.8".into()];
+    let caught = OwnLines::begin();
+
+    answered(run(&mut app, "import_graphics", &operands));
+
+    // Messages cuts a line at 160 bytes, which a long temp path reaches.
+    let line = format!("Import graphics: 1 entit(ies) in {} are not", dxf.display());
+    assert_eq!(caught.count(&line), 1, "{:?}", caught.messages());
+    let [SchDrawing::Line { start, .. }] = doc(&app).drawings.as_slice() else {
+        panic!("{:?}", doc(&app).drawings);
+    };
+    // The centre of the line, 1.27, is held at 2.54.
+    assert!((start.x - 48.26).abs() < 1e-9, "{}", start.x);
+}
+
+/// A file without a drawing is refused by its name, and nothing is said of
+/// what it holds instead.
+#[test]
+fn import_graphics_of_a_file_with_only_text_names_the_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dxf = dir.path().join("text.dxf");
+    std::fs::write(
+        &dxf,
+        "0\nSECTION\n2\nENTITIES\n0\nTEXT\n10\n0\n20\n0\n1\nhi\n0\nENDSEC\n0\nEOF\n",
+    )
+    .expect("dxf written");
+    let mut app = app_in(dir.path(), empty_sheet());
+    let operands = [format!("path={}", dxf.display()), "at=50.8,50.8".into()];
+    let caught = OwnLines::begin();
+
+    let reason = refusal(run(&mut app, "import_graphics", &operands));
+
+    assert_eq!(
+        reason,
+        format!(
+            "{}: the file has no lines, circles, arcs or polylines",
+            dxf.display()
+        )
+    );
+    assert!(!caught.said("entit(ies)"), "{:?}", caught.messages());
     assert!(doc(&app).drawings.is_empty());
 }
 

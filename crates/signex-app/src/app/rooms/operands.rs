@@ -11,21 +11,26 @@ use std::path::{Path, PathBuf};
 use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::json;
-use signex_engine::pcb::rooms::{PlanShape, RoomOptions, SheetMembers, plan_rooms_from_sheets};
+use signex_engine::pcb::rooms::{PlanShape, RoomOptions, plan_rooms_from_sheets};
 use signex_i18n::{Translatable, ids};
 use uuid::Uuid;
 
 use super::CreateRoomsMsg;
+use super::read_sheets::{self, Told};
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::{Purpose, chosen_reads, edit_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::project_sheets::ProjectSheetPlan;
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::state::commands::place_room::side;
+use crate::app::state::commands::rooms_from_sheets::sheets_for_rooms;
 use crate::app::state::commands::{board_rooms, room_answer as answer};
 use crate::app::state::queries;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
+
+const ID: &str = "create_rooms_from_sheets";
 
 /// A refusal with its catalog message.
 pub(super) fn refused(reason: Translatable) -> Ran {
@@ -101,27 +106,53 @@ fn room_options(args: &CommandArgs) -> Result<RoomOptions, Translatable> {
 /// `create_rooms_from_sheets document=.. margin=? shape=? side=?
 /// move_parts=? keep_parts_inside=? replace=? rooms=?`: the project's
 /// sheets are read off the UI thread, then the rooms are made as one undo
-/// step and the command is answered ([`CommandOutcome::Deferred`]). The
-/// dialog's Create hands over the sheets it read (`EditReads::room_sheets`)
-/// and it runs on them at once.
+/// step and the command is answered ([`CommandOutcome::Deferred`]). It waits
+/// while the project changes, and reads again when it changed before the
+/// rooms are made (#4445). With `rooms`, which its caller chose by an earlier
+/// read, it is refused instead. The dialog's Create hands over the sheets it
+/// read (`EditReads::room_sheets`) and it runs on them at once.
 pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match app.named_output_board(args) {
-        Ok(path) => path,
-        Err(why) => return refused_why(why),
-    };
-    let request = match rooms_request(args) {
-        Ok(request) => request,
+    let (path, request) = match asked_for(app, args) {
+        Ok(asked) => asked,
         Err(reason) => return refused(reason),
     };
-    // The dialog's Create hands over the sheets it read (#2987).
-    let given = app.document_state.agent_edits.reads.as_ref();
-    if let Some(sheets) = given.and_then(|reads| reads.room_sheets.clone()) {
+    // The dialog's Create hands over the sheets it read (#2987), and asked
+    // whether they still count.
+    if let Some(sheets) = app.document_state.prefetched_room_sheets() {
         let outcome = match app.make_rooms_from_sheets(&path, Ok(sheets), &request) {
             Ok(answer) => CommandOutcome::Answered(answer),
             Err(reason) => CommandOutcome::Disabled { reason },
         };
         return (outcome, Task::none());
     }
+    let read = super::settled::sheets_read(&app.document_state, &path);
+    let command = match AppCommandId::new(ID) {
+        Ok(command) => command,
+        Err(why) => return refused_why(why),
+    };
+    let purpose = match chosen_reads(ID, args) {
+        Some(_) => Purpose::Choice,
+        None => Purpose::Change,
+    };
+    edit_settled(app, (&command, args), read, purpose, |app| {
+        read_and_make(app, args)
+    })
+}
+
+/// The board `args` name and the rooms they ask for on it.
+fn asked_for(app: &Signex, args: &CommandArgs) -> Result<(PathBuf, RoomsRequest), Translatable> {
+    let path = app
+        .named_output_board(args)
+        .map_err(|why| Translatable::new(ids::ROOMS_REFUSED).arg("why", why))?;
+    Ok((path, rooms_request(args)?))
+}
+
+/// Read the sheets for the rooms `args` ask for.
+fn read_and_make(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let (path, request) = match asked_for(app, args) {
+        Ok(asked) => asked,
+        Err(reason) => return refused(reason),
+    };
     let Some((plan, project_dir, _)) = app.room_sheet_source(&path) else {
         let board = path.file_name().map_or_else(
             || document_of(&path),
@@ -129,32 +160,35 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
         );
         return refused(Translatable::new(ids::ROOMS_BOARD_NO_PROJECT).arg("board", board));
     };
-    let command = match AppCommandId::new("create_rooms_from_sheets") {
+    let command = match AppCommandId::new(ID) {
         Ok(command) => command,
         Err(why) => return refused_why(why),
     };
+    // Who asks settles the words only, not which sheets are read.
+    let told = match app.is_confined() {
+        true => Told::Cause,
+        false => Told::InFull,
+    };
+    let read = move || read_sheets::read(&plan, &project_dir, told);
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = read_sheets_for(plan, project_dir, waiting, path, request);
+    let task = read_sheets_for(read, waiting, path, request);
     (CommandOutcome::Deferred { ticket }, task)
 }
 
-/// Read the sheets for a command run with operands; it is answered when
-/// they land (`CreateRoomsMsg::SheetsReadFor`).
+/// Run `read`, the sheets for a command run with operands, on a worker; the
+/// command is answered when they land (`CreateRoomsMsg::SheetsReadFor`).
 fn read_sheets_for(
-    plan: ProjectSheetPlan,
-    project_dir: PathBuf,
+    read: impl FnOnce() -> Result<RoomSheets, String> + Send + 'static,
     waiting: WaitingCommand,
     board: PathBuf,
     request: RoomsRequest,
 ) -> Task<Message> {
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || {
-                super::update::sheet_members(plan, &project_dir)
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(read)
+                .await
+                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         move |result| {
             Message::from(CreateRoomsMsg::SheetsReadFor {
@@ -175,7 +209,7 @@ impl Signex {
         waiting: WaitingCommand,
         board: PathBuf,
         request: Box<RoomsRequest>,
-        result: Result<Vec<SheetMembers>, String>,
+        result: Result<RoomSheets, String>,
     ) -> Task<Message> {
         let target = board.clone();
         self.finish_waiting_command(waiting, &target, move |app| {
@@ -188,21 +222,18 @@ impl Signex {
 
     /// The rooms `sheets` get on the board at `path` as one undo step, as
     /// the dialog's Create makes the ticked ones; the rooms made, the parts
-    /// moved and the names kept or replaced.
+    /// moved, the names kept or replaced and the sheets not read that no
+    /// room needs. Nothing changes when [`sheets_for_rooms`] refuses.
     fn make_rooms_from_sheets(
         &mut self,
         path: &Path,
-        sheets: Result<Vec<SheetMembers>, String>,
+        sheets: Result<RoomSheets, String>,
         request: &RoomsRequest,
     ) -> Result<serde_json::Value, Translatable> {
-        let sheets = match sheets {
-            Ok(sheets) if sheets.is_empty() => return Err(Translatable::new(ids::ROOMS_NO_SHEETS)),
-            Ok(sheets) => sheets,
-            Err(why) => return Err(Translatable::new(ids::ROOMS_READ_FAILED).arg("why", why)),
-        };
+        let RoomSheets { placed, unread } = sheets_for_rooms(sheets)?;
         let not_open = || Translatable::new(ids::ROOMS_REFUSED).arg("why", "the board is not open");
         let board = self.document_state.pcb_board(path).ok_or_else(not_open)?;
-        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut app_ids());
+        let mut plan = plan_rooms_from_sheets(board, &placed, &request.options, &mut app_ids());
         if let Some(only) = &request.only {
             plan.retain_rooms(|name| only.iter().any(|n| n == name));
         }
@@ -232,6 +263,7 @@ impl Signex {
             "moved": moved,
             "kept": plan.kept,
             "replaced": replaced,
+            "unread_sheets": unread.iter().map(read_sheets::answered).collect::<Vec<_>>(),
         }))
     }
 }

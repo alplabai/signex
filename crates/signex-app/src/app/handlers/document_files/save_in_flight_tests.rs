@@ -68,7 +68,7 @@ fn a_notebook(s: &mut Scene, folder: &Path) -> (PathBuf, Task<Message>) {
 
 fn an_export_job(s: &mut Scene, folder: &Path) -> (PathBuf, Task<Message>) {
     let job = folder.join("a.snxout");
-    let draft = s.app.new_output_job_draft(job.clone());
+    let draft = s.app.new_output_job_draft(job.clone(), None);
     settle(&mut s.app, draft);
     let person = s.app.window_subject();
     let save = s.app.begin_output_job_save(&job, person, None);

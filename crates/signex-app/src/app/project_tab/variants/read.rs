@@ -9,23 +9,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_output::{ExportContext, MatrixChannels, ProjectMetadata, VariantMatrix};
+use signex_output::VariantMatrix;
 
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
 use super::{PartsReadError, WholeReadError};
 use crate::app::document_ids::{confined_read, open_sheets_inside};
 use crate::app::handlers::menu::export::export_metadata_with;
-use crate::app::handlers::menu::export::placements::{
-    netlist_placements, stamp_channel_designators,
-};
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_guarded_from,
-    assemble_project_sheets_quiet_from, open_sheets_snapshot, project_graph_quiet, project_pages,
-    project_root_sheet_path, project_roots, sheet_key_with,
+    assemble_project_sheets_quiet_from, open_sheets_snapshot, project_pages,
+    project_root_sheet_path,
 };
 use crate::app::saved_channel_naming::SavedChannelNaming;
 use crate::app::state::scope::CaseFold;
+use crate::app::state::variant_parts::{PartsInputs, unread_of};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 
@@ -70,14 +68,8 @@ pub(crate) struct PartsRead {
     open: OpenSheets,
     pages: Vec<PathBuf>,
     root: Option<PathBuf>,
-    dir: PathBuf,
     fold: CaseFold,
-    variants: Vec<String>,
-    /// The project's parameters and the document facts (clock, file times),
-    /// so a value evaluates on its sheet as the BOM evaluates it (#1986).
-    metadata: ProjectMetadata,
-    /// The project's saved channel naming.
-    naming: SavedChannelNaming,
+    inputs: PartsInputs,
 }
 
 impl Signex {
@@ -105,17 +97,6 @@ impl Signex {
         unread: Arc<Vec<WholeReadError>>,
     ) {
         install_variant_parts(self, project_id, (generation, epoch), parts, unread)
-    }
-
-    /// The project's parts as the Variant Manager reads them, read now, and
-    /// the sheets the read could not take (#4221): the headless variant
-    /// edits (#3038) name a part as the matrix lists it. Blocking, as the
-    /// other catalog queries over the project's sheets.
-    pub(in crate::app::project_tab) fn read_variant_parts_now(
-        &self,
-        project: &crate::app::state::LoadedProject,
-    ) -> Result<(VariantMatrix, Vec<WholeReadError>), PartsReadError> {
-        read_parts(self.parts_read_of(project))
     }
 
     /// What a parts read of `project` needs, captured from memory.
@@ -184,6 +165,9 @@ fn install_variant_parts(
     parts: Arc<Result<VariantMatrix, PartsReadError>>,
     unread: Arc<Vec<WholeReadError>>,
 ) {
+    let is_settled = (app.document_state)
+        .refuse_unsettled_edit(project_id)
+        .is_ok();
     let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
         return;
     };
@@ -191,6 +175,9 @@ fn install_variant_parts(
         return;
     }
     tab.variant_parts = Some(parts);
+    if is_settled {
+        tab.variant_edit_refused = None;
+    }
     // Every sheet read: a whole-list refusal said before no longer holds.
     if unread.is_empty() {
         tab.variant_unread_refused = None;
@@ -202,19 +189,12 @@ fn install_variant_parts(
 }
 
 fn parts_read_of(app: &Signex, project: &crate::app::state::LoadedProject) -> PartsRead {
-    let mut metadata = export_metadata_with(Some(project), &HashMap::new());
-    // The clock and file times the computed tokens print, as the BOM
-    // export reads them.
-    metadata.document_facts = app.document_state.times.facts();
     PartsRead {
         open: open_sheets_snapshot(&app.document_state),
         pages: project_pages(Some(project)),
         root: project_root_sheet_path(project),
-        dir: project.dir().to_path_buf(),
         fold: crate::app::state::project_case::fold_of(Some(project)),
-        variants: project.data.variant_definitions.clone(),
-        metadata,
-        naming: SavedChannelNaming::of(&project.data),
+        inputs: PartsInputs::of(&app.document_state, project),
     }
 }
 
@@ -228,7 +208,9 @@ fn read_parts(read: PartsRead) -> Result<(VariantMatrix, Vec<WholeReadError>), P
     };
     let set = assemble_project_sheets_quiet_from(&read.open, &read.pages, &root, read.fold);
     let unread = unread_of(&set);
-    parts_of_set(read, &root, set).map(|matrix| (matrix, unread))
+    read.inputs
+        .matrix(&root, set)
+        .map(|matrix| (matrix, unread))
 }
 
 /// The matrix of the project's parts, every sheet the walk reaches taken:
@@ -254,7 +236,9 @@ pub(crate) fn read_whole_parts(
         assemble_project_sheets_guarded_from(&open, &read.pages, &root, read.fold, &guard)
     };
     whole_set(&set)?;
-    parts_of_set(read, &root, set).map_err(WholeReadError::Parts)
+    read.inputs
+        .matrix(&root, set)
+        .map_err(WholeReadError::Parts)
 }
 
 /// `Ok` when the walk took every sheet it reached; else the first sheet it
@@ -265,80 +249,4 @@ fn whole_set(set: &ProjectSheetSet) -> Result<(), WholeReadError> {
         Some(first) => Err(first),
         None => Ok(()),
     }
-}
-
-/// Every sheet the walk reached and could not take: the ones it could not
-/// read, then the missing ones, then the refused references, each in the
-/// walk's order.
-fn unread_of(set: &ProjectSheetSet) -> Vec<WholeReadError> {
-    let unreadable = (set.unreadable.iter()).map(|(path, why)| WholeReadError::SheetUnreadable {
-        path: path.clone(),
-        why: why.clone(),
-    });
-    let missing = (set.absent.iter()).map(|path| WholeReadError::SheetMissing(path.clone()));
-    let refused = (set.refused.iter()).map(|refused| WholeReadError::ReferenceRefused {
-        parent: refused.parent.clone(),
-        reference: refused.reference.clone(),
-    });
-    unreadable.chain(missing).chain(refused).collect()
-}
-
-/// The matrix of the parts on `set`, the sheets rooted at `root`.
-fn parts_of_set(
-    read: PartsRead,
-    root: &Path,
-    set: ProjectSheetSet,
-) -> Result<VariantMatrix, PartsReadError> {
-    let dir = Some(read.dir.as_path());
-    let graph = project_graph_quiet(&set.sheets, dir, Some(root), set.fold);
-    let root_key = sheet_key_with(root, dir, set.fold);
-    if !graph.sheets.contains_key(&root_key) {
-        return Err(PartsReadError::RootUnreadable(root.to_path_buf()));
-    }
-    let roots = project_roots(root_key, &set, &graph, dir, set.fold);
-    let walk = signex_net::ProjectGraph {
-        sheets: &graph.sheets,
-        resolved: &graph.resolved,
-        roots: &roots,
-    };
-    let naming = read
-        .naming
-        .for_design(&walk)
-        .map_err(|_| PartsReadError::ChannelNamingUnreadable)?;
-    let occurrences = signex_net::project_occurrences(&walk);
-    let channels = signex_net::ChannelDesignators::of_project(&walk, naming);
-    let mut keyed: Vec<_> = graph.sheets.into_iter().collect();
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    let keys: Vec<_> = keyed.iter().map(|(key, _)| key.clone()).collect();
-    let placements = netlist_placements(&keys, occurrences);
-    let mut netlist_sheets: Vec<_> = keyed.into_iter().map(|(_, sheet)| sheet).collect();
-    stamp_channel_designators(&mut netlist_sheets, &placements, &channels);
-    let ctx = ExportContext {
-        sheets: Vec::new(),
-        metadata: read.metadata,
-        netlist: None,
-        netlist_placements: placements,
-        netlist_sheets,
-        current_sheet: None,
-    };
-    Ok(signex_output::variant_matrix_in_channels(
-        &ctx,
-        &read.variants,
-        &matrix_channels(&channels),
-    ))
-}
-
-/// The walk's channel placements as the matrix reads them. A channel inside
-/// another is named by its channels, outermost first (`A1/CH2`).
-fn matrix_channels(channels: &signex_net::ChannelDesignators) -> MatrixChannels {
-    let mut out = MatrixChannels::default();
-    for (path, logical, inside) in channels.channel_placements() {
-        let name = inside
-            .iter()
-            .map(|channel| channel.name.as_str())
-            .collect::<Vec<_>>()
-            .join("/");
-        out.insert(path.clone(), logical.clone(), name);
-    }
-    out
 }

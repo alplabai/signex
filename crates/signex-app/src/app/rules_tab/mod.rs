@@ -38,6 +38,8 @@ mod palette_tests;
 #[cfg(test)]
 mod pour_clearance_tests;
 #[cfg(test)]
+mod preset_command_tests;
+#[cfg(test)]
 mod read_tests;
 #[cfg(test)]
 mod set_use_tests;
@@ -49,22 +51,25 @@ mod text_bar_tests;
 mod unread_tests;
 
 pub(crate) use analysis::RulesAnalysis;
-pub(crate) use commands::run_rules_plan;
+pub(crate) use commands::{rules_refused, run_rules_plan};
 pub(crate) use grid::RulesGrid;
-pub(crate) use presets::rules_preset_apply;
 pub(crate) use source::RulesOrigin;
 
 use iced::widget::text_editor;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_drc_dsl::table::matrix::CellKey;
-use signex_drc_dsl::table::presets::RowChange;
 use signex_drc_dsl::table::{EditError, RuleField, RuleKind, RuleTable};
-use signex_types::project::DrcRuleSet;
 use signex_widgets::constraint_grid::GridMessage;
 
 use crate::app::state::ProjectId;
 use crate::app::state::commands::RuleRefusal;
+pub(crate) use crate::app::state::commands::rule_presets::PresetPreview;
 use drawing::{PreviewMsg, PreviewTarget, RulePreview};
+
+/// Why a profile preset cannot be read yet: the library is read off the
+/// update loop.
+const PROFILES_NOT_READ: &str =
+    "the rule profiles are not read yet; they are being read, ask again";
 
 /// Why the rule text refused an edit, in en-US: the tab's refusal line and
 /// the `rules_*` answers.
@@ -77,6 +82,7 @@ pub(crate) fn rule_refusal(refusal: RuleRefusal) -> String {
     match refusal {
         RuleRefusal::Text(reason) => reason,
         RuleRefusal::Edit(error) => edit_refusal(&error),
+        RuleRefusal::ProfilesNotRead => PROFILES_NOT_READ.to_string(),
     }
 }
 
@@ -125,26 +131,6 @@ pub struct SetForm {
     pub severity: String,
     /// The scope Apply writes the set's rules for.
     pub scope: String,
-}
-
-/// A preset picked: what applying it changes, and the DRC rules it leaves,
-/// from the rules it was computed against.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PresetPreview {
-    /// `tier:standard` or `profile:<name>`.
-    pub preset: String,
-    /// The tier or profile name, as shown.
-    pub label: String,
-    pub changes: Vec<RowChange>,
-    /// Severity, rule-set and other changes, one line each.
-    pub other: Vec<String>,
-    /// Whose limits the preset copies and from where (#2311): a tier's
-    /// own, or a fab profile's; `None` for a profile that names none.
-    pub fab: Option<signex_types::project::FabProfileInfo>,
-    /// The project's DRC rules the preview was computed from.
-    pub base: DrcRuleSet,
-    /// The DRC rules after Apply.
-    pub result: DrcRuleSet,
 }
 
 /// A cell being typed in.

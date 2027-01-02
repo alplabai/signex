@@ -10,6 +10,8 @@
 //! A sheet of a loose document is the whole rail and changes at once. In a
 //! project the closed sheets are read off the UI thread and stated again, then
 //! `write_sheets_as_group` changes every sheet in one `update`, all or nothing.
+//! The read waits until the project is of one state, and starts again when a
+//! branch switch or a reload came before the write, at most 30 seconds in all.
 //! A closed sheet is left unsaved in a tabless engine; nothing is written to
 //! disk. A sheet that cannot be read refuses the rename, because it may hold a
 //! part of the rail. After the write, `nets` compares the project's nets off
@@ -27,11 +29,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_engine::{Command, TextTarget};
-use signex_i18n::{MessageId, ids};
+use signex_i18n::{MessageId, Translatable, ids};
 use signex_types::schematic::{LabelType, SchematicSheet, net_join_key, same_net_name};
 
 use crate::app::Message;
-pub(crate) use crate::app::core::rail_rename::{RailCheck, RailRead, RailRename, RunningRename};
+use crate::app::command::queries::ReadHold;
+pub(crate) use crate::app::core::rail_rename::{RailCheck, RailRead, RailRename};
 use crate::app::project_sheets::{ProjectSheetPlan, fold_key};
 use crate::app::sheet_write::SheetWriteRefusal;
 
@@ -41,14 +44,16 @@ const MAX_READS: u8 = 3;
 /// What finished off the UI thread for the running rename.
 #[derive(Debug, Clone)]
 pub enum RailRenameMsg {
-    /// The project's sheets were read.
+    /// The project's sheets were read, in the state `hold` is of.
     Read {
         job: u64,
+        hold: ReadHold,
         result: Result<Arc<RailRead>, String>,
     },
     /// The closed sheets holding the rail were stated again.
     DiskChecked {
         job: u64,
+        hold: ReadHold,
         result: Result<Vec<PathBuf>, String>,
     },
     /// The nets before and after a finished rename were compared.
@@ -73,8 +78,10 @@ impl From<RailRenameMsg> for Message {
 }
 
 /// Why a rename changed nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum RailProblem {
+    /// Its project did not come to one state in time (#4445), in these words.
+    Unsettled(Translatable),
     EmptyName,
     PortGone,
     Stale,
@@ -99,10 +106,11 @@ impl From<SheetWriteRefusal> for RailProblem {
 }
 
 impl RailProblem {
-    /// The catalog line and the text its `$path` shows.
-    fn why(&self) -> (MessageId, String) {
+    /// The reason, for the end of the refusal.
+    fn why(&self) -> Translatable {
         let shown = |path: &PathBuf| path.display().to_string();
-        match self {
+        let (id, path): (MessageId, String) = match self {
+            Self::Unsettled(why) => return why.clone(),
             Self::EmptyName => (ids::PROPERTIES_RAIL_WHY_EMPTY, String::new()),
             Self::PortGone => (ids::PROPERTIES_RAIL_WHY_PORT_GONE, String::new()),
             Self::Stale => (ids::PROPERTIES_RAIL_WHY_STALE, String::new()),
@@ -113,7 +121,8 @@ impl RailProblem {
             Self::ReadOnly(p) => (ids::PROPERTIES_RAIL_WHY_READ_ONLY, shown(p)),
             Self::NotLoaded(p) => (ids::PROPERTIES_RAIL_WHY_NOT_LOADED, shown(p)),
             Self::NotChanged(p) => (ids::PROPERTIES_RAIL_WHY_NOT_CHANGED, shown(p)),
-        }
+        };
+        Translatable::new(id).arg("path", path)
     }
 }
 

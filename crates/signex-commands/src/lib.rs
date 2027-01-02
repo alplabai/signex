@@ -20,6 +20,7 @@ pub mod reply;
 mod shortcut;
 #[cfg(test)]
 mod spelling_tests;
+pub mod write_footprint;
 
 pub use command_id::{AppCommandId, EXTENSION_ID_PREFIX, is_extension_id, is_extension_name};
 pub use document_target::DocumentTarget;

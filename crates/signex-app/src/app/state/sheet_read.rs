@@ -76,10 +76,10 @@ impl std::fmt::Display for SheetUnreadable {
 }
 
 /// `child_sheets` filenames of the sheet at `path`. A missing file has none;
-/// a file that is not a regular file, is larger than `max_bytes`, or cannot be
-/// read or parsed returns why.
+/// a file that is not a regular file, has no sheet's name, is larger than
+/// `max_bytes`, or cannot be read or parsed returns why.
 pub(crate) fn read_child_refs(path: &Path, max_bytes: u64) -> Result<Vec<String>, SheetUnreadable> {
-    use UnreadableCause::{NotARegularFile, ReadFailed, TooLarge};
+    use UnreadableCause::{NotARegularFile, NotASheet, ReadFailed, TooLarge};
     let not_a_file = || SheetUnreadable::new(NotARegularFile, "is not a regular file");
     let read_failed =
         |e: std::io::Error| SheetUnreadable::new(ReadFailed, format!("could not be read: {e}"));
@@ -89,6 +89,8 @@ pub(crate) fn read_child_refs(path: &Path, max_bytes: u64) -> Result<Vec<String>
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(read_failed(e)),
     }
+    signex_types::listed_files::may_read_as_sheet(path)
+        .map_err(|why| SheetUnreadable::new(NotASheet, why))?;
     // The path may have been swapped for a FIFO since the check above, and
     // opening a FIFO that has no writer blocks forever: open without
     // blocking, then decide on the handle that was actually opened.

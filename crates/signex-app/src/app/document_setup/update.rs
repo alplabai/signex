@@ -157,13 +157,8 @@ impl Signex {
             DocumentSetupMsg::Template(msg) => {
                 self.template_picker_message(PickerOwner::DocumentSetup, msg)
             }
-            DocumentSetupMsg::TemplateSheetMade {
-                project,
-                result,
-                designators,
-            } => {
-                self.template_sheet_made(project, result, designators);
-                Task::none()
+            DocumentSetupMsg::TemplateSheetMade { asked, result } => {
+                self.template_sheet_made(*asked, result)
             }
             // Enter in an open Rename field renames; it never creates.
             DocumentSetupMsg::SubmitRequested

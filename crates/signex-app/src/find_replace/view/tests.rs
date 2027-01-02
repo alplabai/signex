@@ -98,6 +98,7 @@ fn the_pill_keeps_its_english_and_follows_the_language() {
         find: Default::default(),
         replacement: String::new(),
         matches: Vec::new(),
+        hold: None,
     });
     assert_eq!(pill(&state).as_deref(), Some("Replacing…"));
 

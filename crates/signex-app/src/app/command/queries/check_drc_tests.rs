@@ -956,6 +956,26 @@ fn a_board_that_cannot_be_read_is_refused_with_the_reason() {
     );
 }
 
+/// A whole board under a name that is no board's is not read, and a name in
+/// capital letters is.
+#[test]
+fn a_board_without_a_boards_name_is_refused_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = listing(&dir, "main.txt");
+    let path = dir.path().join("main.txt");
+    write_board(&path, sample_board());
+    let before = std::fs::read(&path).unwrap();
+    let why = refusal(check(&mut app, &path, &[]));
+    assert!(why.contains("is not read: its extension is .txt"), "{why}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = listing(&dir, "MAIN.SNXPCB");
+    let path = dir.path().join("MAIN.SNXPCB");
+    write_board(&path, sample_board());
+    assert!(!findings(&report(&mut app, &path, &[])).is_empty());
+}
+
 /// The clearance finding of `report` (GND and VCC tracks).
 fn clearance_finding(report: &Value) -> &Value {
     findings(report)

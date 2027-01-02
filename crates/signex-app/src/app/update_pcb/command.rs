@@ -10,9 +10,11 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 
 use super::state::UpdatePcbJob;
+use crate::app::command::queries::change_settled;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::NoProjectNamed;
 use crate::app::sheet_in_view::last_active_project;
+use crate::app::state::reads::ProjectReads;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -34,7 +36,30 @@ pub(super) fn did_not_run(why: impl Into<String>) -> Translatable {
     Translatable::new(ids::UPDATE_PCB_REFUSED).arg("why", why.into())
 }
 
+/// The board is updated from one state of its project (#4445).
 pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let named = naming_its_project(app, args);
+    let later = named.as_ref().unwrap_or(args);
+    let reads = ProjectReads::SheetsAndBoards;
+    change_settled(app, COMMAND, (args, later), reads, update_from_one_state)
+}
+
+/// `args` with the project they stand for as `document`, when they name none:
+/// a run that waits stays with it when another project becomes active.
+fn naming_its_project(app: &Signex, args: &CommandArgs) -> Option<CommandArgs> {
+    if args.operand("document").is_some() {
+        return None;
+    }
+    let project = named_project(app, args, last_active_project(app)).ok()?;
+    let file = &app.document_state.project_by_id(project)?.path;
+    args.with_document(
+        app.commands.catalog(),
+        &AppCommandId::new(COMMAND).ok()?,
+        file,
+    )
+}
+
+fn update_from_one_state(app: &mut Signex, args: &CommandArgs) -> Ran {
     let given = |name: &str| matches!(args.operand(name), Some(OperandValue::Bool(true)));
     // `--dry-run` adds `dry_run=true` to a script's `apply=true`: the dry
     // run wins, so it never changes anything.

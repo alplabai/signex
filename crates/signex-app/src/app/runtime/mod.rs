@@ -7,7 +7,7 @@ pub(in crate::app) mod board_not_fitted;
 mod board_not_fitted_tests;
 mod board_sketch_ctx;
 mod body_style_info;
-mod designators;
+pub(in crate::app) mod designators;
 #[cfg(test)]
 pub(crate) mod designators_tests;
 mod footprint_card;

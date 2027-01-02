@@ -8,7 +8,9 @@ use signex_types::project::{PartRef, VALUE_PARAMETER};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::manager_tests::{app, open_manager};
-use crate::app::project_tab::{alternate_parameters, variant_parameters_command};
+use crate::app::state::commands::variant_edits::{
+    alternate_parameters, variant_parameters_command,
+};
 use crate::layout_probe::{lay_out_texts, probe_points};
 
 const WINDOW: Size = Size::new(1600.0, 900.0);

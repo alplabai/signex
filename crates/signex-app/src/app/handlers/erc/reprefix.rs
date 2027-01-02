@@ -21,10 +21,11 @@ use signex_types::designator::DesignatorStandard;
 use super::super::super::*;
 use super::annotate::read_only_sheets;
 use super::annotate_job::PassKind;
+use super::annotate_settled;
+use super::annotated_project::project_in_view;
 use super::reprefix_plan::{
     PartChange, PlanInput, PlanSheet, ReprefixPlan, SkipReason, plan_reprefix,
 };
-use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::library::reprefix_lookup::{ReprefixLookup, ReprefixLookupJob};
 
 pub(super) const LABEL: &str = "Re-prefix to standard";
@@ -111,11 +112,11 @@ impl Signex {
 }
 
 fn active_project_path(app: &Signex) -> Option<PathBuf> {
-    project_of_sheet_in_view(app).map(|p| p.path.clone())
+    project_in_view(app).map(|p| p.path.clone())
 }
 
 fn reprefix_standard(app: &Signex) -> Option<DesignatorStandard> {
-    let project = project_of_sheet_in_view(app);
+    let project = project_in_view(app);
     if project.is_some_and(|p| p.data.has_unreadable_annotation()) {
         crate::diagnostics::log_warning(format!(
             "{LABEL}: the designator standard of this project cannot be read by this \
@@ -248,7 +249,8 @@ fn handle_reprefix_confirmed(app: &mut Signex) -> Task<Message> {
     }
     // The sheets are read, re-planned and applied by `apply_reprefix` once
     // the worker answers.
-    let run = app.begin_run(PassKind::Reprefix, Some(confirm));
+    let hold = confirm.hold.clone();
+    let run = annotate_settled::start_shown_run(app, PassKind::Reprefix, Some(confirm), hold);
     Task::batch([close, run])
 }
 
@@ -337,9 +339,9 @@ fn plan_for(
         })
         .collect();
     // Under the sheet prefix scheme only (#3458): its stored prefixes.
+    let project = project_in_view(app);
     let prefixes =
-        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project_of_sheet_in_view(app))
-            .map(|stored| stored.known());
+        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project).map(|stored| stored.known());
     plan_reprefix(&PlanInput {
         standard,
         sheets: &sheets,

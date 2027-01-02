@@ -5,13 +5,14 @@
 
 use serde_json::{Value, json};
 use signex_engine::{
-    ProjectFontCommand, ProjectModulesCommand, ProjectRailCommand, ProjectRequirementCommand,
-    ProjectSectionCommand,
+    ProjectChecklistCommand, ProjectFontCommand, ProjectModulesCommand, ProjectRailCommand,
+    ProjectRequirementCommand, ProjectSectionCommand,
 };
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::designator::NumberingScheme;
 use signex_types::project::{AnnotateUndo, BASE_VARIANT, RailEdit};
 
+use super::variant_edits::VariantAnswer;
 use super::{CommandCall, CommandPlan, PlanRefusal, ProjectPlan, named, text};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::{DocumentState, LoadedProject};
@@ -24,6 +25,7 @@ pub(crate) enum ProjectEdit {
     Requirement(ProjectRequirementCommand),
     Rail(ProjectRailCommand),
     Font(ProjectFontCommand),
+    Checklist(ProjectChecklistCommand),
 }
 
 /// What a project command answers.
@@ -34,6 +36,15 @@ pub(crate) enum ProjectAnswer {
     /// The block read from the project as the run left it; the run adds
     /// `changed`.
     Read(ReadBlock),
+    /// The checklist as the run left it, as `project_checklist` answers it.
+    Checklist {
+        /// The person who asks, empty when not known.
+        user: String,
+        /// The run adds the new item's id.
+        adds_item: bool,
+    },
+    /// The variants as the run left them, and what an edit of one adds.
+    Variant(VariantAnswer),
 }
 
 /// Reads one block of a project, as a command answers it.

@@ -662,3 +662,91 @@ fn a_host_where_backslash_separates_also_tries_the_forward_slash_sheet_spelling(
         dir.join("sub/b.snxsch")
     );
 }
+
+/// What the app holds of a document when its project folder is renamed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    InItsTab,
+    BehindAClosedTab,
+    /// An earlier run left the copy.
+    Nothing,
+}
+
+/// #4512: the recovery copies of a block diagram and of an Export Job go with
+/// the renamed project folder, whatever the app holds of the document.
+#[test]
+fn the_copies_of_a_diagram_and_a_job_follow_the_renamed_folder() {
+    use crate::app::block_diagram::{BlockDiagramMsg, TabEvent};
+    use crate::app::output_job::JobTabMsg;
+    use crate::app::{FileMsg, Message, Signex};
+    use crate::autosave::AutosaveMsg;
+    use signex_types::{block_diagram as bd, output_job as oj};
+
+    fn send(app: &mut Signex, message: Message) {
+        let task = app.update(message);
+        run_task(app, task);
+    }
+
+    for held in [Held::InItsTab, Held::BehindAClosedTab, Held::Nothing] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut fx = fixture(root.path(), "Foo", false);
+        let recovery = root.path().join("recovery");
+        let (diagram, job) = (fx.folder.join("power.snxblk"), fx.folder.join("fab.snxout"));
+        let text = bd::encode_block_diagram(&bd::BlockDiagram::new()).expect("encodes");
+        std::fs::write(&diagram, text).expect("the diagram");
+        let text = oj::encode_output_job(&oj::OutputJob::default()).expect("encodes");
+        std::fs::write(&job, text).expect("the job");
+        let app = &mut fx.app;
+        app.document_state.autosave.set_dir(Some(recovery.clone()));
+        app.ui_state.autosave_enabled = true;
+        let documents = [diagram.clone(), job.clone()];
+
+        if held == Held::Nothing {
+            for document in &documents {
+                sidecar::write(&recovery, document, b"crash edits").expect("copy");
+            }
+        } else {
+            send(app, Message::File(FileMsg::Opened(Some(diagram.clone()))));
+            let task = app.open_output_job_tab(job.clone());
+            run_task(app, task);
+            let add_block = BlockDiagramMsg::Tab {
+                path: diagram.clone(),
+                event: TabEvent::AddBlockPressed,
+            };
+            let add_output = JobTabMsg::OutputAdded {
+                job: job.clone(),
+                kind: oj::OutputKind::Gerber,
+            };
+            send(app, add_block.into());
+            send(app, add_output.into());
+            send(app, Message::Autosave(AutosaveMsg::Ticked));
+        }
+        if held == Held::BehindAClosedTab {
+            for document in &documents {
+                let tabs = &app.document_state.tabs;
+                let idx = tabs.iter().position(|tab| &tab.path == document);
+                let task = app.close_tab_parking_dirty(idx.expect("its tab"));
+                run_task(app, task);
+            }
+        }
+        for document in &documents {
+            let copy = sidecar::sidecar_path(&recovery, document);
+            assert!(copy.is_file(), "{held:?}: {}", document.display());
+        }
+
+        let task = submit_rename(app, &fx.folder.join("Foo.snxprj"), "Bar");
+        run_task(app, task);
+
+        for old in &documents {
+            let new = root
+                .path()
+                .join("Bar")
+                .join(old.file_name().expect("a name"));
+            assert!(new.is_file(), "{held:?}: the folder moved");
+            let is_unsaved = app.document_state.is_document_dirty(&new);
+            assert_eq!(is_unsaved, held != Held::Nothing, "{held:?}");
+            assert!(!sidecar::sidecar_path(&recovery, old).exists(), "{held:?}");
+            assert!(offered_after_restart(&recovery, &new), "{held:?}");
+        }
+    }
+}

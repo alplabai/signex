@@ -10,6 +10,7 @@ use signex_net::cross_probe::PartOccurrence;
 
 use super::UpdatePcbMsg;
 use super::headless::UpdatePcbSlot;
+use super::settled::change_refusal;
 use super::state::{BoardStatus, Phase, file_name};
 use crate::app::state::cross_select::{CrossSelection, PendingProbe};
 use crate::app::{AnnotateMsg, CheckedStep, Message, Signex};
@@ -245,6 +246,9 @@ fn update_pcb_execute_block_in(
     if let Some(why) = app.board_block_in(state.board.as_deref()?, i18n) {
         return Some(why);
     }
+    if let Some(why) = change_refusal(app, slot, i18n) {
+        return Some(why);
+    }
     app.update_pcb_stale_in(slot)
         .then(|| t!(i18n, ids::UPDATE_PCB_STALE).into_string())
 }
@@ -274,18 +278,20 @@ fn validate_update_pcb(app: &mut Signex) {
     let (Some(list), Some(board)) = (state.ready_list(), state.board.as_deref()) else {
         return;
     };
-    let verdict = match app.document_state.board_engine(board) {
+    let refusal = change_refusal(app, UpdatePcbSlot::Dialog, &app.ui_state.i18n);
+    let verdict = match (refusal, app.document_state.board_engine(board)) {
+        (Some(why), _) => Err(why),
         _ if app.update_pcb_stale() => {
             Err(t!(app.ui_state.i18n, ids::UPDATE_PCB_STALE).into_string())
         }
-        Some(engine) => check(list, engine)
+        (None, Some(engine)) => check(list, engine)
             .map_err(|e| e.to_string())
             .and_then(|()| {
                 let rows = app.update_pcb_rule_rows(state);
                 app.prepare_update_pcb_rules(state.project, &rows)
                     .map(|_| ())
             }),
-        None => Err(board_missing_text(&app.ui_state.i18n, &file_name(board))),
+        (None, None) => Err(board_missing_text(&app.ui_state.i18n, &file_name(board))),
     };
     if let Some(state) = app.ui_state.update_pcb.as_mut() {
         state.validation = Some(verdict);

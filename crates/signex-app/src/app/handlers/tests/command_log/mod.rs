@@ -16,6 +16,7 @@ use crate::panels::command_log::{CommandLogMsg, LogOutcome, LogSource};
 mod board_replay;
 mod copper_check_rows;
 mod fixtures;
+mod request_path;
 mod result_lines;
 mod sketch_drag;
 mod tune_replay;

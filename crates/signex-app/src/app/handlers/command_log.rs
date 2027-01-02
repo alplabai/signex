@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use signex_i18n::{ids, t};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, ReplayRefusal};
 use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
 use crate::command::catalog::CommandMetadata;
@@ -782,18 +782,25 @@ fn replay_logged_command(app: &mut Signex, seq: u64) -> Task<Message> {
     if app.refuse_unproven_replay(&row) {
         return Task::none();
     }
-    if !row.has_given_operands() {
-        return app.replay_without_operands(&row, &command);
-    }
-    let texts = row.operand_texts();
-    match app.replay_operands(&command, row.operands.clone(), &texts) {
-        Ok(task) => task,
-        Err(error) => {
-            let reason = error.render_en_us();
-            app.record_refused_replay(&row, reason);
-            Task::none()
+    let ran = if row.has_given_operands() {
+        let texts = row.operand_texts();
+        app.replay_operands(&command, row.operands.clone(), &texts)
+    } else {
+        app.run_window_replay(&command, &CommandArgs::none(), |app| {
+            app.replay_without_operands(&row, &command)
+        })
+        .map_err(ReplayRefusal::Request)
+    };
+    match ran {
+        Ok(task) => return task,
+        Err(ReplayRefusal::Operands(error)) => {
+            app.record_refused_replay(&row, error.render_en_us());
+        }
+        Err(ReplayRefusal::Request(refusal)) => {
+            replay::log_unadmitted_replay(app, &row, refusal);
         }
     }
+    Task::none()
 }
 
 fn record_refused_replay(app: &mut Signex, row: &LogRow, reason: String) {

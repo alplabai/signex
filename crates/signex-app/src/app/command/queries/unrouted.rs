@@ -1,43 +1,26 @@
-//! `query_unrouted_connections document= [net=]`: each unrouted connection
-//! of a board, the lines of its ratsnest, with the net and both pads. The
-//! lines are the ones the canvas draws and `board_status` counts: the
-//! connection counts the board job keeps for the board's revision, never
+//! The shell half of a query over a board's connection counts
+//! (`state::queries::CountingQuery`, `query_unrouted_connections`). The
+//! counts are those the board job keeps for the board's revision, never
 //! worked out again here. Without them the query waits for that revision's
 //! job (ADR-0006: no long pure work in `update`) and is answered when it
-//! lands; a board changed or closed meanwhile refuses it. A same-net pour
-//! whose fill failed predicts no connection and is named, so the reply
-//! says its coverage is incomplete. Shape: `docs/CLI.md`, "Board queries".
+//! lands; a board changed or closed meanwhile refuses it.
 
 use std::path::Path;
 
 use iced::Task;
-use pcb_geom::{ConnectionCounts, FailedFill, NetUnrouted, PadName, RatLine};
-use serde_json::{Value, json};
+use serde_json::Value;
 use signex_i18n::{Translatable, ids};
-use signex_types::pcb::PcbBoard;
 
-use super::{refused, text_operand};
+use super::{in_words, refusal_outcome};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::RatsnestKey;
-use crate::app::state::queries::named_board;
+use crate::app::state::queries::{CountingQuery, QueryRefusal};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 impl Signex {
-    /// `query_unrouted_connections document= [net=]`: every connection
-    /// still to route, or those of the one net named, each with its net and
-    /// the pad at either end; once the board job lands when its counts for
-    /// the board's revision are not kept yet.
-    pub(super) fn query_unrouted_connections(
-        &mut self,
-        command: &AppCommandId,
-        args: &CommandArgs,
-    ) -> (CommandOutcome, Task<Message>) {
-        query_unrouted_connections(self, command, args)
-    }
-
-    /// Answer the `query_unrouted_connections` waiting on the board whose
-    /// job of `landed` landed (`failure` when it failed).
+    /// Answer the queries waiting on the board whose job of `landed` landed
+    /// (`failure` when it failed).
     pub(crate) fn answer_unrouted_queries(
         &mut self,
         landed: &RatsnestKey,
@@ -46,84 +29,48 @@ impl Signex {
         answer_unrouted_queries(self, landed, failure)
     }
 
-    /// Refuse the `query_unrouted_connections` waiting on the board at
-    /// `path`: its tab closed.
+    /// Refuse the queries waiting on the board at `path`: its tab closed.
     pub(crate) fn refuse_unrouted_queries_of(&mut self, path: &Path) -> Task<Message> {
         refuse_unrouted_queries_of(self, path)
     }
 }
 
-/// One end of a connection: the pad as a person names it and where its
-/// centre is, from the board origin, Y up, as every board readout gives it.
-fn end_json(board: &PcbBoard, pad: &PadName, at: pcb_geom::PointNm) -> Value {
-    let user = board.options.origin.to_user(at.to_mm());
-    // A free pad belongs to no part.
-    let designator = (!pad.designator.is_empty()).then_some(pad.designator.as_str());
-    json!({
-        "designator": designator,
-        "pad": pad.pad,
-        "at_mm": [user.x, user.y],
-    })
-}
-
-/// A same-net pour whose fill failed: its id and the fill's reason.
-fn failed_pour_json(fill: &FailedFill) -> Value {
-    json!({ "zone": fill.zone.to_string(), "reason": fill.why.as_str() })
-}
-
-fn connection_json(
-    board: &PcbBoard,
-    net_name: &str,
-    line: &RatLine,
-    pads: &(PadName, PadName),
-    unrouted: &NetUnrouted,
-) -> Value {
-    let (a, b) = (line.from.to_mm(), line.to.to_mm());
-    let failed: Vec<Value> = unrouted.failed_pours.iter().map(failed_pour_json).collect();
-    json!({
-        "net": net_name,
-        "net_number": line.net,
-        "from": end_json(board, &pads.0, line.from),
-        "to": end_json(board, &pads.1, line.to),
-        "length_mm": (b.x - a.x).hypot(b.y - a.y),
-        "pour_will_connect": unrouted.pour_will_connect,
-        "failed_pours": failed,
-    })
-}
-
-/// The board revision `args` asks about, with the answer from the counts
-/// the board job kept for that revision; `None` while none are kept.
-fn read_counts(app: &Signex, args: &CommandArgs) -> Result<(RatsnestKey, Option<Value>), String> {
-    let (board, path, name) = named_board(
-        &app.document_state,
-        &app.call_context(()),
-        args.operand("document"),
-    )?;
-    let wanted = match text_operand(args, "net").map(str::trim) {
-        Some(net) => Some(
-            pcb_geom::net_named(board, net)
-                .ok_or_else(|| format!("{name} has no net named {net}"))?,
-        ),
-        None => None,
-    };
+/// The board revision `args` asks about, with the core's answer from the
+/// counts the board job kept for that revision; `None` while none are kept.
+fn read_counts(
+    app: &Signex,
+    query: CountingQuery,
+    args: &CommandArgs,
+) -> Result<(RatsnestKey, Option<Value>), QueryRefusal> {
+    let docs = &app.document_state;
+    let call = app.call_context(());
+    let path = (query.board)(docs, &call, args.operand_values())?;
     let revision = app.board_revision(&path);
-    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    let key = (path, revision);
+    let Some(board) = docs.pcb_board(&key.0) else {
+        return Ok((key, None));
+    };
     // Counts of other edge gaps (a rule edited since) are owed (#4389).
-    let gaps = app.pour_edge_gaps_now(&path, board);
-    let answer = (ratsnest.counts_keeping(&path, revision, &gaps))
-        .map(|counts| answer_json(board, &name, wanted, counts));
-    Ok(((path, revision), answer))
+    let gaps = app.pour_edge_gaps_now(&key.0, board);
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    let answer = (ratsnest.counts_keeping(&key.0, key.1, &gaps))
+        .map(|counts| (query.answer)(docs, &call, args.operand_values(), counts))
+        .transpose()?;
+    Ok((key, answer.map(in_words)))
 }
 
-fn query_unrouted_connections(
+/// Ask `query` for `command`: answered now when the counts are kept, else
+/// once the board job lands.
+pub(super) fn ask(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
+    query: CountingQuery,
 ) -> (CommandOutcome, Task<Message>) {
-    let key = match read_counts(app, args) {
+    let key = match read_counts(app, query, args) {
         Ok((_, Some(answer))) => return (CommandOutcome::Answered(answer), Task::none()),
         Ok((key, None)) => key,
-        Err(why) => return refused(why),
+        Err(why) => return (refusal_outcome(why), Task::none()),
     };
     let ratsnest = &app.interaction_state.pcb_ratsnest;
     if ratsnest.job_failed(&key) {
@@ -138,18 +85,19 @@ fn query_unrouted_connections(
             let counts = pcb_geom::fills_and_rats_keeping_edges_on(board, None, &gaps, &one).counts;
             (app.interaction_state.pcb_ratsnest).keep_counts(key.clone(), gaps, counts);
         }
-        return match read_counts(app, args) {
-            Ok((_, Some(answer))) => (CommandOutcome::Answered(answer), Task::none()),
-            Ok((key, None)) => (not_worked_out(&key, None), Task::none()),
-            Err(why) => refused(why),
+        let outcome = match read_counts(app, query, args) {
+            Ok((_, Some(answer))) => CommandOutcome::Answered(answer),
+            Ok((key, None)) => not_worked_out(&key, None),
+            Err(why) => refusal_outcome(why),
         };
+        return (outcome, Task::none());
     }
     // Answered when the job of that revision lands: the one in flight, or
     // the one started here, whose counts the canvas then reads too.
     let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let work = app.start_board_work_for(key.clone());
-    (app.interaction_state.pcb_ratsnest).wait_for_counts(key, waiting);
+    (app.interaction_state.pcb_ratsnest).wait_for_counts(key, query, waiting);
     (CommandOutcome::Deferred { ticket }, work)
 }
 
@@ -173,10 +121,10 @@ fn not_worked_out(key: &RatsnestKey, reason: Option<&str>) -> CommandOutcome {
 fn settled(
     app: &Signex,
     asked: &RatsnestKey,
-    args: &CommandArgs,
+    (query, args): (CountingQuery, &CommandArgs),
     (landed, failure): (&RatsnestKey, Option<&str>),
 ) -> Option<CommandOutcome> {
-    let answer = match read_counts(app, args) {
+    let answer = match read_counts(app, query, args) {
         Ok((key, answer)) if key == *asked => answer,
         Ok(_) | Err(_) => return Some(wait_ended(&asked.0)),
     };
@@ -200,10 +148,11 @@ fn answer_unrouted_queries(
     let owed = (app.interaction_state.pcb_ratsnest).take_waiting_counts(&landed.0);
     let mut tasks = Vec::with_capacity(owed.len());
     for query in owed {
-        let (asked, waiting) = (query.key, query.waiting);
-        let Some(outcome) = settled(app, &asked, &waiting.args, (landed, failure)) else {
+        let (asked, waiting, query) = (query.key, query.waiting, query.query);
+        let ask = (query, &waiting.args);
+        let Some(outcome) = settled(app, &asked, ask, (landed, failure)) else {
             tasks.push(app.start_board_work_for(asked.clone()));
-            (app.interaction_state.pcb_ratsnest).wait_for_counts(asked, waiting);
+            (app.interaction_state.pcb_ratsnest).wait_for_counts(asked, query, waiting);
             continue;
         };
         tasks.push(app.finish_completed_command(waiting, &asked.0, |_| outcome));
@@ -229,45 +178,4 @@ fn wait_ended(path: &Path) -> CommandOutcome {
     let reason = Translatable::new(ids::BOARD_STATUS_UNROUTED_WAIT_ENDED)
         .arg("board", path.display().to_string());
     CommandOutcome::Disabled { reason }
-}
-
-/// The answer to a query of `board` (named `name`), for the net `wanted`
-/// or every net, from its connection `counts`.
-fn answer_json(
-    board: &PcbBoard,
-    name: &str,
-    wanted: Option<u32>,
-    counts: &ConnectionCounts,
-) -> Value {
-    let net_name = |number: u32| {
-        board
-            .nets
-            .iter()
-            .find(|def| def.number == number)
-            .map_or("", |def| def.name.as_str())
-    };
-    let asked = |net: &u32| wanted.is_none_or(|w| w == *net);
-    let mut rows: Vec<Value> = Vec::new();
-    for (net, unrouted) in counts.per_net.iter().filter(|(net, _)| asked(net)) {
-        let lines = unrouted.lines.iter().zip(&unrouted.pads);
-        rows.extend(
-            lines.map(|(line, pads)| connection_json(board, net_name(*net), line, pads, unrouted)),
-        );
-    }
-    // A failed pour leaves its net's coverage incomplete, routed or not.
-    let mut failed: Vec<Value> = Vec::new();
-    for (net, fills) in counts.failed_pours.iter().filter(|(net, _)| asked(net)) {
-        failed.extend(fills.iter().map(|fill| {
-            let mut pour = failed_pour_json(fill);
-            pour["net"] = json!(net_name(*net));
-            pour
-        }));
-    }
-    json!({
-        "document": name,
-        "count": rows.len(),
-        "connections": rows,
-        "coverage_complete": failed.is_empty(),
-        "failed_pours": failed,
-    })
 }

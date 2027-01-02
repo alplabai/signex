@@ -140,6 +140,10 @@ pub(crate) struct AgentState {
     /// settle, by ticket (#2326), and the exports that wait for the last
     /// (#4445).
     pub(crate) readings: std::collections::BTreeMap<u64, crate::app::command::queries::ParkedQuery>,
+    /// The saves of a board reuse block that are answered once the block's
+    /// file is written or is not, by ticket, each with its board (#2410).
+    pub(crate) block_saves:
+        std::collections::BTreeMap<u64, (std::path::PathBuf, super::WaitingCommand)>,
     /// How long one of them waits for its project folder to be bound, or
     /// for the project to be read again after a change (a test shortens it).
     pub(crate) read_wait: std::time::Duration,
@@ -147,6 +151,10 @@ pub(crate) struct AgentState {
     /// first asked for; `None` while a command runs for the first time. Set
     /// only for the length of that run (#4445).
     pub(crate) rerun_asked_at: Option<crate::app::state::reads::ReadRevision>,
+    /// The project that command was asked for, also when another is in view
+    /// by now; `None` while a command runs for the first time or reads none.
+    /// Set for the same length (#4445).
+    pub(crate) rerun_project: Option<crate::app::ProjectId>,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
     /// The sketch moves whose solve is still owed, admitted again at every
@@ -251,8 +259,10 @@ impl AgentState {
             restarts: 0,
             deferred: None,
             readings: std::collections::BTreeMap::new(),
+            block_saves: std::collections::BTreeMap::new(),
             read_wait: crate::app::core::ports::effect::SAVE_OVERDUE_AFTER,
             rerun_asked_at: None,
+            rerun_project: None,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
             owed_copper: std::collections::HashMap::new(),

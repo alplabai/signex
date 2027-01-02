@@ -11,9 +11,9 @@ use super::rows::{
 };
 use crate::app::Signex;
 use crate::app::command::RunShown;
-use crate::app::handlers::canvas::link_from;
 use crate::app::handlers::dock::row_edit::row_batch_reporting;
 use crate::app::state::ProjectId;
+use crate::app::state::child_sheet_path::link_from;
 use crate::app::state::project_case::fold_of;
 
 /// The pages a contents table lists, from the last compile.

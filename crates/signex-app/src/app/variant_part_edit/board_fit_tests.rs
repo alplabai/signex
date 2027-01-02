@@ -226,6 +226,34 @@ fn shift_n_on_a_board_in_base_changes_nothing() {
 }
 
 #[test]
+fn shift_n_on_a_board_is_refused_behind_a_branch_switch() {
+    let (mut app, id, _path, _dir) = board_app("signex_standard", Some("Lite"));
+    select(&mut app, &[1]);
+    app.document_state.mark_projects_behind_disk([id]);
+    let caught = crate::test_scope::OwnLines::begin();
+    stroke(&mut app, "Shift+N");
+
+    assert!(settings(&app).is_empty());
+    assert_eq!(caught.count("Nothing was changed, because"), 1);
+}
+
+/// The selection is the board's, so a board not read again after the switch
+/// refuses it too, although every sheet is current.
+#[test]
+fn shift_n_on_a_board_left_behind_a_branch_switch_is_refused() {
+    let (mut app, _id, _path, dir) = board_app("signex_standard", Some("Lite"));
+    select(&mut app, &[1]);
+    let board = PathBuf::from("board.snxpcb");
+    (app.document_state).note_documents_behind_switch(dir.path(), &[board]);
+    let caught = crate::test_scope::OwnLines::begin();
+    stroke(&mut app, "Shift+N");
+
+    assert!(settings(&app).is_empty());
+    let why = "is open as it was before the branch switch";
+    assert_eq!(caught.count(why), 1, "{:?}", caught.messages());
+}
+
+#[test]
 fn shift_n_with_nothing_selected_on_the_board_changes_nothing() {
     let (mut app, _id, _path, _dir) = board_app("signex_standard", Some("Lite"));
     stroke(&mut app, "Shift+N");

@@ -6,6 +6,8 @@
 use signex_i18n_ids::Translatable;
 use signex_types::block_diagram::{DerivedDiagram, DiagramChange};
 
+use crate::app::command::queries::ReadHold;
+
 /// Whether the open diagram matches its sheet hierarchy (#3179, mockup row
 /// 171), as the last check found it. A check runs on open, on tab focus,
 /// after a sheet save or a folder probe that saw a change, and after a
@@ -30,6 +32,11 @@ pub struct SyncStatus {
     pub derived: Option<Box<DerivedDiagram>>,
     /// The changes a Re-sync would make, as the last check found them.
     pub changes: Vec<DiagramChange>,
+    /// The state of the project the running check reads (#4445).
+    pub(crate) reading: Option<Box<ReadHold>>,
+    /// The state `changes` were read in. A Re-sync merges them only while
+    /// the project is in it: the person has not seen any others.
+    pub(crate) listed_from: Option<Box<ReadHold>>,
     /// Why the last check did not run.
     pub refused: Option<Translatable>,
     /// Show changes: the banner lists each change.
@@ -88,6 +95,7 @@ impl SyncStatus {
         }
         self.checking = false;
         self.focused = None;
+        self.listed_from = self.reading.take();
         match found {
             Ok(found) => {
                 self.derived = Some(Box::new(found.derived));

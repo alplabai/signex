@@ -78,6 +78,16 @@ pub(super) fn note(app: &Signex) -> &TextNote {
         .text_notes[0]
 }
 
+/// Set the note's text as Apply in its editor does. A command's `source` is
+/// one line, so a source of several lines comes this way.
+pub(super) fn set_source(app: &mut Signex, source: &str) {
+    app.apply_placed_edit(signex_engine::Command::UpdateText {
+        target: signex_engine::TextTarget::TextNote(note_id()),
+        value: source.to_string(),
+    })
+    .expect("the text is set");
+}
+
 fn undo(app: &mut Signex) {
     send(app, Message::Edit(crate::app::EditMsg::Undo));
 }
@@ -145,8 +155,7 @@ fn a_failed_compile_keeps_the_last_good_drawing_marked() {
         .and_then(|s| s.drawing.clone())
         .expect("a drawing");
 
-    let item = SelectedItem::new(note_id(), SelectedKind::TextNote);
-    app.set_rich_note_source(item, "#broken(").expect("set");
+    set_source(&mut app, "#broken(");
     send(&mut app, Message::noop());
     let shown = app
         .ui_state
@@ -159,7 +168,7 @@ fn a_failed_compile_keeps_the_last_good_drawing_marked() {
     assert!(Arc::ptr_eq(&kept, &good));
     assert_eq!(app.ui_state.rich_notes.compiles, 2, "only the edited note");
 
-    app.set_rich_note_source(item, SOURCE).expect("set");
+    set_source(&mut app, SOURCE);
     send(&mut app, Message::noop());
     let shown = app
         .ui_state

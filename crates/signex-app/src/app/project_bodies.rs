@@ -13,7 +13,10 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::file_extension::has_extension;
 use crate::app::state::Hoisted;
+use crate::app::unread_sheets::UnreadReason;
+use crate::app::untrusted_file::UntrustedRead;
 use crate::app::{ProjectId, Signex};
+use crate::io_ports::{LocalRegularFiles, RegularFileRead};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
 /// project file is far smaller.
@@ -119,15 +122,26 @@ fn other_project_files(named: &Path) -> Vec<PathBuf> {
 }
 
 fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PROJECT_BYTES {
-        return None;
-    }
-    let bytes = std::fs::read(path).ok()?;
+    read_bodies(path).ok().flatten()
+}
+
+/// Blocking: the symbol bodies in the project file at `path`, `None` when it
+/// gives none, or why it was not read. The file is read through the port.
+pub(crate) fn read_bodies(path: &Path) -> Result<Option<ProjectLibSymbols>, UnreadReason> {
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    let bytes = (disk.read_capped(path, MAX_PROJECT_BYTES)).map_err(|refused| match refused {
+        UntrustedRead::NotARegularFile => UnreadReason::RefusedNotAFile,
+        UntrustedRead::TooLarge { bytes } => UnreadReason::OverLimit { bytes },
+        UntrustedRead::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            UnreadReason::Missing
+        }
+        UntrustedRead::Io(_) => UnreadReason::ReadFailed,
+    })?;
     // A real project file on disk: a legacy marker asks the folder (#2431).
     let on_disk = signex_types::project::files_on_disk(path);
-    let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk).ok()?;
-    data.gives_bodies().then_some(data.lib_symbols)
+    let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk)
+        .map_err(|_| UnreadReason::ReadFailed)?;
+    Ok(data.gives_bodies().then_some(data.lib_symbols))
 }
 
 /// A save of a project sheet that may leave its bodies out of the file.

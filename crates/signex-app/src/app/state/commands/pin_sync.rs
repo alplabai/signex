@@ -41,8 +41,9 @@ impl DocumentState {
                     reason: names_no_file(filename),
                 }
             })?;
+            self.refuse_child_place(&child)?;
             // The child file was read before the command ran.
-            let load = |path: &Path| self.prefetched_sheet(path);
+            let load = |child: &Path| self.prefetched_child(path, child);
             let sync = PendingFileSync::prepare(parent, filename, Some(&child), &load)?;
             let command = sync.command();
             self.refuse_contacts(path, std::slice::from_ref(&command), "synced entries")?;

@@ -27,6 +27,7 @@ define_ids! {
     DIALOG_ANNOTATE_COL_LOCATION = "dialog-annotate-col-location";
     DIALOG_ANNOTATE_LOADING = "dialog-annotate-loading";
     DIALOG_ANNOTATE_LOAD_FAILED = "dialog-annotate-load-failed";
+    DIALOG_ANNOTATE_UNDECIDED = "dialog-annotate-undecided";
     DIALOG_ANNOTATE_NOTHING_TO_NUMBER = "dialog-annotate-nothing-to-number";
     DIALOG_ANNOTATE_SUMMARY_NOTHING = "dialog-annotate-summary-nothing";
     DIALOG_ANNOTATE_CHANGE_COUNT = "dialog-annotate-change-count";

@@ -431,10 +431,13 @@ fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
+/// The text of the sheet file `path`. One without a sheet's name is not read,
+/// so it is not rewritten either.
 fn read_text(files: &StoreFiles, path: &Path) -> Result<String, String> {
     if !files.covers(path) {
         return Err("lies outside the project folder".into());
     }
+    signex_types::listed_files::may_read_as_sheet(path)?;
     let bytes = files
         .read(path)
         .and_then(|bytes| bytes.ok_or_else(|| "it is not there".to_string()))

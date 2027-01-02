@@ -186,6 +186,41 @@ fn a_variable_set_on_a_named_sheet_is_reported_for_that_sheet() {
     assert_eq!((said(&named), said(&front)), (1, 0));
 }
 
+/// The same value again says nothing and leaves no undo step; the answer names
+/// every variable of the sheet, and the value is trimmed.
+#[test]
+fn a_variable_set_to_what_it_is_says_nothing_and_leaves_no_step() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    run(&mut app, &["name=VDD", "value=3.3"]);
+    // The command runs with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
+    for _ in 0..2 {
+        let set = run(&mut app, &["name= GAIN ", "value= = NOWHERE * 2 "]);
+        let CommandOutcome::Answered(answer) = set else {
+            panic!("not answered: {set:?}");
+        };
+        let expected = serde_json::json!({
+            "name": "GAIN",
+            "value": "= NOWHERE * 2",
+            "variables": { "GAIN": "= NOWHERE * 2", "VDD": "3.3" },
+        });
+        assert_eq!(answer, expected);
+        assert_eq!(caught.count("Sheet variable 'GAIN'"), 1);
+    }
+    undo(&mut app);
+    assert_eq!(variables(&app), [pair("VDD", "3.3")]);
+
+    // A removed variable answers no value.
+    let CommandOutcome::Answered(removed) = run(&mut app, &["name=VDD", "remove=true"]) else {
+        panic!("not answered");
+    };
+    assert_eq!(
+        removed,
+        serde_json::json!({ "name": "VDD", "value": null, "variables": {} })
+    );
+}
+
 fn pair(name: &str, value: &str) -> (String, String) {
     (name.to_string(), value.to_string())
 }

@@ -2,20 +2,25 @@
 //! already read by `annotate_job`; every changed sheet is one undo group, and
 //! the unopened ones are parked unsaved (#2760).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_i18n::{Translatable, ids};
 use signex_types::designator::SheetPrefixes;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 
 use super::super::super::*;
-use super::annotate::read_only_sheets;
+use super::annotate_outcome::HeldSheets;
 use super::annotate_placements::{WalkDocs, multi_placed_files, project_base_dir};
+use super::annotate_unread::{named_with_why, tell_unread_sheets};
+use super::annotated_project::NumberedSheets;
 use crate::app::UndoGroupKind;
+use crate::app::agent::Origin;
 use crate::app::project_sheets::ProjectSheetSet;
-use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
+use crate::app::state::ErrorNotice;
+use crate::app::unread_sheets::unread_sheets_with_reasons;
 
 const LABEL: &str = "Reset Duplicate Designators";
 
@@ -108,38 +113,40 @@ fn refusal_reason(refusal: &SheetWriteRefusal) -> String {
 }
 
 impl Signex {
-    /// Reset the duplicates of the project `set`, in memory, as one undo group
-    /// over every changed sheet. A designator is a duplicate when more than
-    /// one PART holds it across the whole project; units of one multi-unit
-    /// part sharing a designator are not (#691).
-    pub(super) fn apply_reset_duplicates(&mut self, set: ProjectSheetSet) -> Task<Message> {
-        apply_reset_duplicates(self, set)
+    /// Reset the duplicates of the project `sheets`, in memory, as one undo
+    /// group over every changed sheet. A designator is a duplicate when more
+    /// than one PART holds it across the whole project; units of one
+    /// multi-unit part sharing a designator are not (#691).
+    pub(super) fn apply_reset_duplicates(&mut self, sheets: NumberedSheets) -> Task<Message> {
+        apply_reset_duplicates(self, sheets)
     }
 
     /// The writable sheets the reset changes, each with its placements.
     fn reset_targets(
         &self,
         set: &ProjectSheetSet,
-        read_only: &BTreeSet<PathBuf>,
+        held: &HeldSheets,
         duplicates: &HashSet<String>,
         placed: &Placed,
         prefixes: Option<&SheetPrefixes>,
     ) -> BTreeMap<PathBuf, Vec<InstancePath>> {
-        reset_targets(self, set, read_only, duplicates, placed, prefixes)
+        reset_targets(self, set, held, duplicates, placed, prefixes)
     }
 }
 
-fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Message> {
+fn apply_reset_duplicates(app: &mut Signex, sheets: NumberedSheets) -> Task<Message> {
+    let NumberedSheets {
+        project: read,
+        set,
+        declared,
+    } = sheets;
     // The project, not "every open engine plus the declared pages": a loose
     // tab from another project must not collide with this project's R1,
     // and a hierarchical child missing from `data.sheets` must count (#406).
     // A file placed twice counts once per placement, each under the
     // designators it resolves to there (#1835).
-    let project = project_of_sheet_in_view(app);
+    let project = read.and_then(|id| app.document_state.project_by_id(id));
     let placed = multi_placed_files(&set, project_base_dir(project, &set).as_deref());
-    // Under the sheet prefix scheme only (#3458): its stored prefixes.
-    let prefixes =
-        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project).map(|stored| stored.known());
     let duplicates: HashSet<String> = {
         let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
         paths.sort();
@@ -150,8 +157,7 @@ fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Messag
         );
         signex_types::schematic::duplicate_designators(walk.docs.iter().flat_map(|doc| doc.iter()))
     };
-    let mut read_only = read_only_sheets(&app.document_state, &set);
-    read_only.extend(app.leased_sheets(set.sheets.keys()));
+    let held = HeldSheets::of(app, &set);
     for (path, why) in &set.unreadable {
         crate::diagnostics::log_info(format!("{LABEL}: sheet '{}' {why}", path.display()));
     }
@@ -159,16 +165,25 @@ fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Messag
     // one undo could not restore a project only partly reset.
     let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
     paths.sort();
-    if app.refuse_reset_all_that_skips(LABEL, &set, &paths) {
+    // It has no operand form: the person at the window asked.
+    let asker = Origin::Person;
+    if app.refuse_reset_all_that_skips((LABEL, &asker), &set, &paths) {
         return Task::none();
     }
+    let unread = unread_sheets_with_reasons(&set, &declared);
+    let unread = named_with_why(&asker, &set, &unread);
+    let shown = app.document_view.error_notice.clone();
     if duplicates.is_empty() {
         crate::diagnostics::log_info(format!("{LABEL}: no duplicates found"));
-        app.report_read_only_skipped(LABEL, &read_only);
+        report_left_out(app, &held, &unread, shown);
         return Task::none();
     }
+    // Under the sheet prefix scheme only (#3458): its stored prefixes.
+    let project = read.and_then(|id| app.document_state.project_by_id(id));
+    let prefixes =
+        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project).map(|stored| stored.known());
     let prefixes = prefixes.as_ref();
-    let edits = app.reset_targets(&set, &read_only, &duplicates, &placed, prefixes);
+    let edits = app.reset_targets(&set, &held, &duplicates, &placed, prefixes);
     let result = if edits.is_empty() {
         Ok(0)
     } else {
@@ -187,28 +202,66 @@ fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Messag
         })
     };
     match result {
-        Ok(sheets) => crate::diagnostics::log_info(format!(
-            "{LABEL}: {} duplicate reference(s) found project-wide; reset on {sheets} \
+        Ok(sheets) => {
+            crate::diagnostics::log_info(format!(
+                "{LABEL}: {} duplicate reference(s) found project-wide; reset on {sheets} \
                  sheet(s) in memory, nothing is written until you save",
-            duplicates.len(),
-        )),
-        Err(refusal) => app.refuse_run(LABEL, &refusal_reason(&refusal)),
+                duplicates.len(),
+            ));
+            report_left_out(app, &held, &unread, shown);
+        }
+        Err(refusal) => refuse_beside_held(app, &held, &refusal_reason(&refusal)),
     }
-    app.report_read_only_skipped(LABEL, &read_only);
     Task::none()
+}
+
+/// Refuse the run with `why`. Sheets it would have left anyway are named in
+/// the same card, after the refusal.
+fn refuse_beside_held(app: &mut Signex, held: &HeldSheets, why: &str) {
+    app.refuse_run(LABEL, why);
+    if held.is_empty() {
+        return;
+    }
+    let refusal = app.document_view.error_notice.take();
+    app.report_held_skipped(LABEL, held);
+    let skipped = app.document_view.error_notice.take();
+    app.document_view.error_notice = match (refusal, skipped) {
+        (Some(refusal), Some(skipped)) => Some(ErrorNotice {
+            detail: Translatable::new(ids::NOTICE_RUN_UNREAD_AND_MORE)
+                .arg("earlier", refusal.detail)
+                .arg("unread", skipped.detail),
+            ..refusal
+        }),
+        (refusal, skipped) => refusal.or(skipped),
+    };
+}
+
+/// Say in one notice which sheets the run left as they are and which,
+/// `unread`, it did not look at. `shown` is the notice from before the run.
+fn report_left_out(
+    app: &mut Signex,
+    held: &HeldSheets,
+    unread: &[String],
+    shown: Option<ErrorNotice>,
+) {
+    app.report_held_skipped(LABEL, held);
+    let has_raised = !held.is_empty() || app.document_view.error_notice != shown;
+    let earlier = (app.document_view.error_notice.clone()).filter(|_| has_raised);
+    let sentence = ids::NOTICE_RUN_UNREAD_DUPLICATES;
+    tell_unread_sheets(app, LABEL, (sentence, unread), earlier);
 }
 
 fn reset_targets(
     _app: &Signex,
     set: &ProjectSheetSet,
-    read_only: &BTreeSet<PathBuf>,
+    held: &HeldSheets,
     duplicates: &HashSet<String>,
     placed: &Placed,
     prefixes: Option<&SheetPrefixes>,
 ) -> BTreeMap<PathBuf, Vec<InstancePath>> {
     let mut edits = BTreeMap::new();
     for (path, sheet) in &set.sheets {
-        if read_only.contains(path) {
+        if held.contains(path) {
             continue;
         }
         let places = placements_of(placed, path);

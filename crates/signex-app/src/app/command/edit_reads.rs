@@ -31,14 +31,18 @@ use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
 use super::document_operands::{editable_named_board, named_sheet};
+use super::one_state_edits::{branch_refusal, joins_sheets, numbers_by_project, start_edit};
 use super::placement_operands::text;
 use super::translator::document_target;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::agent::{AgentMsg, Origin};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
     project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
 };
+use crate::app::state::commands::file_blocks::NamedSnippet;
+use crate::app::state::reads::{ProjectReads, ProjectTaken};
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -62,6 +66,8 @@ pub struct EditReads {
     pub(crate) parts: HashMap<PartKey, Result<ResolvedPlacement, String>>,
     /// Child sheet files by path: `None` when there is no file.
     pub(crate) children: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
+    /// Design block files by path (#1667): `None` when there is no file.
+    pub(crate) blocks: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
     /// The file each snippet named by its entry path was read from, as the
     /// reuse listing held it (#3756).
     pub(crate) snippet_files: HashMap<PathBuf, PathBuf>,
@@ -75,10 +81,13 @@ pub struct EditReads {
     pub(crate) footprints: HashMap<PrimitiveRef, Result<Footprint, String>>,
     /// The sheets Create Rooms from Sheets makes rooms for, as its dialog
     /// read them (#2987): the handler takes them rather than the dialog.
-    pub(crate) room_sheets: Option<Vec<signex_engine::pcb::rooms::SheetMembers>>,
+    pub(crate) room_sheets: Option<RoomSheets>,
     /// For a loose target, the files its sheet symbols refer to and what they
     /// place, as read.
     pub(crate) subtree: Option<ProjectSheetSet>,
+    /// The state of the project when the reads began (#4445); `None` for a
+    /// window's edit.
+    pub(crate) taken: Option<ProjectTaken>,
     /// Why the reads did not run to their end (the reader panicked).
     pub(crate) failed: Option<String>,
 }
@@ -121,6 +130,7 @@ struct ReadPlan {
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     children: Vec<PathBuf>,
+    blocks: Vec<PathBuf>,
     /// `(entry path, real file)` of each snippet named (#3756).
     snippet_files: Vec<(PathBuf, PathBuf)>,
     /// `(project folder, path)` to check for a link out of the folder.
@@ -129,6 +139,8 @@ struct ReadPlan {
     /// `(picked file, project root, names picks not saved yet took)`.
     images: Vec<ImageRead>,
     footprints: Vec<PrimitiveRef>,
+    /// Whether an edit compares its sheet with others of the project.
+    joins_sheets: bool,
 }
 
 impl ReadPlan {
@@ -137,6 +149,7 @@ impl ReadPlan {
             && self.subtree.is_none()
             && self.parts.is_empty()
             && self.children.is_empty()
+            && self.blocks.is_empty()
             && self.links.is_empty()
             && self.texts.is_empty()
             && self.images.is_empty()
@@ -164,20 +177,31 @@ impl ReadPlan {
             )
         });
         let parts = read_parts(self.parts, &self.open_libraries);
-        let children = self
-            .children
-            .into_iter()
-            .map(|path| {
-                let read = crate::app::project_sheets::load_sheet_file(&path);
-                (path, read)
-            })
-            .collect();
-        let escapes = self
+        let escapes: HashMap<PathBuf, bool> = self
             .links
             .into_iter()
             .map(|(dir, path)| {
                 let escapes = crate::app::handlers::canvas::escapes_through_symlink(&dir, &path);
                 (path, escapes)
+            })
+            .collect();
+        // The place check comes first: a child it refuses is not read
+        // for the sync.
+        let children = self
+            .children
+            .into_iter()
+            .filter(|path| escapes.get(path) != Some(&true))
+            .map(|path| {
+                let read = crate::app::project_sheets::load_sheet_file(&path);
+                (path, read)
+            })
+            .collect();
+        let blocks = self
+            .blocks
+            .into_iter()
+            .map(|path| {
+                let read = crate::app::project_sheets::load_picked_sheet_file(&path);
+                (path, read)
             })
             .collect();
         let texts = self
@@ -209,12 +233,14 @@ impl ReadPlan {
             subtree,
             parts,
             children,
+            blocks,
             snippet_files: self.snippet_files.into_iter().collect(),
             escapes,
             texts,
             images,
             footprints,
             room_sheets: None,
+            taken: None,
             failed: None,
         }
     }
@@ -340,8 +366,8 @@ impl Signex {
     }
 
     /// The GUI's Create Sheet Symbol From Sheet (#1276): the same reads the
-    /// operand form makes for `file` on the active sheet `target`, so both run
-    /// [`Self::place_symbol_from_sheet_file`] on the same facts. The future
+    /// operand form makes for `file` on the active sheet `target`, so both plan
+    /// (`DocumentState::plan_symbol_from_sheet`) on the same facts. The future
     /// yields the reads; the revisions are what they depend on.
     pub(crate) fn symbol_sheet_reads(
         &self,
@@ -396,7 +422,8 @@ impl Signex {
         plan_entry_sync_read(self, args, list, target, plan)
     }
 
-    /// Read the child file `file` of `target` unless an engine holds it.
+    /// The child file `file` of `target`, checked as a `place_sheet_symbol`
+    /// file is, and read unless an engine holds it.
     fn plan_child_file(&self, file: &str, target: &Path, plan: &mut ReadPlan) {
         plan_child_file(self, file, target, plan)
     }
@@ -422,12 +449,29 @@ impl Signex {
 
 fn defer_for_reads(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
     let (target, plan) = app.read_plan(command, args, false)?;
-    Some(app.start_reads(command, args, &target, plan))
+    Some(start_or_wait(app, (command, args), &target, plan))
 }
 
 fn defer_for_project(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
     let (target, plan) = app.read_plan(command, args, true)?;
-    Some(app.start_reads(command, args, &target, plan))
+    Some(start_or_wait(app, (command, args), &target, plan))
+}
+
+/// Start the reads of `plan`; those of an edit that joins sheets once the
+/// project is of one state (#4445). Another edit is not held up: should it
+/// join sheets after all, its check refuses it.
+fn start_or_wait(
+    app: &mut Signex,
+    (command, args): (&AppCommandId, &CommandArgs),
+    target: &Path,
+    plan: ReadPlan,
+) -> Ran {
+    if !plan.joins_sheets {
+        return app.start_reads(command, args, target, plan);
+    }
+    start_edit(app, (command, args), target, |app| {
+        app.start_reads(command, args, target, plan)
+    })
 }
 
 fn read_plan(
@@ -453,7 +497,12 @@ fn read_plan(
     } else {
         vec![(command.clone(), args.clone(), target.clone())]
     };
-    let mut plan = ReadPlan::default();
+    let mut plan = ReadPlan {
+        joins_sheets: wants_project
+            || (edits.iter())
+                .any(|(id, edit, _)| joins_sheets(id, edit) || numbers_by_project(app, id)),
+        ..ReadPlan::default()
+    };
     // Each edit is planned on the sheet it acts on (a list may name other
     // sheets of the call's project, #2178).
     let previous = app.document_state.agent_edits.target.clone();
@@ -523,6 +572,8 @@ fn start_reads(
     plan: ReadPlan,
 ) -> Ran {
     let revisions = app.watched_revisions(target);
+    let docs = &app.document_state;
+    let taken = docs.project_taken(docs.whole_read_of(target, ProjectReads::Sheets));
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
     edits.in_flight += 1;
@@ -540,8 +591,9 @@ fn start_reads(
     let task = Task::perform(
         async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
         move |reads| {
+            let taken = Some(taken);
             let loaded = ReadsLoaded {
-                reads: Arc::new(reads),
+                reads: Arc::new(EditReads { taken, ..reads }),
                 ..request
             };
             Message::Agent(AgentMsg::EditReadsLoaded(Box::new(loaded)))
@@ -563,7 +615,8 @@ fn plan_reads(
         // as a placement reads it.
         "place_component" | "change_component" => app.plan_part_read(args, plan),
         "place_sheet_symbol" => {
-            let file = text(args, "file").and_then(|f| app.child_file_target(target, &f));
+            let file =
+                text(args, "file").and_then(|f| app.document_state.child_file_target(target, &f));
             if let Ok((dir, path, _)) = file {
                 plan.seeds.push(path.clone());
                 plan.links.push((dir, path));
@@ -573,8 +626,8 @@ fn plan_reads(
         // #1276: the sheet a symbol is made from is read for its ports,
         // and checked as a `place_sheet_symbol` file is.
         "create_sheet_symbol_from_sheet" => {
-            if let Ok(file) = super::sheet_sync_operands::sheet_file_operand(args) {
-                app.plan_symbol_sheet_read(&file, target, plan);
+            if let Ok(file) = super::placement_extras_operands::path_operand(args) {
+                app.plan_symbol_sheet_read(&file.to_string_lossy(), target, plan);
             }
         }
         "sync_sheet_entries" => app.plan_entry_sync_read(args, list, target, plan),
@@ -583,7 +636,7 @@ fn plan_reads(
             if let Ok(path) = super::placement_extras_operands::path_operand(args)
                 && !app.document_state.engines.contains_key(&path)
             {
-                plan.children.push(path);
+                plan.blocks.push(path);
             }
         }
         "import_graphics" => {
@@ -602,13 +655,16 @@ fn plan_reads(
         }
         // #1283: a snippet's file, placed as a design block is.
         "place_snippet" => {
-            if let Ok((_, _, file)) = super::reuse_operands::snippet_file(app, args, target) {
+            let folders = app.reuse_folders();
+            let operands = args.operand_values();
+            let named = (app.document_state).named_snippet(&folders, target, operands);
+            if let Ok(NamedSnippet { entry, .. }) = named {
                 // Its real file, the extension in any case (#3756).
-                let real = app.reuse_file(ReuseKind::Snippet, &file);
+                let real = app.reuse_file(ReuseKind::Snippet, &entry);
                 if !app.document_state.engines.contains_key(&real) {
                     plan.children.push(real.clone());
                 }
-                plan.snippet_files.push((file, real));
+                plan.snippet_files.push((entry, real));
             }
         }
         // #2937: the library footprint a swap or an assignment names.
@@ -623,7 +679,7 @@ fn plan_reads(
 }
 
 fn plan_symbol_sheet_read(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
-    if let Ok((dir, path, _)) = app.child_file_target(target, file) {
+    if let Ok((dir, path, _)) = app.document_state.child_file_target(target, file) {
         plan.seeds.push(path.clone());
         plan.links.push((dir, path.clone()));
         if !app.document_state.engines.contains_key(&path) {
@@ -670,6 +726,7 @@ fn with_gui_reads<T>(
     let placed = place(app);
     app.document_state.agent_edits.reads = None;
     app.document_state.take_project_wanted();
+    app.document_state.take_unsettled();
     placed
 }
 
@@ -728,9 +785,12 @@ fn plan_entry_sync_read(
 
 fn plan_child_file(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
     let dir = target.parent().unwrap_or_else(|| Path::new(""));
-    if let Ok(path) = resolve_child_reference_quiet(dir, file)
-        && !app.document_state.engines.contains_key(&path)
-    {
+    let Ok(path) = resolve_child_reference_quiet(dir, file) else {
+        return;
+    };
+    let docs = &app.document_state;
+    plan.links.push((docs.project_folder(target), path.clone()));
+    if !docs.engines.contains_key(&path) {
         plan.children.push(path);
     }
 }
@@ -764,12 +824,17 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
             loaded.command.as_str()
         ));
     }
+    let taken = Arc::clone(&loaded.reads);
     let placed = app.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
         let args =
             args_on_target(app, &loaded.args, &loaded.target).map_err(|why| why.render_en_us())?;
         Ok(app.with_origin(loaded.origin, |app| {
             let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-            let ran = app.run_operands(&loaded.command, &args);
+            let call = (&loaded.command, args.as_ref());
+            let ran = match branch_refusal(app, call, &taken) {
+                Some(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
+                None => app.run_operands(call.0, call.1),
+            };
             app.agent.serving = serving;
             ran
         }))

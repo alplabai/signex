@@ -87,6 +87,14 @@ define_ids! {
     ROOMS_NO_PROJECT = "rooms-no-project";
     ROOMS_READ_FAILED = "rooms-read-failed";
     ROOMS_NO_SHEETS = "rooms-no-sheets";
+    ROOMS_SHEETS_UNREAD = "rooms-sheets-unread";
+    ROOMS_SHEETS_NOT_NEEDED = "rooms-sheets-not-needed";
+    ROOMS_SHEETS_LISTED = "rooms-sheets-listed";
+    ROOMS_SHEETS_MORE = "rooms-sheets-more";
+    ROOMS_SHEET_MISSING = "rooms-sheet-missing";
+    ROOMS_SHEET_UNREADABLE = "rooms-sheet-unreadable";
+    ROOMS_SHEET_UNREAD_CAUSE = "rooms-sheet-unread-cause";
+    ROOMS_SHEET_OUTSIDE = "rooms-sheet-outside";
     ROOMS_KEPT = "rooms-kept";
     ROOMS_UNDO_ARRANGE = "rooms-undo-arrange";
     ROOMS_UNDO_AUTO_PLACE = "rooms-undo-auto-place";

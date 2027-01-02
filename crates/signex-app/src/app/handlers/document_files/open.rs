@@ -521,20 +521,7 @@ fn handle_active_document_save_as_requested(
     from_path: PathBuf,
     to_path: PathBuf,
 ) -> iced::Task<Message> {
-    // An undocked window's Save As finishes while the main window shows
-    // another document; write the window's own (#1794).
-    let save_as = |app: &mut Signex| match app.save_active_document_as(&from_path, to_path.clone())
-    {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save active document as", &error);
-            iced::Task::none()
-        }
-    };
-    match app.undocked_schematic_window(&from_path) {
-        Some(window) => app.run_in_window_document(window, save_as),
-        None => save_as(app),
-    }
+    super::save_as_settled::save_as_picked(app, from_path, to_path)
 }
 
 fn open_document_path(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
@@ -678,8 +665,12 @@ fn load_or_activate_project(
     // A parameter named `pi` (#2684) and a setting this build cannot read
     // (#4210) keep their values and are said once.
     crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
+    let has_own_id = data.document_id.is_some();
     crate::app::state::give_read_project_an_id(&mut data, &mut app_ids());
     let id = app.document_state.mint_project_id();
+    if !has_own_id {
+        app.document_state.note_project_file_without_id(id);
+    }
     // Auto-mount every library referenced by `Project::libraries`
     // so the project tree picks them up before the panel rebuild
     // fires. Errors are logged inside `auto_mount_project_libraries`

@@ -104,6 +104,19 @@ impl OutputJob {
         self.history.insert(0, record);
         self.history.truncate(MAX_HISTORY);
     }
+
+    /// Add the runs of `other`, another history of this job, that this one
+    /// does not have: newest first by their start, each run once, the oldest
+    /// past [`MAX_HISTORY`] dropped.
+    pub fn merge_history(&mut self, other: &[RunRecord]) {
+        for run in other {
+            if !self.history.contains(run) {
+                self.history.push(run.clone());
+            }
+        }
+        self.history.sort_by(|a, b| b.started.cmp(&a.started));
+        self.history.truncate(MAX_HISTORY);
+    }
 }
 
 /// The job file `text` with `record` added to its history and the rest as it

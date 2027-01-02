@@ -628,6 +628,45 @@ nothing applied, the project is read, and the edit runs again on it.
   Nothing was applied"); a sheet of another project or of none does not
   count. The open sheets in the read are replaced by their live state before
   a check uses them.
+- One state of the project (#4445, `command/one_state_edits.rs`): an edit that
+  joins its sheet with others of the project, read or open, does so in one
+  state of it. While a branch switch or a reload of an open document runs, and
+  when one came while the edit read, an edit that names no item by its id waits
+  and starts again, at most 30 seconds in all. One that names an item by its id
+  is refused at once: the id was read before and may stand for something else.
+  One such edit makes that true of its whole list. The refusal begins with
+  "Nothing was changed" and names the document. An edit that joins no sheets is
+  not held up. A list runs in one step, so no switch comes between its edits;
+  one that waited is still refused when its sheet is no longer at
+  `expect_revision`. An edit that reads a file for itself (a picture, a
+  drawing) does not wait first, and is refused if it joins sheets after all.
+  `preview_edits` follows the same rule.
+  Not covered is only the content of the file that `place_design_block` and
+  `place_snippet` place, which is taken as it is on disk. They join the sheets of the project only for the designators, when the paste
+  preference is Keep unless taken or Next free. With Keep or Reset they are
+  refused only while the sheet they place on is read again or is of the branch
+  before a switch; the refusal asks to check again.
+- A place named by an earlier read: an edit that names a point or a pin (`at`,
+  `start`, `points`, `corners`, `R1.2`), or sets a coordinate `field` (`x`,
+  `start_x`, ... of `set_footprint_text` and `set_board_graphic`, `bounds` of
+  `set_image`), or a list with one, is refused when a branch switch changed
+  files between its request and its run. It waited for the
+  project, for a file of its own, for the list of snippets or for the
+  person's Allow; the refusal asks to read the document again. One that joins
+  sheets is refused at once when an open document still holds the branch
+  before. A reload with no switch, and a switch that failed, do not count: it
+  then runs. Known limit: a `git checkout` made outside Signex is seen as
+  changed files, so it counts as a reload and not as a switch.
+  Known limit: `delta`, `offset` and `pad_numbers`, and the `x`, `y`, `w`, `h`
+  of a sheet rule's keepout, do not count as a place.
+- A choice from an earlier answer: `apply_board_schematic_differences`, the
+  `project_set_variant_*` commands for one part and `create_rooms_from_sheets`
+  with `rooms` are refused when a branch switch changed files before the
+  person's Allow, also when only a closed sheet changed; the refusal asks to
+  check again. The commands are listed once
+  (`CHOSEN_BEFORE` in `queries/whole_read.rs`). An edit that names an item by
+  its id is refused in the same way, and so is a list with one. An edit with no
+  place, no id and no other earlier choice runs after the Allow.
 - A reader that fails (panics) is said in Messages and the edit is refused
   with the reason, not a retry.
 - A socket request waiting for its reads meets the gate again when they
@@ -639,9 +678,12 @@ nothing applied, the project is read, and the edit runs again on it.
   has no edit line. An export whose worker already wrote its files
   (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
   PDF, an output-job PNG, `export_board_report`, `export_board_pdf`, and
-  `generate_design_notebook` with `save=true`) is never refused this way
+  `generate_design_notebook` with `save=true`), or a `save_board_reuse_block`
+  whose block file is written (#2410), is never refused this way
   (#3700, #3814): its reply is the real result, and its `reason` adds "the
-  agent session ended while this ran:" and the gate's reason. A run that
+  agent session ended while this ran:" and the gate's reason. Nor is its
+  `if_revision` compared again once the files are written: it held when the
+  work started, and the document may have moved since. A run that
   wrote nothing (a failed write, a report not saved) only answers and is
   refused as before. The other finishes that write files (the Export Job
   edits and saves, `save_snippet`, the checklist template and CSV,

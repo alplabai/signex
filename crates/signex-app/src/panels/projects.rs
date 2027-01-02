@@ -223,8 +223,8 @@ fn sheet_label(sheet: &SheetInfo) -> String {
 /// (#1618). A page keeps its file name as key; a nested row is keyed by its
 /// file too, which is unique among siblings because a file is shown once.
 fn sheet_node(sheet: &SheetInfo, i18n: &I18n, rooms: &[RoomRow]) -> TreeNode {
-    // A symbol's file is a sheet whatever its extension says, so the row can
-    // be activated.
+    // A sheet symbol places a sheet, so its row can be activated whatever the
+    // file's extension is: the open creates a missing one, or says why not.
     let icon = if sheet.is_child_reference {
         TreeIcon::SnxSchematic
     } else {

@@ -9,7 +9,8 @@
 //! They only word the prompt: a copy older than the file is offered with a
 //! warning that Restore replaces newer saved work.
 //!
-//! The sidecar name encodes a hash of the document path and the sidecar
+//! The sidecar name encodes a hash of the document path (and the project's id
+//! for a document never saved, `CopyKey`) and the sidecar
 //! holds only the document's bytes, so a sidecar cannot be traced back to
 //! its document without opening that document. The check at open is therefore
 //! the sweep for stale copies; the startup sweep removes the temp files that
@@ -19,6 +20,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use signex_io::DifferingCopy;
+
+use crate::app::core::recovery_names::CopyKey;
 
 #[cfg(test)]
 use super::sidecar;
@@ -50,6 +53,8 @@ pub struct Recoverable {
     pub saved_age_secs: Option<u64>,
     /// The instant both ages are measured from.
     pub checked_at: SystemTime,
+    /// The key the copy was found under.
+    pub filed_as: CopyKey,
 }
 
 /// Seconds from `then` to `now`; 0 for a time in the future.
@@ -69,6 +74,7 @@ impl Recoverable {
             }),
             saved_age_secs: copy.document_written.map(|saved| age_at(now, saved)),
             checked_at: now,
+            filed_as: CopyKey::Path,
         }
     }
 
@@ -82,6 +88,7 @@ impl Recoverable {
             older_than_file: taken_at != snapshot_revision(baseline),
             saved_age_secs: None,
             checked_at: now,
+            filed_as: CopyKey::Path,
         }
     }
 }

@@ -23,7 +23,8 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use super::scope::{CaseFold, parent_of, path_key_with};
-use super::{DocumentState, LoadedProject};
+use super::{DocumentState, LoadedProject, ProjectId};
+use crate::app::core::project::paths::project_root_sheet_path;
 
 /// Listed-sheet keys per project and `child → parent` keys per case rule.
 #[derive(Debug)]
@@ -225,6 +226,22 @@ impl DocumentState {
         self.ownership_index().owner(&self.projects, path)
     }
 
+    /// The open sheet the BOM of `id` is built from: its root sheet when it
+    /// is open, else its first open sheet by path. `None` while no sheet of
+    /// the project is open.
+    pub(crate) fn bom_source(&self, id: ProjectId) -> Option<PathBuf> {
+        let project = self.project_by_id(id)?;
+        let root = project_root_sheet_path(project);
+        if let Some(root) = root.filter(|root| self.engines.contains_key(root)) {
+            return Some(root);
+        }
+        let is_owned = |path: &&PathBuf| {
+            self.document_project(path)
+                .is_some_and(|owner| owner.id == id)
+        };
+        self.engines.keys().filter(is_owned).min().cloned()
+    }
+
     /// Give a `snxsch/1.6` sheet read from `path` the symbol bodies of the
     /// open project that owns it, from memory; whether it has them all.
     pub(crate) fn hydrate_sheet_of(
@@ -256,6 +273,45 @@ impl DocumentState {
             .filter(|&at| index.lists(at, path))
             .map(|at| &self.projects[at]);
         listing_tab.or_else(|| index.owner(&self.projects, path))
+    }
+
+    /// The open projects that may hold the sheet at `path` although none is
+    /// known to, in load order: the sheet sits in their folder, no project
+    /// lists or reaches it, and a sheet of the project that is not in memory
+    /// could place it. Empty for a sheet of a project and for a loose one.
+    pub(crate) fn projects_in_doubt(&self, path: &Path) -> Vec<&LoadedProject> {
+        let index = self.ownership_index();
+        if index.owner(&self.projects, path).is_some() {
+            return Vec::new();
+        }
+        index
+            .deepest_holding_folders(&self.projects, path)
+            .into_iter()
+            .filter(|project| self.has_a_sheet_not_in_memory(project, &index))
+            .collect()
+    }
+
+    /// Whether a sheet `project` lists, or one its sheets in memory place, is
+    /// not in memory itself.
+    fn has_a_sheet_not_in_memory(&self, project: &LoadedProject, index: &OwnershipIndex) -> bool {
+        let fold = project.case_fold;
+        let in_memory: HashSet<String> =
+            (self.engines.keys().map(|path| path_key_with(path, fold))).collect();
+        let listed = (project.data.sheets.iter()).map(|sheet| project.dir().join(&sheet.filename));
+        let placed = super::scope::engine_entries_in_project(
+            &self.projects,
+            index,
+            &self.engines,
+            project.id,
+        )
+        .into_iter()
+        .flat_map(|(path, engine)| {
+            let folder = path.parent().unwrap_or_else(|| Path::new(""));
+            (engine.document().child_sheets.iter()).map(move |child| folder.join(&child.filename))
+        });
+        listed
+            .chain(placed)
+            .any(|sheet| !in_memory.contains(&path_key_with(&sheet, fold)))
     }
 
     /// The open project the document at `path` belongs to, whatever its
@@ -541,6 +597,30 @@ mod tests {
             signex_engine::Engine::new(SchematicSheet::default()).unwrap(),
         );
         assert_eq!(owner(&ds, "/w/a/sub/leaf.snxsch"), None);
+    }
+
+    /// A sheet in a project's folder that nothing lists or places is in doubt
+    /// while a sheet of the project is not in memory, and loose after that.
+    #[test]
+    fn an_unlisted_sheet_is_in_doubt_until_the_projects_sheets_are_in_memory() {
+        let (mut ds, id) = state();
+        let doubt = |ds: &DocumentState, path: &str| {
+            let projects = ds.projects_in_doubt(Path::new(path)).into_iter();
+            projects.map(|project| project.id).collect::<Vec<_>>()
+        };
+        assert_eq!(doubt(&ds, "/w/a/sub/leaf.snxsch"), [id]);
+        assert!(doubt(&ds, "/w/a/top.snxsch").is_empty(), "a listed sheet");
+        assert!(doubt(&ds, "/w/b/other.snxsch").is_empty(), "another folder");
+        for listed in ["/w/a/top.snxsch", "/w/a/old.snxsch"] {
+            ds.engines
+                .insert(PathBuf::from(listed), sheet_referencing("mid.snxsch"));
+        }
+        assert_eq!(doubt(&ds, "/w/a/sub/leaf.snxsch"), [id], "mid is not");
+        ds.engines.insert(
+            PathBuf::from("/w/a/mid.snxsch"),
+            signex_engine::Engine::new(SchematicSheet::default()).unwrap(),
+        );
+        assert!(doubt(&ds, "/w/a/sub/leaf.snxsch").is_empty(), "loose");
     }
 
     /// #2331: the board a project names is the project's, open or not.

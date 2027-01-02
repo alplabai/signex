@@ -65,6 +65,7 @@ fn read_board_notes(
     path: &Path,
     confine: Option<&Path>,
 ) -> Result<Option<Vec<DesignNote>>, String> {
+    signex_types::listed_files::may_read_as_board(path)?;
     // Confined, the opened handle decides (#3443).
     let bytes = match crate::app::document_ids::read_file_in(confine, path) {
         Ok(bytes) => bytes,

@@ -50,6 +50,17 @@ pub(super) fn clock_time(i18n: &I18n, checked_at: SystemTime, age_secs: u64) -> 
     }
 }
 
+/// The local date and time the copy of `offer` was written, in the UI locale.
+pub(super) fn copy_written(i18n: &I18n, offer: &RecoveryOffer) -> String {
+    let at = instant_before(offer.checked_at, offer.age_secs);
+    i18n.date_time(at, DateLength::Medium)
+}
+
+/// The document `offer` is about was made by New and has no file yet.
+fn is_never_saved(app: &Signex, offer: &RecoveryOffer) -> bool {
+    app.document_state.never_saved(&offer.path).is_some()
+}
+
 /// Advance of a mono glyph, in ems.
 const MONO_ADVANCE_EM: f32 = 0.6;
 /// What a version row spends beside its caption: the body and row padding,
@@ -242,13 +253,20 @@ fn recovery_versions<'a>(
             i18n,
             ids::DIALOG_AUTOSAVE_RECOVERY_AUTOSAVED_AGE,
             "age" => describe_age(offer.age_secs),
-            "time" => clock_time(i18n, offer.checked_at, offer.age_secs)
+            "time" => copy_written(i18n, offer)
         ),
         false,
         tokens,
     );
     let saved_caption = app.recovery_saved_caption(offer, library);
+    // Without a file there is no second version to be newer than.
+    let never_saved = is_never_saved(app, offer);
     let newer = copy_is_newer(offer);
+    let document = if never_saved {
+        t!(i18n, ids::DIALOG_RECOVERY_NOT_SAVED)
+    } else {
+        t!(i18n, ids::DIALOG_RECOVERY_SAVED)
+    };
     list_box(
         vec![
             version_row(
@@ -256,15 +274,15 @@ fn recovery_versions<'a>(
                 tile(),
                 t!(i18n, ids::DIALOG_RECOVERY_COPY),
                 copy_caption,
-                newer,
+                newer && !never_saved,
                 tokens,
             ),
             version_row(
                 i18n,
                 tile(),
-                t!(i18n, ids::DIALOG_RECOVERY_SAVED),
+                document,
                 saved_caption,
-                !newer,
+                !newer && !never_saved,
                 tokens,
             ),
         ],
@@ -343,13 +361,22 @@ fn recovery_notes<'app>(
             .width(Length::Fill)
             .boxed()
     };
-    let restore = t!(
-        i18n,
-        ids::DIALOG_RECOVERY_RESTORE_HINT,
-        "undo" => crate::keymap::shown_in("Mod+Z", i18n)
-    );
+    let never_saved = is_never_saved(app, offer);
+    let (restore, later) = if never_saved {
+        (
+            t!(i18n, ids::DIALOG_RECOVERY_RESTORE_NEVER_SAVED),
+            t!(i18n, ids::DIALOG_RECOVERY_LATER_NEVER_SAVED),
+        )
+    } else {
+        let undo = crate::keymap::shown_in("Mod+Z", i18n);
+        (
+            t!(i18n, ids::DIALOG_RECOVERY_RESTORE_HINT, "undo" => undo),
+            t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT),
+        )
+    };
     let mut notes: Vec<Element<'_, Message>> = Vec::with_capacity(3);
-    if copy_is_newer(offer) {
+    // Without a file there is no second version to be older than.
+    if never_saved || copy_is_newer(offer) {
         notes.push(super::graphite::callout(DialogIcon::Info, restore, tokens));
     } else {
         notes.push(super::graphite::callout(
@@ -359,7 +386,7 @@ fn recovery_notes<'app>(
         ));
         notes.push(hint(restore));
     }
-    notes.push(hint(t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT)));
+    notes.push(hint(later));
     Column::with_children(notes).spacing(SP.m).boxed()
 }
 
@@ -426,7 +453,12 @@ fn autosave_recovery_parts<'app>(
     .close_hint(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP).into());
     spec.actions = app.recovery_actions(offer);
     let (name, library) = app.recovery_subject(offer);
-    let lead = text(t!(i18n, ids::DIALOG_RECOVERY_FOUND, "name" => name.as_str()))
+    let found = if is_never_saved(app, offer) {
+        t!(i18n, ids::DIALOG_RECOVERY_FOUND_NEVER_SAVED, "name" => name.as_str())
+    } else {
+        t!(i18n, ids::DIALOG_RECOVERY_FOUND, "name" => name.as_str())
+    };
+    let lead = text(found)
         .size(TS.label)
         .font(medium())
         .color(crate::styles::ti(tokens.text));

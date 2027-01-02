@@ -16,7 +16,8 @@ use signex_types::output_job::{
 
 use super::{Frame, SP, kit};
 use crate::app::Message;
-use crate::app::output_job::tab::{GerberEdit, JobTabMsg};
+use crate::app::output_job::tab::JobTabMsg;
+use crate::app::state::commands::job_form::GerberEdit;
 
 /// The formats the field offers; a job's own other format is added to it.
 const FORMATS: [(u8, u8); 6] = [(4, 6), (4, 5), (3, 5), (2, 6), (2, 5), (2, 4)];

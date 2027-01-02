@@ -66,6 +66,11 @@ command-needs-admission = `{ $command }` is refused by the admission rule `{ $ru
 # Admission (ADR-0008 D7) denied the person's answer to an agent's request,
 # so it was not recorded and the request still waits. $rule as above.
 command-needs-admission-answer = Your answer to `{ $command }` was not recorded: admission rule `{ $rule }`. The request still waits.
+# The check after a run (ADR-0008 D10) found documents the command changed
+# and its catalog row does not admit. $class is the row's class (named,
+# named+board or project) and is not translated; $documents is how many. The
+# line names none: a request's reply carries it to a command client.
+command-needs-wider-class = `{ $command }` changed documents outside the class it declares (`{ $class }`): { $documents }, named in the program's log at debug level. Nothing was undone. Not compared: work that lands after the run, files written straight to disk (an edit of a closed job, notebook or diagram is one), and runs outside the request path.
 # `view_rotate` on the agent channel (#2550): the named board must be in a
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.
@@ -86,12 +91,13 @@ command-needs-sketch-unsolved = Sketch: { $document } ended its settle unsolved 
 command-needs-sketch-drag-not-run = Sketch: the drag on { $document } did not run: { $reason }
 # Bring to Front / Send to Back with every selected item already in place.
 command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.
-# A query that needs a sheet which is not open (#2326). $file is that sheet
+# A query that needs a file which is not open (#2326). $file is that sheet or board
 # and $folder the project's folder. Both stay in backticks, and no other path
 # goes in these texts: the command line judges each path it shows. $why is
-# the reason the folder was not bound, in English.
-command-needs-read-not-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` could not be bound safely ({ $why }). Open the sheet first with `open_document`, or copy the project to a local drive and open the copy.
-command-needs-read-never-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` was not bound. Close the project and open it again.
+# the reason the folder was not bound, in English. $word is a fixed word for a
+# program, the same in every language.
+command-needs-read-not-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` could not be bound safely ({ $word }: { $why }). Open it first with `open_document`, or copy the project to a local drive and open the copy.
+command-needs-read-never-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` was not bound ({ $word }). Close the project and open it again.
 command-needs-read-still-binding = The project folder `{ $folder }` is still being bound, so the sheets that are not open were not read; try again in a moment.
 command-needs-read-still-changing = The project is still being read again after its files or open documents changed, so the query was not answered; try again in a moment.
 command-needs-read-behind-files = Files in `{ $folder }` changed while the project stayed open as it was, so the query was not answered; close the project and open it again.
@@ -101,6 +107,14 @@ command-needs-read-folder-gone = The project folder `{ $folder }` is not there.
 command-needs-read-project-closed = The project is no longer open.
 # $why is the reason, in English.
 command-needs-read-not-answered = The query was not answered: { $why }
+# The same for an edit that needs sheets which are not open (#3038).
+command-needs-edit-still-changing = Nothing was changed, because the project is still being read again after its files or open documents changed; try again in a moment.
+command-needs-edit-not-read = Nothing was changed, because the sheets of the project were not read: { $why }
+command-needs-edit-behind-files = Nothing was changed, because files in `{ $folder }` changed while the project stayed open as it was; close the project and open it again.
+command-needs-edit-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch: it was not read again; close the document, or reload it from disk.
+# $sheets is each sheet's path in backticks with the word for why it was not
+# read, as in `unread_sheets`.
+command-needs-read-sheets-unread = The query was not answered, because these sheets of the project were not read: { $sheets }.
 # An export that would have joined documents of two states of its project
 # (#4445). $file is the document concerned, in backticks as above.
 command-needs-export-still-changing = Nothing was written, because `{ $file }` is still being read again after a branch switch or a reload from disk; try again in a moment.
@@ -108,3 +122,26 @@ command-needs-export-behind-files = Nothing was written, because `{ $file }` cha
 command-needs-export-sheet-behind-switch = Nothing was written, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
 command-needs-export-project-closed = Nothing was written, because the project `{ $file }` is no longer open.
 command-needs-export-agreed-before = Nothing was written, because the branch changed after this command was sent, and the file at `{ $file }` may not be the one you agreed to replace; look at it and send the command again.
+# The same for a change of documents; the last one is for a list in a dialog
+# that was made before.
+command-needs-change-still-changing = Nothing was changed, because `{ $file }` is still being read again after a branch switch or a reload from disk; try again in a moment.
+command-needs-change-behind-files = Nothing was changed, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again.
+command-needs-change-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
+command-needs-change-project-closed = Nothing was changed, because the project `{ $file }` is no longer open.
+command-needs-change-read-before = Nothing was changed, because `{ $file }` was read before a branch switch or a reload from disk; read the project again first.
+# The same for a command that carries ids its caller chose from an earlier
+# answer: they may stand for something else now.
+command-needs-choice-still-changing = Nothing was changed, because `{ $file }` is still being read again after a branch switch or a reload from disk; check again in a moment and choose from the new answer.
+command-needs-choice-behind-files = Nothing was changed, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again, then check again.
+command-needs-choice-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk, then check again.
+command-needs-choice-read-before = Nothing was changed, because `{ $file }` was read before a branch switch or a reload from disk; check again and choose from the new answer.
+command-needs-choice-switch-running = Nothing was changed on `{ $file }`, because a branch switch was running; check again once it has ended and choose from the new answer.
+# The same for an edit at a point or a pin.
+command-needs-place-read-before = Nothing was changed, because `{ $file }` changed with a branch switch after the points or pins of this edit were read; read the document again and take them from there.
+# A copy whose next free designators were read before a change of the project.
+command-needs-paste-numbers = Nothing was placed, because the designators in use in the project of `{ $file }` are not read as they are now; try again in a moment.
+# A Save As that waited while the files changed: another one may have the name
+# picked.
+command-needs-save-as-picked-before = Nothing was written, because a branch switch changed the files after `{ $file }` was picked; choose Save As again.
+# The same for a command that replaces its target.
+command-needs-save-as-asked-before = Nothing was changed, because a branch switch changed the files after this command was sent, and `{ $file }` may be another file now; look at it again and send the command again to replace it.

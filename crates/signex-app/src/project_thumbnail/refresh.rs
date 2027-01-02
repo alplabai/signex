@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use signex_types::format::{FormatError, SnxPcb, SnxSchematic};
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 use signex_types::project::{ProjectData, parse_project};
 
 use super::{Thumbnail, ThumbnailKind, cache, snapshot};
@@ -77,6 +78,11 @@ fn refresh_one(root: &Path, project: &Path) -> Result<Option<Thumbnail>, String>
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(unreadable(e)),
     };
+    let may_read = match kind {
+        ThumbnailKind::Board => may_read_as_board(&source),
+        ThumbnailKind::Sheet => may_read_as_sheet(&source),
+    };
+    may_read.map_err(|why| format!("{} {why}", source.display()))?;
     if !is_stale(changed, cached_at(root, project)) {
         return Ok(None);
     }

@@ -387,6 +387,32 @@ fn the_socket_reads_a_projects_provenance_by_its_project_file() {
     assert_eq!(edit["status"], "refused", "{edit}");
 }
 
+/// Every request of a command client ends the person's open typing run
+/// (`docs/PROVENANCE.md`), a query too: it adds no step, and what is typed
+/// after it is a step of its own.
+#[test]
+fn a_clients_query_adds_no_step_and_ends_the_persons_typing_run() {
+    let mut app = app_at_work();
+    let sheet = path("b.snxsch");
+    let type_value = |app: &mut Signex, value: &str| {
+        let engine = app.document_state.engines.get_mut(&sheet).unwrap();
+        let command = signex_engine::Command::SetSymbolField {
+            symbol_id: uid(7),
+            key: "MPN".into(),
+            value: value.into(),
+        };
+        assert!(engine.execute(command).unwrap().changed);
+    };
+    type_value(&mut app, "a");
+    let asked = provenance(&mut app, &doc("b.snxsch"), None);
+    assert_eq!(steps(&asked).len(), 1, "{asked}");
+    type_value(&mut app, "ab");
+
+    let typed = provenance(&mut app, &doc("b.snxsch"), None);
+    assert_eq!(steps(&typed).len(), 2, "{typed}");
+    assert_eq!(steps(&typed)[0], steps(&asked)[0]);
+}
+
 /// A socket request never joins the person's typing run in a cell, nor the
 /// person's next keystroke the request's step: three steps, each stamped as
 /// its own.

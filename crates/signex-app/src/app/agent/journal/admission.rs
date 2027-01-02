@@ -13,7 +13,7 @@ use signex_commands::permission::PermissionVerdict;
 use signex_io::OriginClass;
 
 use super::append::Journal;
-use super::entry::{AdmissionEntry, JOURNAL_VERSION};
+use super::entry::{AdmissionEntry, BeyondClass, JOURNAL_VERSION};
 use crate::app::agent::AgentPeer;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::core::ports::admission::is_journaled;
@@ -52,7 +52,32 @@ fn journal_decision(
     (command, args): (&str, Option<&CommandArgs>),
     decision: Decision,
 ) {
-    if !app.agent.journals_on || !is_journaled(subject, &decision) {
+    if is_journaled(subject, &decision) {
+        hold_admission_line(app, (subject, peer), (command, args), decision, None);
+    }
+}
+
+/// Journal that the run of `command`, let in by `decision`, changed documents
+/// outside its class (ADR-0008 D10): a line of its own, whoever the subject
+/// is, to the projects its decision's line goes to.
+pub(crate) fn journal_beyond_class(
+    app: &mut Signex,
+    asked_by: (&Subject, &AgentPeer),
+    (command, args): (&str, &CommandArgs),
+    decision: Decision,
+    beyond: BeyondClass,
+) {
+    hold_admission_line(app, asked_by, (command, Some(args)), decision, Some(beyond));
+}
+
+fn hold_admission_line(
+    app: &mut Signex,
+    (subject, peer): (&Subject, &AgentPeer),
+    (command, args): (&str, Option<&CommandArgs>),
+    decision: Decision,
+    beyond: Option<BeyondClass>,
+) {
+    if !app.agent.journals_on {
         return;
     }
     let (pid, client) = peer.clone();
@@ -67,6 +92,7 @@ fn journal_decision(
         command: command.to_string(),
         verdict: verdict_name(decision.verdict).to_string(),
         rule: decision.rule.name().to_string(),
+        beyond,
     };
     if let Some(token) = app.agent.token_text() {
         // Before the free fields are cut to length (see `scrub`).

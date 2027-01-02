@@ -493,6 +493,7 @@ fn restore_recovery_copy(app: &mut Signex, path: &std::path::Path, copy: Schemat
             saved_age_secs: None,
             checked_at: std::time::SystemTime::UNIX_EPOCH,
         },
+        looked_under: Default::default(),
         result: Ok(RestoredDocument::Schematic(Box::new(copy))),
     };
     // The restore returns no work for a schematic; nothing to settle.

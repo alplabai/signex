@@ -3,7 +3,7 @@
 //! the project's DRC rules as the edit leaves them; they are stored through
 //! the rules' one commit (`commit_drc_section`), one undo step on the
 //! project's rule history, as the Rules tab's edits are. The constraint
-//! sets are in `rule_sets.rs`.
+//! sets are in `rule_sets.rs`, the presets in `rule_presets.rs`.
 
 use serde_json::{Value, json};
 use signex_drc::WrittenRuleEdit;
@@ -23,7 +23,17 @@ pub(crate) struct DrcRulesPlan {
     pub(crate) project: ProjectId,
     /// The rules after the edit; `None` when it would change nothing.
     pub(crate) drc: Option<DrcRuleSet>,
+    /// What a preset sets besides the rules, in the same step.
+    pub(crate) fab: FabLimits,
     pub(crate) answer: RulesAnswer,
+}
+
+/// The two limits of a fab preset the project stores beside its DRC rules,
+/// in mm; `None` leaves the one it has.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct FabLimits {
+    pub(crate) router_tool_diameter: Option<f64>,
+    pub(crate) min_slot: Option<f64>,
 }
 
 /// What a command that edited the rules answers.
@@ -40,12 +50,15 @@ pub(crate) enum RulesAnswer {
 }
 
 /// Why an edit of the DRC rules is refused.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(crate) enum RuleRefusal {
     /// English without a catalog id yet (#2644).
     Text(String),
     /// The rule text refused the edit.
     Edit(EditError),
+    /// A preset that may be a rule profile, while the library was never read.
+    /// The router has it read, so that asking again is answered.
+    ProfilesNotRead,
 }
 
 impl From<String> for RuleRefusal {
@@ -122,6 +135,7 @@ fn planned(project: ProjectId, drc: DrcRuleSet, answer: RulesAnswer) -> CommandP
     CommandPlan::DrcRules(DrcRulesPlan {
         project,
         drc: Some(drc),
+        fab: FabLimits::default(),
         answer,
     })
 }
@@ -332,6 +346,7 @@ impl DocumentState {
         Ok(CommandPlan::DrcRules(DrcRulesPlan {
             project,
             drc,
+            fab: FabLimits::default(),
             answer: RulesAnswer::Planned(answer),
         }))
     }

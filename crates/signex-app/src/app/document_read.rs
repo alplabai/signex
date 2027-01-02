@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
@@ -348,11 +349,15 @@ impl ReadJob {
         }
         match self {
             Self::TreeSchematic { title } | Self::ChildSchematic { title } => {
-                load_sheet(path, read)
+                may_read_as_sheet(path)
+                    .map_err(|why| format!("{} {why}", path.display()))
+                    .and_then(|()| load_sheet(path, read))
                     .map(|(sheet, disk)| LoadedDocument::Schematic { title, sheet, disk })
                     .map_err(OpenFailure::LogOnly)
             }
-            Self::TreePcb { title } => load_board(path, read)
+            Self::TreePcb { title } => may_read_as_board(path)
+                .map_err(|why| format!("{} {why}", path.display()))
+                .and_then(|()| load_board(path, read))
                 .map(|(board, disk)| LoadedDocument::Pcb { title, board, disk })
                 .map_err(OpenFailure::LogOnly),
             Self::DirectSymbol => read

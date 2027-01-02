@@ -14,11 +14,19 @@ use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
 
 const CHILD_ID: Uuid = Uuid::from_u128(0xc41d);
+
+/// [`project_app`] with its folder bound, as an open leaves it.
+fn bound_app(dir: &tempfile::TempDir) -> Signex {
+    let mut app = project_app(dir);
+    bound_project(&mut app, dir.path());
+    app
+}
 
 fn project_path(app: &Signex) -> PathBuf {
     app.document_state.projects[0].path.clone()
@@ -88,6 +96,13 @@ fn rail<'a>(answer: &'a Value, net: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no rail {net}: {answer}"))
 }
 
+fn refusal(app: &mut Signex, operands: &[&str]) -> String {
+    match run(app, operands) {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("query_power_tree was not refused: {other:?}"),
+    }
+}
+
 fn close(value: &Value, expected: f64) -> bool {
     value.as_f64().is_some_and(|v| (v - expected).abs() < 1e-9)
 }
@@ -95,7 +110,7 @@ fn close(value: &Value, expected: f64) -> bool {
 #[test]
 fn the_power_tree_is_answered_from_a_closed_sheet_and_nothing_changes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let path = project_path(&app);
     let on_disk = std::fs::read(&path).ok();
@@ -152,7 +167,7 @@ fn the_power_tree_is_answered_from_a_closed_sheet_and_nothing_changes() {
 #[test]
 fn a_variant_leaves_out_what_it_does_not_fit_and_an_unknown_one_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     app.document_state.projects[0]
         .data
@@ -194,7 +209,7 @@ fn rail_budget(app: &mut Signex) -> Value {
 #[test]
 fn a_listed_voltage_beats_the_net_name_in_the_power_tree_and_the_budget() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let edit = RailEdit {
         voltage: Some("3.0".into()),
@@ -223,7 +238,7 @@ fn a_listed_voltage_beats_the_net_name_in_the_power_tree_and_the_budget() {
 #[test]
 fn a_rail_the_list_leaves_out_still_takes_the_voltage_its_name_spells() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let edit = RailEdit {
         voltage: Some("3.0".into()),
@@ -245,7 +260,7 @@ fn a_rail_the_list_leaves_out_still_takes_the_voltage_its_name_spells() {
 #[test]
 fn a_listed_current_limit_beats_the_rail_supply_parameter_in_the_tree_and_the_budget() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = bound_app(&dir);
     write_child_with_rails(&dir);
     let budget_of = |budget: &Value| {
         budget["rails"]
@@ -282,4 +297,38 @@ fn a_listed_current_limit_beats_the_rail_supply_parameter_in_the_tree_and_the_bu
     let budget = budget_of(&rail_budget(&mut app));
     assert!(close(&budget["supply_a"], 1.5), "{budget}");
     assert!(close(&budget["current_limit_a"], 1.5), "{budget}");
+}
+
+/// The words of the refusals, a script may match them.
+#[test]
+fn a_power_tree_that_is_refused_says_why_in_these_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    assert_eq!(
+        refusal(&mut app, &["variant=Full"]),
+        "`query_power_tree`: the project has no variant `Full`"
+    );
+
+    app.document_state.projects[0].data.schematic_root = None;
+    assert_eq!(
+        refusal(&mut app, &[]),
+        "The power tree could not be read: the project has no root sheet"
+    );
+}
+
+/// The project's list cannot be read: the tree is still answered.
+#[test]
+fn a_rail_list_that_cannot_be_read_is_a_warning_of_the_power_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = bound_app(&dir);
+    write_child_with_rails(&dir);
+    app.document_state.projects[0]
+        .data
+        .restore_rails_value(Some(json!("no list")));
+
+    let tree = answer(&mut app, &[]);
+
+    let warnings = tree["warnings"].to_string();
+    assert!(warnings.contains("rails cannot be read"), "{tree}");
+    assert_eq!(rail(&tree, "+3V3")["voltage_from"], "net_name");
 }

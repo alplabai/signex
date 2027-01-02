@@ -31,6 +31,7 @@ use super::super::super::*;
 use crate::panels::PanelMsg;
 
 mod curve_fields;
+mod delete_holds;
 mod footprint;
 #[cfg(test)]
 mod no_fill_tests;

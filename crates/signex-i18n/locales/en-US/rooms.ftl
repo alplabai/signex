@@ -101,6 +101,28 @@ rooms-create = Create { $count } Rooms
 rooms-no-project = Create Rooms from Sheets: the board in view is in no open project with a root sheet.
 rooms-read-failed = Create Rooms from Sheets: the sheets could not be read: { $why }
 rooms-no-sheets = Create Rooms from Sheets: no sheet is placed under the root sheet.
+# A sheet the rooms need could not be read, so nothing was changed. $sheets is
+# the rooms-sheet-* items, joined by rooms-sheets-listed.
+rooms-sheets-unread = Create Rooms from Sheets: no room was made, because { $count ->
+    [one] a sheet of the project was
+   *[other] { $count } sheets of the project were
+} not read: { $sheets }
+# The same list, for sheets that are not read and change no room.
+rooms-sheets-not-needed = Create Rooms from Sheets: { $count ->
+    [one] a sheet of the project was
+   *[other] { $count } sheets of the project were
+} not read, which changes no room: { $sheets }
+# $sheets is the list so far, $next the next sheet of it.
+rooms-sheets-listed = { $sheets }; { $next }
+# The end of a long list: $more sheets of it are not named.
+rooms-sheets-more = { $sheets }; and { $more } more
+# One sheet of that list. $why is a phrase such as "could not be parsed (..)".
+rooms-sheet-missing = { $sheet } is not there
+rooms-sheet-unreadable = { $sheet } { $why }
+# $cause is a fixed word, such as not_a_sheet, with the size and the limit of
+# a file refused for its size.
+rooms-sheet-unread-cause = { $sheet } could not be read ({ $cause })
+rooms-sheet-outside = { $sheet } is outside the folder of { $parent }, which places it, so it is not read
 rooms-kept = Room { $room } already exists and was kept.
 
 ## Arrange in Room and Auto Place in Rooms

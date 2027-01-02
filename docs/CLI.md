@@ -1012,7 +1012,8 @@ mm), as for `draw_rectangle`. `file` is the child sheet's reference, relative
 to the sheet's folder: a `.snxsch` inside the project folder (a link that
 leaves it included), checked as the Create Sheet dialog checks it. A name with
 the extension of another kind of document (`sub.snxsym`, in any letter case) is
-refused, and the reason names the kind. The operand is text,
+refused, and the reason names the kind. A sheet that a symbol already places
+under a name that does not end in `.snxsch` is not read. The operand is text,
 not a path operand: nothing is opened, created or written, so the CLI does not
 confine it, and the handler refuses any reference that leaves the project
 folder (whether a link leaves it is read off the UI thread first). A name
@@ -1069,9 +1070,10 @@ Sync Sheet Pins for the sheet symbol named `sheet`, with no selection: its
 entries are matched to the hierarchical and global labels of its child file,
 as the menu action does (every symbol on the sheet that refers to that file
 follows). A closed child file is read off the UI thread before the sync runs;
-one that does not exist or cannot be read is refused with the reason. The
-menu action, run by a person, keeps its read in place. The answer is
-`{"sheet", "file", "added", "removed", "kept"}`
+one that does not exist or cannot be read is refused with the reason, and so
+is one that lies outside the project folder or that a link leads out of it, as
+`place_sheet_symbol` refuses it. The menu action, run by a person, keeps its
+read in place. The answer is `{"sheet", "file", "added", "removed", "kept"}`
 (entry names); Messages reports it as the menu action does.
 
 ### Bottom-up hierarchy {#bottom-up-hierarchy}
@@ -1109,6 +1111,9 @@ changes the child sheet's Hierarchical labels (never a Global label) as one
 undo step of the child, left unsaved; a closed child goes to a tabless
 engine. The closed child file is read off the UI thread first; a sheet that
 changed while it was read is refused with nothing applied, as any edit is.
+Before the read the child passes the place check of `place_sheet_symbol`, in
+both directions: one that lies outside the project folder, or that a link leads
+out of it, is refused.
 Inside `apply_edits` or an agent's one-step run, `to_sheet` brings the child
 into that step (#2501): the child's change commits with the step's other
 sheets under its undo group, so one undo reverts the parent and the child,
@@ -2054,6 +2059,72 @@ Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
 
+## Why a file was not read {#unread-reasons}
+
+A command that could not read a file of the project names the file and gives
+one of these words, the same from `signex-cli` and for a command client. They
+are in the `reason` of an entry of `unread_sheets` and `unread_boards`, and in
+brackets after the path in a refusal. A word keeps its meaning; a later version
+may add one, so take a word you do not know as "not read".
+
+| Word | Meaning |
+|---|---|
+| `missing` | nothing is there |
+| `outside_project` | a sheet symbol's file leaves its sheet's folder |
+| `refused` | outside the project folder, not a regular file, or larger than 64 MiB (67108864 bytes). A refusal or a warning says which after the word, as in "refused: outside the project folder"; over the limit, the size and the limit follow, as `size` and `limit` in an entry |
+| `too_large` | larger than a read takes |
+| `not_a_file` | a folder or a device is in its place |
+| `read_failed` | the system could not read it |
+| `newer_format` | written by a newer Signex |
+| `not_a_sheet` | its text is not a sheet this version reads, or its name does not end in `.snxsch` |
+| `not_a_board` | its text is not a board this version reads, or its name does not end in `.snxpcb` |
+| `symbol_bodies_missing` | a sheet whose symbols are neither in the open project nor in the project file the sheet names |
+| `folder_not_bound` | the project folder is not bound, so the file was not read. A query and an edit of a variant's parts say it in the refusal, with the cause after the word when it is known, as in "folder_not_bound: the folder is not there"; a copy of a variant and an edit of every channel say it of each such sheet |
+
+An entry is `{"path", "reason"}`. One over the size limit also has `size` and
+`limit`, in bytes. One with `symbol_bodies_missing` has `bodies_file`, an entry
+of the same shape, when the project file the sheet names for its symbols is
+there and was not read.
+
+The checks (`check_erc` and the others) and `query_bom` word this in their
+`warnings` instead.
+
+The edits of a variant's parts (`project_set_variant_fit`,
+`project_set_variant_alternate`, `project_set_variant_override` and
+`project_duplicate_variant`) use the same words. A refusal that only says to
+open one file first, because the project folder is not bound, has
+`folder_not_bound` after the folder, and the queries say it the same way. What the system or the reader itself
+said about the file is not in their refusal: it is a warning on this machine,
+in Messages and in the log (standard error). A headless run has no
+Messages panel, so its result line lists that warning in `messages`, apart from
+`reason`; the reply to a command client on the socket does not carry it.
+
+## Queries that need every sheet {#every-sheet}
+
+A result that leaves a part out without saying so is wrong, so these queries
+are refused when a sheet of the project was not read (#2326):
+`compare_variants`, `query_power_tree`, `query_rail_budget` and `variant_bom`.
+
+- The refusal names every such sheet with its reason word
+  ([Why a file was not read](#unread-reasons)); over the size limit, the size
+  and the limit follow in bytes. For a sheet whose symbols were not found, the
+  project file it names for them follows with its own reason when it is there
+  and was not read. A page the project declares counts also when no sheet
+  symbol places it.
+- The rules are the same for a person, a headless run and a command client.
+- In a project that declares no root sheet, `compare_variants` and
+  `variant_bom` start at its first page, whichever sheet is open. They name
+  the sheet they started at in `start_page` and say in `root_declared` whether
+  the project declares it as its root. `query_power_tree` and
+  `query_rail_budget` are refused in such a project.
+- `variant_bom` reads the sheets that are not open itself, by the same rules,
+  also in a project folder that is not bound.
+- For the others, a sheet that is not open is read through the bound project
+  folder, as for `list_diff_pairs`: the query waits while the folder is being
+  bound or moved and is refused when it could not be bound. When every sheet
+  is open nothing is read, and the query answers in a project that is not
+  bound too.
+
 ## Answers of one state {#one-state}
 
 A query over a whole project reads the open documents as they are in memory
@@ -2114,7 +2185,8 @@ The commands that write files made from the project follow the same rule:
   hold for the file of another branch. When a branch switch changed files after
   the command was sent, it writes to a free name and leaves a file that is
   there; look at that file and send the command again. After a reload with no
-  switch it replaces the file as asked.
+  switch it replaces the file as asked. The time a request of an agent waits
+  for the person's Allow counts too, also for `export_board_report`.
 - A document that is only opened, edited, saved or closed meanwhile does not
   start them again.
 - `run_output_job` that waited or starts again reads its job file again. It is
@@ -2128,6 +2200,91 @@ The commands that write files made from the project follow the same rule:
   of those. An assembly drawing asks this for the side it draws only.
 - `export_board_report` and `export_board_step` read the open board and nothing
   else, so they do not wait: they write the board as it is in memory.
+
+The commands that change the board or the schematic by the other one follow it
+too: `update_pcb_from_schematic`, `apply_board_schematic_differences` and
+`back_annotate_schematics`, their dry runs included.
+
+- One that is refused changes nothing, on the board or on any sheet; it begins
+  with "Nothing was changed" and names the document.
+- `update_pcb_from_schematic` and `back_annotate_schematics` wait as above. They
+  check once more before the first change, and start again within the same 30
+  seconds or are refused.
+- `apply_board_schematic_differences` carries ids chosen from an earlier check,
+  and the same id can stand for another value on the other branch. So it does
+  not wait and does not start again: it is refused while a switch or a reload
+  runs, and when one came between its read and its change. Check again and
+  choose from the new answer.
+- A switch or a reload that ended before the Apply was sent does not refuse it.
+  `expect_revision` compares the board only: a change of the sheets alone is
+  not noticed by it (#4478). After a switch or a reload, check again first.
+- `update_pcb_from_schematic` without `document` stays with the project that
+  was active when it was sent, also when it waits.
+- `apply_board_schematic_differences` whose read lands while the files are being
+  switched is refused because a branch switch was running, and is not run
+  later. Check again once the switch has ended.
+- A switch in any open repository counts, also one of another project.
+
+`annotate_schematic_quietly` and `force_annotate_all_schematics` wait and start
+again like `update_pcb_from_schematic`, for the project they number. Without
+`document` a run that waits stays with the sheet that was in view when it was
+sent.
+
+An edit that joins the sheets of its project (the name check of a wire or a
+label, the designators for `place_component`, the entries of
+`sync_sheet_pins`) waits the same way when it names no item by its id. One that
+names an item by its id, and an `apply_edits` list with such an edit, is
+refused while a switch or a reload runs or when one came while it read: read
+the sheet again and choose from the new answer. `preview_edits` waits or is
+refused in the same way. An edit that names a point (`start=10,20`) or a pin
+(`R1.2`), and a list with one, waits too, but is refused when the branch
+changed before it ran: read the document again and take the place from there.
+The time it waits for the person's Allow counts too, for every command that
+names a place, also as text (`points`, `corners`, `through`, `pins`, `pin`) or as
+the value of a coordinate `field` (`x`, `y`, `start_x`, `bounds`, ...);
+`docs/AGENT_EDITS.md` lists what does not count as a place. It counts for an
+edit that names an item by its id too. An edit with no place, no id and no other
+earlier choice then runs. After a reload with no branch switch an edit at a
+place runs; `if_revision` on a socket request, or `expect_revision` of a list,
+then refuses it when the sheet changed.
+Known limit: a `git checkout` made outside Signex counts as a reload, not as a
+branch switch, so an edit at a point then runs.
+`docs/AGENT_EDITS.md`, "Edits that read the disk", has the details.
+
+`project_set_variant_fit`, `project_set_variant_alternate` and
+`project_set_variant_override` name a part by a designator read before, so they
+are refused while a switch or a reload runs, and also when the branch changed
+while they waited for the person's Allow, as is
+`apply_board_schematic_differences`. `project_duplicate_variant` waits.
+
+`create_rooms_from_sheets` waits and starts again like
+`update_pcb_from_schematic`, for the project of the board. With `rooms`, whose
+names were read before, it is refused as the variant commands above are: check
+the sheets again and choose from the new answer. `generate_block_diagram` and
+`regenerate_block_diagram` wait and start again like the commands that write
+files, before the diagram is written; so does a `regenerate_block_diagram` that
+only lists its changes. A `generate_block_diagram overwrite=true` that waited is
+refused when a branch switch changed files after it was sent and its file
+exists: look at the file and send the command again.
+
+`place_design_block` and `place_snippet` count the designators on every sheet
+of the project when the paste preference is Keep unless taken or Next free.
+They name a point, so they wait and are refused like an edit that names one.
+With Keep or Reset they need only the sheet they place on: they do not wait, and
+are refused while that sheet is read again or is of the branch before a switch.
+`new_schematic_sheet template=..` gives its parts the next free designators, so
+it waits and starts again like `update_pcb_from_schematic`; without a template
+it does not wait.
+
+`save_document_as` of a sheet to a file beside it in its project points the
+sheets that place it at the new file. So it waits, and one that is refused
+wrote no file. With `overwrite=true` it is also refused when a branch switch
+changed files while it waited and the target exists, because that may be another
+file than the one you agreed to replace: look at it and send the command again.
+A Save As into another folder, or of a sheet of no project, does not wait.
+
+A switch that ended before one of these commands was sent is not noticed
+(#4478).
 
 ## Checks on demand
 
@@ -2745,7 +2902,11 @@ The report:
   `tolerance_percent`, `source`, `sources`, `loads`, `total_a`, `supply_a`,
   `headroom_a`), with `total_a`, `limit_a`, `supply_a`, `margin_percent` and
   `max_current_a` on an overload and the rail's and the wanted `voltage` and
-  `tolerance_percent` on a voltage that does not match; for `layer_count` the
+  `tolerance_percent` on a voltage that does not match; when the board was not
+  read and a part is on the rail, the `rail` also has `incomplete` and
+  `uncertain`, its `headroom_a` is `null`, and one finding gives the `board`
+  and the `reason` word ([Why a file was not read](#unread-reasons)); for
+  `layer_count` the
   board's `count` of copper layers, `min_layers` and `max_layers`.
 - `sheet` is the board file for `board_size`, `net_class`, `layer_count` and
   `drc_clean`, the project file otherwise.
@@ -2780,9 +2941,19 @@ board net matches, a class the project does not have, an ERC or DRC run that
 did not finish, a part with no library row or one in no open library, a
 BOM line with no cached price in the currency, a pattern no rail matches, a
 rail with no voltage, no source, more than one source, no load or a rail
-parameter that is no current, rails the project file holds in a form this
-build cannot read, and a `layer_count` whose `min_layers` is above its
-`max_layers`.
+parameter that is no current, a rail with a part on it while the project's
+board was not read, rails the project file holds in a form this build cannot
+read, and a `layer_count` whose `min_layers` is above its `max_layers`. A
+finding of this kind cannot be waived.
+
+When the board of the project was not read, `reason` in the `evidence` of
+`board_size`, `net_class`, `layer_count`, `drc_clean` and `rail_budget` is its
+reason word ([Why a file was not read](#unread-reasons)), and the message has
+the word and its cause, as in "refused: outside the project folder". What the
+parser said is in the log on this machine only (standard error); the window
+shows it to a person in the message. In the other findings of this kind, such
+as an ERC run that did not finish or a BOM that could not be built, `reason` is
+a sentence for a person.
 
 How each kind is measured:
 
@@ -2998,12 +3169,14 @@ may read), so the answer comes once that read lands. It answers:
 
 ```json
 {"project": "/p/demo.snxprj", "count": 2, "warnings": [],
+ "incomplete": false, "unread_boards": [],
  "rails": [
   {"net": "+3V3", "voltage": 3.3, "tolerance_percent": 5,
    "source": {"designator": "U1", "current_a": 1.0},
    "sources": [{"designator": "U1", "current_a": 1.0}],
    "loads": [{"designator": "U2", "current_a": 0.25}],
-   "total_a": 0.25, "supply_a": 1.0, "headroom_a": 0.75, "problems": []}
+   "total_a": 0.25, "supply_a": 1.0, "headroom_a": 0.75, "problems": [],
+   "incomplete": false, "uncertain": []}
  ]}
 ```
 
@@ -3018,16 +3191,37 @@ may read), so the answer comes once that read lands. It answers:
 - `problems` says what keeps the budget from being told: no voltage, no
   source, more than one source, no load, a rail parameter that is no
   current. A `rail_budget` requirement reports each one as a finding.
-- `warnings` names the sheets the BOM could not read and a board that could
-  not be read.
-- Refused when the project's rails cannot be read or its BOM cannot be built
-  (no root sheet, the root sheet unreadable).
+- `incomplete` is `true` when the project's board was not read.
+  `unread_boards` names the board with its reason word
+  ([Why a file was not read](#unread-reasons)), and `warnings` says it in a
+  sentence with the same word. What the parser said about the board is a
+  warning in Messages and in the log on this machine, as for the edits of a
+  variant ([Why a file was not read](#unread-reasons)). The board says which parts the BOM leaves out, so without it a
+  part may be counted that should not be. What can be worked out from the
+  other parts is still answered, but it is not a verdict:
+  - A rail a part is on has `incomplete` `true`, and `uncertain` lists the
+    fields of the rail that could differ with the board read. Its `headroom_a`
+    is `null` and `problems` has an entry that says the board was not read, so
+    a client that knows neither new field does not take the rail for one
+    within its budget.
+  - A rail no part is on has `incomplete` `false`: the board only takes parts
+    away.
+- The run's exit code is 0 when the query was answered, also when the answer
+  is incomplete. It says nothing about the rails.
+- Refused when the project's rails cannot be read, when it has no root sheet,
+  and when a sheet of it was not read
+  ([Queries that need every sheet](#every-sheet)).
 
 A `rail_budget` requirement checks each rail matching `net`: `voltage`
 without `tolerance_percent` must equal the rail's voltage; with it, the
 rail's own band (its voltage ± its tolerance) must lie inside `voltage` ±
 `tolerance_percent`. The limit is the source's supply less `margin_percent`,
-and at most `max_current_a`; the summed load must not be over it.
+and at most `max_current_a`; the summed load must not be over it. While the
+project's board was not read, a matching rail with a part on it is `not_checked`,
+whether its load comes out within the limit or over it: a part the board leaves
+out of the BOM may be in the sum. The voltage is still compared, and a rail no
+part is on is judged as with the board read. A design checklist item linked to
+such a requirement does not pass.
 
 Known limits:
 
@@ -3323,14 +3517,9 @@ a directive lists the same two nets. The answer is `{"project", "count",
 "class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
 the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
 lists the sheets that could not be read, so their pairs are not listed
-(#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
-(not on disk: a page the project declares, or a file a sheet symbol places),
-`outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
-(outside the project folder, not a regular file, or too large), `read_failed`,
-`newer_format` (written by a newer Signex), `not_a_sheet` or
-`symbol_bodies_missing` (the symbols of the sheet are neither in the open
-project nor in the project file the sheet names). It is `[]` when every sheet
-was read. `incomplete` is `true` when it is not empty; the exit code is 0
+(#4122), sorted by path, each with its reason word
+([Why a file was not read](#unread-reasons)). It is `[]` when every sheet was
+read. `incomplete` is `true` when it is not empty; the exit code is 0
 either way. A page the project declares counts as inside the project when its
 path, as written, lies in the project folder.
 
@@ -3610,14 +3799,31 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   board's `{id, path, kind}`, as `new_document` does.
 - `annotate_schematic_quietly` numbers the parts whose designator ends in `?`,
   `force_annotate_all_schematics` resets and renumbers every part, across the
-  whole project of the sheet named, whatever tab is active. The run is the
-  menu's: the same undo step (one for the project, or one per sheet when the
+  whole project of the sheet named, by that project's numbering scheme,
+  whatever tab is active. Without `document` a headless run is on the sheet in
+  view and answers the same way (`answered`, with the lists below; before, it
+  said only `ran`). A sheet of no project numbers on its own. One in an
+  open project's folder that the project does not list is numbered with the
+  project when a sheet of the project places it, also a closed one, and is
+  refused when a sheet of that project cannot be read. The run is the menu's:
+  the same undo step (one for the project, or one per sheet when the
   project's Annotate undo setting asks for that) and the same refusals. It
   answers `mode` (`incremental` or `reset_and_renumber`), `changes` (each
   `{sheet, symbol, old, new}`: the sheet file, the symbol's uuid, the
-  designators before and after) and `sheets_changed`. A run that changed
-  nothing because it was refused is refused with the reason; one that changed
-  some sheets and skipped others also carries the skip as `notice`.
+  designators before and after), `sheets_changed`, and two lists that are
+  always there and empty when nothing was left out. `unread_sheets` names
+  each sheet of the project the run did not read (`{path, reason}`, with the
+  reasons `list_diff_pairs` gives), also a listed page with no file: its
+  designators are unknown, so a new one may repeat one of them.
+  `skipped_sheets` names each sheet it read and left as it was
+  (`{path, reason}`): `read_only` (written by a newer Signex), `leased` (an
+  extension holds it), `busy` (a History restore, a read or a save of it
+  still runs) or `failed` (it could not be numbered; Messages has the
+  error). `notice` says the first two in words. A sheet unticked in the open
+  Annotate dialog is left out of a named run too, and is in neither list.
+  Nothing to number is an answer with no changes. A refused run, and a
+  `force_annotate_all_schematics` run that was taken back because a sheet
+  failed, are refused with the reason and the sheet.
 - `reannotate_board` is Positional Re-Annotate on the board named: one labelled
   board undo step. It answers `board`, `applied`, `renames` (each
   `{footprint, old, new}` in numbering order), `kept` (each
@@ -3633,9 +3839,10 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   blocked}`: `kind` is `designator`, `value` or `footprint`, `placement` the
   part's place in the hierarchy, `sheet` its sheet file, `blocked` why a row
   cannot apply, or `null`; a `footprint` row is always
-  `footprint_from_board`: take it with `assign_footprint`), `applied` and
-  `sheets_changed`. `dry_run=true`
-  lists the rows and changes nothing. A sheet that changed on disk since the
+  `footprint_from_board`: take it with `assign_footprint`), `unread_sheets`
+  (`{path, reason}` of each sheet of the project that was not read, whose
+  parts are in no row; `[]` when all were), `applied` and `sheets_changed`.
+  `dry_run=true` lists the rows and changes nothing. A sheet that changed on disk since the
   read, or a board or sheet edited meanwhile, refuses the whole write.
 - `reannotate_board` and `back_annotate_schematics` are on the agent channel
   (over it, `document=` names the board or a sheet: the project file is refused
@@ -4134,12 +4341,20 @@ and `to`.
   no area is refused, and so is one the board file cannot store: a corner,
   or a rectangle's width or height, beyond its range (#3044).
 - `create_rooms_from_sheets` reads the sheets of the board's project off
-  the UI thread, as the dialog does, and answers once the rooms are made:
+  the UI thread, as `check_erc` does, and answers once the rooms are made:
   `document`, `rooms` (each room made), `moved` (the parts packed into
   their rooms), `kept` (names of rooms already on the board that were
-  kept) and `replaced`. Its options are the dialog's, with the dialog's
+  kept), `replaced` and `unread_sheets` (each sheet that could not be read
+  and changes no room, as `{"path", "reason"}`, with `size` and `limit` in
+  bytes for one over the size limit). Its options are the dialog's, with the dialog's
   defaults; `margin` is above zero. `rooms` makes only the rooms it names
-  (a sheet placed N times has rooms `<sheet>_CH1`..`<sheet>_CHN`).
+  (a sheet placed N times has rooms `<sheet>_CH1`..`<sheet>_CHN`). While a
+  sheet the rooms need is missing, cannot be read, is over 64 MiB, lies
+  outside the project folder (also through a link) or is placed from outside
+  its folder, the command is refused and changes nothing, also when `rooms`
+  names only others; the reason names the first 20 such sheets and why, and
+  counts the rest. Which sheets the rooms need: `docs/PCB_ROOMS.md`, "Create
+  Rooms from Sheets".
 - `arrange_in_room` packs the room's unlocked parts inside it, as Arrange in
   Box packs, clear of its locked parts and of other parts inside it. It
   answers `document`, `room`, `moved` and `outside`: the designators of
@@ -4303,9 +4518,11 @@ or named twice, a direction is one the row does not allow (its `blocked`
 reason, for example a pin whose wire also connects other
 pins), a row named
 `to_board` needs a row that is not named, the board is not at
-`expect_revision` (the `revision` the check answered), the board or a sheet
-the read used changed since, a closed sheet changed on disk, or the board is
-read-only. Naming a footprint row can change the net rows; a net row named
+`expect_revision` (the `revision` the check answered, of the board only: a
+change of the sheets alone does not move it), the board or a sheet
+the read used changed since, a closed sheet changed on disk, a branch switch
+or a reload runs or came before the change ("Answers of one state"), or the
+board is read-only. Naming a footprint row can change the net rows; a net row named
 with it whose id changed is refused, so apply the footprint rows first, then
 check again. Capability `edit`; it cannot be one of the edits of an
 `apply_edits` list.
@@ -5272,9 +5489,10 @@ query_power_tree document=<project, or one of its documents> [variant=<name>]
 
 `variant` names the variant whose fitted parts count (`Base` is the parts
 without a variant); without it, the project's active variant counts. A name
-the project does not have is refused. Which parts are rails, sources,
-converters and loads, where the numbers come from and the answer's shape:
-[POWER_TREE.md](POWER_TREE.md).
+the project does not have is refused, and so is a project with a sheet that was
+not read ([Queries that need every sheet](#every-sheet)). Which parts are
+rails, sources, converters and loads, where the numbers come from and the
+answer's shape: [POWER_TREE.md](POWER_TREE.md).
 
 ## Working through a running Signex
 

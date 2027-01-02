@@ -7,10 +7,12 @@
 
 use std::path::PathBuf;
 
+use pcb_geom::ConnectionCounts;
 use serde_json::Value;
 use signex_i18n_ids::Translatable;
 
 use super::DocumentState;
+use super::commands::RuleRefusal;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
@@ -20,6 +22,7 @@ mod board_measure;
 mod board_nets;
 mod board_panel;
 mod board_reports;
+pub(crate) mod checklist;
 mod describe;
 mod documents;
 mod drc_run;
@@ -32,10 +35,12 @@ pub(crate) mod pins;
 pub(crate) mod project_reads;
 #[cfg(test)]
 mod project_reads_tests;
+mod provenance;
 pub(crate) mod rules;
 pub(crate) mod sheet_view;
 mod similar_items;
 pub(crate) mod timing;
+mod unrouted;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
 pub(crate) use board_panel::panel_state;
@@ -75,6 +80,15 @@ pub(crate) enum QueryRefusal {
     /// The block diagram named is not open. The router reads it first where
     /// it can, and the query is asked again.
     DiagramNotOpen(Translatable),
+    /// A preset of the DRC rules cannot be worked out; said as the command
+    /// that applies it says it.
+    Rules(RuleRefusal),
+}
+
+impl From<RuleRefusal> for QueryRefusal {
+    fn from(refusal: RuleRefusal) -> Self {
+        Self::Rules(refusal)
+    }
 }
 
 impl From<String> for QueryRefusal {
@@ -100,9 +114,15 @@ pub(crate) struct CoreQuery {
     /// Whether the router reads the heads of referenced files that were never
     /// read once it answered, so the next answer names them.
     pub(crate) reads_heads: bool,
+    /// Whether the router puts the steps of the board sketch being drawn in
+    /// the call (`CallContext`, field `sketch_steps`).
+    pub(crate) lists_sketch_steps: bool,
     /// Whether the router tells it which held documents their library takes
     /// no save of (`CallContext::library_refusals`).
     pub(crate) asks_libraries: bool,
+    /// Whether the router puts the rule profiles of this machine in the call
+    /// (`CallContext`, field `rule_profiles`).
+    pub(crate) takes_rule_profiles: bool,
 }
 
 impl CoreQuery {
@@ -111,16 +131,17 @@ impl CoreQuery {
         Self {
             answer,
             reads_heads: false,
+            lists_sketch_steps: false,
             asks_libraries: false,
+            takes_rule_profiles: false,
         }
     }
 
     /// A query whose answer is followed by the read of missing heads.
     pub(crate) const fn reading_heads(answer: QueryHandler) -> Self {
         Self {
-            answer,
             reads_heads: true,
-            asks_libraries: false,
+            ..Self::new(answer)
         }
     }
 
@@ -131,7 +152,43 @@ impl CoreQuery {
             ..self
         }
     }
+
+    /// This query, told the steps of the board sketch being drawn.
+    pub(crate) const fn told_sketch_steps(self) -> Self {
+        Self {
+            lists_sketch_steps: true,
+            ..self
+        }
+    }
+
+    /// This query, told the rule profiles of this machine.
+    pub(crate) const fn told_rule_profiles(self) -> Self {
+        Self {
+            takes_rule_profiles: true,
+            ..self
+        }
+    }
 }
+
+/// A query that answers from the connection counts of a board. The app keeps
+/// them worked out beside the board (`PcbRatsnest`); while none are kept for
+/// what the board is now, the router has them worked out first.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CountingQuery {
+    /// The open board the query is about. Every refusal that needs no counts
+    /// is made here.
+    pub(crate) board:
+        fn(&DocumentState, &CallContext<()>, &OperandValues) -> Result<PathBuf, QueryRefusal>,
+    /// The answer from the counts of that board.
+    pub(crate) answer:
+        fn(&DocumentState, &CallContext<()>, &OperandValues, &ConnectionCounts) -> QueryAnswer,
+}
+
+/// The queries of the core over connection counts, by id.
+pub(crate) const COUNTING_QUERIES: &[(&str, CountingQuery)] = &[(
+    "query_unrouted_connections",
+    unrouted::QUERY_UNROUTED_CONNECTIONS,
+)];
 
 /// The queries of the core as the app registers them, by id.
 pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
@@ -182,10 +239,18 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     ("rules_conflicts", CoreQuery::new(rules::rules_conflicts)),
     ("rules_matrix_get", CoreQuery::new(rules::rules_matrix_get)),
     (
+        "rules_preset_diff",
+        CoreQuery::new(rules::rules_preset_diff).told_rule_profiles(),
+    ),
+    (
         "get_schematic_layout_rules",
         CoreQuery::new(project_reads::get_schematic_layout_rules),
     ),
     ("list_modules", CoreQuery::new(project_reads::list_modules)),
+    (
+        "project_checklist",
+        CoreQuery::new(checklist::project_checklist),
+    ),
     (
         "project_checklist_link_choices",
         CoreQuery::new(project_reads::project_checklist_link_choices),
@@ -193,6 +258,10 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     (
         "query_block_diagram",
         CoreQuery::new(block_diagram::query_block_diagram),
+    ),
+    (
+        "query_provenance",
+        CoreQuery::reading_heads(provenance::query_provenance).told_sketch_steps(),
     ),
 ];
 

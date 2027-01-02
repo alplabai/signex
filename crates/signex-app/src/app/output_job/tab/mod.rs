@@ -13,14 +13,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_types::output_job::{
-    BeforeClose, GerberApertures, GerberFormat, GerberUnits, GerberZeros, OnErrors, OnWarnings,
-    OutputKind,
-};
+use signex_types::output_job::{OnErrors, OnWarnings, OutputKind};
 
 use super::auto::AutoRuns;
 use super::document::SaveCalls;
 use super::pipeline::RunBook;
+use crate::app::state::commands::job_form::{GerberEdit, PackagingSwitch, TriggerEdit};
 use crate::app::{Message, Signex};
 
 /// What the tab's body shows.
@@ -84,42 +82,6 @@ pub struct OutputJobUi {
     /// The calls that wait on the writes of a job.
     pub(crate) save_calls: HashMap<PathBuf, SaveCalls>,
     pub auto: AutoRuns,
-}
-
-/// A trigger edit of the shown profile (mockup row 114, "Automation").
-#[derive(Debug, Clone, PartialEq)]
-pub enum TriggerEdit {
-    OnSaveToggled,
-    SourcesEdited(String),
-    WaitEdited(String),
-    KeepUpToDateToggled,
-    BeforeClosePicked(BeforeClose),
-    TagEdited(String),
-}
-
-/// An edit of a Gerber output's settings (#1299, mockup row 114, the
-/// Gerber output's form): one per setting.
-#[derive(Debug, Clone, PartialEq)]
-pub enum GerberEdit {
-    UnitsPicked(GerberUnits),
-    FormatPicked(GerberFormat),
-    ZerosPicked(GerberZeros),
-    /// A layer id ticked or unticked in the list; `None` is "Every layer".
-    LayerToggled(Option<String>),
-    AperturesPicked(GerberApertures),
-    /// "Clip legend at mask openings" ticked or unticked (#4426).
-    LegendClipToggled,
-}
-
-/// A switch of the shown profile's container (mockup row 114, "Output
-/// container").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PackagingSwitch {
-    Zip,
-    GroupFolders,
-    ReleaseFolder,
-    ClearFolder,
-    Validate,
 }
 
 /// What happened on an Export Job tab, namespaced under

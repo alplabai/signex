@@ -15,6 +15,8 @@ use super::{CommandArgs, OperandValue};
 use crate::app::core::call_context::CallIds;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::commands::{CORE_COMMANDS, CommandPlan, PlanRefusal};
+use crate::app::state::reads::SheetReads;
+use crate::app::state::{CaseFold, EditSheets};
 use crate::app::{PcbViewMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -155,6 +157,39 @@ fn a_new_drawing_takes_its_id_from_the_call() {
     assert!(commands.contains(&expected), "{commands}");
 }
 
+/// The name of a copied variant is a word of the window's language.
+#[test]
+fn the_window_names_the_copy_of_a_variant() {
+    const COPY: &str = "project_duplicate_variant";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let project = &mut app.document_state.projects[0];
+    project.data.variant_definitions = vec!["Lite".to_string()];
+    let document = format!("document={}", project.path.display());
+
+    let (command, args) = parsed(COPY, &[&document, "name=lite"]);
+    let filled = with_window_values(&app, &command, &args);
+    assert_eq!(filled.operand("value").cloned(), text("Lite copy"));
+
+    // The project has no sheet, so the read the command asks for is empty.
+    let sheets = EditSheets {
+        project: app.document_state.projects[0].id,
+        sheets: Ok(SheetReads::new(CaseFold::default())),
+    };
+    app.document_state.give_edit_sheets(Some(sheets));
+    let (_, args) = parsed(COPY, &[&document, "name=Base"]);
+    let reason = match planned_for(&app, COPY, &args) {
+        Err(PlanRefusal::Named(reason)) => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    };
+    app.document_state.give_edit_sheets(None);
+    assert!(reason.contains("no free name for the copy"), "{reason}");
+
+    let (command, args) = parsed(COPY, &[&document, "name=Lite", "value=Two"]);
+    let filled = with_window_values(&app, &command, &args);
+    assert_eq!(*filled, args);
+}
+
 const USB_P: Uuid = Uuid::from_u128(0x111);
 const USB_N: Uuid = Uuid::from_u128(0x112);
 const CLK_P: Uuid = Uuid::from_u128(0x113);
@@ -213,6 +248,36 @@ fn a_tuning_that_names_no_net_takes_the_selected_tracks() {
             let filled = with_window_values(&app, &command, &args);
             assert!(matches!(filled, Cow::Borrowed(_)), "{name} {given}");
         }
+    }
+}
+
+/// The pair width takes every selected track, so a track of no pair refuses
+/// it; the core itself reads no selection.
+#[test]
+fn a_pair_width_that_names_no_net_takes_every_selected_track() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, document) = app_with_selected_tracks(dir.path());
+    let name = "set_diff_pair_width";
+    let (command, args) = parsed(name, &[&document, "net= ", "width=0.2"]);
+    let filled = with_window_values(&app, &command, &args);
+    let all = OperandValue::Targets(vec![NO_NET, USB_P, USB_N, CLK_P]);
+    assert_eq!(filled.operand("ids"), Some(&all));
+
+    let Err(PlanRefusal::Text(reason)) = planned_for(&app, name, &args) else {
+        panic!("planned without a net");
+    };
+    assert_eq!(
+        reason,
+        "name a net of the pair with `net`, or select its tracks"
+    );
+
+    let ids = format!("ids={USB_P}");
+    for given in ["net=USB_P", ids.as_str()] {
+        let (command, args) = parsed(name, &[&document, given, "width=0.2"]);
+        let filled = with_window_values(&app, &command, &args);
+        assert!(matches!(filled, Cow::Borrowed(_)), "{given}");
+        let plan = planned_for(&app, name, &args);
+        assert!(matches!(plan, Ok(CommandPlan::Board(_))), "{given}");
     }
 }
 
