@@ -5,15 +5,19 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
-    Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
+    InstancePath, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
 };
 use uuid::Uuid;
 
 use crate::app::command::enablement::is_enabled;
+use crate::app::handlers::detached_modals::tests as dialogs;
 use crate::app::handlers::document_files::new_project::NewProjectPlan;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::rail_rename::RailRename;
-use crate::app::{EditMsg, InputMsg, Message, Signex, TextEditState, WindowKind};
+use crate::app::state::ModalId;
+use crate::app::{
+    EditMsg, InputMsg, Message, SheetNumberingMsg, Signex, TextEditState, WindowKind,
+};
 use crate::canvas::CanvasEvent;
 use crate::keymap::AppCommandId;
 use crate::tab_bar::TabMessage;
@@ -164,6 +168,85 @@ fn the_new_project_dialog_applies_the_typed_text() {
     let task = app.open_new_project_dialog();
     settle(&mut app, task);
     assert_applied(&app, &a);
+}
+
+#[test]
+fn the_save_project_as_dialog_applies_the_typed_text() {
+    let (mut app, sheet, id) = project_with(labelled(false));
+    type_on(&mut app, &sheet);
+    let _checks = app.open_save_project_as(Some(id));
+    assert!(app.ui_state.save_project_as.is_some(), "the dialog opened");
+    assert_applied(&app, &sheet);
+}
+
+#[test]
+fn the_assign_footprints_dialog_applies_the_typed_text() {
+    let (mut app, sheet, _id) = project_with(labelled(false));
+    type_on(&mut app, &sheet);
+    let _reading = app.open_assign_footprints(Vec::new());
+    let is_open = app.ui_state.assign_footprints.is_some();
+    assert!(is_open, "the dialog opened");
+    assert_applied(&app, &sheet);
+}
+
+#[test]
+fn the_sheet_numbering_dialog_applies_the_typed_text() {
+    let (mut app, sheet, _id) = project_with(labelled(false));
+    type_on(&mut app, &sheet);
+    let _reading = app.update(Message::from(SheetNumberingMsg::Requested));
+    assert!(app.ui_state.sheet_numbering.is_some(), "the dialog opened");
+    assert_applied(&app, &sheet);
+}
+
+/// Every confirm that locks the windows comes through here.
+#[test]
+fn a_confirm_that_locks_the_windows_applies_the_typed_text() {
+    let (_dir, mut app, a, _b) = two_sheets(false);
+    app.ui_state.main_window_opened = true;
+    app.ui_state.first_run_tour_open = false;
+    let _ = app.sync_detached_modals();
+    assert!(!app.ui_state.lock_unfocused, "fixture: nothing locks yet");
+    assert!(!app.document_state.is_document_dirty(&a), "fixture");
+    type_on(&mut app, &a);
+
+    dialogs::open(&mut app, ModalId::RenameDialog);
+    let _ = app.sync_detached_modals();
+
+    assert!(app.ui_state.lock_unfocused, "the confirm locks");
+    assert_applied(&app, &a);
+}
+
+/// A reload or a recovery restore of the sheet in view drops what pointed
+/// into it, not the text another sheet refused.
+#[test]
+fn a_replaced_sheet_in_view_leaves_the_text_typed_on_another() {
+    let (_dir, mut app, a, b) = two_sheets(true);
+    type_on(&mut app, &a);
+    tab(&mut app, TabMessage::Select(1));
+    assert_eq!(app.sheet_in_view(), Some(b.as_path()), "fixture");
+    assert_held(&app, &a);
+
+    app.discard_state_of_replaced_engine();
+
+    assert_held(&app, &a);
+}
+
+/// A sheet that opens after a newer request has its placement recorded while
+/// another sheet stays in view (`finish_sheet_open`).
+#[test]
+fn a_placement_recorded_for_another_sheet_leaves_the_text_typed_in_view() {
+    let (_dir, mut app, a, b) = two_sheets(false);
+    type_on(&mut app, &a);
+    assert_eq!(app.sheet_in_view(), Some(a.as_path()), "fixture");
+    let placements = &app.document_view.tab_placements;
+    assert!(placements.get(&b).is_none(), "fixture");
+
+    let placement = InstancePath::from_chain(vec![Uuid::from_u128(1)]);
+    app.record_descent_placement(b.clone(), Some(placement.clone()));
+
+    let placements = &app.document_view.tab_placements;
+    assert_eq!(placements.get(&b), Some(&placement), "recorded");
+    assert_held(&app, &a);
 }
 
 #[test]
@@ -396,7 +479,7 @@ fn the_net_hover_is_off_only_on_the_sheet_edited_in_place() {
     assert_eq!(candidate.map(|c| &c.sheet), Some(&b), "on b");
 }
 
-/// Project `ProjectA` with the one sheet `sheet`, open and in view.
+/// Project `ProjectA` with the one sheet `sheet`, open, in view and clean.
 fn project_with(sheet: SchematicSheet) -> (Signex, PathBuf, crate::app::ProjectId) {
     use crate::app::handlers::menu::export::tests as fx;
     let mut app = fx::app_workspace("/w/p", &["top.snxsch"]);
@@ -411,6 +494,8 @@ fn project_with(sheet: SchematicSheet) -> (Signex, PathBuf, crate::app::ProjectI
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
+    app.document_state.mark_document_clean(&path);
+    assert!(!app.document_state.is_document_dirty(&path), "fixture");
     (app, path, id)
 }
 
