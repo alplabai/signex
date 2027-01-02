@@ -27,7 +27,7 @@
 //!   project. The same goes for a target outside the project folder.
 //! - The old file is never touched.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -116,20 +116,12 @@ impl Signex {
     }
 
     /// What a Save As of `from` to `to` does to the project at `idx` that
-    /// holds `from`: the one decision both the copies of its pictures
-    /// ([`Self::project_dir_after_save_as`]) and the re-point of the project
-    /// ([`Self::follow_save_as_in_project`]) read (#3275).
+    /// holds `from`, by [`SaveAsListing::of`]: the one decision both the
+    /// copies of its pictures (`DocumentState::image_root_of_save`) and the
+    /// re-point of the project ([`Self::follow_save_as_in_project`]) read
+    /// (#3275).
     fn save_as_listing(&self, idx: usize, from: &Path, to: &Path) -> SaveAsListing {
         save_as_listing(self, idx, from, to)
-    }
-
-    /// The folder of the project that lists `to` once a Save As of `from`
-    /// to `to` landed, while it still lists only `from` (#3275), by
-    /// [`Self::save_as_listing`]. `None` when the Save As does not re-point
-    /// the project. Asked when the copies start and again when the write
-    /// lands; a project held in between is owed the pictures again there.
-    pub(crate) fn project_dir_after_save_as(&self, from: &Path, to: &Path) -> Option<PathBuf> {
-        project_dir_after_save_as(self, from, to)
     }
 
     /// Re-point the open parents' references and say what was left behind.
@@ -174,11 +166,6 @@ fn save_as_listing(app: &Signex, idx: usize, from: &Path, to: &Path) -> SaveAsLi
     let held = listing == SaveAsListing::Lists
         && (app.lease_refusal_line(&project.path, EditKind::Edit)).is_some();
     listing.when_held(held)
-}
-
-fn project_dir_after_save_as(app: &Signex, from: &Path, to: &Path) -> Option<PathBuf> {
-    let (project, listing) = listing_of(app, from, to)?;
-    (listing == SaveAsListing::Lists).then(|| project.dir().to_path_buf())
 }
 
 /// The project whose sheets are pointed at `to` once a Save As of `from`

@@ -28,8 +28,10 @@ use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded, write_image_copy, write_image_copy_at_its_path};
 use super::reencode::Reencoded;
 use crate::app::sheet_write::SheetWrite;
+use crate::app::state::StepLease;
 use crate::app::state::owed_pictures::{AfterCopy, BodyPictures, CopyEnd, SavedSheet, after_copy};
 use crate::app::{Message, Signex, UndoGroupKind};
+use crate::extension::EditKind;
 
 /// What one copy came to.
 pub(crate) type CopyResult = Result<CopyLanded, CopyFailure>;
@@ -96,10 +98,10 @@ fn follow_commands(sheet: &SchematicSheet, from: &str, hash: &str, to: &str) -> 
 }
 
 impl Signex {
-    /// The folder the pictures of a save of `source` to `target` belong to:
-    /// that of the project listing `target` once the save landed. A Save As
-    /// of a listed sheet beside itself is listed only after its write, so
-    /// its project's folder is taken before it lists the new file (#3275).
+    /// The folder the pictures of a save of `source` to `target` belong to
+    /// ([`crate::app::DocumentState::image_root_of_save`]), with the lease
+    /// hook's answer. Asked when the copies start and again when the write
+    /// lands; a project held in between is owed the pictures again there.
     pub(crate) fn save_image_root(&self, source: &Path, target: &Path) -> PathBuf {
         save_image_root(self, source, target)
     }
@@ -238,12 +240,10 @@ impl Signex {
 }
 
 fn save_image_root(app: &Signex, source: &Path, target: &Path) -> PathBuf {
-    if source != target
-        && let Some(dir) = app.project_dir_after_save_as(source, target)
-    {
-        return dir;
-    }
-    app.image_root(target)
+    let docs = &app.document_state;
+    let is_held = (docs.project_followed_by_save(source, target))
+        .is_some_and(|project| (app.lease_refusal_line(&project.path, EditKind::Edit)).is_some());
+    docs.image_root_of_save(source, target, StepLease::of(!is_held))
 }
 
 fn image_copies_for_save(app: &Signex, source: &Path, target: &Path) -> Vec<PendingImageCopy> {

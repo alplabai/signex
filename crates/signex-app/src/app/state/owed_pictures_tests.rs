@@ -12,7 +12,7 @@ use super::{AfterCopy, CopyEnd, SavedSheet, after_copy};
 use crate::app::core::pasted_picture::PastedPicture;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::images::tests_symbol::sheet_with_part;
-use crate::app::state::{AfterPastedRead, DocumentState};
+use crate::app::state::{AfterPastedRead, DocumentState, StepLease};
 
 const SHEET: &str = "/w/foo/a.snxsch";
 const OTHER: &str = "/w/foo/b.snxsch";
@@ -90,6 +90,41 @@ fn a_sheets_pictures_belong_to_its_project_or_to_its_own_folder() {
     let roots = docs.image_roots();
     assert_eq!(roots[Path::new(SHEET)], Path::new(PROJECT));
     assert_eq!(roots[Path::new(LOOSE)], Path::new("/x"));
+}
+
+/// A Save As beside a listed sheet, in a folder of the project: its pictures
+/// go to the project's folder, which the new file joins once it landed. Held,
+/// the project does not follow, and they go beside the copy (#3275).
+#[test]
+fn a_save_as_beside_a_listed_sheet_takes_its_pictures_to_the_project() {
+    let docs = app_workspace(PROJECT, &["sub/a.snxsch", "sub/b.snxsch"]).document_state;
+    let source = Path::new("/w/foo/sub/a.snxsch");
+    let target = Path::new("/w/foo/sub/new.snxsch");
+    let root = |to: &Path, lease| docs.image_root_of_save(source, to, lease);
+
+    let follows = docs.project_followed_by_save(source, target);
+    assert_eq!(follows.map(|p| p.id), Some(docs.projects[0].id));
+    assert_eq!(root(target, StepLease::Granted), Path::new(PROJECT));
+    let beside = docs.image_root(target);
+    assert_eq!(root(target, StepLease::Held), beside);
+    assert_ne!(beside, Path::new(PROJECT), "control: not listed yet");
+}
+
+#[test]
+fn a_save_that_changes_no_project_asks_for_none_and_follows_its_target() {
+    let docs = docs();
+    let source = Path::new(SHEET);
+    for target in [SHEET, OTHER, LOOSE, "/w/foo/sub/a.snxsch"] {
+        let target = Path::new(target);
+        assert!(docs.project_followed_by_save(source, target).is_none());
+        for lease in [StepLease::Granted, StepLease::Held] {
+            let root = docs.image_root_of_save(source, target, lease);
+            assert_eq!(root, docs.image_root(target), "{}", target.display());
+        }
+    }
+    let unlisted = Path::new("/w/foo/loose.snxsch");
+    let beside = Path::new("/w/foo/new.snxsch");
+    assert!(docs.project_followed_by_save(unlisted, beside).is_none());
 }
 
 #[test]
@@ -275,6 +310,64 @@ fn only_a_library_bodys_picture_is_a_body_picture() {
     assert_eq!(bodies, [("p.png".to_string(), "h".to_string())]);
     docs.image_copies = vec![copy(PROJECT, "p.png")];
     assert!(docs.owes_image_copy(Path::new(OTHER), Path::new(PROJECT)));
+}
+
+/// A sheet at `path` open with a part whose library body names `p.png`.
+fn open_with_part(docs: &mut DocumentState, path: &str) {
+    let engine = Engine::new(sheet_with_part(&image("p.png"), false)).expect("it opens");
+    docs.engines.insert(path.into(), engine);
+}
+
+/// A part pasted from a sheet of another folder onto `SHEET`, which is open.
+fn paste_onto_sheet(docs: &mut DocumentState) {
+    open_with_part(docs, SHEET);
+    let fragment = sheet_with_part(&image("p.png"), false);
+    docs.note_pasted_pictures(&fragment, Path::new(SHEET));
+}
+
+#[test]
+fn a_pasted_picture_is_read_from_its_own_project_first_and_noted_once() {
+    let mut docs = docs();
+    open_with_part(&mut docs, LOOSE);
+    paste_onto_sheet(&mut docs);
+    paste_onto_sheet(&mut docs);
+
+    let [noted] = docs.pasted_pictures.as_slice() else {
+        panic!("one read: {:?}", docs.pasted_pictures);
+    };
+    assert!(noted.owes(Path::new(PROJECT), "p.png", "h"));
+    assert!(!noted.started);
+    assert_eq!(
+        noted.sources,
+        [
+            (PathBuf::from(PROJECT), PathBuf::from(SHEET)),
+            (PathBuf::from("/x"), PathBuf::from(LOOSE)),
+        ]
+    );
+    assert!(docs.image_copies.is_empty());
+}
+
+#[test]
+fn a_pasted_picture_its_project_knows_needs_nothing() {
+    let mut docs = docs();
+    open_with_part(&mut docs, LOOSE);
+    open_with_part(&mut docs, OTHER);
+    paste_onto_sheet(&mut docs);
+    assert!(docs.pasted_pictures.is_empty());
+    assert!(docs.image_copies.is_empty());
+}
+
+#[test]
+fn a_pasted_picture_still_owed_elsewhere_is_owed_here_with_no_read() {
+    let mut docs = docs();
+    docs.image_copies = vec![copy("/x", "p.png")];
+    paste_onto_sheet(&mut docs);
+    let owed = [copy("/x", "p.png"), copy(PROJECT, "p.png")];
+    assert_eq!(docs.image_copies, owed);
+    assert!(docs.pasted_pictures.is_empty());
+
+    paste_onto_sheet(&mut docs);
+    assert_eq!(docs.image_copies, owed, "once");
 }
 
 fn bytes() -> Arc<[u8]> {
