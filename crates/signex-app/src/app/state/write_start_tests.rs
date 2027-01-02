@@ -4,14 +4,19 @@
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::Subject;
+use signex_types::block_diagram::parse_block_diagram;
 
 use super::{FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart};
 use crate::app::Signex;
 use crate::app::agent::journal::tests_support::bound_project;
+use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::{ProjectId, SaveCause};
+use crate::app::state::{CaseFold, FileSaveAnswers, ProjectId, SaveCause, StoreAnswers};
 use crate::app::{DocumentState, SymbolDocument};
 use crate::persist::ContentHash;
+
+const DCDC: &str =
+    include_str!("../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
 
 const FREE: fn(ProjectId) -> bool = |_| false;
 const BINDING: fn(ProjectId) -> bool = |_| true;
@@ -67,6 +72,49 @@ fn a_file_write_needs_a_store_then_waits_for_its_bind_then_is_admitted() {
     let (mut app, asked_by, path) = bound(dir.path());
     let plan = (app.document_state).plan_file_write(&path, &asked_by, true, FREE);
     assert!(matches!(plan, Ok(FileWritePlan::Write(_))));
+}
+
+/// A diagram made from the sheets is not written under one open in a tab,
+/// also when the tab opened while the write waited; that is said before a
+/// folder that moves, and that before the store.
+#[test]
+fn a_derived_diagram_is_not_written_under_its_open_tab() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (app, asked_by, path) = bound(dir.path());
+    let mut docs = app.document_state;
+    let plan = |docs: &mut DocumentState, derived, has_store, is_binding: fn(ProjectId) -> bool| {
+        let answers = FileSaveAnswers {
+            store: StoreAnswers {
+                has_store,
+                is_binding: &is_binding,
+            },
+            moved_away: None,
+        };
+        docs.plan_unopened_write(&path, &asked_by, derived, answers)
+    };
+    let derived = Some(CaseFold::PRESERVE);
+    let waits = plan(&mut docs, derived, true, BINDING);
+    assert!(matches!(waits, Ok(FileWritePlan::Waits(_))));
+    assert_eq!(docs.take_waiting_file_writes().len(), 1);
+
+    let opened = BlockDiagramEditor::opened(parse_block_diagram(DCDC).expect("reads"));
+    docs.block_diagrams.editors.insert(path.clone(), opened);
+    let id = docs.projects[0].id;
+    docs.project_folder_renames.insert(id);
+    let open = plan(&mut docs, derived, false, BINDING);
+    assert!(matches!(open, Ok(FileWritePlan::OpenInTab)));
+    assert!(docs.take_waiting_file_writes().is_empty(), "it ended");
+
+    // A write that is no diagram made from the sheets does not look for one.
+    let why = said(plan(&mut docs, None, false, BINDING));
+    assert!(why.contains("is being renamed"), "{why}");
+    docs.project_folder_renames.clear();
+    let why = said(plan(&mut docs, None, false, BINDING));
+    assert!(why.contains("no document store is installed"), "{why}");
+
+    docs.block_diagrams.editors.clear();
+    let written = plan(&mut docs, derived, true, FREE);
+    assert!(matches!(written, Ok(FileWritePlan::Write(_))));
 }
 
 /// The waiting writes are taken up in the order they were asked, and one

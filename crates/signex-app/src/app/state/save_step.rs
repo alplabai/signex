@@ -70,8 +70,9 @@ pub(crate) struct FileSaveRequest {
     pub(crate) queued_before: Option<PathOpId>,
 }
 
-/// What the save of a block diagram or an Export Job needs from outside the
-/// core.
+/// What the save of a block diagram, an Export Job or a notebook page needs
+/// from outside the core, and the write of a file no open document's save
+/// makes.
 pub(crate) struct FileSaveAnswers<'a> {
     pub(crate) store: StoreAnswers<'a>,
     /// As [`SaveStart::moved_away`].

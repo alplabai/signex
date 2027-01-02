@@ -11,8 +11,8 @@ use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::StoreKey;
 
 use super::save_plan::{SAVE_DOCUMENT, is_within_write_roots};
-use super::scope::rebase_under;
-use super::{AdmittedSave, DocumentState, ProjectId, SaveCause, SavePlace};
+use super::scope::{CaseFold, rebase_under};
+use super::{AdmittedSave, DocumentState, FileSaveAnswers, ProjectId, SaveCause, SavePlace};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::unbound_save::UnboundSave;
 use crate::app::root_binding::folder_key;
@@ -30,6 +30,8 @@ pub(crate) enum FileWritePlan {
     /// It waits for the write of its file still running, or for the bind of
     /// its project's folder; the shell keeps its bytes under the ticket.
     Waits(FileWriteTicket),
+    /// Not begun: it was made from other documents, and a tab holds the file.
+    OpenInTab,
 }
 
 /// Why a file is not let into its project's folder.
@@ -147,9 +149,32 @@ impl SavePlace {
 
 impl DocumentState {
     /// How `asked_by`'s write of `path` goes, a file no open document's save
-    /// writes. `has_store` is whether the shell installed one, `is_binding`
-    /// as in [`Self::plan_save`]. One that waits takes a ticket here.
-    pub(crate) fn plan_file_write(
+    /// writes. `derived` is the case rule of its path when the write is a
+    /// block diagram made from the sheets: one open in a tab is not written
+    /// under it (#4508), whatever else the write would wait for or be refused
+    /// for. Then a project folder that moves, then the store. It is asked
+    /// again each time a write that waited would begin.
+    pub(crate) fn plan_unopened_write(
+        &mut self,
+        path: &Path,
+        asked_by: &Subject,
+        derived: Option<CaseFold>,
+        answers: FileSaveAnswers<'_>,
+    ) -> Result<FileWritePlan> {
+        if derived.is_some_and(|fold| self.open_diagram_at(path, fold).is_some()) {
+            return Ok(FileWritePlan::OpenInTab);
+        }
+        if let Some(moves) = self.folder_moves(path, answers.moved_away.as_ref()) {
+            anyhow::bail!(moves.line(path, "write"));
+        }
+        let store = answers.store;
+        self.plan_file_write(path, asked_by, store.has_store, store.is_binding)
+    }
+
+    /// The store's part of [`Self::plan_unopened_write`]. `has_store` is
+    /// whether the shell installed one, `is_binding` as in
+    /// [`Self::plan_save`]. One that waits takes a ticket here.
+    fn plan_file_write(
         &mut self,
         path: &Path,
         asked_by: &Subject,

@@ -24,8 +24,12 @@ use super::save_step::carry_out;
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::state::{AdmittedSave, CaseFold, FileWriteLanding, FileWritePlan, SaveStep};
+use crate::app::state::{
+    AdmittedSave, CaseFold, FileSaveAnswers, FileWriteLanding, FileWritePlan, SaveStep,
+    StoreAnswers,
+};
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -201,17 +205,13 @@ pub(crate) fn run_file_save<W>(
 }
 
 fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
-    if let FileContent::Derived { fold, .. } = &write.content
-        && (app.document_state.open_diagram_at(&write.path, *fold)).is_some()
-    {
-        return Task::done((write.done)(FileWriteEnd::open_in_tab()));
-    }
-    match file_write_route(app, &write.path, &write.asked_by) {
+    match file_write_route(app, &write) {
         Ok(FileWriteRoute::Store(save)) => run_file_write(app, *save, write, false),
         Ok(FileWriteRoute::Waits(ticket)) => {
             app.ui_state.waiting_file_writes.insert(ticket, write);
             Task::none()
         }
+        Ok(FileWriteRoute::OpenInTab) => Task::done((write.done)(FileWriteEnd::open_in_tab())),
         Err(why) => Task::done((write.done)(FileWriteEnd::refused(format!("{why:#}")))),
     }
 }
@@ -243,19 +243,27 @@ fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Res
 enum FileWriteRoute {
     Store(Box<StoreSave>),
     Waits(FileWriteTicket),
+    OpenInTab,
 }
 
-fn file_write_route(
-    app: &mut Signex,
-    path: &Path,
-    asked_by: &Subject,
-) -> anyhow::Result<FileWriteRoute> {
-    app.refuse_while_project_moves(path, "write")?;
+fn file_write_route(app: &mut Signex, write: &FileWrite) -> anyhow::Result<FileWriteRoute> {
+    let derived = match &write.content {
+        FileContent::Derived { fold, .. } => Some(*fold),
+        FileContent::Bytes { .. } | FileContent::Edit(_) => None,
+    };
+    let (path, asked_by) = (&write.path, &write.asked_by);
     let ports = app.effect_ports.clone();
     let binds = &app.agent.journal_binds_running;
-    let is_binding = |project| binds.contains(&project);
-    let plan = (app.document_state).plan_file_write(path, asked_by, ports.is_some(), is_binding)?;
+    let answers = FileSaveAnswers {
+        store: StoreAnswers {
+            has_store: ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, path).cloned(),
+    };
+    let plan = (app.document_state).plan_unopened_write(path, asked_by, derived, answers)?;
     Ok(match plan {
+        FileWritePlan::OpenInTab => FileWriteRoute::OpenInTab,
         FileWritePlan::Waits(ticket) => FileWriteRoute::Waits(ticket),
         FileWritePlan::Write(save) => {
             let ports = ports.ok_or_else(no_store)?;
