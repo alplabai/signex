@@ -167,8 +167,9 @@ impl Signex {
         record_written_parent_baselines(self, disk)
     }
 
-    /// A save refused to write because the file drifted. Nothing was written,
-    /// so the sheet stays modified; the user is asked once per card.
+    /// A save refused to write because the file drifted, for tests: what the
+    /// core keeps of it and what the person is told.
+    #[cfg(test)]
     pub(crate) fn handle_save_found_disk_drift(&mut self, path: PathBuf, drift: DiskDrift) {
         handle_save_found_disk_drift(self, path, drift)
     }
@@ -347,14 +348,18 @@ fn record_written_parent_baselines(
     }
 }
 
+#[cfg(test)]
 fn handle_save_found_disk_drift(app: &mut Signex, path: PathBuf, drift: DiskDrift) {
+    app.document_state.save_found_drift(&path, drift);
+    say_disk_drift(app, path, drift);
+}
+
+/// Tell the person that a save wrote nothing because the file drifted
+/// (`DocumentState::save_found_drift`); they are asked once per card.
+pub(super) fn say_disk_drift(app: &mut Signex, path: PathBuf, drift: DiskDrift) {
     let what = drift.describe();
     let name = file_label(&path);
     crate::diagnostics::log_warning(format!("[save] {name} {what}; {}", drift.outcome()));
-    app.document_state
-        .document_saves
-        .record_failure(path.clone(), format!("{name} {what}"));
-    app.document_state.sync_history_dirty(&path);
     // One card at a time: a second drifted sheet of a Save All is in
     // Messages and asks again on its next save.
     if app.document_view.card_slot_free() {

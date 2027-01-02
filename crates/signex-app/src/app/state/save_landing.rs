@@ -12,6 +12,7 @@ use signex_types::path_key::CaseFold;
 use uuid::Uuid;
 
 use super::document_kinds::save_landed_of;
+use super::sheet_refs::file_label;
 use super::{CommitBytes, DocumentState, ProjectId};
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
@@ -83,10 +84,9 @@ impl DocumentState {
             // Only a save onto the sheet's own file compares, so a Save As
             // under another spelling names the document by the key it holds.
             Ok(SaveOutcome::DiskChanged(drift)) => {
-                return SaveEnd::DiskChanged {
-                    path: save_as_from.unwrap_or(path).to_path_buf(),
-                    drift,
-                };
+                let path = save_as_from.unwrap_or(path).to_path_buf();
+                self.save_found_drift(&path, drift);
+                return SaveEnd::DiskChanged { path, drift };
             }
             Err(reason) => reason,
         };
@@ -95,6 +95,14 @@ impl DocumentState {
         // write was holding dirty may now read clean.
         self.sync_history_dirty(path);
         SaveEnd::Failed(reason)
+    }
+
+    /// A save of the document at `path` wrote nothing because its file
+    /// drifted: the document stays unsaved, for that reason.
+    pub(crate) fn save_found_drift(&mut self, path: &Path, drift: DiskDrift) {
+        let reason = format!("{} {}", file_label(path), drift.describe());
+        (self.document_saves).record_failure(path.to_path_buf(), reason);
+        self.sync_history_dirty(path);
     }
 
     /// The write `saved` of the file at `path` landed at `now`: later saves
@@ -335,6 +343,7 @@ impl DocumentState {
             // The state this write carried never reached the file.
             Ok(SaveOutcome::DiskChanged(drift)) => {
                 self.forget_project_saved_state(path);
+                self.save_found_drift(path, drift);
                 ProjectWriteEnd::DiskChanged(drift)
             }
             // Defensive, same reason: only the newest write's failure counts.

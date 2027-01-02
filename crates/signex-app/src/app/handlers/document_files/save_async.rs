@@ -14,6 +14,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::board_save::begin_board_save;
+use super::external_change::say_disk_drift;
 use super::sheet_save::begin_sheet_save;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
 use crate::app::state::{SaveEnd, SaveRequest, SaveTurn};
@@ -278,7 +279,7 @@ fn handle_document_saved(
             return Task::none();
         }
         SaveEnd::DiskChanged { path, drift } => {
-            app.handle_save_found_disk_drift(path, drift);
+            say_disk_drift(app, path, drift);
             return Task::none();
         }
         SaveEnd::Failed(reason) => {

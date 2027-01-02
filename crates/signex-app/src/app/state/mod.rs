@@ -126,6 +126,7 @@ pub(crate) mod project_hierarchy;
 mod project_libraries;
 mod project_modules;
 pub(crate) mod project_names;
+mod project_save;
 mod project_steps;
 mod project_task;
 pub(crate) mod queries;
@@ -258,6 +259,10 @@ pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
 pub(crate) use project_files::{FileListing, project_entry_name};
+pub(crate) use project_save::{
+    LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
+    ProjectSaveRequest, ProjectSaveWrite,
+};
 pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,

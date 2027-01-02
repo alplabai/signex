@@ -4,14 +4,16 @@
 //! save's stamp. A file that changed meanwhile is found before any library
 //! is created, and again by the store's own expectation at the write.
 
+use anyhow::Result;
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
 
-use super::save_port::{PortSaveMsg, StoreSave, run_queued, written_by_the_store};
-use super::store_write::{SaveExpect, StoreWrite};
+use super::save_port::{PortSaveMsg, StoreSave, no_store, run_queued, written_by_the_store};
+use super::store_write::StoreWrite;
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::images::reencode::ReencodedWrite;
+use crate::app::state::ProjectSaveWrite;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::io_ports::TimeLimit;
@@ -30,16 +32,20 @@ pub struct ProjectSaveEnd {
     pub seen: Option<SeenVersion>,
 }
 
-/// Begin the job of `plan` under the admitted `save` and run it.
+/// Begin the job of the planned `write` under its stamp and run it.
 pub(super) fn begin_project_store_write(
     app: &mut Signex,
-    save: StoreSave,
-    plan: ProjectWritePlan,
-    expect: SaveExpect,
-) -> Task<Message> {
+    write: ProjectSaveWrite,
+) -> Result<Task<Message>> {
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+    let ProjectSaveWrite {
+        save,
+        plan,
+        expect,
+        recorded,
+    } = write;
+    let save = StoreSave::new(ports, save);
     let path = plan.path.clone();
-
-    let recorded = app.document_state.document_saves.baseline(&path);
 
     let job = (app.document_state).begin_store_job(&path, Vec::new(), recorded);
     let failed = no_answer(&plan, &job);
@@ -61,7 +67,7 @@ pub(super) fn begin_project_store_write(
         };
         (out.send(ended.into()).await).ignore("the runtime stopped listening");
     });
-    Task::run(stream, |message| message)
+    Ok(Task::run(stream, |message| message))
 }
 
 /// The end of a save that wrote nothing and created no library.
