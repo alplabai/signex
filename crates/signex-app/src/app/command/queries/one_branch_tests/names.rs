@@ -408,7 +408,9 @@ fn an_overwriting_save_as_by_command_that_waited_on_one_branch_replaces_its_targ
         } else {
             reloads
         };
-        let outcome = scene.outcome(asked, left);
+        // The command is answered before its write runs, which `left` holds.
+        scene.settle(left);
+        let outcome = scene.outcome(asked, Task::none());
 
         assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
         assert!(target(&scene) != before, "it did not replace the target");

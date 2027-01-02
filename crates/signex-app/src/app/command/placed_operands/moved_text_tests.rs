@@ -175,15 +175,16 @@ fn locked_x_label() -> SchematicSheet {
     sheet
 }
 
-/// What a rename does to the nets is named before the lock.
+/// The nets are worked out on the sheet as the rename leaves it, and a locked
+/// label takes none: the lock is the reason, whatever the rename would join.
 #[test]
-fn a_rename_that_joins_nets_is_refused_before_the_lock() {
+fn a_locked_label_is_refused_for_its_lock_whatever_its_rename_would_join() {
     let mut app = app_of(locked_x_label());
     let id = format!("id={LABEL_R3_2}");
     let rename = [id.as_str(), "field=text", "value=GND"];
 
     let reason = refusal(run(&mut app, TEXT, &rename));
-    assert!(reason.contains("pass allow_merge=true"), "{reason}");
+    assert!(reason.contains("is locked"), "{reason}");
 
     let [id, field, value] = rename;
     let allowed = [id, field, value, "allow_merge=true"];

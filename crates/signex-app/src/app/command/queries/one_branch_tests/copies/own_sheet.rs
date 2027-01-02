@@ -194,7 +194,7 @@ fn place_snippet_of(scene: &mut Scene, reference: &str) -> (CommandOutcome, Task
     write_sheet(&folder, &name, page(0xd4445, reference));
     let operands = [
         "name=divider".to_string(),
-        "at=80,80".to_string(),
+        "at=80.01,80.01".to_string(),
         format!("document={}", scene.folder.join(OPEN).display()),
     ];
     send(scene, "place_snippet", &operands)
@@ -264,7 +264,8 @@ fn a_replayed_duplicate_is_refused_only_while_its_own_sheet_is_behind() {
     let mut scene = scene_with(PasteDesignators::Keep);
     let seq = logged_duplicate(&mut scene);
     let _reloads = switch_in_view(&mut scene);
-    let _ = (scene.app).handle_command_log_message(CommandLogMsg::ReplayRequested(seq));
+    let work = (scene.app).handle_command_log_message(CommandLogMsg::ReplayRequested(seq));
+    scene.settle(work);
     assert_eq!(in_view(&scene), ["R1"]);
     let LogOutcome::Failed(why) = newest_row(&scene).outcome else {
         panic!("the replay was not refused");
@@ -275,7 +276,8 @@ fn a_replayed_duplicate_is_refused_only_while_its_own_sheet_is_behind() {
     let mut scene = scene_with(PasteDesignators::Keep);
     let seq = logged_duplicate(&mut scene);
     let _reloads = switch(&mut scene);
-    let _ = (scene.app).handle_command_log_message(CommandLogMsg::ReplayRequested(seq));
+    let work = (scene.app).handle_command_log_message(CommandLogMsg::ReplayRequested(seq));
+    scene.settle(work);
     assert_eq!(in_view(&scene), ["R1", "R1"]);
 }
 

@@ -432,13 +432,13 @@ fn read_duplicate_numbers(app: &mut Signex, document: &Path) -> Result<(), Trans
     }
     let references =
         (app.open_project_references(document)).ok_or_else(|| numbers_unread(document))?;
-    app.interaction_state.paste_counters = Some(PasteCounters {
+    app.interaction_state.paste_counters = Some(Box::new(PasteCounters {
         target: document.to_path_buf(),
         counters: seed_counters(references.iter().map(String::as_str)),
         used: references.iter().map(|r| r.trim().to_owned()).collect(),
         hold: Some(hold),
         ..PasteCounters::default()
-    });
+    }));
     Ok(())
 }
 

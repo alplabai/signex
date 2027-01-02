@@ -17,6 +17,7 @@ use super::scope::{CaseFold, path_key_with};
 use super::{DocumentState, EditNeeds, LoadedProject};
 use crate::app::command::{EditReads, PartKey};
 use crate::app::core::resolved_placement::ResolvedPlacement;
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::project_sheets::{
     ProjectSheetSet, assemble_project_sheets_quiet, project_pages, resolve_child_reference_quiet,
     resolve_netlist_root_for,
@@ -141,6 +142,12 @@ impl DocumentState {
             );
         }
         true
+    }
+
+    /// The sheets the dialog read for the rooms an edit makes (#2987); `None`
+    /// when no dialog handed them over.
+    pub(crate) fn prefetched_room_sheets(&self) -> Option<RoomSheets> {
+        self.edit_reads()?.room_sheets.clone()
     }
 
     /// For a loose target, what its sheet symbols' files place, as read.

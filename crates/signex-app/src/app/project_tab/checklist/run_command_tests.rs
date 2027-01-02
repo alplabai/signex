@@ -16,10 +16,10 @@ use super::library_tests::{app_as_jberg, shows};
 use super::tests::{answer, app, dirty, items, refusal, run, send, settle, start, tab, undo};
 use super::transfer_tests::{begin, close_project};
 use super::{ChecklistMsg, ChecklistRun};
-use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
+use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
 
 const START: &str = "project_start_checklist";
@@ -290,7 +290,12 @@ fn a_run_that_ends_after_its_project_closed_leaves_nothing() {
     assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
     assert!(app.document_state.checklist_runs.is_running(id));
 
+    // The started checklist is unsaved, so the close asks first.
     close_project(&mut app, id);
+    assert!(app.ui_state.project_close_confirm.is_some());
+    let discard = ProjectMsg::CloseConfirm(ProjectCloseChoice::DiscardAll);
+    let closing = app.update(Message::Project(discard));
+    settle(&mut app, closing);
     assert!(app.document_state.project_by_id(id).is_none());
     settle(&mut app, under_way);
     assert!(app.document_state.checklist_runs.last(id).is_none());

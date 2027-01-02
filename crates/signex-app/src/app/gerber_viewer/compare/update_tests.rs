@@ -61,7 +61,7 @@ fn shows(app: &Signex, text: &str) -> bool {
 /// The compare task for the open package against the board at `board`,
 /// run as the worker would.
 fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure> {
-    run_with(app, BoardSource::Search(vec![board.to_path_buf()]))
+    run_with(app, BoardSource::search(vec![board.to_path_buf()]))
 }
 
 fn run_with(app: &Signex, source: BoardSource) -> Result<CompareRun, CompareFailure> {
@@ -395,7 +395,7 @@ fn only_a_picked_board_may_have_any_name() {
         "{found:?}"
     );
 
-    let picked = run_with(&app, BoardSource::Picked(renamed.clone())).expect("compared");
+    let picked = run_with(&app, BoardSource::picked(renamed.clone())).expect("compared");
     assert_eq!(picked.board.path, renamed);
 }
 
@@ -811,7 +811,7 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
     let edge_rules = super::edge_rules::EdgeRules::of_setup(&board, vec![broken]);
     let opened = open(&app);
     let result = run::run(CompareJob {
-        source: BoardSource::Search(vec![board.clone()]),
+        source: BoardSource::search(vec![board.clone()]),
         package: opened.package.clone(),
         paths: opened.paths.clone(),
         tolerance_nm: 10_000,

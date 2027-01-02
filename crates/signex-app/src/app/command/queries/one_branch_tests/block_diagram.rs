@@ -72,7 +72,8 @@ fn diagram_scene() -> Scene {
 /// [`diagram_scene`] with an empty diagram open in a tab.
 fn tab_scene() -> (Scene, PathBuf) {
     let mut scene = diagram_scene();
-    let made = scene.app.new_block_diagram(None);
+    let project = scene.app.document_state.projects[0].id;
+    let made = scene.app.new_block_diagram_in(project, None);
     let path = made.unwrap_or_else(|_| panic!("no diagram was made"));
     (scene, path)
 }

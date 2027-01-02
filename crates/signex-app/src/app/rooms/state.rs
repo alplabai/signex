@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::RoomField;
 use crate::app::command::OperandValue;
 use crate::app::command::queries::ReadHold;
-use crate::app::state::commands::rooms_from_sheets::UnreadSheet;
+use crate::app::core::room_sheets::UnreadSheet;
 
 /// The rooms slice of the UI state.
 #[derive(Debug, Clone, Default)]

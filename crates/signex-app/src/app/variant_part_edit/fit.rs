@@ -68,7 +68,7 @@ impl Signex {
                 menu_ids::CTX_IN_VARIANT_FIT_REFUSED,
                 "why" => why
             );
-            crate::diagnostics::log_warning(line.into_string());
+            crate::diagnostics::log_worded_warning(line.into_string());
         }
         // The menu dispatcher runs no `finish_update`: show the line now.
         self.sync_diagnostics_panel_ctx();

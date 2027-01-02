@@ -2,46 +2,14 @@
 //! move of a copy to another key of the same document.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use signex_types::document_id::DocumentId;
 
 use super::AutosaveState;
 use crate::app::ProjectId;
+use crate::app::core::recovery_filing::{Filed, Refile};
 use crate::app::core::recovery_names::CopyKey;
-
-/// What the copy of a document never saved is filed under.
-#[derive(Debug, Clone, Copy, Serialize)]
-pub(super) struct Filed {
-    key: CopyKey,
-    /// The open project it was made in: two projects can share the id in
-    /// their files, so the key does not tell them apart.
-    project: Option<ProjectId>,
-}
-
-/// A copy being moved from one key of its document to another.
-#[derive(Debug, Clone, Serialize)]
-pub struct Refile {
-    pub path: PathBuf,
-    pub(crate) from: CopyKey,
-    pub(crate) to: CopyKey,
-    /// The copy was removed meanwhile (a save, a discard): the task removes
-    /// what it moved.
-    #[serde(skip)]
-    discard: Arc<AtomicBool>,
-}
-
-impl Refile {
-    pub(crate) fn is_discarded(&self) -> bool {
-        self.discard.load(Ordering::SeqCst)
-    }
-
-    fn is_same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.discard, &other.discard)
-    }
-}
 
 /// Completion of one [`Refile`].
 #[derive(Debug, Clone, Serialize)]
@@ -52,16 +20,15 @@ pub struct AutosaveRefiled {
 }
 
 impl AutosaveState {
-    /// What the copy of `path` is filed under.
-    pub(crate) fn copy_key(&self, path: &Path) -> CopyKey {
-        self.filed
-            .get(path)
-            .map_or(CopyKey::Path, |filed| filed.key)
+    /// What the copy of `path` is filed under, and the project New made the
+    /// document in.
+    pub(crate) fn copy_filed(&self, path: &Path) -> Filed {
+        self.filed.get(path).copied().unwrap_or_default()
     }
 
-    /// The project that New made the document at `path` in.
-    pub(crate) fn copy_project(&self, path: &Path) -> Option<ProjectId> {
-        self.filed.get(path).and_then(|filed| filed.project)
+    /// The key the copy of `path` is filed under.
+    pub(crate) fn copy_key(&self, path: &Path) -> CopyKey {
+        self.copy_filed(path).key()
     }
 
     /// From now on the copy of `path` is written, read and removed under
@@ -71,9 +38,8 @@ impl AutosaveState {
             self.filed.remove(path);
             return;
         }
-        let project = self.copy_project(path);
-        let filed = Filed { key, project };
-        self.filed.insert(path.to_path_buf(), filed);
+        let project = self.copy_filed(path).project();
+        self.file_new_copy_under(path, key, project);
     }
 
     /// [`Self::file_copy_under`] for a document New made in `project`.
@@ -83,7 +49,7 @@ impl AutosaveState {
         key: CopyKey,
         project: Option<ProjectId>,
     ) {
-        let filed = Filed { key, project };
+        let filed = Filed::new(key, project);
         self.filed.insert(path.to_path_buf(), filed);
     }
 
@@ -108,7 +74,7 @@ impl AutosaveState {
         // The copy under the old path of a renamed document stays where its
         // owed move looks for it; that move files it under the new key.
         let paths: Vec<PathBuf> = (self.filed.iter())
-            .filter(|(_, filed)| filed.project == Some(project) && filed.key == from)
+            .filter(|(_, filed)| filed.project() == Some(project) && filed.key() == from)
             .filter(|(path, _)| !self.is_moving_out(path))
             .map(|(path, _)| path.clone())
             .collect();
@@ -136,12 +102,7 @@ impl AutosaveState {
         if (self.refiling.iter()).any(|running| running.path == path && running.to == from) {
             return None;
         }
-        let refile = Refile {
-            path: path.to_path_buf(),
-            from,
-            to,
-            discard: Arc::default(),
-        };
+        let refile = Refile::new(path.to_path_buf(), from, to);
         self.refiling.push(refile.clone());
         Some(refile)
     }
@@ -158,7 +119,7 @@ impl AutosaveState {
     /// it moves.
     pub(super) fn discard_refiles(&mut self, path: &Path) {
         for running in (self.refiling.iter()).filter(|running| running.path == path) {
-            running.discard.store(true, Ordering::SeqCst);
+            running.discard();
         }
     }
 }

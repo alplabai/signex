@@ -6,31 +6,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_engine::{DocumentPatch, UndoGroupId};
-use signex_i18n_ids::Translatable;
 
-use super::reads::SheetReads;
 use super::{DocumentState, ProjectId};
 pub(crate) use crate::app::core::call_steps::CallSteps;
+pub(crate) use crate::app::core::edit_sheets::{EditNeeds, EditSheets};
 use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
-
-/// What the plan of an edit needs of its project.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EditNeeds {
-    /// The project as its files and open sheets have it: not while a branch
-    /// switch runs, nor behind one. No sheet is read.
-    OneState,
-    /// That, and every sheet of it.
-    Sheets,
-}
-
-/// The sheets of a project read for the plan of an edit.
-#[derive(Debug)]
-pub(crate) struct EditSheets {
-    pub(crate) project: ProjectId,
-    /// The reads, or why there are none.
-    pub(crate) sheets: Result<SheetReads, Translatable>,
-}
 
 #[derive(Debug, Default)]
 pub struct AgentEdits {
@@ -61,8 +42,9 @@ pub struct AgentEdits {
     /// project (#4445): `run_operands` waits or says why it is refused.
     pub(crate) is_unsettled: std::cell::Cell<bool>,
     /// What was read for it (nothing for `EditNeeds::OneState`), set while the
-    /// command runs again.
-    pub(crate) sheets: Option<EditSheets>,
+    /// command runs again. Boxed: the app is made on the stack
+    /// (`tests/window_boot_stack.rs`).
+    pub(crate) sheets: Option<Box<EditSheets>>,
     /// The reuse listing a command that names a snippet or template by name
     /// runs on, set while it runs again once the listing landed (#3756).
     pub(crate) reuse_listing: Option<std::sync::Arc<signex_types::reuse::ReuseListing>>,
@@ -143,7 +125,7 @@ impl DocumentState {
     /// Give the plan of an edit the sheets read for it; `None` takes them
     /// away once it ran.
     pub(crate) fn give_edit_sheets(&mut self, sheets: Option<EditSheets>) {
-        self.agent_edits.sheets = sheets;
+        self.agent_edits.sheets = sheets.map(Box::new);
     }
 
     /// Whether a check found the project in two states since the last call,

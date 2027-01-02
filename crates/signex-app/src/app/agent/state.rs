@@ -151,6 +151,10 @@ pub(crate) struct AgentState {
     /// first asked for; `None` while a command runs for the first time. Set
     /// only for the length of that run (#4445).
     pub(crate) rerun_asked_at: Option<crate::app::state::reads::ReadRevision>,
+    /// The project that command was asked for, also when another is in view
+    /// by now; `None` while a command runs for the first time or reads none.
+    /// Set for the same length (#4445).
+    pub(crate) rerun_project: Option<crate::app::ProjectId>,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
     /// The sketch moves whose solve is still owed, admitted again at every
@@ -258,6 +262,7 @@ impl AgentState {
             block_saves: std::collections::BTreeMap::new(),
             read_wait: crate::app::core::ports::effect::SAVE_OVERDUE_AFTER,
             rerun_asked_at: None,
+            rerun_project: None,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
             owed_copper: std::collections::HashMap::new(),

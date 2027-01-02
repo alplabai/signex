@@ -129,5 +129,5 @@ pub(crate) fn project_run_checklist(app: &mut Signex, args: &CommandArgs) -> Ran
             )));
         }
     }
-    (CommandOutcome::Ran, app.run_checklist(id, only.as_deref()))
+    (CommandOutcome::Ran, app.run_checklist_in_tab(id, only))
 }

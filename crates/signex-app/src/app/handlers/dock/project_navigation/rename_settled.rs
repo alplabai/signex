@@ -7,7 +7,6 @@
 use iced::Task;
 use signex_i18n::{RenderTranslatable as _, Translatable};
 
-use crate::app::agent::Origin;
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, RenameDialogState, Signex};
@@ -20,12 +19,7 @@ pub(crate) fn submit_rename(app: &mut Signex) -> Task<Message> {
     let (Some(asked), Some(read)) = (asked, read) else {
         return app.handle_rename_submit();
     };
-    let rename = SheetRename {
-        asked,
-        origin: app.agent.origin.clone(),
-        serving: app.agent.serving,
-    };
-    app.start_settled(read, Box::new(rename))
+    app.start_settled(read, Box::new(SheetRename { asked }))
 }
 
 /// The sheets of the project whose sheet `dialog` renames; `None` when it
@@ -43,11 +37,9 @@ fn sheets_of(app: &Signex, dialog: &RenameDialogState) -> Option<WholeRead> {
     Some(WholeRead::of_project(project, ProjectReads::Sheets))
 }
 
-/// The rename as it was asked, and who asked for it.
+/// The rename as the person asked for it.
 struct SheetRename {
     asked: RenameDialogState,
-    origin: Origin,
-    serving: bool,
 }
 
 impl SheetRename {
@@ -73,7 +65,7 @@ impl SettledWork for SheetRename {
             let hold = hold.also_of(&app.document_state, read);
             return app.start_again_settled(hold, self);
         }
-        app.as_asked(self.origin, self.serving, Signex::handle_rename_submit)
+        app.handle_rename_submit()
     }
 
     fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {

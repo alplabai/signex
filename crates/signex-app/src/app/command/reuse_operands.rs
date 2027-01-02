@@ -230,16 +230,17 @@ fn snippet_root(
 }
 
 /// The project folder `new_schematic_sheet template=..` names its template
-/// in when its `document` names a project; the others are in view.
+/// in when its `document` names a project, or the run waited for one; the
+/// others are in view.
 fn template_root(app: &Signex, args: &CommandArgs) -> Option<(ReuseScope, PathBuf)> {
     if text_operand(args, "template").is_none() || scope_operand(args).ok()? != ReuseScope::Project
     {
         return None;
     }
-    let Some(OperandValue::Document(target)) = args.operand("document") else {
-        return None;
+    let project = match args.operand("document") {
+        Some(OperandValue::Document(target)) => app.project_named(target).ok()?,
+        _ => (app.document_state).project_by_id(app.agent.rerun_project?)?,
     };
-    let project = app.project_named(target).ok()?;
     Some((ReuseScope::Project, project.dir().to_path_buf()))
 }
 

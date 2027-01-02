@@ -81,6 +81,12 @@ fn allow(scene: &mut Scene) {
     let _journal = person::allow(scene);
 }
 
+/// Allow, and let the reads the edit starts then land.
+fn allow_and_settle(scene: &mut Scene) {
+    let work = person::allow(scene);
+    scene.settle(work);
+}
+
 fn assert_turned_away(scene: &Scene, reply: &Value, words: &[&str]) {
     person::assert_turned_away(reply, words);
     assert_untouched(scene);
@@ -169,7 +175,7 @@ fn a_list_with_an_id_runs_after_the_allow_when_the_switch_failed() {
     scene.begin_switch();
     let _probes = scene.refuse_switch();
 
-    allow(&mut scene);
+    allow_and_settle(&mut scene);
 
     assert_ran(&read(reply));
     assert_eq!(entries(&scene), [BEFORE]);
@@ -181,7 +187,7 @@ fn a_list_that_names_no_id_and_no_place_runs_after_the_allow_on_another_branch()
     let reply = ask_list(&mut scene, sync_alone());
     switch_beside(&mut scene);
 
-    allow(&mut scene);
+    allow_and_settle(&mut scene);
 
     assert_ran(&read(reply));
     assert_eq!(entries(&scene), [BEFORE]);
@@ -196,7 +202,7 @@ fn an_edit_at_a_point_runs_after_the_allow_when_the_switch_failed() {
         scene.begin_switch();
         let _probes = scene.refuse_switch();
 
-        allow(&mut scene);
+        allow_and_settle(&mut scene);
 
         assert_ran(&read(reply));
         assert_eq!(notes(&scene) + bus_entries(&scene), 1);

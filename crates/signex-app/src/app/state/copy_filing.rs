@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{DocumentState, ProjectId};
+use crate::app::core::recovery_filing::{Filed, Refile};
 use crate::app::core::recovery_names::CopyKey;
 use crate::app::state::CommitBytes;
-use crate::autosave::Refile;
 
 /// What the end of a move to another key leaves to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -116,17 +116,22 @@ impl DocumentState {
     /// run looks under, when that run would not find it. So it is for a copy
     /// kept where it was when its move failed.
     pub(crate) fn copy_left_behind(&self, path: &Path) -> Option<(CopyKey, CopyKey)> {
-        let filed_as = self.autosave.copy_key(path);
-        let now = match self.never_saved(path) {
-            Some(_) => {
-                let project = self.project_by_id(self.autosave.copy_project(path)?)?;
-                let held = project.data.document_id;
-                let project = self.document_ids.id_in_project_file(project.id, held);
-                CopyKey::NeverSaved { project }
-            }
-            None => CopyKey::Path,
-        };
-        (!now.looked_up().contains(&filed_as)).then_some((filed_as, now))
+        let filed = self.autosave.copy_filed(path);
+        let now = self.key_of_next_run(path, filed)?;
+        (!now.looked_up().contains(&filed.key())).then_some((filed.key(), now))
+    }
+
+    /// The key the next run looks under for the copy of `path`, filed as
+    /// `filed`; `None` for a document never saved when the project it was
+    /// made in is not open.
+    fn key_of_next_run(&self, path: &Path, filed: Filed) -> Option<CopyKey> {
+        if self.never_saved(path).is_none() {
+            return Some(CopyKey::Path);
+        }
+        let project = self.project_by_id(filed.project()?)?;
+        let held = project.data.document_id;
+        let project = self.document_ids.id_in_project_file(project.id, held);
+        Some(CopyKey::NeverSaved { project })
     }
 
     /// The copy of `path` is being removed: the next one goes where the next

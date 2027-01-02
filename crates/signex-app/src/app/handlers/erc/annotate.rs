@@ -7,6 +7,7 @@ use super::super::super::*;
 use super::annotate_job::PassKind;
 use super::annotate_outcome::HeldSheets;
 use super::annotated_project::dialog_project;
+use crate::app::agent::Origin;
 use crate::app::unread_sheets::UnreadReason;
 
 /// Annotate a sheet that exists only on disk, in memory, WITHOUT writing it.
@@ -54,17 +55,18 @@ pub(super) fn sheet_name(path: &std::path::Path) -> String {
     )
 }
 
-/// Why the sheet at `path` could not be read: the reader's text for a person,
-/// for a command client or a headless run the word `unread_sheets` gives it.
+/// Why the sheet at `path` could not be read, for the `asker` of the run: the
+/// reader's text for a person, for a command client or a headless run the word
+/// `unread_sheets` gives it.
 pub(super) fn not_read_because(
-    app: &Signex,
+    asker: &Origin,
     set: &crate::app::project_sheets::ProjectSheetSet,
     path: &std::path::Path,
 ) -> String {
     let word = || UnreadReason::of_cause(set.unreadable_causes.get(path).copied()).as_str();
     let text = (set.unreadable.iter()).find(|(unread, _)| unread == path);
     let why = match text {
-        Some((_, text)) if !app.agent.origin.is_agent() => text.as_str(),
+        Some((_, text)) if !asker.is_agent() => text.as_str(),
         Some(_) | None => word(),
     };
     format!("it could not be read: {why}")
@@ -147,23 +149,23 @@ impl Signex {
     /// True when refused.
     pub(super) fn refuse_reset_that_skips(
         &mut self,
-        label: &str,
+        run: (&str, &Origin),
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
         held: &HeldSheets,
     ) -> bool {
-        refuse_reset_that_skips(self, label, project_set, ordered_paths, held)
+        refuse_reset_that_skips(self, run, project_set, ordered_paths, held)
     }
 
     /// Refuse a Reset All that could not reach a sheet (#2760): one undo
     /// could not restore a project only partly reset. True when refused.
     pub(super) fn refuse_reset_all_that_skips(
         &mut self,
-        label: &str,
+        run: (&str, &Origin),
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
     ) -> bool {
-        refuse_reset_all_that_skips(self, label, project_set, ordered_paths)
+        refuse_reset_all_that_skips(self, run, project_set, ordered_paths)
     }
 
     /// The sheets a reset would leave out, each with why. A sheet that could
@@ -171,11 +173,12 @@ impl Signex {
     /// client or a headless run the word `unread_sheets` gives it.
     fn sheets_a_reset_would_skip(
         &self,
+        asker: &Origin,
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
         held: &HeldSheets,
     ) -> Vec<String> {
-        sheets_a_reset_would_skip(self, project_set, ordered_paths, held)
+        sheets_a_reset_would_skip(self, asker, project_set, ordered_paths, held)
     }
 
     /// Tell the user which sheets a bulk pass skipped: Messages panel plus a
@@ -307,12 +310,12 @@ fn unopened_block_reason(app: &Signex, path: &std::path::Path) -> Option<&'stati
 
 fn refuse_reset_that_skips(
     app: &mut Signex,
-    label: &str,
+    (label, asker): (&str, &Origin),
     project_set: &crate::app::project_sheets::ProjectSheetSet,
     ordered_paths: &[std::path::PathBuf],
     held: &HeldSheets,
 ) -> bool {
-    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, held);
+    let skipped = app.sheets_a_reset_would_skip(asker, project_set, ordered_paths, held);
     if skipped.is_empty() {
         return false;
     }
@@ -326,11 +329,12 @@ fn refuse_reset_that_skips(
 
 fn refuse_reset_all_that_skips(
     app: &mut Signex,
-    label: &str,
+    (label, asker): (&str, &Origin),
     project_set: &crate::app::project_sheets::ProjectSheetSet,
     ordered_paths: &[std::path::PathBuf],
 ) -> bool {
-    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, &Default::default());
+    let skipped =
+        app.sheets_a_reset_would_skip(asker, project_set, ordered_paths, &Default::default());
     if skipped.is_empty() {
         return false;
     }
@@ -347,6 +351,7 @@ fn refuse_reset_all_that_skips(
 
 fn sheets_a_reset_would_skip(
     app: &Signex,
+    asker: &Origin,
     project_set: &crate::app::project_sheets::ProjectSheetSet,
     ordered_paths: &[std::path::PathBuf],
     held: &HeldSheets,
@@ -365,7 +370,7 @@ fn sheets_a_reset_would_skip(
     // A sheet that could not be read is skipped too, and its designators
     // are missing from the counter's view of the project.
     skipped.extend((project_set.unreadable.iter()).map(|(path, _)| {
-        let why = not_read_because(app, project_set, path);
+        let why = not_read_because(asker, project_set, path);
         format!("{} ({why})", sheet_name(path))
     }));
     for path in ordered_paths {

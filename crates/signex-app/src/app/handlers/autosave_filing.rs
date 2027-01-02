@@ -10,11 +10,12 @@ use iced::Task;
 use signex_io::CopyMove;
 
 use super::autosave::start_remove_under;
+use crate::app::core::recovery_filing::Refile;
 use crate::app::core::recovery_names::CopyKey;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::RefileEnd;
 use crate::app::{Message, Signex};
-use crate::autosave::{AutosaveMsg, AutosaveRefiled, Refile};
+use crate::autosave::{AutosaveMsg, AutosaveRefiled};
 
 /// From now on the copy of `path` is filed under `to`: move the one under
 /// `from` there, where the next run looks.

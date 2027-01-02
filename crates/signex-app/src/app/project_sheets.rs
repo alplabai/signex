@@ -282,7 +282,15 @@ pub(crate) fn load_sheet_file(path: &Path) -> Result<Option<SchematicSheet>, Str
 /// [`load_sheet_file`] for a file a person or a call names itself: it is only
 /// looked at, so it may have any name, also when a project lists it.
 pub(crate) fn load_picked_sheet_file(path: &Path) -> Result<Option<SchematicSheet>, String> {
-    load_sheet_guarded(&|_| None, &read_any, path).map_err(|e| e.to_string())
+    load_any_with(&|_| None, path).map_err(|e| e.to_string())
+}
+
+/// [`load_sheet_with`] for a file of any name.
+fn load_any_with(
+    open: &dyn Fn(&Path) -> Option<SchematicSheet>,
+    path: &Path,
+) -> Result<Option<SchematicSheet>, SheetUnreadable> {
+    load_sheet_guarded(open, &read_any, path)
 }
 
 /// [`load_sheet_with`] taking the text of a sheet that is not open from
@@ -611,11 +619,13 @@ type DiskRead<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, SheetUnreadable>
 /// Every sheet may be read that has a sheet's name. One that is not there is
 /// missing, whatever its name.
 pub(crate) fn read_sheet(path: &Path) -> Result<Option<String>, SheetUnreadable> {
-    match may_read_as_sheet(path) {
-        Ok(()) => read_any(path),
-        Err(_) if crate::io_ports::is_nothing_at(path) => Ok(None),
-        Err(why) => Err(SheetUnreadable::new(UnreadableCause::NotASheet, why)),
+    if let Err(why) = may_read_as_sheet(path) {
+        if crate::io_ports::is_nothing_at(path) {
+            return Ok(None);
+        }
+        return Err(SheetUnreadable::new(UnreadableCause::NotASheet, why));
     }
+    read_any(path)
 }
 
 /// The text of the file at `path`, whatever its name: not only sheets are

@@ -36,7 +36,7 @@ use super::read_wait::{
 };
 use super::reading::{query_answered, wait_ended_message};
 use super::shell_queries::ShellQueryHandler;
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{WaitingCommand, waiting_on};
 use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::notebook_project::{because, refusal};
@@ -339,7 +339,8 @@ fn ask_over(
             return (CommandOutcome::Disabled { reason }, Task::none());
         }
         Ok(false) => {
-            let run = new_run(app, (command, args), read, asks);
+            let waiting = app.wait_for_command(command, args);
+            let run = new_run(app, waiting, read, asks);
             let ticket = run.waiting.ticket;
             return (CommandOutcome::Deferred { ticket }, go_on(app, run));
         }
@@ -350,8 +351,9 @@ fn ask_over(
     if asks != Asks::Files(Writes::AtOnce)
         && let CommandOutcome::Deferred { ticket } = &outcome
     {
-        let mut run = new_run(app, (command, args), read, asks);
-        run.waiting.ticket = *ticket;
+        // The work it started holds the ticket: a second one would be lost.
+        let waiting = waiting_on(app, *ticket, command, args);
+        let mut run = new_run(app, waiting, read, asks);
         run.is_working = true;
         park(app, run);
     }
@@ -395,18 +397,13 @@ fn too_late(docs: &DocumentState, run: &WholeRun) -> Translatable {
     }
 }
 
-/// A run of the state the project is in now, on a ticket of its own and for
-/// the caller of this step.
-fn new_run(
-    app: &mut Signex,
-    (command, args): (&AppCommandId, &CommandArgs),
-    read: WholeRead,
-    asks: Asks,
-) -> Box<WholeRun> {
+/// A run of the state the project is in now, which `waiting` is the request
+/// of.
+fn new_run(app: &Signex, waiting: WaitingCommand, read: WholeRead, asks: Asks) -> Box<WholeRun> {
     let revision = app.document_state.read_revision();
     Box::new(WholeRun {
         asks,
-        waiting: app.wait_for_command(command, args),
+        waiting,
         serving: app.call_context(()).project_documents_only,
         read,
         asked_at: app.agent.rerun_asked_at.unwrap_or(revision),
@@ -521,8 +518,11 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
     } = run;
     let ticket = waiting.ticket;
     let outer = app.agent.rerun_asked_at.replace(asked_at);
+    let project = app.document_state.project_of_read(&read).map(|of| of.id);
+    let outer_project = std::mem::replace(&mut app.agent.rerun_project, project);
     let (task, next) = app.rerun_waiting(waiting, read.file(), serving);
     app.agent.rerun_asked_at = outer;
+    app.agent.rerun_project = outer_project;
     if is_working {
         app.agent.readings.insert(ticket, ParkedQuery::LateWork);
     }

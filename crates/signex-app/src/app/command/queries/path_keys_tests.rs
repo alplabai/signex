@@ -94,6 +94,25 @@ fn a_pair_listing_of_a_closed_sheet_declares_the_documents_it_names() {
     );
 }
 
+/// `variant_bom` reads the closed sheet `child` too, and is refused over a
+/// sheet it could not read, so it needs the files [`app_asked`] has not.
+#[test]
+fn a_variant_bom_with_a_closed_sheet_declares_the_documents_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let (project, _) = bound_project(&mut app, dir.path());
+    let operand = format!("document={}", project.display());
+    let outcome = run_headless_with(&mut app, "variant_bom", vec![operand]);
+    let CommandOutcome::Answered(bom) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert!(bom["lines"].is_array(), "{bom}");
+    assert_eq!(
+        undeclared_document_keys("variant_bom", &bom),
+        Vec::<String>::new()
+    );
+}
+
 /// The check itself: an object under an undeclared key is reported, a string
 /// is not (a file name is the answer's own data).
 #[test]
@@ -128,6 +147,8 @@ const NOT_RUN: &[(&str, &str)] = &[
     ("query_bom", "reads the project's sheets on disk"),
     // Checked by `a_pair_listing_of_a_closed_sheet_declares_the_documents_it_names`.
     ("list_diff_pairs", "reads the project's sheets on disk"),
+    // Checked by `a_variant_bom_with_a_closed_sheet_declares_the_documents_it_names`.
+    ("variant_bom", "reads the project's sheets on disk"),
     ("list_annotations", "reads the project's notebook files"),
     ("list_snippets", "reads the snippet folders"),
     ("list_templates", "reads the template folders"),

@@ -91,7 +91,9 @@ fn changes_a_and_a_loose_sheet(app: &mut Signex, _: &CommandArgs) -> Ran {
 
 pub(super) fn changes_a_and_leaves_a_task(app: &mut Signex, _: &CommandArgs) -> Ran {
     change(app, "a.snxsch");
-    let later = Task::done(Message::Edit(EditMsg::Undo));
+    // Work, not `Task::done`: a message that is ready at once is not seen.
+    let work = std::future::ready(());
+    let later = Task::perform(work, |()| Message::Edit(EditMsg::Undo));
     (CommandOutcome::Ran, later)
 }
 

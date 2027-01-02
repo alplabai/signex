@@ -20,8 +20,9 @@ use super::read_sheets::{self, Told};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::queries::{Purpose, chosen_reads, edit_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::state::commands::place_room::side;
-use crate::app::state::commands::rooms_from_sheets::{RoomSheets, sheets_for_rooms};
+use crate::app::state::commands::rooms_from_sheets::sheets_for_rooms;
 use crate::app::state::commands::{board_rooms, room_answer as answer};
 use crate::app::state::queries;
 use crate::app::{Message, Signex};
@@ -117,8 +118,7 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
     };
     // The dialog's Create hands over the sheets it read (#2987), and asked
     // whether they still count.
-    let given = app.document_state.agent_edits.reads.as_ref();
-    if let Some(sheets) = given.and_then(|reads| reads.room_sheets.clone()) {
+    if let Some(sheets) = app.document_state.prefetched_room_sheets() {
         let outcome = match app.make_rooms_from_sheets(&path, Ok(sheets), &request) {
             Ok(answer) => CommandOutcome::Answered(answer),
             Err(reason) => CommandOutcome::Disabled { reason },

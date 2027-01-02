@@ -15,20 +15,25 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 impl Signex {
-    /// Run checks (`item`: the link card's Run check of that item), for the
+    /// Run checks (`only`: the link card's Run check of that item), for the
     /// tab and the command; the tab shows the result when it lands. A run
     /// already going keeps going and this one is not started.
-    pub(crate) fn run_checklist(
+    pub(crate) fn run_checklist_in_tab(
         &mut self,
         project_id: ProjectId,
-        item: Option<&str>,
+        only: Option<String>,
     ) -> Task<Message> {
-        run_checklist(self, project_id, item)
+        run_checklist_in_tab(self, project_id, only)
     }
 }
 
-fn run_checklist(app: &mut Signex, project_id: ProjectId, item: Option<&str>) -> Task<Message> {
-    let Some(checks) = app.document_state.start_checklist_run(project_id, item) else {
+fn run_checklist_in_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+    only: Option<String>,
+) -> Task<Message> {
+    let started = (app.document_state).start_checklist_run(project_id, only.as_deref());
+    let Some(checks) = started else {
         return Task::none();
     };
     let Some(project) = app.document_state.project_by_id(project_id) else {

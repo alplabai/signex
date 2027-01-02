@@ -84,12 +84,7 @@ fn view_create_rooms_dialog(app: &Signex) -> Element<'_, Message> {
     let spec = app.create_rooms_spec(dialog, plan.rooms.len(), plan.moves.len());
     let mut left: Column<Element<'_, Message>> = column![].spacing(SP.m);
     if let Some(why) = app.create_rooms_refusal() {
-        left = left.push(
-            text(UserText::new(why))
-                .size(TS.body)
-                .color(ti(tokens.error))
-                .boxed(),
-        );
+        left = left.push(body_text(UserText::new(why), ti(tokens.error)));
     }
     let left = left.push(left_column(dialog, &dialog.rows(board), i18n, tokens));
     let left = scrollable(
@@ -176,23 +171,22 @@ fn caption<'a>(line: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
         .boxed()
 }
 
+/// Text of the body size in `ink`.
+fn body_text<'a>(line: impl Into<Label<'a>>, ink: Color) -> Element<'a, Message> {
+    text(line).size(TS.body).color(ink).boxed()
+}
+
 /// A group row of the list: sunken, upper-case title.
 fn group<'a>(id: MessageId, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = resolve(tokens);
-    container(
-        text(UserText::new(
-            i18n.upper_for_display(&t!(i18n, id).into_string()),
-        ))
-        .size(TS.section)
-        .color(r.ink3),
-    )
-    .padding([SP.xs, SP.m])
-    .width(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(Background::Color(r.sunken)),
-        ..Default::default()
-    })
-    .boxed()
+    container(small_label(id, i18n, tokens))
+        .padding([SP.xs, SP.m])
+        .width(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(r.sunken)),
+            ..Default::default()
+        })
+        .boxed()
 }
 
 /// A room row: checkbox, dashed swatch, mono name, sheet file, part count.
@@ -265,12 +259,7 @@ fn option_row<'a>(
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
     row![
-        container(
-            text(t!(i18n, id))
-                .size(TS.body)
-                .color(ti(tokens.text_secondary))
-        )
-        .width(Length::Fixed(LABEL_W)),
+        container(body_text(t!(i18n, id), ti(tokens.text_secondary))).width(Length::Fixed(LABEL_W)),
         control,
     ]
     .spacing(SP.s)

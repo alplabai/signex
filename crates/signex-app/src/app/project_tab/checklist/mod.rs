@@ -402,8 +402,8 @@ fn dispatch_checklist_more(
     msg: ChecklistMsg,
 ) -> Task<Message> {
     match msg {
-        ChecklistMsg::RunPressed => app.run_checklist(project_id, None),
-        ChecklistMsg::ItemRunPressed { item } => app.run_checklist(project_id, Some(&item)),
+        ChecklistMsg::RunPressed => app.run_checklist_in_tab(project_id, None),
+        ChecklistMsg::ItemRunPressed { item } => app.run_checklist_in_tab(project_id, Some(item)),
         ChecklistMsg::RunFinished { run, only } => {
             (app.document_state).finish_checklist_run(project_id, run, only.as_deref());
             Task::none()

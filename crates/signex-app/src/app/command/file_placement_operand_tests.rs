@@ -133,8 +133,9 @@ fn block_in(dir: &Path, block: SchematicSheet) -> [(&'static str, String); 2] {
 }
 
 /// The parts of a block are numbered as a paste onto the sheet is: by the
-/// preference, by the rule the window's last Smart Paste was given, and from
-/// the project's numbers a paste read for that very sheet.
+/// preference, by the rule the window's last Smart Paste was given, and by
+/// the numbers on the project's sheets now, not those an earlier paste of the
+/// window read (#4445).
 #[test]
 fn the_parts_of_a_block_are_numbered_as_a_paste_is() {
     use PasteDesignators::{Keep, KeepIfFree, NextFree, Reset};
@@ -144,7 +145,7 @@ fn the_parts_of_a_block_are_numbered_as_a_paste_is() {
         (Reset, None, None, "R?"),
         (KeepIfFree, Some(Keep), None, "R1"),
         (Keep, Some(KeepIfFree), None, "R2"),
-        (NextFree, None, Some(SHEET), "R8"),
+        (NextFree, None, Some(SHEET), "R2"),
         (NextFree, None, Some("other.snxsch"), "R2"),
     ] {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -152,11 +153,13 @@ fn the_parts_of_a_block_are_numbered_as_a_paste_is() {
             let (mut app, sheet) = app_in(dir.path(), &[SHEET], sheet_with_part("R1", 1, "a"));
             app.document_state.settings.paste_designators = saved;
             app.interaction_state.paste_designators_override = chosen;
-            app.interaction_state.paste_counters = read_for.map(|file| PasteCounters {
-                target: dir.path().join(file),
-                counters: HashMap::from([("R".to_string(), 7)]),
-                used: HashSet::from(["R7".to_string()]),
-                ..PasteCounters::default()
+            app.interaction_state.paste_counters = read_for.map(|file| {
+                Box::new(PasteCounters {
+                    target: dir.path().join(file),
+                    counters: HashMap::from([("R".to_string(), 7)]),
+                    used: HashSet::from(["R7".to_string()]),
+                    ..PasteCounters::default()
+                })
             });
             let there = app.document_state.engines[&sheet].document().symbols[0].uuid;
 
@@ -385,5 +388,9 @@ fn a_relink_changes_the_open_and_the_closed_sheet_as_one_step() {
 
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert_eq!(image_files(&app, &open), [OLD], "one undo step");
-    assert_eq!(image_files(&app, &closed), [OLD], "one undo step");
+    // The closed sheet is as its file again, so the step holds it no longer.
+    let docs = &app.document_state;
+    assert!(!docs.engines.contains_key(&closed), "one undo step");
+    assert!(!docs.is_document_dirty(&closed), "one undo step");
+    assert_eq!(std::fs::read(&closed).expect("still there"), on_disk);
 }

@@ -11,7 +11,8 @@ use signex_types::format::SnxSchematic;
 use signex_types::reuse::ReuseKind;
 use signex_types::schematic::{LibSymbol, SchematicSheet, SelectedItem, SelectedKind};
 
-use super::{CLOSED, OPEN, PROJECT, Scene, brought_by, refused, sheet, write_sheet};
+use super::numbering::{second_project, show};
+use super::{CLOSED, OPEN, Scene, brought_by, refused, sheet, write_sheet};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::open_with;
 use crate::app::{
@@ -262,7 +263,7 @@ fn place_block(scene: &mut Scene) -> (CommandOutcome, Task<Message>) {
     let file = block(scene);
     let operands = [
         format!("path={}", file.display()),
-        "at=80,80".to_string(),
+        "at=80.01,80.01".to_string(),
         format!("document={}", scene.folder.join(OPEN).display()),
     ];
     send(scene, "place_design_block", &operands)
@@ -297,18 +298,15 @@ fn a_design_block_placed_by_command_is_refused_before_the_reload() {
     assert_eq!(in_view(&scene), ["R1"]);
 }
 
-/// Ask for the sheet `New.snxsch` from a template with the one part R1.
+/// Ask for the sheet `New.snxsch` from a template with the one part R1. The
+/// task lists the templates; the command runs once that landed.
 fn sheet_from_template(scene: &mut Scene) -> (CommandOutcome, Task<Message>) {
     let file = ReuseKind::SheetTemplate.entry_path(&scene.folder, "Stage");
     let folder = file.parent().expect("a folder").to_path_buf();
     let name = file.file_name().expect("a name").to_string_lossy();
     std::fs::create_dir_all(&folder).expect("the folder of the templates");
     write_sheet(&folder, &name, page(0xe4445, "R1"));
-    let operands = [
-        "name=New".to_string(),
-        "template=Stage".to_string(),
-        format!("document={}", scene.folder.join(PROJECT).display()),
-    ];
+    let operands = ["name=New".to_string(), "template=Stage".to_string()];
     send(scene, "new_schematic_sheet", &operands)
 }
 
@@ -317,14 +315,57 @@ fn a_sheet_from_a_template_waits_for_the_reload() {
     let mut scene = scene();
     let reloads = switch(&mut scene);
 
-    let asked = sheet_from_template(&mut scene);
+    let (asked, listing) = sheet_from_template(&mut scene);
+    let left = scene.step(listing);
 
     assert!(scene.is_waiting(), "it did not wait");
-    let outcome = scene.outcome(asked, reloads);
+    let file = scene.folder.join("New.snxsch");
+    assert!(!file.exists(), "it was made before the reload");
+    let outcome = scene.outcome((asked, left), reloads);
     assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
-    let text = std::fs::read_to_string(scene.folder.join("New.snxsch")).expect("the sheet");
+    let text = std::fs::read_to_string(file).expect("the sheet");
     let made = SnxSchematic::parse(&text).expect("a sheet").sheet;
     assert_eq!(made.symbols[0].reference, "R31");
+}
+
+/// Another project comes into view while the templates are listed, or after
+/// that while the command waits for the reload.
+#[test]
+fn a_sheet_that_waited_is_made_in_the_project_it_was_asked_for() {
+    for is_listing in [true, false] {
+        let mut scene = scene();
+        let other = tempfile::tempdir().expect("a folder");
+        let second = second_project(&mut scene, other.path(), "other.snxsch".into());
+        let second_id = second.id;
+        scene.app.document_state.projects.push(second);
+        let reloads = switch(&mut scene);
+        let shown = other.path().join("other.snxsch");
+        let sheet = page(0xf4445, "R7");
+
+        let (asked, mut left) = sheet_from_template(&mut scene);
+        if is_listing {
+            show(&mut scene, &shown, sheet, Some(second_id));
+            left = scene.step(left);
+            assert!(scene.is_waiting(), "it did not wait, listing");
+        } else {
+            left = scene.step(left);
+            assert!(scene.is_waiting(), "it did not wait");
+            show(&mut scene, &shown, sheet, Some(second_id));
+        }
+        let outcome = scene.outcome((asked, left), reloads);
+
+        let what = format!("listing: {is_listing}");
+        assert!(
+            matches!(outcome, CommandOutcome::Ran),
+            "{what}: {outcome:?}"
+        );
+        let made = scene.folder.join("New.snxsch");
+        assert!(made.exists(), "{what}: it is not there");
+        assert!(
+            !other.path().join("New.snxsch").exists(),
+            "{what}: the other project has it"
+        );
+    }
 }
 
 #[test]

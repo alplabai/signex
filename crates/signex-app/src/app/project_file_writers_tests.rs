@@ -70,7 +70,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/handlers/canvas/child_sheet_create.rs", "register_child_sheet_in_project",
         Asked(&[("app/handlers/canvas/child_sheet_create.rs", "link_and_open_child_sheet")])),
     (ADD, "register_project_file",
-        Asked(&[("app/document_setup/template_sheet.rs", "template_sheet_made")])),
+        Asked(&[("app/document_setup/template_sheet.rs", "open_made_sheet")])),
     ("app/dispatch/library/registration.rs", "handle_create_library_at_path",
         Asked(&[("app/dispatch/library/registration.rs", "handle_create_library_at_path")])),
     ("app/handlers/dock/net_classes.rs", "handle_net_class_message_on",
@@ -155,7 +155,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/state/project_files.rs", "list_file", Asked(&[
         (ADD, "register_written_schematic"),
         (ADD, "handle_add_existing_files_copied"),
-        ("app/document_setup/template_sheet.rs", "template_sheet_made"),
+        ("app/document_setup/template_sheet.rs", "open_made_sheet"),
     ])),
     ("app/state/project_files.rs", "list_added_files",
         Asked(&[(ADD, "handle_add_existing_files_copied")])),

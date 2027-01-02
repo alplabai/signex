@@ -38,7 +38,7 @@ use signex_widgets::property_illustration::IllustrationMsg;
 use uuid::Uuid;
 
 use crate::app::Message;
-use crate::app::state::commands::rooms_from_sheets::RoomSheets;
+use crate::app::core::room_sheets::RoomSheets;
 use crate::pcb_canvas::PcbSelectionState;
 
 /// A field of Room Properties that takes typed text.

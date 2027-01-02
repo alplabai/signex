@@ -50,7 +50,7 @@ fn naming_its_project(app: &Signex, args: &CommandArgs) -> Option<CommandArgs> {
     if args.operand("document").is_some() {
         return None;
     }
-    let project = named_project(app, args).ok()?;
+    let project = named_project(app, args, last_active_project(app)).ok()?;
     let file = &app.document_state.project_by_id(project)?.path;
     args.with_document(&AppCommandId::new(COMMAND).ok()?, file)
 }

@@ -54,7 +54,7 @@ pub struct AnnotatePreviewCache {
     fingerprint: Option<u64>,
     /// The state of the project the newest load began in; a run started from
     /// the dialog is refused once it no longer counts (#4445).
-    pub(super) hold: Option<ReadHold>,
+    pub(super) hold: Option<Box<ReadHold>>,
     /// A load is in flight.
     pub loading: bool,
     /// The newest load failed; the dialog says so instead of claiming there
@@ -688,7 +688,7 @@ fn begin_annotate_preview_load(app: &mut Signex) -> Option<(u64, AnnotatePreview
     let cache = &mut app.ui_state.annotate_preview;
     cache.generation += 1;
     cache.fingerprint = Some(fp);
-    cache.hold = hold;
+    cache.hold = hold.map(Box::new);
     cache.loading = true;
     cache.load_failed = false;
     Some((cache.generation, inputs))

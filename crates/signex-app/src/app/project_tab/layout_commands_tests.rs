@@ -151,16 +151,13 @@ fn taking_out_a_policy_row_notes_nothing_and_without_a_row_it_notes_the_name() {
 fn a_document_that_is_not_open_is_refused_before_the_other_operands() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = layout_app(&dir);
+    let ghost = format!("document={}", dir.path().join("ghost.snxsch").display());
     for (id, operands) in [
         ("create_module", ["title=IO", "members= , "]),
         ("add_module_members", ["id=nope", "members=U1"]),
         ("set_net_drawing_policy", ["target=bus:X", "policy=wire"]),
     ] {
-        let why = refusal_of(
-            &mut app,
-            id,
-            &["document=ghost.snxsch", operands[0], operands[1]],
-        );
+        let why = refusal_of(&mut app, id, &[&ghost, operands[0], operands[1]]);
         assert!(why.starts_with("The layout edit was refused: "), "{why}");
         assert!(why.contains("ghost.snxsch"), "{id}: {why}");
     }

@@ -36,6 +36,7 @@ use super::placement_operands::text;
 use super::translator::document_target;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::agent::{AgentMsg, Origin};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
     project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
@@ -80,7 +81,7 @@ pub struct EditReads {
     pub(crate) footprints: HashMap<PrimitiveRef, Result<Footprint, String>>,
     /// The sheets Create Rooms from Sheets makes rooms for, as its dialog
     /// read them (#2987): the handler takes them rather than the dialog.
-    pub(crate) room_sheets: Option<crate::app::state::commands::rooms_from_sheets::RoomSheets>,
+    pub(crate) room_sheets: Option<RoomSheets>,
     /// For a loose target, the files its sheet symbols refer to and what they
     /// place, as read.
     pub(crate) subtree: Option<ProjectSheetSet>,

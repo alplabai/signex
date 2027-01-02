@@ -15,12 +15,18 @@ use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::handlers::canvas::placement_tests::grid;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
 use crate::keymap::AppCommandId;
 
 /// A grid-snapping app with an empty sheet active as `main.snxsch` in `dir`.
 fn app_in(dir: &Path) -> Signex {
-    let (mut app, _task) = Signex::new();
+    with_main(Signex::new().0, dir)
+}
+
+/// `app` snapping to the grid, with an empty sheet active as `main.snxsch`
+/// in `dir`.
+fn with_main(mut app: Signex, dir: &Path) -> Signex {
     app.ui_state.snap_enabled = true;
     app.ui_state.grid_size_mm = 1.27;
     add_sheet_with(
@@ -350,7 +356,9 @@ fn to_sheet_from_a_named_sheet_is_one_step_of_the_child_alone() {
 fn to_sheet_run_as_one_step_joins_the_child_to_the_step() {
     let dir = tempfile::tempdir().expect("tempdir");
     let child = write_sheet(dir.path(), "charger.snxsch", &["VIN"]);
-    let mut app = app_in(dir.path());
+    // A command client names the documents of an open project only.
+    let project = app_workspace(&dir.path().to_string_lossy(), &["main.snxsch"]);
+    let mut app = with_main(project, dir.path());
     charger_symbol(&mut app);
     let main = dir.path().join("main.snxsch");
     let before = app.document_state.engines[&main].revision();

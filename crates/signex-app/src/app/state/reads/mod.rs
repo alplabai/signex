@@ -32,11 +32,14 @@ mod start_page;
 mod variant_parts;
 mod whole;
 
+pub(crate) use crate::app::core::sheet_reads::{BoardUnread, BodiesRead, SheetReads};
+pub(crate) use crate::app::core::whole_read::{
+    ProjectReads, ProjectTaken, ReadRevision, ReadScope, WholeRead,
+};
 pub(crate) use sheet_set::{no_sheet_listed, refuse_over};
-pub(crate) use sheets::{BoardUnread, BodiesAt, BodiesRead, SheetReads, bodies_at};
+pub(crate) use sheets::{BodiesAt, bodies_at};
 pub(crate) use start_page::StartPage;
 pub(crate) use variant_parts::parts_of_reads;
-pub(crate) use whole::{ProjectReads, ProjectTaken, ReadScope, WholeRead};
 
 /// The queries of the core that may read files, as the app registers them.
 pub(crate) const READING_QUERIES: &[(&str, ReadingQuery)] = &[
@@ -123,20 +126,6 @@ pub(crate) enum ReadPlace {
     Unbound(Option<BindRefusal>),
 }
 
-/// Which state of the open documents and their files a query reads. It moves
-/// when a document is opened, reloaded, saved or closed, when a file or a
-/// folder is renamed, moved or deleted, when the reload of a document starts,
-/// and when a branch switch starts or lands. An edit does not move it: an open
-/// sheet is taken as it is held when the answer is made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ReadRevision {
-    documents: u64,
-    branch_switches: u64,
-    reloads: u64,
-    /// The sheet content count when a branch switch last changed files.
-    files_changed_at: u64,
-}
-
 /// Whether a query may read a project now.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
@@ -169,23 +158,23 @@ pub(crate) fn why_not_bound(refusal: &BindRefusal) -> String {
 
 impl DocumentState {
     pub(crate) fn read_revision(&self) -> ReadRevision {
-        ReadRevision {
-            documents: self.documents_epoch,
-            branch_switches: self.disk_poll.branch_switches(),
-            reloads: self.disk_poll.reloads(),
-            files_changed_at: self.disk_poll.sheet_files_changed_at(),
-        }
+        ReadRevision::new(
+            self.documents_epoch,
+            self.disk_poll.branch_switches(),
+            self.disk_poll.reloads(),
+            self.disk_poll.sheet_files_changed_at(),
+        )
     }
 
     /// Whether a branch switch, of any repository, started after `revision`.
     pub(crate) fn switched_since(&self, revision: ReadRevision) -> bool {
-        self.disk_poll.branch_switches() != revision.branch_switches
+        self.disk_poll.branch_switches() != revision.branch_switches()
     }
 
     /// Whether a branch switch, of any repository, changed files after
     /// `revision`. One that failed and put them back did not.
     pub(crate) fn branch_changed_since(&self, revision: ReadRevision) -> bool {
-        self.disk_poll.sheet_files_changed_at() != revision.files_changed_at
+        self.disk_poll.sheet_files_changed_at() != revision.files_changed_at()
     }
 
     /// The project a query is about: `id`, or the one opened since from the

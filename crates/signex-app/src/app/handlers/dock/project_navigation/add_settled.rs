@@ -7,14 +7,14 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_i18n::{RenderTranslatable as _, Translatable};
 
-use crate::app::agent::Origin;
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::state::ProjectId;
 use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, SheetChoice, Signex};
 
-/// Make the schematic at `path` in `project` as `choice` says; one from a
-/// template waits first while the project changes.
+/// Make the schematic at `path` in `project` as `choice` says, for the window;
+/// one from a template waits first while the project changes. A command waits
+/// as its caller before it makes the sheet (`document_setup/command.rs`).
 pub(crate) fn add_schematic(
     app: &mut Signex,
     project: ProjectId,
@@ -31,19 +31,15 @@ pub(crate) fn add_schematic(
         project,
         path,
         choice,
-        origin: app.agent.origin.clone(),
-        serving: app.agent.serving,
     };
     app.start_settled(read, Box::new(sheet))
 }
 
-/// The sheet to make, and who asked for it.
+/// The sheet to make.
 struct TemplateSheet {
     project: ProjectId,
     path: Option<PathBuf>,
     choice: Option<SheetChoice>,
-    origin: Origin,
-    serving: bool,
 }
 
 impl SettledWork for TemplateSheet {
@@ -52,12 +48,8 @@ impl SettledWork for TemplateSheet {
             project,
             path,
             choice,
-            origin,
-            serving,
         } = *self;
-        app.as_asked(origin, serving, |app| {
-            app.handle_add_new_schematic_picked(project, path, choice)
-        })
+        app.handle_add_new_schematic_picked(project, path, choice)
     }
 
     fn refused(self: Box<Self>, _app: &mut Signex, why: Translatable) -> Task<Message> {

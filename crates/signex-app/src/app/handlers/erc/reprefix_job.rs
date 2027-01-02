@@ -15,6 +15,7 @@ use super::annotate_settled::{anchor_after_wait, sheets_read};
 use super::annotated_project::NumberedSheets;
 use super::reprefix::{LABEL, report_plan};
 use super::reprefix_confirm::ReprefixConfirm;
+use crate::app::agent::Origin;
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::project_sheets::ProjectSheetSet;
 use crate::library::reprefix_lookup::ReprefixLookup;
@@ -251,6 +252,7 @@ fn apply_reprefix(
             reprefix: Some(&targets),
             label: LABEL,
             anchor: None,
+            asker: &Origin::Person,
         },
         sheets,
     );

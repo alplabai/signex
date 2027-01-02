@@ -15,12 +15,10 @@ use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::design_reuse;
 use crate::app::document_ids::NoProjectNamed;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::handlers::dock::project_navigation::add_schematic;
 use crate::app::state::ProjectId;
 use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, ProjectMsg, Signex};
-use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -36,7 +34,8 @@ fn text<'a>(args: &'a CommandArgs, key: &str) -> Option<&'a str> {
 }
 
 /// The project `document` names (the project itself or a document of it),
-/// else the project in view, and the setup its `profile` operand names.
+/// else the one a run that waited was asked for, else the project in view,
+/// and the setup its `profile` operand names.
 fn project_and_setup(
     app: &mut Signex,
     args: &CommandArgs,
@@ -46,8 +45,8 @@ fn project_and_setup(
     let token = text(args, "profile").unwrap_or(PROJECT_PROFILE_TOKEN);
     let project = match args.operand("document") {
         Some(OperandValue::Document(target)) => named_project(app, target, command)?,
-        _ => app
-            .project_in_view()
+        _ => (app.agent.rerun_project)
+            .or_else(|| app.project_in_view())
             .ok_or_else(|| format!("`{command}` needs an open project"))?,
     };
     let resolved = app
@@ -153,13 +152,7 @@ pub(crate) fn new_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused("`new_schematic_sheet`: the project is no longer open");
     };
     let read = WholeRead::of_project(loaded, ProjectReads::Sheets);
-    // A run that waited goes by the project it was asked for.
-    let named = match (args.operand("document"), AppCommandId::new(ID)) {
-        (None, Ok(id)) => args.with_document(&id, &loaded.path),
-        _ => None,
-    };
-    let later = named.as_ref().unwrap_or(args);
-    change_settled_over(app, ID, (args, later), read, make_schematic_sheet)
+    change_settled_over(app, ID, (args, args), read, make_schematic_sheet)
 }
 
 fn make_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -239,7 +232,8 @@ fn make_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
             "`new_schematic_sheet`: the project already lists {file}"
         ));
     }
-    let task = add_schematic(app, project, Some(dir.join(&file)), Some(choice));
+    // The project is of one state here: `new_schematic_sheet` waited for it.
+    let task = app.handle_add_new_schematic_picked(project, Some(dir.join(&file)), Some(choice));
     (CommandOutcome::Ran, task)
 }
 

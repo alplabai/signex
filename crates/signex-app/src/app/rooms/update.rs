@@ -23,11 +23,11 @@ use signex_types::schematic::InstancePath;
 
 use super::{CreateRoomsMsg, RoomField, RoomMsg, settled};
 use crate::app::command::{CommandOutcome, EditReads, OperandValue, translator};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::project_sheets::{
     ProjectSheetPlan, plan_project_sheets_for, project_root_sheet_path,
 };
-use crate::app::state::commands::rooms_from_sheets::RoomSheets;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_room_properties::{RoomFacts, RoomPart, SheetChoice};

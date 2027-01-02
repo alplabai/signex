@@ -303,7 +303,9 @@ fn the_command_says_once_why_a_designator_cannot_be_written() {
         reason,
         format!("the designator cannot be written on this sheet: {why}")
     );
-    assert_eq!(own.count(&format!("Designator edit refused: {why}.")), 1);
+    // A log line is cut to the length Messages keeps; the answer is whole.
+    let line = crate::diagnostics::compact_message(&format!("Designator edit refused: {why}."));
+    assert_eq!(own.count(&line), 1, "{:?}", own.messages());
     assert!(!f.app.document_state.engines[&f.child].can_undo());
 
     let mut sheet = f.app.document_state.engines[&f.child].document().clone();

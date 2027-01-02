@@ -277,7 +277,7 @@ pub struct InteractionState {
     pub last_placement: Option<super::LastPlacement>,
     /// Designator numbers for pasted parts (Next free), seeded when a paste
     /// starts.
-    pub paste_counters: Option<super::PasteCounters>,
+    pub paste_counters: Option<Box<super::PasteCounters>>,
     /// The sheet the last numbering read was for and the project sheets it
     /// could not read; Smart Paste stops on them (#2744).
     pub paste_unread_sheets: Option<(std::path::PathBuf, Vec<std::path::PathBuf>)>,

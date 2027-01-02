@@ -11,8 +11,9 @@ use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use super::state::PendingRooms;
 use super::{CreateRoomsDialog, CreateRoomsMsg, read_sheets};
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
+use crate::app::core::room_sheets::RoomSheets;
 use crate::app::state::DocumentState;
-use crate::app::state::commands::rooms_from_sheets::{RoomSheets, not_needed, sheets_for_rooms};
+use crate::app::state::commands::rooms_from_sheets::{not_needed, sheets_for_rooms};
 use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, Signex};
 

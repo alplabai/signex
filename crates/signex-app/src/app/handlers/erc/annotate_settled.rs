@@ -65,7 +65,8 @@ pub(super) fn start_annotate(app: &mut Signex, mode: AnnotateMode) -> Task<Messa
     let kind = PassKind::Annotate(mode);
     let ui = &app.ui_state;
     let is_shown = ui.annotate_dialog_open || ui.annotate_reset_confirm;
-    match ui.annotate_preview.hold.clone().filter(|_| is_shown) {
+    let hold = ui.annotate_preview.hold.as_deref().filter(|_| is_shown);
+    match hold.cloned() {
         Some(hold) => start_shown_run(app, kind, None, hold),
         None => start_project_run(app, kind),
     }
@@ -80,17 +81,17 @@ pub(super) fn start_shown_run(
     hold: ReadHold,
 ) -> Task<Message> {
     if let Some(why) = hold.change_refusal(&app.document_state) {
-        refuse_shown(app, kind, &why);
-        return Task::none();
+        return refuse_shown(app, kind, &why);
     }
     app.begin_run_at(kind, reprefix, None, RunBasis::Shown(hold))
         .unwrap_or_else(|_| Task::none())
 }
 
 /// The run changes nothing, and the dialog reads its list again.
-pub(super) fn refuse_shown(app: &mut Signex, kind: PassKind, why: &Translatable) {
+pub(super) fn refuse_shown(app: &mut Signex, kind: PassKind, why: &Translatable) -> Task<Message> {
     app.refuse_run(kind.label(), &why.render_en_us());
     app.invalidate_annotate_preview();
+    app.refresh_annotate_preview()
 }
 
 /// Start a run of the menu again: what it read under `hold` does not count.

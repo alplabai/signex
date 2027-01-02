@@ -8,6 +8,7 @@ use super::super::super::*;
 use super::annotate::{PassFailed, annotate_unopened_in_memory};
 use super::annotate_outcome::{HeldSheets, RunOutcome, SkipReason, SkippedSheet};
 use super::annotated_project::NumberedSheets;
+use crate::app::agent::Origin;
 
 /// What one project-wide pass does: the engine mode, and (#1315) an optional
 /// re-prefix map that makes the pass one Re-prefix to standard run.
@@ -24,6 +25,8 @@ pub(super) struct AnnotatePass<'a> {
     /// sheet's place: it ends the walk order when the set does not hold it;
     /// `None`: the active sheet.
     pub anchor: Option<&'a std::path::Path>,
+    /// Who asked for the run, for the words of a refusal.
+    pub asker: &'a Origin,
 }
 
 impl Signex {
@@ -35,9 +38,9 @@ impl Signex {
         &mut self,
         mode: signex_engine::AnnotateMode,
         sheets: NumberedSheets,
-        anchor: Option<&std::path::Path>,
+        (anchor, asker): (Option<&std::path::Path>, &Origin),
     ) -> (RunOutcome, Task<Message>) {
-        apply_annotate(self, mode, sheets, anchor)
+        apply_annotate(self, mode, sheets, (anchor, asker))
     }
 
     /// Number `sheets` under `pass`, by the project they were read of, and
@@ -61,7 +64,7 @@ fn apply_annotate(
     app: &mut Signex,
     mode: signex_engine::AnnotateMode,
     sheets: NumberedSheets,
-    anchor: Option<&std::path::Path>,
+    (anchor, asker): (Option<&std::path::Path>, &Origin),
 ) -> (RunOutcome, Task<Message>) {
     app.number_project(
         AnnotatePass {
@@ -69,6 +72,7 @@ fn apply_annotate(
             reprefix: None,
             label: "Annotate",
             anchor,
+            asker,
         },
         sheets,
     )
@@ -84,6 +88,7 @@ fn number_project(
         reprefix,
         label,
         anchor,
+        asker,
     } = pass;
     let NumberedSheets {
         project,
@@ -147,7 +152,7 @@ fn number_project(
     // designators that sheet keeps and could collide with them (#1753).
     if reprefix.is_none()
         && matches!(mode, signex_engine::AnnotateMode::ResetAndRenumber)
-        && app.refuse_reset_that_skips(label, &project_set, &in_run, &held)
+        && app.refuse_reset_that_skips((label, asker), &project_set, &in_run, &held)
     {
         return refused(app, label);
     }
@@ -156,7 +161,7 @@ fn number_project(
     // read-only sheet stays skipped and named, as it cannot change.
     if reprefix.is_none()
         && matches!(mode, signex_engine::AnnotateMode::ResetOnly)
-        && app.refuse_reset_all_that_skips(label, &project_set, &in_run)
+        && app.refuse_reset_all_that_skips((label, asker), &project_set, &in_run)
     {
         return refused(app, label);
     }

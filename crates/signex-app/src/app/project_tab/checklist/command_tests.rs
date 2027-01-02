@@ -226,7 +226,8 @@ fn an_edit_is_stamped_with_the_hosts_day_and_the_person() {
         item["history"],
         json!([
             {"event": "created", "by": "j.berg", "on": "2026-01-15"},
-            {"event": "notes", "value": "two", "by": "j.berg", "on": "2026-01-16"},
+            // The text of the notes is not repeated in the history.
+            {"event": "notes", "by": "j.berg", "on": "2026-01-16"},
             {"event": "waived", "value": "Not panelised", "by": "j.berg", "on": "2026-01-16"},
         ])
     );

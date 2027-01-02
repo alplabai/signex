@@ -431,8 +431,19 @@ fn wait_for_command(
 ) -> WaitingCommand {
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
+    let ticket = edits.tickets;
+    waiting_on(app, ticket, command, args)
+}
+
+/// The request running now, which waits on `ticket`.
+pub(crate) fn waiting_on(
+    app: &Signex,
+    ticket: u64,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> WaitingCommand {
     WaitingCommand {
-        ticket: edits.tickets,
+        ticket,
         command: command.clone(),
         args: args.clone(),
         origin: app.agent.origin.clone(),

@@ -16,6 +16,7 @@ use super::annotate_placements::{WalkDocs, multi_placed_files, project_base_dir}
 use super::annotate_unread::{named_with_why, tell_unread_sheets};
 use super::annotated_project::NumberedSheets;
 use crate::app::UndoGroupKind;
+use crate::app::agent::Origin;
 use crate::app::project_sheets::ProjectSheetSet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 use crate::app::state::ErrorNotice;
@@ -164,11 +165,13 @@ fn apply_reset_duplicates(app: &mut Signex, sheets: NumberedSheets) -> Task<Mess
     // one undo could not restore a project only partly reset.
     let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
     paths.sort();
-    if app.refuse_reset_all_that_skips(LABEL, &set, &paths) {
+    // It has no operand form: the person at the window asked.
+    let asker = Origin::Person;
+    if app.refuse_reset_all_that_skips((LABEL, &asker), &set, &paths) {
         return Task::none();
     }
     let unread = unread_sheets_with_reasons(&set, &declared);
-    let unread = named_with_why(app, &set, &unread);
+    let unread = named_with_why(&asker, &set, &unread);
     let shown = app.document_view.error_notice.clone();
     if duplicates.is_empty() {
         crate::diagnostics::log_info(format!("{LABEL}: no duplicates found"));

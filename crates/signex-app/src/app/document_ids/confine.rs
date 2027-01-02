@@ -8,7 +8,6 @@
 //! a headless run never reads it for a query, and says why.
 
 use std::fmt;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::ConfineReach;
@@ -97,11 +96,13 @@ fn inside_folder(dir: &Path, path: &Path) -> Result<(), NotReadable> {
     let folder = std::fs::canonicalize(dir)
         .map_err(|e| e.to_string())
         .map_err(NotReadable::NoFolder)?;
-    let resolved = std::fs::canonicalize(path).map_err(|error| match error.kind() {
-        // A file where one of the folders should be: nothing is below it.
-        ErrorKind::NotFound | ErrorKind::NotADirectory => NotReadable::NotThere(path.to_path_buf()),
-        _ => NotReadable::Unresolved(path.to_path_buf()),
-    })?;
+    let Ok(resolved) = std::fs::canonicalize(path) else {
+        return Err(if crate::io_ports::is_nothing_at(path) {
+            NotReadable::NotThere(path.to_path_buf())
+        } else {
+            NotReadable::Unresolved(path.to_path_buf())
+        });
+    };
     if resolved.starts_with(&folder) {
         return Ok(());
     }
@@ -247,7 +248,8 @@ impl Signex {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 

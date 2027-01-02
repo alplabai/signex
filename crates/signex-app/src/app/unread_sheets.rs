@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_types::schematic::{SchDrawing, TableSource};
 
-use crate::app::core::unreadable_cause::UnreadableCause;
+pub(crate) use crate::app::core::unread_reason::UnreadReason;
 use crate::app::document_ids::NotReadable;
 use crate::app::project_sheets::{
     ChildReferenceRefusal, OpenSheets, ProjectSheetSet, lexically_normalize,
@@ -24,65 +24,8 @@ use crate::app::project_sheets::{
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::headless::MAX_FILE_BYTES;
 
-/// Why a sheet of a project was not read, as a command answer names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnreadReason {
-    /// Nothing is on disk where the sheet should be.
-    Missing,
-    /// A sheet symbol's reference leaves its sheet's folder.
-    OutsideProject,
-    /// The read's guard did not allow it: in a headless or confined run, a
-    /// file outside the project folder, not a regular file, or too large.
-    /// Which of these it was is not known here.
-    Refused,
-    /// Refused because it is outside the project folder, or a link out of it.
-    RefusedOutside,
-    /// Refused because it is not a regular file.
-    RefusedNotAFile,
-    /// Refused for its size, `bytes`, over [`MAX_FILE_BYTES`].
-    OverLimit { bytes: u64 },
-    /// Larger than a read takes.
-    TooLarge,
-    /// A folder, device or FIFO where the sheet should be.
-    NotAFile,
-    /// The system refused the read.
-    ReadFailed,
-    /// Written by a newer Signex.
-    NewerFormat,
-    /// The text is not a sheet this build reads, or the file has no sheet's
-    /// name.
-    NotASheet,
-    /// The text is not a board this build reads, or the file has no board's
-    /// name.
-    NotABoard,
-    /// The symbols of the sheet are neither in the open project nor in the
-    /// project file the sheet names.
-    SymbolBodiesMissing,
-    /// The project folder is not bound, so nothing in it was read.
-    FolderNotBound,
-}
-
+/// The sentences and the JSON of a reason.
 impl UnreadReason {
-    /// The word a command answer carries.
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Missing => "missing",
-            Self::OutsideProject => "outside_project",
-            Self::Refused
-            | Self::RefusedOutside
-            | Self::RefusedNotAFile
-            | Self::OverLimit { .. } => "refused",
-            Self::TooLarge => "too_large",
-            Self::NotAFile => "not_a_file",
-            Self::ReadFailed => "read_failed",
-            Self::NewerFormat => "newer_format",
-            Self::NotASheet => "not_a_sheet",
-            Self::NotABoard => "not_a_board",
-            Self::SymbolBodiesMissing => "symbol_bodies_missing",
-            Self::FolderNotBound => "folder_not_bound",
-        }
-    }
-
     /// [`Self::as_str`] for a message, with why a file was refused.
     pub(crate) fn in_words(self) -> String {
         let word = self.as_str();
@@ -103,18 +46,6 @@ impl UnreadReason {
             | Self::NotABoard
             | Self::SymbolBodiesMissing
             | Self::FolderNotBound => word.to_string(),
-        }
-    }
-
-    /// The reason for a sheet the reader gave `cause` for.
-    pub(crate) fn of_cause(cause: Option<UnreadableCause>) -> Self {
-        match cause {
-            Some(UnreadableCause::NotARegularFile) => Self::NotAFile,
-            Some(UnreadableCause::TooLarge) => Self::TooLarge,
-            Some(UnreadableCause::NewerFormat) => Self::NewerFormat,
-            Some(UnreadableCause::NotASheet) => Self::NotASheet,
-            Some(UnreadableCause::Refused) => Self::Refused,
-            Some(UnreadableCause::ReadFailed) | None => Self::ReadFailed,
         }
     }
 
@@ -352,6 +283,7 @@ fn joined(dir: &Path, reference: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::core::unreadable_cause::UnreadableCause;
     use crate::app::handlers::menu::export::tests::sheet_with_net;
     use crate::app::project_sheets::RefusedChild;
 

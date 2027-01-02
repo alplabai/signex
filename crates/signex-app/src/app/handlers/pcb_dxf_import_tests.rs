@@ -285,7 +285,8 @@ fn without_a_layer_the_one_active_when_the_command_ran_takes_the_drawing() {
     assert_eq!(answer["target"], "TopSilkscreen");
     let after = board(&f.app, &f.board);
     assert!(after.graphics.iter().all(|g| g.layer == "TopSilkscreen"));
-    assert_eq!(caught.count("Imported 4 drawings from drawing.dxf"), 1);
+    let imported = "Imported 4 drawings from drawing.dxf";
+    assert_eq!(said_times(&caught, imported), 1, "{:?}", caught.messages());
     assert!(caught.said("Top Silkscreen"), "{:?}", caught.messages());
     assert!(f.app.step_board_history(&f.board, true), "one undo");
     assert!(board(&f.app, &f.board).graphics.is_empty());
@@ -334,6 +335,14 @@ fn a_named_board_out_of_view_takes_the_import_on_its_own_active_layer() {
     assert!(board(&f.app, &in_view).graphics.is_empty());
 }
 
+/// How many lines hold `text`, the marks the catalog sets round a file name
+/// or a count taken out.
+fn said_times(lines: &OwnLines, text: &str) -> usize {
+    (lines.messages().iter())
+        .filter(|line| line.replace(['\u{2068}', '\u{2069}'], "").contains(text))
+        .count()
+}
+
 /// A board read from a newer minor format takes no import: the command is
 /// answered with why once the file is read, and Messages says it once.
 #[test]
@@ -360,7 +369,8 @@ fn a_read_only_board_refuses_the_import_once_the_file_is_read() {
     };
     let reason = signex_i18n::RenderTranslatable::render_en_us(&reason);
     assert!(reason.contains("opened read-only"), "{reason}");
-    assert_eq!(caught.count("drawing.dxf was not imported"), 1);
+    let refused = "drawing.dxf was not imported";
+    assert_eq!(said_times(&caught, refused), 1, "{:?}", caught.messages());
 }
 
 /// A drawing on copper would be copper DRC, the ratsnest and connectivity

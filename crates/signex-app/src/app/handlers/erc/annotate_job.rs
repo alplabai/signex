@@ -20,7 +20,7 @@ use super::annotate_settled::{self, RunBasis};
 use super::annotate_unread;
 use super::annotated_project::{NumberedSheets, NumberingPlan};
 use super::reprefix_confirm::ReprefixConfirm;
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{Origin, WaitingCommand};
 use crate::app::path_ops::{PathOpId, PathOpKind};
 use crate::app::project_sheets::{self, ProjectSheetSet};
 use crate::app::state::scope::CaseFold;
@@ -211,8 +211,9 @@ impl Signex {
         &mut self,
         job: PassJob,
         result: &Result<SheetsRead, String>,
+        asker: &Origin,
     ) -> (crate::app::command::CommandOutcome, Task<Message>) {
-        annotate_and_answer(self, job, result)
+        annotate_and_answer(self, job, result, asker)
     }
 
     /// Everything the numbering relies on must still hold when the sheets
@@ -360,10 +361,7 @@ fn handle_annotate_sheets_read(
             annotate_settled::start_again(app, hold, pass.kind, pass.read.sheet)
         }
         RunBasis::Shown(hold) => match hold.change_refusal(&app.document_state) {
-            Some(why) => {
-                annotate_settled::refuse_shown(app, pass.kind, &why);
-                Task::none()
-            }
+            Some(why) => annotate_settled::refuse_shown(app, pass.kind, &why),
             None => app.number_read_sheets(pass, result),
         },
         RunBasis::Read(_) => app.number_read_sheets(pass, result),
@@ -378,9 +376,10 @@ fn number_for_caller(
     result: &Result<SheetsRead, String>,
 ) -> Task<Message> {
     let target = pass.read.anchor.clone().unwrap_or_default();
+    let asker = waiting.origin.clone();
     let mut follow = Task::none();
     let answered = app.finish_waiting_command(waiting, &target, |app| {
-        let (outcome, task) = app.annotate_and_answer(pass, result);
+        let (outcome, task) = app.annotate_and_answer(pass, result, &asker);
         follow = task;
         outcome
     });
@@ -416,7 +415,10 @@ fn number_read_sheets(
         reprefix,
     } = job;
     let task = match kind {
-        PassKind::Annotate(mode) => return annotate_read_sheets(app, mode, &read, result).1,
+        // A caller's run goes through `number_for_caller`.
+        PassKind::Annotate(mode) => {
+            return annotate_read_sheets(app, mode, (&read, &Origin::Person), result).1;
+        }
         PassKind::ResetDuplicates => {
             let Some(sheets) = sheets_to_number(app, kind, &read, result) else {
                 return Task::none();
@@ -446,11 +448,12 @@ struct Annotated {
     notice: Option<String>,
 }
 
-/// Annotate the sheets of `result`; `Err` is why nothing was numbered.
+/// Annotate the sheets of `result` for `asker`; `Err` is why nothing was
+/// numbered.
 fn annotate_read_sheets(
     app: &mut Signex,
     mode: signex_engine::AnnotateMode,
-    read: &ReadStage,
+    (read, asker): (&ReadStage, &Origin),
     result: &Result<SheetsRead, String>,
 ) -> (Result<Annotated, String>, Task<Message>) {
     let kind = PassKind::Annotate(mode);
@@ -460,9 +463,9 @@ fn annotate_read_sheets(
     let anchor = read.anchor.as_deref();
     let before = app.designators_before(&sheets.set, anchor);
     let unread = unread_sheets_with_reasons(&sheets.set, &sheets.declared);
-    let without = annotate_unread::named_with_why(app, &sheets.set, &unread);
+    let without = annotate_unread::named_with_why(asker, &sheets.set, &unread);
     let shown = app.document_view.error_notice.clone();
-    let (outcome, task) = app.apply_annotate(mode, sheets, anchor);
+    let (outcome, task) = app.apply_annotate(mode, sheets, (anchor, asker));
     let refresh = app.finish_run_view();
     let ran = match outcome {
         RunOutcome::Refused(why) | RunOutcome::RolledBack(why) => Err(why),
@@ -487,6 +490,7 @@ fn annotate_and_answer(
     app: &mut Signex,
     job: PassJob,
     result: &Result<SheetsRead, String>,
+    asker: &Origin,
 ) -> (crate::app::command::CommandOutcome, Task<Message>) {
     use crate::app::command::CommandOutcome;
     let label = job.kind.label();
@@ -498,7 +502,7 @@ fn annotate_and_answer(
             return (annotate_refused(why), Task::none());
         }
     };
-    let (ran, task) = annotate_read_sheets(app, mode, &job.read, result);
+    let (ran, task) = annotate_read_sheets(app, mode, (&job.read, asker), result);
     let ran = match ran {
         Ok(ran) => ran,
         Err(why) => return (annotate_refused(why), task),

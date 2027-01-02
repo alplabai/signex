@@ -6,7 +6,7 @@ use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{NoteFrame, NoteSize, TextNote, TextNoteFormat};
 
-use super::tests::{SOURCE, app_with, note, note_id, rich_note, sheet_with};
+use super::tests::{SOURCE, app_with, note, note_id, rich_note, set_source, sheet_with};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
@@ -176,8 +176,8 @@ fn apply_rich_note_edit_with_source_applies_it_over_the_editors_typing() {
 #[test]
 fn apply_rich_note_edit_closes_the_notes_editor_only_when_it_lands() {
     let dir = tempfile::tempdir().expect("tempdir");
-    for source in ["source=*new*".to_string(), format!("source={SOURCE}")] {
-        let mut app = app_with(dir.path(), rich_note(SOURCE));
+    for source in ["source=*new*", "source=*same*"] {
+        let mut app = app_with(dir.path(), rich_note("*same*"));
         let file = dir.path().join("main.snxsch");
         answered(run(&mut app, "edit_rich_note", &[]));
         let writable = app.document_state.engines[&file].document().clone();
@@ -186,12 +186,12 @@ fn apply_rich_note_edit_closes_the_notes_editor_only_when_it_lands() {
         let engine = |sheet| signex_engine::Engine::new(sheet).expect("engine");
         (app.document_state.engines).insert(file.clone(), engine(read_only));
 
-        let reason = refusal(run(&mut app, "apply_rich_note_edit", &[&source]));
+        let reason = refusal(run(&mut app, "apply_rich_note_edit", &[source]));
         assert!(reason.contains("is read-only"), "{reason}");
         assert!(app.ui_state.rich_notes.editor.is_some(), "kept");
 
         (app.document_state.engines).insert(file, engine(writable));
-        let answer = answered(run(&mut app, "apply_rich_note_edit", &[&source]));
+        let answer = answered(run(&mut app, "apply_rich_note_edit", &[source]));
         assert_eq!(answer["applied"], true);
         assert!(app.ui_state.rich_notes.editor.is_none(), "closed");
     }
@@ -351,11 +351,7 @@ fn compile_rich_note_answers_the_size_links_and_problems() {
     assert_eq!(again["cached"], true, "the cache answers");
     assert_eq!(app.ui_state.rich_notes.compiles, 1);
 
-    answered(run(
-        &mut app,
-        "apply_rich_note_edit",
-        &["source=ok\n#nope("],
-    ));
+    set_source(&mut app, "ok\n#nope(");
     let broken = answered(run(&mut app, "compile_rich_note", &[]));
     assert_eq!(broken["compiled"], false);
     assert_eq!(broken["problems"][0]["line"], 2, "{broken}");

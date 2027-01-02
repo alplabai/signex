@@ -53,12 +53,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-pub use filing::{AutosaveRefiled, Refile};
+pub use filing::AutosaveRefiled;
 pub use moves::{FAILED_MOVES_BEFORE_FRESH_COPY, SidecarMove};
 
 use iced::Subscription;
 use serde::Serialize;
 
+use crate::app::core::recovery_filing::{Filed, Refile};
 use crate::app::core::recovery_names::CopyKey;
 
 /// How long quit waits for autosave work before exiting anyway.
@@ -359,7 +360,7 @@ pub struct AutosaveState {
     /// What the copies of documents never saved are filed under (#4512); any
     /// other path's copy is filed by its path. The entry of a renamed
     /// document's old path stays until its copy moved.
-    filed: HashMap<PathBuf, filing::Filed>,
+    filed: HashMap<PathBuf, Filed>,
     /// Copies whose document's key changed, with the key they are still
     /// under.
     refiles_due: Vec<(PathBuf, CopyKey)>,

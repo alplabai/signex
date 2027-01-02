@@ -325,7 +325,7 @@ fn a_run_of_the_menu_beside_a_sheet_left_behind_says_why_it_did_nothing() {
 }
 
 /// Another open project, in `folder`, that lists the one sheet `sheet`.
-fn second_project(scene: &mut Scene, folder: &Path, sheet: String) -> LoadedProject {
+pub(super) fn second_project(scene: &mut Scene, folder: &Path, sheet: String) -> LoadedProject {
     let docs = &mut scene.app.document_state;
     let mut second = docs.projects[0].clone();
     second.id = docs.mint_project_id();
@@ -446,7 +446,12 @@ fn leaf_scene() -> Scene {
 }
 
 /// Open `sheet` in a tab of `project` and bring it into view.
-fn show(scene: &mut Scene, path: &Path, sheet: SchematicSheet, project: Option<ProjectId>) {
+pub(super) fn show(
+    scene: &mut Scene,
+    path: &Path,
+    sheet: SchematicSheet,
+    project: Option<ProjectId>,
+) {
     let docs = &mut scene.app.document_state;
     open_with(docs, path, sheet);
     let mut tab = crate::test_adapter::boardless_tab("leaf", path, TabKind::Schematic);
@@ -671,7 +676,7 @@ fn the_list_of_a_reprefix_waits_for_the_reload() {
     let shown = scene.app.ui_state.reprefix_confirm.as_ref();
     let rows = &shown.expect("the list is shown").changes;
     let shown: Vec<&str> = rows.iter().map(|row| row.reference.as_str()).collect();
-    assert_eq!(shown, ["D5", "D9"]);
+    assert_eq!(shown, ["D9", "D5"], "by the path of the sheet");
 }
 
 /// The read for the list starts while a sheet of another project is in view.
@@ -712,7 +717,7 @@ fn the_list_of_a_reprefix_that_waited_is_of_the_project_it_was_asked_for() {
     let rows: Vec<&str> = (shown.changes.iter())
         .map(|row| row.reference.as_str())
         .collect();
-    assert_eq!(rows, ["D5", "D9"]);
+    assert_eq!(rows, ["D9", "D5"], "by the path of the sheet");
     assert_eq!(shown.project, Some(scene.folder.join(PROJECT)));
 }
 

@@ -343,7 +343,8 @@ fn a_command_client_gets_the_cause_word_and_a_person_the_readers_text() {
     let to_person = notice_detail(&app);
 
     std::fs::remove_dir_all(&dir).ok();
-    assert!(to_client.contains("(not_a_sheet)"), "{to_client}");
+    let cause = "(it could not be read: not_a_sheet)";
+    assert!(to_client.contains(cause), "{to_client}");
     assert!(!to_client.contains("could not be parsed"), "{to_client}");
     assert!(to_person.contains("could not be parsed"), "{to_person}");
 }

@@ -116,13 +116,13 @@ impl Signex {
         if seed.failed {
             return;
         }
-        self.interaction_state.paste_counters = Some(PasteCounters {
+        self.interaction_state.paste_counters = Some(Box::new(PasteCounters {
             target,
             counters: seed.counters.clone(),
             used: seed.used.clone(),
             net_names: seed.net_names.clone(),
             hold: seed.hold.clone(),
-        });
+        }));
     }
 }
 

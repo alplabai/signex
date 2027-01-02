@@ -12,8 +12,9 @@
 //! class counts as the whole project and is on neither count.
 //!
 //! What a run does not see, so "confirmed" does not say it: work that starts
-//! after the run ended (a later message, a worker), and a file written
-//! outside the temporary folder of the run.
+//! after the run ended (a later message, a worker), a message it left ready
+//! at once (`Task::done`, see `write_check.rs`), and a file written outside
+//! the temporary folder of the run.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;

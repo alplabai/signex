@@ -353,12 +353,24 @@ fn a_refused_core_command_from_the_window_ends_the_typing_run() {
     }
 }
 
+/// Give the open sheet a full path, by which an operand names a document.
+fn named_by_full_path(app: &mut Signex) -> std::path::PathBuf {
+    let sheet = std::env::temp_dir().join("placement.snxsch");
+    let docs = &mut app.document_state;
+    let bare = docs.active_path.replace(sheet.clone()).expect("a sheet");
+    let engine = docs.engines.remove(&bare).expect("its engine");
+    docs.engines.insert(sheet.clone(), engine);
+    docs.tabs[0].path.clone_from(&sheet);
+    sheet
+}
+
 /// A command of a board that names a sheet as its `document` is refused, and
 /// ends the typing run on that sheet.
 #[test]
 fn a_board_command_that_names_a_sheet_ends_the_typing_run_on_it() {
     use crate::panels::{BlanketEdit, PanelMsg};
     let mut app = tool_app();
+    let sheet = named_by_full_path(&mut app);
     bar(&mut app, ActiveBarAction::PlaceBlanket);
     for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
         click(&mut app, (at.x, at.y));
@@ -370,7 +382,6 @@ fn a_board_command_that_names_a_sheet_ends_the_typing_run_on_it() {
         let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
     };
     typed(&mut app, "H");
-    let sheet = app.document_state.active_path.clone().expect("a sheet");
     let document = format!("document={}", sheet.display());
     let outcome = run(
         &mut app,
@@ -395,13 +406,7 @@ fn a_board_command_that_names_a_sheet_ends_the_typing_run_on_it() {
 fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
     use crate::panels::{BlanketEdit, PanelMsg};
     let mut app = tool_app();
-    // An operand names a document by its full path.
-    let sheet = std::env::temp_dir().join("placement.snxsch");
-    let docs = &mut app.document_state;
-    let bare = docs.active_path.replace(sheet.clone()).expect("a sheet");
-    let engine = docs.engines.remove(&bare).expect("its engine");
-    docs.engines.insert(sheet.clone(), engine);
-    docs.tabs[0].path.clone_from(&sheet);
+    let sheet = named_by_full_path(&mut app);
     bar(&mut app, ActiveBarAction::PlaceBlanket);
     for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
         click(&mut app, (at.x, at.y));

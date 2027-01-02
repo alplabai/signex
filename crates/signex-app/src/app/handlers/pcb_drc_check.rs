@@ -153,7 +153,7 @@ fn drc_check_run_job_with(
         let read = open.is_none();
         let mut board = match open {
             Some(board) => board,
-            None => read_board(&path, confine.as_deref()).map_err(|unread| unread.told)?,
+            None => read_board(&path, confine.as_deref())?,
         };
         if read {
             faces.fill(&mut board);
@@ -284,13 +284,8 @@ pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard
         },
         told: format!("{} {why}", path.display()),
     })?;
-    let text = std::fs::read_to_string(path).map_err(|error| BoardUnread {
-        reason: match error.kind() {
-            std::io::ErrorKind::NotFound => UnreadReason::Missing,
-            _ => UnreadReason::ReadFailed,
-        },
-        told: told(error.to_string()),
-    })?;
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| failed_read(&error, told(error.to_string())))?;
     match signex_types::format::SnxPcb::parse(&text) {
         Ok(parsed) => Ok(parsed.board),
         Err(error) => {
@@ -301,4 +296,13 @@ pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard
             })
         }
     }
+}
+
+/// Why the read of a board ended in `error`, `told` to a person.
+fn failed_read(error: &std::io::Error, told: String) -> BoardUnread {
+    let reason = match error.kind() {
+        std::io::ErrorKind::NotFound => UnreadReason::Missing,
+        _ => UnreadReason::ReadFailed,
+    };
+    BoardUnread { reason, told }
 }

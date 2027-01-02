@@ -64,12 +64,15 @@ pub(crate) fn run_command_as_step(
     run_as_one_step(app, &path, (transport, label), edit)
 }
 
+/// An edit that is given the transport and the label of the step it makes.
+type StepMaker<'a> = Box<dyn FnOnce(&mut Signex, (StepOrigin, String)) -> Ran + 'a>;
+
 /// An edit [`run_as_one_step`] runs, by who makes its step.
 pub(crate) enum StepEdit<'a> {
     /// It needs the step open around it. A sheet it brings in joins the step.
     InStep(Box<dyn FnOnce(&mut Signex) -> Ran + 'a>),
     /// It makes the step itself, from the transport and the label.
-    MakesItsStep(Box<dyn FnOnce(&mut Signex, (StepOrigin, String)) -> Ran + 'a>),
+    MakesItsStep(StepMaker<'a>),
 }
 
 /// Run `edit` as one step on the sheet at `path`, for a request that came over

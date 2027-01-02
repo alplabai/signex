@@ -38,7 +38,7 @@ use crate::app::command::{CommandArgs, CommandOutcome, args_on_target, read_befo
 use crate::app::core::call_context::ReuseFolders;
 pub(crate) use crate::app::core::reuse_names::{checked_name, scope_of};
 use crate::app::state::reads::ReadRevision;
-use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
+use crate::app::{EditMsg, Message, PlacementExtrasMsg, ProjectId, Signex};
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -102,6 +102,9 @@ pub struct RerunAs {
     /// asked for: it runs there also when another one is in view by now.
     /// `None` for a command whose `document` is not a sheet.
     pub sheet: Option<PathBuf>,
+    /// The project in view then, or the one a run that waited was asked for:
+    /// a command that names none runs there, whatever is in view by now.
+    pub(crate) project: Option<ProjectId>,
 }
 
 /// Whether `command` acts on one sheet, the one its `document` names or else
@@ -183,6 +186,7 @@ impl Signex {
             serving: self.agent.serving,
             sheet: (sheet.filter(|_| acts_on_a_sheet(command))).map(Path::to_path_buf),
             asked_at: self.document_state.read_revision(),
+            project: (self.agent.rerun_project).or_else(|| self.project_in_view()),
         };
         let task = Task::perform(
             async move {
@@ -257,11 +261,13 @@ impl Signex {
             origin,
         } = waiting;
         let previous = self.document_state.swap_reuse_listing(Some(listing));
+        let outer_project = std::mem::replace(&mut self.agent.rerun_project, rerun_as.project);
         let task = if args.context.from_view {
             self.save_selection_on_listing(&command, &args)
         } else {
             self.rerun_on_reuse_listing(ticket, &command, &args, origin, rerun_as.serving)
         };
+        self.agent.rerun_project = outer_project;
         self.document_state.swap_reuse_listing(previous);
         task
     }

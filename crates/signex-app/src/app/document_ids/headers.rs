@@ -256,13 +256,13 @@ impl Signex {
             .flat_map(|project| {
                 referenced_files(project)
                     .into_iter()
-                    .map(move |(path, kind)| (project, path, kind))
+                    .map(move |(path, kind)| ((project, kind), path))
             })
-            .filter(|(_, path, _)| !docs.engines.contains_key(path))
-            .filter(|(_, path, _)| docs.document_ids.header_wanted(path))
-            .filter(|(_, path, kind)| may_read_as_said(*kind, path, said))
-            .filter(|(project, path, _)| self.may_read_referenced_said(project, path, said))
-            .map(|(_, path, _)| path)
+            .filter(|(_, path)| !docs.engines.contains_key(path))
+            .filter(|(_, path)| docs.document_ids.header_wanted(path))
+            .filter(|((_, kind), path)| may_read_as_said(*kind, path, said))
+            .filter(|((project, _), path)| self.may_read_referenced_said(project, path, said))
+            .map(|(_, path)| path)
             .collect();
         for path in wanted {
             // The time and the id from one read (see `read_header`).

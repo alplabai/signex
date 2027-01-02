@@ -29,7 +29,7 @@ const STILL_READ: [&str; 2] = ["Nothing was changed", "is still being read again
 fn place_symbol(scene: &mut Scene, start: &str) -> Asked {
     let operands = [
         format!("start={start}"),
-        "end=60.96,60.96".to_string(),
+        "end=61,61".to_string(),
         "name=Sub".to_string(),
         "file=sub.snxsch".to_string(),
     ];
@@ -37,7 +37,7 @@ fn place_symbol(scene: &mut Scene, start: &str) -> Asked {
 }
 
 fn at_a_point(scene: &mut Scene) -> Asked {
-    place_symbol(scene, "40.64,40.64")
+    place_symbol(scene, "41,41")
 }
 
 /// The command takes no pin here, which it would say once it ran.

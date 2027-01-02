@@ -164,6 +164,7 @@ fn a_closed_root_sheet_that_was_not_read_is_named_with_its_reason() {
                 (DUPLICATE, &["name=Lite", "value=Two"]),
             ] {
                 let told = refused(run(&mut scene.app, command, operands));
+                let told = told.replace(['\u{2068}', '\u{2069}'], "");
 
                 let named = format!("{} {why}", root.display());
                 assert!(told.contains(&named), "{command}: {told}");

@@ -4,7 +4,10 @@
 //! was, until the census has verified every class.
 //!
 //! What it does not see, and its report says so:
-//! - work that lands later by its own message, after the run ended;
+//! - work that lands later by its own message, after the run ended. That a
+//!   run left some is known from the units of its task, and a message that is
+//!   ready at once (`Task::done`) has none: a run that leaves only such a
+//!   message reads as one that left nothing;
 //! - files written straight to disk, which move no document's revision. An
 //!   edit of a closed job, notebook or diagram file is one;
 //! - runs that do not go through [`super::run_admitted_request`]: a drag tick,
@@ -61,8 +64,8 @@ pub(super) enum RunWrites {
     /// It changed documents its class covers, or none, and left work that
     /// lands later and is not compared.
     LandsLater,
-    /// It was seen to change documents, all of them covered, and left no work
-    /// behind.
+    /// It was seen to change documents, all of them covered, and was not seen
+    /// to leave work behind (a message ready at once is not seen).
     Inside,
     /// It changed these documents its class does not cover.
     Outside(Vec<PathBuf>),

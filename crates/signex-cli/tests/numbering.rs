@@ -141,7 +141,8 @@ fn a_forced_run_without_a_document_fails_over_a_damaged_sheet() {
     let line = &out.lines[1];
     assert_eq!(line["status"], "failed", "{}", out.stdout);
     let reason = line["reason"].as_str().expect("a reason");
-    assert!(reason.contains("child.snxsch (not_a_sheet)"), "{reason}");
+    let named = "child.snxsch (it could not be read: not_a_sheet)";
+    assert!(reason.contains(named), "{reason}");
     let error = SnxSchematic::parse(damaged).expect_err("no sheet");
     let error = error.to_string();
     let line_of_it = error.lines().next().expect("a line");

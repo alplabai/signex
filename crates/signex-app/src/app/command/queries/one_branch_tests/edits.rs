@@ -8,6 +8,7 @@ use std::time::Duration;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_types::object_id::UuidV7Ids;
+use signex_types::reuse::ReuseKind;
 use signex_types::schematic::{ChildSheet, Label, LabelType, Point, SchematicSheet, Wire};
 use uuid::Uuid;
 
@@ -17,6 +18,7 @@ use crate::app::agent::Origin;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode;
+use crate::paste_prefs::PasteDesignators;
 
 mod allowed;
 mod places;
@@ -70,7 +72,7 @@ fn parent_scene() -> Scene {
     Scene::of(dir, &[OPEN], parent(0))
 }
 
-/// [`parent_scene`] with the child open too: no edit reads a file.
+/// [`parent_scene`] with the child open too: no edit reads a sheet file.
 fn both_open_scene() -> Scene {
     let mut scene = parent_scene();
     let path = scene.folder.join(CLOSED);
@@ -405,31 +407,40 @@ fn a_list_that_waited_is_one_undo_step() {
     assert_untouched(&scene);
 }
 
-/// The picture is read at once, as no edit of the list is known to join
-/// sheets. The check of the port then finds the sheets of two states.
+/// The snippet is read at once: with its numbers kept, no edit of the list is
+/// known to join sheets. The check of the port then finds the sheets of two
+/// states.
 #[test]
-fn a_list_that_reads_a_picture_is_refused_when_a_check_joins_the_sheets() {
+fn a_list_that_reads_a_snippet_is_refused_when_a_check_joins_the_sheets() {
     let mut scene = both_open_scene();
-    let picture = scene.folder.join("mark.svg");
-    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="4" height="2"/></svg>"#;
-    std::fs::write(&picture, svg).expect("write the picture");
-    let _reloads = switch(&mut scene);
+    scene.app.document_state.settings.paste_designators = PasteDesignators::Keep;
+    let file = ReuseKind::Snippet.entry_path(&scene.folder, "note");
+    let folder = file.parent().expect("a folder").to_path_buf();
+    let name = file.file_name().expect("a name").to_string_lossy();
+    std::fs::create_dir_all(&folder).expect("the folder of the snippets");
+    let one_wire = SchematicSheet {
+        child_sheets: Vec::new(),
+        ..parent(1)
+    };
+    write_sheet(&folder, &name, one_wire);
+    let _reloads = switch_child(&mut scene);
 
-    let place = json!({"path": picture.display().to_string(), "at": "40,40"});
     let edits = json!([
-        {"id": "place_graphic", "args": place},
+        {"id": "place_snippet", "args": {"name": "note", "at": "40,40"}},
         {"id": "place_global_label", "args": {"at": "60,60", "text": "GND"}},
     ]);
-    let asked = send_list(&mut scene, &edits);
-    assert!(matches!(asked.0, CommandOutcome::Deferred { .. }));
-    assert!(!scene.is_waiting(), "it waits");
-    let outcome = scene.outcome(asked, Task::none());
+    let (asked, mut left) = send_list(&mut scene, &edits);
+    assert!(matches!(asked, CommandOutcome::Deferred { .. }));
+    for step in ["the snippets are listed", "the snippet is read"] {
+        left = scene.step(left);
+        assert!(!scene.is_waiting(), "it waits once {step}");
+    }
+    let outcome = scene.outcome((asked, left), Task::none());
 
-    // Both are read again; the first by name is said.
     let words = ["Nothing was changed", "is still being read again", CLOSED];
     assert_refused(&scene, outcome, &words);
     let sheet = scene.app.document_state.engines[&scene.folder.join(OPEN)].document();
-    assert!(sheet.drawings.is_empty() && sheet.labels.is_empty());
+    assert!(sheet.wires.is_empty() && sheet.labels.is_empty());
 }
 
 #[test]

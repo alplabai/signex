@@ -11,7 +11,6 @@ use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 
 use super::save::file_label;
 use super::save_as_project::project_that_follows;
-use crate::app::agent::Origin;
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::state::reads::{ProjectReads, ReadRevision, WholeRead};
 use crate::app::{Message, Signex};
@@ -39,19 +38,15 @@ pub(super) fn save_as_picked(app: &mut Signex, from: PathBuf, to: PathBuf) -> Ta
         from,
         to,
         picked_at: app.document_state.read_revision(),
-        origin: app.agent.origin.clone(),
-        serving: app.agent.serving,
     };
     app.start_settled(read, Box::new(picked))
 }
 
-/// The copy to write, and who picked its file.
+/// The copy to write, to the file the person picked.
 struct PickedCopy {
     from: PathBuf,
     to: PathBuf,
     picked_at: ReadRevision,
-    origin: Origin,
-    serving: bool,
 }
 
 impl SettledWork for PickedCopy {
@@ -63,14 +58,7 @@ impl SettledWork for PickedCopy {
             let why = why.arg("file", file_label(&self.to));
             return self.refused(app, why);
         }
-        let Self {
-            from,
-            to,
-            origin,
-            serving,
-            ..
-        } = *self;
-        let task = app.as_asked(origin, serving, |app| write_picked(app, &from, &to));
+        let task = write_picked(app, &self.from, &self.to);
         Task::batch([task, app.finish_update()])
     }
 

@@ -113,7 +113,10 @@ impl Signex {
         compare.phase = Phase::Running;
         let faces = candidate_faces(&self.document_state, &candidates);
         let edge_rules = Arc::new(EdgeRules::of(&self.document_state, &candidates));
-        let source = picked.map_or(BoardSource::Search(candidates), BoardSource::Picked);
+        let source = match picked {
+            Some(path) => BoardSource::picked(path),
+            None => BoardSource::search(candidates),
+        };
         let mut to_run = job_of(open, source, edge_rules);
         to_run.faces = faces;
         compare_task(job, to_run)
@@ -156,7 +159,7 @@ impl Signex {
         let source = if reread {
             faces = candidate_faces(&self.document_state, paths);
             // Read before, so its name was asked then, unless it was picked.
-            BoardSource::Picked(board.path.clone())
+            BoardSource::picked(board.path.clone())
         } else {
             BoardSource::Loaded(board)
         };

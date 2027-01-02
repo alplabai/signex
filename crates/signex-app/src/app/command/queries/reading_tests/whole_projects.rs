@@ -61,7 +61,29 @@ pub(super) fn project(make: fn(&[&str]) -> Scene, listed: &[&str]) -> Scene {
     scene
 }
 
+/// What `variant_bom` answers in the call itself: it reads in the window
+/// code, so nothing of it waits.
+fn bom_at_once(app: &mut Signex) -> CommandOutcome {
+    let command = AppCommandId::new("variant_bom").expect("a catalog id");
+    let file = app.document_state.projects[0].path.display();
+    let operand = format!("document={file}");
+    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
+    let (outcome, _) = app.run_query(&command, &args).expect("a query");
+    let waits = matches!(outcome, CommandOutcome::Deferred { .. });
+    assert!(!waits, "variant_bom answers at once");
+    outcome
+}
+
 pub(super) fn outcome(scene: &mut Scene, query: &str, is_agent: bool) -> CommandOutcome {
+    if query == "variant_bom" {
+        return if is_agent {
+            scene
+                .app
+                .as_asked(Origin::agent(Some(7)), true, bom_at_once)
+        } else {
+            bom_at_once(&mut scene.app)
+        };
+    }
     let asked = if is_agent {
         let ask = |app: &mut Signex| ask_for(app, query);
         scene.app.as_asked(Origin::agent(Some(7)), true, ask)

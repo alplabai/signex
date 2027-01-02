@@ -15,6 +15,8 @@ use super::{CommandArgs, OperandValue};
 use crate::app::core::call_context::CallIds;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::commands::{CORE_COMMANDS, CommandPlan, PlanRefusal};
+use crate::app::state::reads::SheetReads;
+use crate::app::state::{CaseFold, EditSheets};
 use crate::app::{PcbViewMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -169,11 +171,18 @@ fn the_window_names_the_copy_of_a_variant() {
     let filled = with_window_values(&app, &command, &args);
     assert_eq!(filled.operand("value").cloned(), text("Lite copy"));
 
+    // The project has no sheet, so the read the command asks for is empty.
+    let sheets = EditSheets {
+        project: app.document_state.projects[0].id,
+        sheets: Ok(SheetReads::new(CaseFold::default())),
+    };
+    app.document_state.give_edit_sheets(Some(sheets));
     let (_, args) = parsed(COPY, &[&document, "name=Base"]);
     let reason = match planned_for(&app, COPY, &args) {
         Err(PlanRefusal::Named(reason)) => reason.render_en_us(),
         other => panic!("not refused: {other:?}"),
     };
+    app.document_state.give_edit_sheets(None);
     assert!(reason.contains("no free name for the copy"), "{reason}");
 
     let (command, args) = parsed(COPY, &[&document, "name=Lite", "value=Two"]);

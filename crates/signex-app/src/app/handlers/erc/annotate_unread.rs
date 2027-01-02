@@ -4,14 +4,15 @@ use signex_i18n::{MessageId, RenderTranslatable, Translatable, ids};
 
 use super::annotate::{not_read_because, sheet_name};
 use crate::app::Signex;
+use crate::app::agent::Origin;
 use crate::app::project_sheets::ProjectSheetSet;
 use crate::app::state::ErrorNotice;
 use crate::app::unread_sheets::{UnreadReason, UnreadSheet};
 
-/// Each sheet of `unread` with why, by file name only: a reference that leaves
-/// the folder may name a file of another project.
+/// Each sheet of `unread` with why, for the `asker` of the run, by file name
+/// only: a reference that leaves the folder may name a file of another project.
 pub(super) fn named_with_why(
-    app: &Signex,
+    asker: &Origin,
     set: &ProjectSheetSet,
     unread: &[UnreadSheet],
 ) -> Vec<String> {
@@ -31,7 +32,7 @@ pub(super) fn named_with_why(
         | UnreadReason::NotASheet
         | UnreadReason::NotABoard
         | UnreadReason::SymbolBodiesMissing
-        | UnreadReason::FolderNotBound => not_read_because(app, set, &sheet.path),
+        | UnreadReason::FolderNotBound => not_read_because(asker, set, &sheet.path),
     };
     unread
         .iter()

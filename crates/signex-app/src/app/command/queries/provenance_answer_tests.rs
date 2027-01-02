@@ -41,11 +41,16 @@ fn a_sheets_answer_has_every_key() {
     type_value(&mut app, "LM358DR");
     let revision = app.document_state.engines[&path("a.snxsch")].revision();
     let listed = answer(&mut app, "list_documents", &[]);
+    let mut document = listed["documents"][0].clone();
+    // Whether a save will be refused is said by `list_documents` and
+    // `query_document_holders` only (DECISIONS, 2026-12-31).
+    let row = document.as_object_mut().expect("the row of the sheet");
+    assert_eq!(row.remove("save_refused"), Some(Value::Null));
 
     assert_eq!(
         answer(&mut app, "query_provenance", &[&doc("a.snxsch")]),
         json!({
-            "document": listed["documents"][0],
+            "document": document,
             "revision": revision,
             "since": 0,
             "steps": [{

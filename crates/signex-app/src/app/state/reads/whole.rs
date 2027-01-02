@@ -5,93 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{ReadRevision, Settled, lies_under};
-use crate::app::state::{DocumentState, LoadedProject, ProjectId};
-
-/// Which open documents a query of the shell joins with files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectReads {
-    /// None: it reads files only, so an open document that is behind them
-    /// does not hold it back.
-    Files,
-    /// The open sheets.
-    Sheets,
-    /// The open sheets and boards.
-    SheetsAndBoards,
-}
-
-/// What a query reads in one go.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct WholeRead {
-    pub(crate) scope: ReadScope,
-    pub(crate) reads: ProjectReads,
-}
-
-impl WholeRead {
-    /// All of the open `project`.
-    pub(crate) fn of_project(project: &LoadedProject, reads: ProjectReads) -> Self {
-        let scope = ReadScope::Project {
-            id: project.id,
-            file: project.path.clone(),
-        };
-        Self { scope, reads }
-    }
-
-    /// Only the open document at `path`: work that changes it and needs no
-    /// other document of its project.
-    pub(crate) fn of_document(path: &Path) -> Self {
-        Self {
-            scope: ReadScope::Document(path.to_path_buf()),
-            reads: ProjectReads::Sheets,
-        }
-    }
-}
-
-/// What one step took of a project, kept until a later step writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectTaken {
-    pub(crate) read: WholeRead,
-    at: ReadRevision,
-    /// Whether the project was of one state then.
-    is_whole: bool,
-}
+use super::{ProjectReads, ProjectTaken, ReadRevision, ReadScope, Settled, WholeRead, lies_under};
+use crate::app::state::{DocumentState, LoadedProject};
 
 impl ProjectTaken {
-    /// The state it was taken in.
-    pub(crate) fn taken_at(&self) -> ReadRevision {
-        self.at
-    }
-
     /// Whether it was of one state and [`DocumentState::still_holds`].
     pub(crate) fn still_holds(&self, docs: &DocumentState) -> bool {
-        self.is_whole && docs.still_holds(&self.read, self.at)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ReadScope {
-    /// The open project `id`, or the one opened since from the same `file`.
-    Project { id: ProjectId, file: PathBuf },
-    /// This sheet of no open project, with the sheets under it.
-    Sheet(PathBuf),
-    /// This open document alone, whatever state the others are in.
-    Document(PathBuf),
-}
-
-impl WholeRead {
-    /// The project file, or the sheet that is in no project or read alone.
-    pub(crate) fn file(&self) -> &Path {
-        match &self.scope {
-            ReadScope::Project { file, .. }
-            | ReadScope::Sheet(file)
-            | ReadScope::Document(file) => file,
-        }
-    }
-
-    /// The folder whose files it reads.
-    pub(crate) fn folder(&self) -> &Path {
-        let file = self.file();
-        file.parent().unwrap_or(file)
+        self.is_whole() && docs.still_holds(&self.read, self.taken_at())
     }
 }
 
@@ -171,11 +91,8 @@ impl DocumentState {
 
     /// `read`, as this step takes it.
     pub(crate) fn project_taken(&self, read: WholeRead) -> ProjectTaken {
-        ProjectTaken {
-            is_whole: self.whole_read_settled(&read) == Some(Settled::Yes),
-            read,
-            at: self.read_revision(),
-        }
+        let is_whole = self.whole_read_settled(&read) == Some(Settled::Yes);
+        ProjectTaken::new(read, self.read_revision(), is_whole)
     }
 
     /// The open project `read` is about; `None` for a sheet of no project and
@@ -194,7 +111,7 @@ impl DocumentState {
     /// not count: a long export would start again for every save. What was
     /// taken before its project closed stands.
     pub(crate) fn still_holds(&self, read: &WholeRead, taken_at: ReadRevision) -> bool {
-        let mut reloaded = self.disk_poll.reloaded_since(taken_at.reloads);
+        let mut reloaded = self.disk_poll.reloaded_since(taken_at.reloads());
         let is_replaced =
             self.switched_since(taken_at) || reloaded.any(|path| self.is_part_of(path, read));
         !is_replaced && matches!(self.whole_read_settled(read), None | Some(Settled::Yes))
@@ -211,7 +128,7 @@ impl DocumentState {
     /// Whether a branch switch changed files since `taken_at`, or an open
     /// document of `read` was read again. An edit made here does not count.
     pub(crate) fn changed_on_disk_since(&self, read: &WholeRead, taken_at: ReadRevision) -> bool {
-        let mut reloaded = self.disk_poll.reloaded_since(taken_at.reloads);
+        let mut reloaded = self.disk_poll.reloaded_since(taken_at.reloads());
         self.branch_changed_since(taken_at) || reloaded.any(|path| self.is_part_of(path, read))
     }
 
@@ -226,7 +143,7 @@ impl DocumentState {
     /// The open document of its project that was read again since `read` was
     /// taken at `taken_at`; the project file when none was.
     pub(crate) fn read_again_since(&self, read: &WholeRead, taken_at: ReadRevision) -> PathBuf {
-        let reloaded = self.disk_poll.reloaded_since(taken_at.reloads);
+        let reloaded = self.disk_poll.reloaded_since(taken_at.reloads());
         let first = reloaded.filter(|path| self.is_part_of(path, read)).min();
         first.unwrap_or_else(|| read.file()).to_path_buf()
     }

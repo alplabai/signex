@@ -142,9 +142,10 @@ fn a_part_edit_with_no_switch_sets_the_part() {
     }
 }
 
+/// The channel names a project by one of its documents.
 fn person_args(scene: &Scene, sets: &[&str]) -> Value {
     let mut args = json!({
-        "document": scene.folder.join(PROJECT).display().to_string(),
+        "document": scene.folder.join(OPEN).display().to_string(),
         "variant": "Lite",
         "designator": BEFORE[1],
     });

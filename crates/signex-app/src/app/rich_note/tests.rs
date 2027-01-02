@@ -16,7 +16,6 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::RichNoteMsg;
-use super::tests_commands::{answered, run};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
@@ -79,10 +78,14 @@ pub(super) fn note(app: &Signex) -> &TextNote {
         .text_notes[0]
 }
 
-/// Set the note's text by command, and run what that starts to the end.
-fn set_source(app: &mut Signex, source: &str) {
-    let source = format!("source={source}");
-    answered(run(app, "apply_rich_note_edit", &[&source]));
+/// Set the note's text as Apply in its editor does. A command's `source` is
+/// one line, so a source of several lines comes this way.
+pub(super) fn set_source(app: &mut Signex, source: &str) {
+    app.apply_placed_edit(signex_engine::Command::UpdateText {
+        target: signex_engine::TextTarget::TextNote(note_id()),
+        value: source.to_string(),
+    })
+    .expect("the text is set");
 }
 
 fn undo(app: &mut Signex) {
