@@ -89,6 +89,7 @@ mod menu_row_width;
 pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
+mod new_library_file;
 mod omitted_page;
 mod output_job_saves;
 mod output_jobs;
@@ -258,6 +259,7 @@ pub(crate) use job_save::{JobSaveStep, JobSaveWrite};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
+pub(crate) use new_library_file::{NewFileAnswers, NotCreated};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use page_save::PageFile;
 pub(crate) use page_save::{

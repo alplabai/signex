@@ -352,7 +352,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 99: a board and a block diagram that were read, and a sheet a
+# evidence: 98: a new symbol or footprint file is claimed in
+#   app/state/new_library_file.rs (#2326).
+#   99: a board and a block diagram that were read, and a sheet a
 #   branch switch drops, settle what they owe in app/state/first_reads.rs and
 #   app/state/reread_landing.rs (#2326).
 #   102: a sheet that moved to its copy drops its old failure in
@@ -400,7 +402,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 99
+group owed_work 98
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

@@ -259,6 +259,24 @@ fn a_new_library_file_on_a_held_project_is_neither_written_nor_listed() {
     assert!(app.document_state.projects[0].data.libraries.is_empty());
 }
 
+/// What the place of the file says comes before who holds the project: a
+/// lease alone raises no card.
+#[test]
+fn a_branch_switch_is_named_before_the_hold_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _book, _project) = held_project(dir.path());
+    let id = app.document_state.projects[0].id;
+    let lib = dir.path().join("Mine.snxsym");
+
+    let _ = app.handle_add_library_symbol_file_picked(id, lib.clone());
+    assert!(app.document_view.error_notice.is_none(), "the hold alone");
+    app.document_state.branch_switch = Some(dir.path().to_path_buf());
+    let _ = app.handle_add_library_symbol_file_picked(id, lib.clone());
+    let card = notice(&app);
+    assert!(card.contains("A branch switch of"), "{card}");
+    assert!(app.document_state.project_writes.is_empty());
+}
+
 /// #3829: a library rename re-points the owning project file on a worker, so
 /// a held project file refuses it in the dialog before the library moves or
 /// the project file is written.

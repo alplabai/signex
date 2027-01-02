@@ -4,7 +4,8 @@
 //! active project.
 
 use super::*;
-use crate::app::state::FileListing;
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
+use crate::app::state::{FileListing, NewFileAnswers, NotCreated, StepLease, StoreAnswers};
 use crate::persist::SaveClaim;
 
 impl Signex {
@@ -236,50 +237,6 @@ impl Signex {
         path: std::path::PathBuf,
     ) -> Task<Message> {
         handle_add_library_footprint_file_picked(self, project_id, path)
-    }
-
-    fn write_new_library_file(
-        &mut self,
-        project_id: crate::app::state::ProjectId,
-        path: std::path::PathBuf,
-        text: Result<String, String>,
-        kind: &'static str,
-    ) -> Task<Message> {
-        let text = match text {
-            Ok(t) => t,
-            Err(e) => {
-                crate::diagnostics::log_warning(format!(
-                    "New {kind} library {}: serialize failed: {e}",
-                    path.display()
-                ));
-                return Task::none();
-            }
-        };
-        let Some(claim) = claim_new_library_file(self, &path) else {
-            return Task::none();
-        };
-        // The project file will list it: a held one refuses it (#3076).
-        let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            return Task::none();
-        }
-        self.begin_project_write(&path);
-        Task::perform(
-            {
-                let path = path.clone();
-                crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool_holding(
-                    claim,
-                    move || write_library_file(&path, &text),
-                )
-            },
-            move |result| {
-                Message::Library(LibraryMessage::AddLibraryFileWritten {
-                    project_id,
-                    path,
-                    result,
-                })
-            },
-        )
     }
 
     /// Completion of the new-library-file write: a failure goes to the
@@ -765,7 +722,7 @@ fn handle_add_library_symbol_file_picked(
     let file = signex_library::SymbolFile::from_symbol(symbol);
     // v0.18.4 — emit TOML envelope (mirror of v0.18.2 .snxfpt).
     let text = file.to_toml_string().map_err(|e| e.to_string());
-    app.write_new_library_file(project_id, path, text, "symbol")
+    write_new_library_file(app, project_id, path, text, "symbol")
 }
 
 fn handle_add_library_footprint_file_picked(
@@ -782,7 +739,7 @@ fn handle_add_library_footprint_file_picked(
     // v0.18.4 — emit TOML+TSV envelope.
     let file = signex_library::FootprintFile::from_footprint(footprint);
     let text = file.to_toml_string().map_err(|e| e.to_string());
-    app.write_new_library_file(project_id, path, text, "footprint")
+    write_new_library_file(app, project_id, path, text, "footprint")
 }
 
 fn handle_add_library_file_written(
@@ -800,30 +757,83 @@ fn handle_add_library_file_written(
     app.handle_open_primitive(path)
 }
 
-/// The save-ledger claim for a new library file at `path`; `None` when it is
-/// refused, for the reasons a save into its folder is, and then says why.
-fn claim_new_library_file(app: &mut Signex, path: &std::path::Path) -> Option<SaveClaim> {
-    use crate::app::state::ErrorNotice;
-    if app.refuse_with_notice_while_project_moves(path, "create", ErrorNotice::create) {
-        return None;
-    }
-    let admitted = app
-        .refuse_while_path_op(path, "created")
-        .and_then(|()| app.refuse_during_branch_switch(path))
-        .and_then(|()| app.admit_into_project_folder(path, &app.command_subject()));
-    let error = match admitted {
-        Ok(stamp) => return Some(app.document_state.document_saves.claim(path, stamp)),
-        Err(error) => error,
+/// Write the new library file at `path` off the update thread; it is listed
+/// in the project and opened when the write has landed.
+fn write_new_library_file(
+    app: &mut Signex,
+    project_id: crate::app::state::ProjectId,
+    path: std::path::PathBuf,
+    text: Result<String, String>,
+    kind: &'static str,
+) -> Task<Message> {
+    let text = match text {
+        Ok(t) => t,
+        Err(e) => {
+            crate::diagnostics::log_warning(format!(
+                "New {kind} library {}: serialize failed: {e}",
+                path.display()
+            ));
+            return Task::none();
+        }
     };
-    if crate::app::handlers::document_files::UnboundSave::find(&error).is_some() {
-        app.report_save_failure("Failed to create the library", &error);
-        return None;
+    let Some(claim) = claim_new_library_file(app, project_id, &path) else {
+        return Task::none();
+    };
+    app.begin_project_write(&path);
+    Task::perform(
+        {
+            let path = path.clone();
+            crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool_holding(
+                claim,
+                move || write_library_file(&path, &text),
+            )
+        },
+        move |result| {
+            Message::Library(LibraryMessage::AddLibraryFileWritten {
+                project_id,
+                path,
+                result,
+            })
+        },
+    )
+}
+
+/// The save-ledger claim for a new library file at `path` of the project;
+/// `None` when the core refuses it, and then says why.
+fn claim_new_library_file(
+    app: &mut Signex,
+    project_id: crate::app::state::ProjectId,
+    path: &std::path::Path,
+) -> Option<SaveClaim> {
+    let binds = &app.agent.journal_binds_running;
+    let answers = NewFileAnswers {
+        moved_away: folder_moved_away(app, path),
+        store: StoreAnswers {
+            // A shell without ports admits nothing, as for every save.
+            has_store: app.effect_ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+    };
+    let asked_by = app.command_subject();
+    match (app.document_state).plan_new_library_file(path, &asked_by, &answers) {
+        Ok(file) => {
+            // The project file will list it: a held one refuses it (#3076).
+            let edit = crate::extension::EditKind::Edit;
+            let lease = StepLease::of(app.refuse_if_project_leased(project_id, edit).is_none());
+            app.document_state.claim_new_library_file(file, lease)
+        }
+        Err(NotCreated::Unbound(unbound)) => {
+            app.report_save_failure("Failed to create the library", &unbound.into());
+            None
+        }
+        Err(NotCreated::Said(why)) => {
+            crate::diagnostics::log_warning(why.clone());
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::create(
+                crate::app::state::untranslated(why),
+            ));
+            None
+        }
     }
-    let why = format!("{error:#}");
-    crate::diagnostics::log_warning(why.clone());
-    app.document_view.error_notice =
-        Some(ErrorNotice::create(crate::app::state::untranslated(why)));
-    None
 }
 
 /// `path`'s file name as a refusal shows it.
