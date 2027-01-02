@@ -8,6 +8,7 @@ use signex_types::schematic::{NoErcDirective, Point};
 use crate::app::command::RunShown;
 use crate::app::engine_ids::{app_ids, next_app_id};
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::drawing::plan_no_erc_rules;
 use crate::app::state::commands::placements::{
     junction_command, junction_on, no_connect_command, no_erc_command, power_commands,
@@ -74,7 +75,7 @@ fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {
 }
 
 fn place_junction_at(app: &mut Signex, at: Point) -> bool {
-    let engine = app.document_state.edit_engine();
+    let engine = engine_in_view(app);
     if engine.is_some_and(|engine| junction_on(engine.document(), at).is_some()) {
         return false;
     }
@@ -88,8 +89,7 @@ fn place_no_erc_directive_at(app: &mut Signex, at: Point) -> bool {
 }
 
 fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {
-    let state = &app.document_state;
-    let (Some(sheet), Some(engine)) = (state.edit_path(), state.edit_engine()) else {
+    let (Some(sheet), Some(engine)) = (app.sheet_in_view(), engine_in_view(app)) else {
         return;
     };
     let directives = &engine.document().no_erc_directives;

@@ -103,7 +103,7 @@ impl Signex {
     /// filled in.
     pub(crate) fn save_selection_as_snippet(&mut self) -> Task<Message> {
         let what = t!(self.ui_state.i18n, command_ids::CMD_MENU_SAVE_SNIPPET).into_string();
-        let sheet = match self.document_state.active_path.clone() {
+        let sheet = match self.sheet_in_view().map(std::path::Path::to_path_buf) {
             Some(sheet) if self.has_active_schematic() => sheet,
             _ => {
                 self.refuse_snippet(&what, "open a schematic sheet first");

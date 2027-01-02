@@ -199,7 +199,7 @@ fn go_to_member(
     // Another placement of the same file is another sheet instance: switch
     // to the member's own, not just to the file.
     let shows_it = app.net_occurrence(data, &held).as_ref() == Some(&member.occurrence);
-    let shown = app.document_state.active_path.as_deref() == Some(held.as_path());
+    let shown = app.sheet_in_view() == Some(held.as_path());
     let item = SelectedItem::new(member.id, selected_kind_of(member));
     if shown && shows_it {
         return Some(app.handle_focus_at(member.at.x, member.at.y, Some(item)));

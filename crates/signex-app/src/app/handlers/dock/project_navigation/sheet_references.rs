@@ -577,7 +577,7 @@ fn apply_one_rewrite(
         } else {
             app.document_state.mark_document_dirty(parent);
         }
-        if app.document_state.active_path.as_ref() == Some(parent) {
+        if app.sheet_in_view() == Some(parent.as_path()) {
             app.sync_canvas_from_visible_schematic(
                 crate::schematic_runtime::RenderInvalidation::CHILD_SHEETS,
             );

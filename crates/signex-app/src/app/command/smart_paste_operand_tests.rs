@@ -10,9 +10,10 @@ use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver::{activate, add_sheet_with};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::handlers::paste::at_once_tests::{
-    app_with_copy, copy_everything, landed, sheet_to_copy,
+    app_with_copy, app_with_copy_at, copy_everything, landed, sheet_to_copy,
 };
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
@@ -216,4 +217,25 @@ fn a_closed_project_sheet_is_read_first_and_counts() {
     let answer = answered(run(&mut app, &["copies=1", "net_start=3"]));
     assert_eq!(answer["designators"][0]["to"], serde_json::json!(["R8"]));
     assert_eq!(answer["nets"][0]["after"], serde_json::json!(["D0_3"]));
+}
+
+/// The sheet `document` names gets the copies, with the numbers counted on
+/// it, while another sheet is in view.
+#[test]
+fn a_named_sheet_behind_another_gets_the_copies() {
+    let dir = std::env::temp_dir().join("snx-smart-paste-named");
+    let (named, shown) = (dir.join("named.snxsch"), dir.join("shown.snxsch"));
+    let mut app = app_with_copy_at(&named, sheet_to_copy());
+    add_sheet_with(&mut app, &shown, SchematicSheet::default());
+    let document = format!("document={}", named.display());
+
+    let answer = answered(run(&mut app, &["at=50.8,50.8", &document]));
+
+    assert_eq!(
+        answer["designators"],
+        serde_json::json!([{ "from": "R1", "to": ["R2"] }])
+    );
+    assert_eq!(landed(&app), (vec![], vec![]), "nothing on the one in view");
+    activate(&mut app, &named);
+    assert_eq!(landed(&app).0.len(), 2, "R1 and its copy");
 }

@@ -328,7 +328,7 @@ fn request_asset_scan(app: &mut Signex) -> Task<Message> {
 }
 
 fn scan_active_assets(app: &mut Signex, force: bool) -> Task<Message> {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
     if !app.document_state.engines.contains_key(&sheet) {
@@ -451,7 +451,7 @@ fn mark_project_assets(app: &mut Signex, root: &Path, report: &AssetReport) {
 }
 
 fn missing_asset_count(app: &Signex) -> usize {
-    let Some(sheet) = app.document_state.active_path.as_deref() else {
+    let Some(sheet) = app.sheet_in_view() else {
         return 0;
     };
     let root = app.image_root(sheet);

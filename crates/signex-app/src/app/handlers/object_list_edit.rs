@@ -72,7 +72,7 @@ fn open_object_list_cell(
     target: ObjectRef,
     column: ObjectColumn,
 ) -> Task<Message> {
-    let on_sheet = app.document_state.active_path.as_deref() == Some(target.sheet.as_path());
+    let on_sheet = app.sheet_in_view() == Some(target.sheet.as_path());
     let text = app
         .ui_state
         .object_list
@@ -112,8 +112,7 @@ fn write_object_list_cell(app: &mut Signex) -> Result<(), String> {
         app.ui_state.object_list.editing = None;
         return Ok(());
     }
-    let on_sheet =
-        app.document_state.active_path.as_deref() == Some(editing.target.sheet.as_path());
+    let on_sheet = app.sheet_in_view() == Some(editing.target.sheet.as_path());
     if !on_sheet {
         crate::diagnostics::log_warning(format!(
             "Object List: the text typed into {} was not applied, its sheet is no longer \

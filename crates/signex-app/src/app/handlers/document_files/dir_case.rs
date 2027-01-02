@@ -226,7 +226,7 @@ fn guard_spelling_save(
 }
 
 fn resume_deferred_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
-    if app.document_state.active_path.as_deref() != Some(path.as_path()) {
+    if app.sheet_in_view() != Some(path.as_path()) {
         if let Some(window) = app.undocked_schematic_window(&path) {
             return app.run_in_window_document(window, |app| run_waited_save(app, path, asked_by));
         }

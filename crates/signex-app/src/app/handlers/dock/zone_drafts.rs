@@ -219,7 +219,7 @@ fn write_zone_edit(app: &mut Signex, sheet: &Path, edit: SheetFrameEdit) {
         app.say_zone_dropped(sheet);
         return;
     };
-    if app.document_state.active_path.as_deref() == Some(sheet) {
+    if app.sheet_in_view() == Some(sheet) {
         app.apply_sheet_frame_edit(edit);
         return;
     }

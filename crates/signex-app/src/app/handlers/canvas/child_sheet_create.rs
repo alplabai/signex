@@ -20,6 +20,7 @@ use crate::app::command::RunShown;
 use crate::app::contracts::CreateChildSheetConfirmState;
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::{FileListing, NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
 use signex_i18n::{Translatable, ids};
@@ -280,7 +281,7 @@ fn create_child_sheet_from_symbol(app: &mut Signex, symbol_id: Uuid) -> Task<Mes
 }
 
 fn sheet_symbol_identity(app: &Signex, symbol: Uuid) -> Option<(String, String)> {
-    let engine = app.document_state.active_engine()?;
+    let engine = engine_in_view(app)?;
     let found = engine
         .document()
         .child_sheets

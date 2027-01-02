@@ -82,7 +82,7 @@ impl Signex {
     /// The auto-pan limit of the active sheet; `None` without one. A sheet
     /// that draws no border is limited around its paper.
     pub(crate) fn sheet_pan_limit(&self) -> Option<Aabb> {
-        let path = self.document_state.active_path.as_deref()?;
+        let path = self.sheet_in_view()?;
         let paper = self.document_state.engines.get(path)?.document().paper_mm();
         // The border measured with the sheet's cue, else read now.
         let border = match self.measured_sheet_border(path) {

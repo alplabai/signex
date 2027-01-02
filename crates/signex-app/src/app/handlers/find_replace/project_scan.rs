@@ -14,6 +14,7 @@ use signex_engine::DesignatorScope;
 use super::super::super::*;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::sheet_hierarchy::SheetHierarchy;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::scope::CaseFold;
 use crate::find_replace::{FindMatch, FindReplaceMsg, ProjectScan};
 
@@ -178,13 +179,14 @@ fn begin_project_scan(app: &mut Signex) -> Option<(u64, ScanInputs)> {
 fn capture_scan_inputs(app: &Signex, query: signex_engine::FindQuery) -> Option<ScanInputs> {
     let ds = &app.document_state;
     let document_view = &app.document_view;
+    let project = project_of_sheet_in_view(app);
     Some(ScanInputs {
         query,
         open: project_sheets::open_sheets_snapshot(ds),
-        pages: project_sheets::declared_pages(ds),
+        pages: project_sheets::project_pages(project),
         root: project_sheets::resolve_netlist_root(ds)?,
-        active: ds.active_path.clone(),
-        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+        active: app.sheet_in_view().map(std::path::Path::to_path_buf),
+        fold: crate::app::state::project_case::fold_of(project),
         hierarchy: document_view.panel_ctx.navigator.hierarchy.clone(),
         hierarchy_settled: app.navigator_is_settled(),
     })
@@ -202,10 +204,7 @@ fn apply_project_scan(app: &mut Signex, generation: u64, result: &Result<Project
             return;
         }
     };
-    let dir = app
-        .document_state
-        .active_document_project()
-        .map(|p| p.dir().to_path_buf());
+    let dir = project_of_sheet_in_view(app).map(|p| p.dir().to_path_buf());
     let find = &mut app.ui_state.find_replace;
     let mut skipped = Vec::new();
     for (path, why) in &scan.unreadable {

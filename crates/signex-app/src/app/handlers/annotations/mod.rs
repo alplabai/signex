@@ -26,6 +26,7 @@ use signex_i18n::{ids, t};
 use signex_notebook::NOTEBOOK_DIR;
 
 use crate::app::project_sheets::{self, OpenSheets};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{CaseFold, Message, ProjectId, Signex};
 use crate::dock::DockMessage;
 use crate::panels::annotations::{
@@ -77,7 +78,7 @@ impl Signex {
         }
         // Compared without building the target: this runs on every message.
         let held = self.ui_state.annotations.target.as_ref();
-        let active = self.document_state.active_document_project();
+        let active = project_of_sheet_in_view(self);
         let moved = held.map(|(id, dir)| (*id, dir.as_path())) != active.map(|p| (p.id, p.dir()));
         // A project being closed is not read for the badges it is about to lose.
         let closing = active.is_some_and(|p| self.ui_state.annotations.closing == Some(p.id));
@@ -93,9 +94,7 @@ impl Signex {
 
     /// The project the panel lists: the active document's.
     pub(crate) fn annotations_target(&self) -> Option<(ProjectId, PathBuf)> {
-        self.document_state
-            .active_document_project()
-            .map(|project| (project.id, project.dir().to_path_buf()))
+        project_of_sheet_in_view(self).map(|project| (project.id, project.dir().to_path_buf()))
     }
 
     /// Read the notebook files of `target` and the notes on its sheets and
@@ -328,7 +327,7 @@ fn of_scanned_project(app: &Signex, path: &Path) -> bool {
 }
 
 fn design_notes_badges(app: &Signex) -> Arc<Vec<signex_notebook::Badge>> {
-    match app.document_state.active_path.as_deref() {
+    match app.sheet_in_view() {
         Some(path) if app.of_scanned_project(path) => Arc::clone(&app.ui_state.annotations.badges),
         _ => Arc::default(),
     }

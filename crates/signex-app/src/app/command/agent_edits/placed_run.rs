@@ -4,6 +4,7 @@
 //! the sheet before and after it: the command's plan does not say it.
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use signex_net::{RunEnd, open_wire_ends};
 use signex_types::schematic::{Point, SchematicSheet};
@@ -40,16 +41,20 @@ pub(super) struct AskedRun {
 }
 
 impl AskedRun {
-    /// The run the edit `id` asks for on the edit target. `None` when it
+    /// The run the edit `id` asks for on the sheet at `path`. `None` when it
     /// lands no wire: another command, a dry run, or operands the command
     /// refuses too. `args` hold a `corner`.
-    pub(super) fn of(app: &Signex, id: &AppCommandId, args: &CommandArgs) -> Option<Self> {
+    pub(super) fn of(
+        app: &Signex,
+        path: &Path,
+        id: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Option<Self> {
         let operands = &args.operands.values;
         if !matches!(id.as_str(), "place_wire" | "draw_wire") || flag(operands, "dry_run") {
             return None;
         }
         let docs = &app.document_state;
-        let path = docs.edit_path()?;
         let ends = docs.wire_ends(&app.call_context(()), path, operands);
         let (start, end) = ends.ok()?;
         let sheet = docs.engines.get(path)?.document();

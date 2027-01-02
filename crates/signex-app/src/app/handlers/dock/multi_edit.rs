@@ -4,6 +4,7 @@
 use super::super::super::*;
 use super::row_edit::row_batch;
 use crate::app::command::RunShown;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::panels::{MultiEditMsg, multi_edit_from_text};
 use iced::Task;
 
@@ -19,6 +20,40 @@ impl Signex {
     pub(crate) fn apply_multi_edit(&mut self, edit: &signex_engine::MultiEdit) {
         apply_multi_edit(self, edit)
     }
+
+    /// The sheet in view was edited: read the selected object's rows in
+    /// Properties again, so they neither show nor write back a value from
+    /// before the edit. After an agent's edit, what the person is typing
+    /// stays and is never written by this; text whose object the edit removed
+    /// is dropped, and Messages quotes it.
+    pub(crate) fn refill_selection_after_edit(&mut self) {
+        refill_selection_after_edit(self)
+    }
+}
+
+fn refill_selection_after_edit(app: &mut Signex) {
+    if !app.agent.origin.is_agent() {
+        app.update_selection_info();
+        return;
+    }
+    app.drop_lost_name_draft();
+    let ctx = &mut app.document_view.panel_ctx;
+    let (counted, typed) = (ctx.multi_groups.counted(), ctx.multi_draft.take());
+    app.update_selection_info();
+    let Some((field, text)) = typed else {
+        return;
+    };
+    let ctx = &mut app.document_view.panel_ctx;
+    if ctx.multi_groups.counted() >= counted {
+        ctx.multi_draft = Some((field, text));
+        return;
+    }
+    let line = signex_i18n::t!(
+        app.ui_state.i18n,
+        signex_i18n::ids::PANELS_MULTI_TEXT_NOT_APPLIED,
+        "text" => text.as_str()
+    );
+    crate::diagnostics::log_worded_warning_for_person(line.into_string());
 }
 
 fn handle_dock_multi_edit_message(app: &mut Signex, panel_msg: &crate::panels::PanelMsg) -> bool {
@@ -57,7 +92,7 @@ fn handle_dock_multi_edit_message(app: &mut Signex, panel_msg: &crate::panels::P
 
 fn apply_multi_edit(app: &mut Signex, edit: &signex_engine::MultiEdit) {
     let items = app.interaction_state.active_canvas().selected.clone();
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return;
     };
     let commands = signex_engine::multi_edit_commands(engine.document(), &items, edit);
@@ -113,8 +148,12 @@ fn handle_dock_selection_form_message(
     }
     Some(match msg {
         SelectionFormMsg::SheetFileBrowseClicked(id) => app.browse_child_sheet_file(*id),
-        SelectionFormMsg::SheetFileBrowsed(id, picked) => {
-            app.child_sheet_file_browsed(*id, picked.as_deref());
+        SelectionFormMsg::SheetFileBrowsed {
+            sheet,
+            symbol,
+            picked,
+        } => {
+            app.child_sheet_file_browsed(*sheet, *symbol, picked.as_deref());
             Task::none()
         }
         SelectionFormMsg::DeviceSheetUpdateClicked(id) => {

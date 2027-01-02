@@ -61,7 +61,7 @@ impl Signex {
         PasteRequest {
             intent,
             epoch: self.interaction_state.placement_epoch,
-            path: self.document_state.active_path.clone(),
+            path: self.sheet_in_view().map(std::path::Path::to_path_buf),
             dialog: 0,
             from_agent: self.agent.origin.is_agent(),
         }
@@ -131,7 +131,7 @@ impl Signex {
     /// there (#1910).
     fn undocked_window_of_paste(&self, request: &PasteRequest) -> Option<iced::window::Id> {
         let path = request.path.as_deref()?;
-        if self.document_state.active_path.as_deref() == Some(path) {
+        if self.sheet_in_view() == Some(path) {
             return None;
         }
         // Without a canvas the stale check says so in the Messages panel.
@@ -171,7 +171,7 @@ impl Signex {
         // the sheet matters (the dialog closes when it changes).
         let tool_moved = request.intent != PasteIntent::ArraySeed
             && request.epoch != self.interaction_state.placement_epoch;
-        let stale = tool_moved || request.path != self.document_state.active_path;
+        let stale = tool_moved || request.path.as_deref() != self.sheet_in_view();
         if stale && request.intent != PasteIntent::ArraySeed {
             crate::diagnostics::log_info(
                 "Paste cancelled: the tool or the sheet changed before the paste was ready.",

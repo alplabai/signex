@@ -17,6 +17,7 @@ use super::selection_targets::sheet_selection;
 use crate::active_bar::ActiveBarAction;
 use crate::app::command::active_bar::id_for_action;
 use crate::app::command::{OperandValue, translator};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::arrange::align_command;
 use crate::app::{Message, Signex, Tool};
 
@@ -169,8 +170,8 @@ fn set_pending_bus_entry_size(app: &mut Signex, turn: impl FnOnce((f64, f64)) ->
 
 fn mirror_part_in_view(app: &mut Signex, command: &str, part: Uuid) -> Task<Message> {
     let holds = |engine: &Engine| engine.document().symbols.iter().any(|s| s.uuid == part);
-    match app.document_state.active_path.clone() {
-        Some(sheet) if app.document_state.active_engine().is_some_and(holds) => {
+    match app.sheet_in_view().map(std::path::Path::to_path_buf) {
+        Some(sheet) if engine_in_view(app).is_some_and(holds) => {
             turn_on_sheet(app, command, &sheet, OperandValue::Targets(vec![part]))
         }
         _ => Task::none(),
@@ -227,7 +228,7 @@ fn align_sheet_selection(app: &mut Signex, command: &str, to: AlignTo) -> Task<M
     let Some(selection) = sheet_selection(app) else {
         return Task::none();
     };
-    let moves = (app.document_state.active_engine())
+    let moves = engine_in_view(app)
         .and_then(|engine| align_command(engine, &selection.items, to, keep_wires, grid_mm));
     if moves.is_none() {
         return Task::none();

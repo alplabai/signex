@@ -226,7 +226,7 @@ fn request_editor_picture_loads(app: &mut Signex) -> Task<Message> {
 }
 
 fn request_picture_loads(app: &mut Signex) -> Task<Message> {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
     let Some(engine) = app.document_state.engines.get(&sheet) else {

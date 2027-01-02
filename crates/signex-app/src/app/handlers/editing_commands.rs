@@ -1,6 +1,7 @@
 use super::super::*;
 use super::dock::row_edit::row_edit;
 use crate::app::command::{CommandOutcome, OperandValue, RunShown, translator};
+use crate::app::sheet_in_view::engine_in_view;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 impl Signex {
@@ -37,7 +38,7 @@ impl Signex {
     /// Whether the active sheet's next step (`undo`) is a net-class pick of
     /// a held project file, so no step may run (#3076).
     fn active_pick_refused(&mut self, undo: bool) -> bool {
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(path) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return false;
         };
         self.refuse_pick_if_project_leased(&path, undo).is_some()
@@ -72,8 +73,7 @@ fn handle_selection_delete_requested(app: &mut Signex) -> bool {
     // delete brings the typed text back (#3522).
     app.commit_active_timing_drafts();
     let items = app.interaction_state.active_canvas().selected.clone();
-    let has_any = (app.document_state.active_engine())
-        .is_some_and(|engine| engine.has_selected_items(&items));
+    let has_any = engine_in_view(app).is_some_and(|engine| engine.has_selected_items(&items));
     let command = signex_engine::Command::DeleteSelection { items };
     if has_any && run_one_edit(app, RunShown::ONE_EDIT, command) {
         app.interaction_state.active_canvas_mut().selected.clear();
@@ -97,8 +97,8 @@ fn delete_sheet_selection(app: &mut Signex) -> Task<Message> {
     app.commit_active_timing_drafts();
     let selected = &app.interaction_state.active_canvas().selected;
     let (Some(path), Some(engine)) = (
-        app.document_state.active_path.clone(),
-        app.document_state.active_engine(),
+        app.sheet_in_view().map(std::path::Path::to_path_buf),
+        engine_in_view(app),
     ) else {
         return Task::none();
     };
@@ -199,7 +199,7 @@ fn drawing_with_edit(
     target: uuid::Uuid,
     edit: crate::app::contracts::DrawingFieldEdit,
 ) -> Option<signex_types::schematic::SchDrawing> {
-    let engine = app.document_state.active_engine()?;
+    let engine = engine_in_view(app)?;
     let drawings = &engine.document().drawings;
     let current = drawings.iter().find(|d| d.uuid() == target).cloned()?;
     apply_drawing_edit(current, edit)

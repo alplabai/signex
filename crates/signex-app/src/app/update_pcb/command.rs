@@ -12,7 +12,8 @@ use signex_i18n::{Translatable, ids};
 use super::state::UpdatePcbJob;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::NoProjectNamed;
-use crate::app::state::ProjectId;
+use crate::app::sheet_in_view::last_active_project;
+use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -41,7 +42,7 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
     if !dry_run && !given("apply") {
         return refused(ids::UPDATE_PCB_COMMAND_MODE);
     }
-    let project = match named_project(app, args) {
+    let project = match named_project(app, args, last_active_project(app)) {
         Ok(project) => project,
         Err(why) => return refused(why),
     };
@@ -81,9 +82,13 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
 /// The open project `document` belongs to: the project itself, or the
 /// project of the sheet or board it names. With no `document`, the active
 /// project (Caner, 2026-11-25; [`active_project_with_board`]).
-fn named_project(app: &Signex, args: &CommandArgs) -> Result<ProjectId, Translatable> {
+fn named_project(
+    app: &Signex,
+    args: &CommandArgs,
+    last_active: Option<&LoadedProject>,
+) -> Result<ProjectId, Translatable> {
     let Some(OperandValue::Document(named)) = args.operand("document") else {
-        return active_project_with_board(app);
+        return active_project_with_board(&app.document_state.projects, last_active);
     };
     match app.project_named(named) {
         Ok(project) => Ok(project.id),
@@ -93,24 +98,24 @@ fn named_project(app: &Signex, args: &CommandArgs) -> Result<ProjectId, Translat
 }
 
 /// No `document`: the active project's board (Caner, 2026-11-25). The
-/// active project is `DocumentState::active_loaded_project`, the workspace
-/// pointer every project open or reopen sets (headless too) and a close moves
-/// to a neighbour; with none set and one project open, that project. It never
-/// reads the tab in view, and another project's board is never taken in its
-/// place: with no board on the active project, or no active project among
-/// several, the run is refused with the boards to name. No project open, or
-/// no board to list, is refused as before.
-fn active_project_with_board(app: &Signex) -> Result<ProjectId, Translatable> {
-    let docs = &app.document_state;
-    if docs.projects.is_empty() {
+/// active project is `last_active`, the workspace pointer every project open
+/// or reopen sets (headless too) and a close moves to a neighbour; with none
+/// set and one project open, that project. It is never picked by the tab in
+/// view, and another project's board is never taken in its place: with no
+/// board on the active project, or no active project among several, the run
+/// is refused with the boards to name. No project open, or no board to list,
+/// is refused as before.
+fn active_project_with_board(
+    projects: &[LoadedProject],
+    last_active: Option<&LoadedProject>,
+) -> Result<ProjectId, Translatable> {
+    if projects.is_empty() {
         return Err(ids::UPDATE_PCB_NOT_IN_PROJECT.into());
     }
-    let active = docs
-        .active_loaded_project()
-        .or(match docs.projects.as_slice() {
-            [only] => Some(only),
-            _ => None,
-        });
+    let active = last_active.or(match projects {
+        [only] => Some(only),
+        _ => None,
+    });
     if let Some(project) = active
         && Signex::project_board(project).is_some()
     {
@@ -121,8 +126,7 @@ fn active_project_with_board(app: &Signex) -> Result<ProjectId, Translatable> {
     } else {
         "no-active"
     };
-    let boards: Vec<String> = docs
-        .projects
+    let boards: Vec<String> = projects
         .iter()
         .filter(|project| active.is_none_or(|active| active.id != project.id))
         .filter_map(Signex::project_board)

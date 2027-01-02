@@ -117,7 +117,7 @@ fn sheet_has_step(app: &crate::app::Signex, path: &std::path::Path, undoing: boo
 }
 
 fn step_net_class_pick(app: &mut crate::app::Signex, undoing: bool) -> bool {
-    let Some(path) = app.document_state.active_path.clone() else {
+    let Some(path) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return false;
     };
     // A held sheet takes no step (#3076); the engine step refuses too.

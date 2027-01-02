@@ -393,7 +393,7 @@ A context that outgrows one file per role turns that file into a folder of the s
 Rules:
 - **A new core file goes into its context from the start.** Review rejects a new file directly under `app/core/`.
 - **Existing files move once.** The files named above stay where they are until the slice 9 lift, which moves them into this tree in one PR, so no file moves twice and no open work in another session is churned by a separate reshuffle. A PR that already rewrites most of a named file, or adds the first file of a context, may move it early.
-- **The view stays out.** Selection, camera, tool, panel and dialog state belong to the GUI adapter (H7), even when a context's draft sits next to it today.
+- **The view stays out.** Selection, camera, tool, panel and dialog state belong to the GUI adapter (H7), even when a context's draft sits next to it today. Which document a panel shows and edits: `docs/DECISIONS.md`, 2026-12-31, "A panel tied to a document".
 
 ### Driving ports
 

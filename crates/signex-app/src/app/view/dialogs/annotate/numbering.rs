@@ -16,6 +16,7 @@ use super::super::board_reannotate::radio_mark;
 use super::super::graphite_annotate as ga;
 use super::controls::section_heading;
 use super::{SP, TS};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 /// The page the option results show when the active sheet's page is not
 /// known (continuous numbering reads no pages): the mockup's sheet 2.
@@ -188,15 +189,12 @@ fn annotate_numbering_block(app: &Signex) -> Element<'_, Message> {
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let faint = crate::styles::tokens::resolve(tokens).ink4;
-    let project = app.document_state.active_document_project();
+    let project = project_of_sheet_in_view(app);
     let scheme = project
         .map(|project| project.data.annotate_numbering())
         .unwrap_or_default();
     let preview = &app.ui_state.annotate_preview;
-    let rows = preview.sheet_rows(
-        &app.ui_state.annotate_session.unticked,
-        app.document_state.active_path.as_deref(),
-    );
+    let rows = preview.sheet_rows(&app.ui_state.annotate_session.unticked, app.sheet_in_view());
     let active = rows.iter().find(|row| row.is_current);
     let active_start = active.and_then(|row| row.start);
     let active_prefix = active.map_or("", |row| row.prefix.as_str());

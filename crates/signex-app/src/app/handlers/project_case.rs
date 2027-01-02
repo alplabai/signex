@@ -2,6 +2,7 @@
 
 use iced::Task;
 
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::{Message, Signex};
@@ -32,10 +33,7 @@ fn handle_case_probed(
     }
     // ERC runs on the active document's project; another project's probe
     // landing says nothing about those results.
-    let erc_project_changed = app
-        .document_state
-        .active_document_project()
-        .is_some_and(|p| p.id == project_id);
+    let erc_project_changed = project_of_sheet_in_view(app).is_some_and(|p| p.id == project_id);
     let erc_on_screen = !app.document_state.erc.violations_by_path.is_empty();
     if erc_project_changed && erc_on_screen {
         crate::diagnostics::log_info(

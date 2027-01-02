@@ -57,7 +57,7 @@ fn resolve_footprint_card(app: &mut Signex) -> Option<FootprintCardView> {
         return None;
     }
     let uuid = ctx.selected_uuid?;
-    let path = app.document_state.active_path.as_ref()?;
+    let path = app.sheet_in_view()?;
     let engine = app.document_state.engines.get(path)?;
     let symbol = engine.document().symbols.iter().find(|s| s.uuid == uuid)?;
     let (name, reference) = app.footprint_card_target(symbol)?;

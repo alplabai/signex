@@ -32,6 +32,26 @@ pub(crate) fn project_of_sheet_in_view(app: &Signex) -> Option<&LoadedProject> {
     app.document_state.active_document_project()
 }
 
+/// The project last active, whatever is in view: it stays when a document of
+/// no project comes to the front. `None` when none was, or it is closed. Not
+/// about a window: an undocked one has the same (`run_in_window`).
+pub(crate) fn last_active_project(app: &Signex) -> Option<&LoadedProject> {
+    app.document_state.active_loaded_project()
+}
+
+/// The open schematic at [`Signex::sheet_in_view`]; `None` when the path in
+/// view holds none (a board window, or nothing open).
+pub(crate) fn engine_in_view(app: &Signex) -> Option<&signex_engine::Engine> {
+    app.document_state.engines.get(app.sheet_in_view()?)
+}
+
+/// Which opened sheet [`engine_in_view`] is (`Engine::instance_id`), for an
+/// answer that comes later: a rename keeps it, a reload or a reopen gives
+/// another.
+pub(crate) fn opened_sheet_in_view(app: &Signex) -> Option<u64> {
+    engine_in_view(app).map(signex_engine::Engine::instance_id)
+}
+
 #[cfg(test)]
 mod tests {
     use iced::Task;

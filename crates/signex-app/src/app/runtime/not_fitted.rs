@@ -111,7 +111,7 @@ fn refresh_all_not_fitted(app: &mut Signex) {
 }
 
 fn refresh_canvas_not_fitted(app: &mut Signex) {
-    let path = app.document_state.active_path.clone();
+    let path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let stored = app
         .interaction_state
         .active_canvas()

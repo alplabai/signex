@@ -52,7 +52,7 @@ impl Signex {
 }
 
 fn warm_net_index_for_cross_refs(app: &mut Signex) -> Task<Message> {
-    let active = app.document_state.active_path.clone();
+    let active = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let stamp = (app.net_nav_stamp(), active.clone());
     if app.document_view.net_nav.cross_ref_stamp.as_ref() == Some(&stamp) {
         return Task::none();

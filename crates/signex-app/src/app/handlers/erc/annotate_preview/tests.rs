@@ -406,23 +406,32 @@ fn lock_all_waits_for_a_pending_reload() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// The fingerprint of the preview the dialog would load now.
+fn fingerprint_in_view(app: &Signex) -> u64 {
+    super::fingerprint(
+        &app.document_state,
+        super::project_of_sheet_in_view(app),
+        app.sheet_in_view(),
+    )
+}
+
 #[test]
 fn the_fingerprint_follows_a_per_placement_designator() {
     let (mut app, dir) = fixture();
     let root = dir.join("a_root.snxsch");
     let mut doc = app.document_state.engines[&root].document().clone();
-    let before = super::fingerprint(&app.document_state);
+    let before = fingerprint_in_view(&app);
     let placement = signex_types::schematic::InstancePath::from_chain(vec![Uuid::from_u128(1)]);
     doc.symbols[0].set_instance_designator(&placement, "Q4".to_string());
     open_with(&mut app.document_state, &root, doc.clone());
-    let with_instance = super::fingerprint(&app.document_state);
+    let with_instance = fingerprint_in_view(&app);
     assert_ne!(before, with_instance, "a new instance entry reloads");
 
     doc.symbols[0].set_instance_designator(&placement, "Q5".to_string());
     open_with(&mut app.document_state, &root, doc);
     assert_ne!(
         with_instance,
-        super::fingerprint(&app.document_state),
+        fingerprint_in_view(&app),
         "a changed instance designator reloads, `reference` untouched"
     );
     std::fs::remove_dir_all(&dir).ok();
@@ -431,12 +440,12 @@ fn the_fingerprint_follows_a_per_placement_designator() {
 #[test]
 fn the_fingerprint_follows_the_declared_pages() {
     let (mut app, dir) = fixture();
-    let before = super::fingerprint(&app.document_state);
+    let before = fingerprint_in_view(&app);
     let project = &mut app.document_state.projects[0];
     let mut extra = project.data.sheets[0].clone();
     extra.filename = "added.snxsch".to_string();
     project.data.sheets.push(extra);
-    assert_ne!(before, super::fingerprint(&app.document_state));
+    assert_ne!(before, fingerprint_in_view(&app));
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -446,7 +455,7 @@ fn the_fingerprint_follows_the_declared_pages() {
 fn the_fingerprint_follows_the_sheets_revision() {
     let (mut app, dir) = fixture();
     let root = dir.join("a_root.snxsch");
-    let before = super::fingerprint(&app.document_state);
+    let before = fingerprint_in_view(&app);
     let engine = app.document_state.engines.get_mut(&root).expect("engine");
     let mut document = engine.document().clone();
     assert_ne!(
@@ -459,7 +468,7 @@ fn the_fingerprint_follows_the_sheets_revision() {
             document: Box::new(document),
         })
         .expect("replace");
-    assert_ne!(before, super::fingerprint(&app.document_state));
+    assert_ne!(before, fingerprint_in_view(&app));
     std::fs::remove_dir_all(&dir).ok();
 }
 

@@ -48,7 +48,7 @@ fn settle_rich_note_editor(app: &mut Signex) -> Result<(), Translatable> {
     let Some(editor) = app.ui_state.rich_notes.editor.as_ref() else {
         return Ok(());
     };
-    if editor.sheet != app.document_state.active_path {
+    if editor.sheet.as_deref() != app.sheet_in_view() {
         return Ok(());
     }
     if !editor.is_edited() {

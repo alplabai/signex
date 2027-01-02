@@ -7,6 +7,7 @@ use signex_engine::Command;
 use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_batch;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::replace_text::{Replacement, replace_at};
 
 impl Signex {
@@ -32,7 +33,7 @@ fn active_sheet_replace_commands<'a>(
     app: &Signex,
     matches: impl IntoIterator<Item = &'a crate::find_replace::FindMatch>,
 ) -> Vec<Command> {
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return Vec::new();
     };
     let find = &app.ui_state.find_replace;
@@ -40,7 +41,7 @@ fn active_sheet_replace_commands<'a>(
     let Ok(query) = find.find_query() else {
         return Vec::new();
     };
-    let active = app.document_state.active_path.as_deref();
+    let active = app.sheet_in_view();
     // Only this sheet's results: a list left over from another tab must not
     // be applied to the wrong document.
     let hits = matches

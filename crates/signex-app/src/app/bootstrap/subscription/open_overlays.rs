@@ -53,7 +53,7 @@ fn open_overlays_where(
         reuse_block_picker_open: app.ui_state.snippets.picker.is_some(),
         // Painted over its own sheet only (`rich_note_editor_overlay`).
         rich_note_editor_open: (app.ui_state.rich_notes.editor.as_ref())
-            .is_some_and(|editor| editor.sheet == app.document_state.active_path),
+            .is_some_and(|editor| editor.sheet.as_deref() == app.sheet_in_view()),
         kbd_shortcuts_open: app.ui_state.keyboard_shortcuts_open
             && !modal_detached(crate::app::state::ModalId::KeyboardShortcuts),
         about_open: app.ui_state.about_open && !modal_detached(crate::app::state::ModalId::About),

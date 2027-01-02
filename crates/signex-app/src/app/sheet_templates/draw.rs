@@ -30,7 +30,7 @@ impl Signex {
     /// kept. Runs in `update`, once the listing of the folders in view
     /// landed; a view never logs.
     pub(super) fn note_missing_sheet_template(&mut self) {
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(path) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return;
         };
         let Some(id) = (self.document_state.engines.get(&path))

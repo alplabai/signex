@@ -10,6 +10,7 @@ use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use super::zoom_pill::pill_origin;
 use super::*;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::canvas::zoom_pill::{PRESETS, pill_size};
 
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -105,7 +106,7 @@ impl Signex {
 }
 
 fn zoom_presets_shown(app: &Signex) -> bool {
-    app.interaction_state.zoom_presets_open && app.document_state.active_engine().is_some()
+    app.interaction_state.zoom_presets_open && engine_in_view(app).is_some()
 }
 
 fn zoom_presets_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {

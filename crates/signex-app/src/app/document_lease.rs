@@ -162,16 +162,6 @@ impl Signex {
             .find_map(|path| self.refuse_if_leased(path, kind))
     }
 
-    /// The gateway's ask: the sheet an edit acts on (an agent's target
-    /// during its edit list, else the active sheet).
-    pub(crate) fn refuse_edit_path_if_leased(&mut self) -> Option<String> {
-        if self.extensions.is_empty() {
-            return None;
-        }
-        let path = self.document_state.edit_path()?.to_path_buf();
-        self.refuse_if_leased(&path, EditKind::Edit)
-    }
-
     /// The ask of a grouped undo or redo (`undo`) of `group`: the active
     /// sheet and every member the group moves.
     pub(crate) fn refuse_if_group_leased(

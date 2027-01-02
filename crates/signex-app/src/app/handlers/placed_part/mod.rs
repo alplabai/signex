@@ -22,6 +22,7 @@ use signex_types::schematic::{SelectedKind, Symbol};
 
 use super::super::contracts::Message;
 use super::super::state::Signex;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::library::messages::{PlacedPartAction, PlacedPartMsg, PlacedPartTarget};
 use crate::library::state::ChangeStep;
 
@@ -72,8 +73,8 @@ impl Signex {
 }
 
 fn selected_placed_part(app: &Signex) -> Option<PlacedPart> {
-    let sheet = app.document_state.active_path.clone()?;
-    let engine = app.document_state.active_engine()?;
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
+    let engine = engine_in_view(app)?;
     let symbol = selected_placed_symbol(engine, app.interaction_state.active_canvas())?.clone();
     Some(PlacedPart {
         target: PlacedPartTarget {

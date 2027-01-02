@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 pub use view_model::{TodoGroup, TodoLink, TodoRow, TodoStatus, TodoView};
 
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::panels::PanelKind;
@@ -94,7 +95,7 @@ impl Signex {
     /// The project whose tasks the panel shows: the one owning the
     /// document in view, else the active project.
     pub(crate) fn todo_project(&self) -> Option<ProjectId> {
-        self.document_state.active_document_project().map(|p| p.id)
+        project_of_sheet_in_view(self).map(|p| p.id)
     }
 
     pub(crate) fn handle_todo_message(&mut self, msg: TodoMsg) -> Task<Message> {

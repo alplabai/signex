@@ -38,9 +38,19 @@ pub(super) fn run_edit(
     args: &CommandArgs,
     edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
 ) -> Ran {
+    run_edit_on_sheet(app, args, |app, _| edit(app))
+}
+
+/// [`run_edit`], for an edit that needs its sheet: `edit` is told which one
+/// and never works it out again.
+pub(super) fn run_edit_on_sheet(
+    app: &mut Signex,
+    args: &CommandArgs,
+    edit: impl FnOnce(&mut Signex, &Path) -> Result<CommandOutcome, String>,
+) -> Ran {
     run_on_document(app, args, |app| {
-        let ran = run_on_target(app, RunShown::COMMAND, |app| {
-            edit(app).map(|kept| Planned {
+        let ran = run_on_target_sheet(app, RunShown::COMMAND, |app, sheet| {
+            edit(app, sheet).map(|kept| Planned {
                 commands: Vec::new(),
                 kept,
                 step: None,
@@ -158,9 +168,12 @@ pub(crate) fn run_click<T>(
     shown: RunShown,
     planned: Planned<T>,
 ) -> Result<Landed<T>, String> {
-    let barred = app
-        .refuse_if_channel_view()
-        .or_else(|| app.refuse_edit_path_if_leased());
+    // Both ask about the one sheet; with none open, the run below refuses.
+    let sheet = app.document_state.edit_path().map(Path::to_path_buf);
+    let barred = sheet.and_then(|sheet| {
+        app.refuse_if_channel_view_at(&sheet)
+            .or_else(|| app.refuse_if_leased(&sheet, EditKind::Edit))
+    });
     match barred {
         Some(reason) => Err(reason),
         None => run_on_target(app, shown, |_| Ok(planned)),
@@ -173,11 +186,11 @@ pub(super) fn run_placement<T>(
     app: &mut Signex,
     shown: RunShown,
     nothing: &str,
-    plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
+    plan: impl FnOnce(&mut Signex, &Path) -> Result<Planned<T>, String>,
 ) -> Result<T, String> {
     let mut asked = false;
-    let ran = run_on_target(app, shown, |app| {
-        let planned = plan(app)?;
+    let ran = run_on_target_sheet(app, shown, |app, sheet| {
+        let planned = plan(app, sheet)?;
         asked = !planned.commands.is_empty();
         Ok(planned)
     });
@@ -186,6 +199,20 @@ pub(super) fn run_placement<T>(
         Err(reason) if !asked => Err(reason),
         Ok(_) | Err(_) => Err(nothing.to_string()),
     }
+}
+
+/// [`run_on_target`], for a plan that needs its sheet: `plan` is told which
+/// one it is and does not ask again.
+pub(super) fn run_on_target_sheet<T>(
+    app: &mut Signex,
+    shown: RunShown,
+    plan: impl FnOnce(&mut Signex, &Path) -> Result<Planned<T>, String>,
+) -> Result<Landed<T>, String> {
+    let sheet = app.document_state.edit_path().map(Path::to_path_buf);
+    run_on_target(app, shown, |app| {
+        let sheet = sheet.ok_or("no schematic is open")?;
+        plan(app, &sheet)
+    })
 }
 
 /// Ask `plan` what to do on the edit target, if the core admits an edit there
@@ -232,7 +259,7 @@ pub(crate) fn run_on_target<T>(
     );
     // A channel tab of a repeated sheet is a compiled view (#1279).
     if !commands.is_empty()
-        && let Some(reason) = app.refuse_if_channel_view()
+        && let Some(reason) = app.refuse_if_channel_view_at(&path)
     {
         return Err(reason);
     }

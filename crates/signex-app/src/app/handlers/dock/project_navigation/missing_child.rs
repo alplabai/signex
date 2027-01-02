@@ -6,6 +6,7 @@
 //! file, so the usual open path would only report a read error.
 
 use super::*;
+use crate::app::sheet_in_view::engine_in_view;
 
 /// The sheet symbol behind a missing nested row.
 pub(super) struct MissingChildSheet {
@@ -161,7 +162,7 @@ fn resume_create_sheet(app: &mut Signex, opened: &std::path::Path, settled: bool
 }
 
 fn symbol_placing(app: &Signex, child: &std::path::Path) -> Option<uuid::Uuid> {
-    let engine = app.document_state.active_engine()?;
+    let engine = engine_in_view(app)?;
     let parent = app.active_tab_path()?;
     let dir = parent.parent()?;
     let wanted = crate::app::project_sheets::lexically_normalize(child);

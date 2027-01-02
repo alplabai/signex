@@ -19,6 +19,7 @@ use super::{SP, TS};
 use crate::app::handlers::erc::{
     AnnotateListView, AnnotatePreviewEntry, change_count, changing_sheets, is_changing, listed_rows,
 };
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::styles::{DialogIcon, PillTone};
 
 /// Column widths: the mock's 56 / 110 / 130 / 130 px at the 12 px body.
@@ -101,10 +102,7 @@ fn annotate_change_list_column(app: &Signex) -> Element<'_, Message> {
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let faint = crate::styles::tokens::resolve(tokens).ink4;
-    let standard = app
-        .document_state
-        .active_document_project()
-        .and_then(|p| p.data.designator_standard());
+    let standard = project_of_sheet_in_view(app).and_then(|p| p.data.designator_standard());
     column![
         app.annotate_banner(),
         app.annotate_list_header(standard.is_some()),

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use super::footprint_ctx::build_footprint_editor_panel_ctx;
 use super::symbol_ctx::build_symbol_editor_panel_ctx;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::library::row_summaries::{FootprintOutcome, RowSummaryRequest, SymbolOutcome};
 
 /// `(lib_symbol_names, placed_symbols)` as held by the panel context.
@@ -281,7 +282,7 @@ impl Signex {
         // previous ones while the active engine is unchanged (#1383).
         // Keyed on the render cache the lists are built from, not the engine:
         // the cache can lag an engine edit. Revision 0 means "unknown".
-        let symbol_lists_key = self.document_state.active_engine().and_then(|engine| {
+        let symbol_lists_key = engine_in_view(self).and_then(|engine| {
             let cache = self
                 .interaction_state
                 .active_canvas()
@@ -394,18 +395,14 @@ impl Signex {
             .map(|snapshot| snapshot.variables.clone())
             .unwrap_or_default();
         let project_parameters = self
-            .document_state
-            .active_path
-            .as_deref()
+            .sheet_in_view()
             .and_then(|path| self.document_state.document_project(path))
             .map(|project| project.data.parameters.clone())
             .unwrap_or_default();
         // The read-only Parameters rows, resolved by the special strings the
         // canvas and the PDF use.
         let builtin_parameters: Vec<(crate::panels::BuiltinParameter, String)> = self
-            .document_state
-            .active_path
-            .as_deref()
+            .sheet_in_view()
             .and_then(|path| self.special_strings_for_path(path))
             .map(|special| {
                 crate::panels::BuiltinParameter::ALL
@@ -426,7 +423,7 @@ impl Signex {
             .numeric_draft
             .clone()
             .filter(|draft| draft.is_live(self.numeric_field_state(draft.key)));
-        let title_block_sheet = self.document_state.active_path.clone();
+        let title_block_sheet = self.sheet_in_view().map(std::path::Path::to_path_buf);
         let collapsed_sections = self.document_view.panel_ctx.collapsed_sections.clone();
         let part_panel = self.document_view.panel_ctx.part_panel.clone();
         let pre_placement = self.document_view.panel_ctx.pre_placement.clone();

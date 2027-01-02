@@ -99,7 +99,7 @@ fn schematic_filter_facts(
         return None;
     }
     let snapshot = app.active_render_snapshot()?;
-    let path = app.document_state.active_path.clone()?;
+    let path = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
     let revision = app
         .document_state
         .engines

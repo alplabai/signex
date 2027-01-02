@@ -14,6 +14,7 @@ use super::Signex;
 use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::core::event::ChangeCause;
 use crate::app::projector::log_notice;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::pin_junctions::repaired_notice;
 use crate::diagnostics::MessageLink;
 use crate::panels::messages_row::PIN_JUNCTIONS_TARGET;
@@ -82,7 +83,7 @@ impl Signex {
     /// the count added.
     pub(crate) fn repair_pin_junctions_on_target(&mut self) -> Result<usize, String> {
         let landed = run_on_target(self, RunShown::COMMAND, |app| {
-            let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
+            let engine = engine_in_view(app).ok_or("no schematic is open")?;
             let mut ids = crate::app::engine_ids::app_ids();
             let commands = signex_engine::pin_junction_repairs(engine.document(), &mut ids);
             Ok(Planned {

@@ -299,7 +299,7 @@ fn apply_selection_request(
                 let hit = hit.filter(|h| passes_filter(h, snapshot, filters));
                 let at = signex_types::schematic::Point::new(world_x, world_y);
                 let clicked_pin = hit.and_then(|h| {
-                    let sheet = app.document_state.active_path.as_deref()?;
+                    let sheet = app.sheet_in_view()?;
                     app.pin_under(sheet, &h, at)
                         .map(|pin| crate::app::state::ClickedPin {
                             sheet: sheet.to_path_buf(),

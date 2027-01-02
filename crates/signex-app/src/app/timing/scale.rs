@@ -28,10 +28,10 @@ fn timing_scale_dropped(app: &mut Signex, id: Uuid, scale_percent: u16) {
 }
 
 fn set_timing_scale(app: &mut Signex, id: Uuid, scale_percent: u16) -> Result<(), String> {
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?;
+    // The sheet of the window whose grip was dropped.
+    let sheet = app.sheet_in_view().ok_or("no schematic is open")?;
+    let sheet = sheet.to_path_buf();
+    let engine = (app.document_state.engines.get(&sheet)).ok_or("no schematic is open")?;
     let diagram = timing_diagram_in(engine.document(), id)
         .ok_or_else(|| format!("no timing diagram {id} on this sheet"))?;
     let scale = scale_percent.clamp(TIMING_SCALE_MIN_PERCENT, TIMING_SCALE_MAX_PERCENT);
@@ -43,5 +43,5 @@ fn set_timing_scale(app: &mut Signex, id: Uuid, scale_percent: u16) -> Result<()
         scale_percent: Some(scale),
         ..TimingEdit::default()
     };
-    app.edit_timing_diagram(id, &edit)
+    app.edit_timing_diagram(&sheet, id, &edit)
 }

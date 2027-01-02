@@ -93,9 +93,31 @@ pub(super) fn record(entry: &DiagnosticEntry) {
     .ignore("the thread is exiting: no capture is open");
 }
 
+/// Run `log`, whose lines are the person's: they reach Messages and no
+/// capture open on this thread.
+pub(super) fn outside(log: impl FnOnce()) {
+    let open = OPEN.take();
+    log();
+    OPEN.set(open);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A line for the person logged during a request is in Messages, not in
+    /// the request's lines; the request goes on collecting after it.
+    #[test]
+    fn a_line_for_the_person_reaches_messages_and_no_capture() {
+        let _ = crate::diagnostics::init_logging();
+        let capture = Capture::begin();
+        crate::diagnostics::log_worded_warning_for_person("capture-2326 for the person");
+        crate::diagnostics::log_warning("capture-2326 this request");
+
+        assert_eq!(said(&capture.finish()), ["capture-2326 this request"]);
+        let shown = crate::diagnostics::logged_count("capture-2326 for the person");
+        assert_eq!(shown, 1);
+    }
 
     fn said(lines: &[DiagnosticEntry]) -> Vec<&str> {
         lines.iter().map(|line| line.message.as_str()).collect()

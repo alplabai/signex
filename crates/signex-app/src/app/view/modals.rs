@@ -7,6 +7,7 @@ use super::*;
 use crate::app::handlers::editing_commands::move_selection_dialog::{
     MOVE_DX_INPUT_ID, PREVIEW_EM, grid_steps, offset_mm, stored_dy,
 };
+use crate::app::sheet_in_view::engine_in_view;
 use crate::styles::{DialogButtonKind, dialog_body, dialog_button, dialog_footer};
 use iced::{Point, Rectangle, Size};
 use signex_i18n::{Arg, UserText, ids, t};
@@ -131,9 +132,7 @@ fn move_selection_preview(app: &Signex, dx_mm: f64, dy_mm: f64) -> Element<'_, M
     let i18n = &app.ui_state.i18n;
     let fmt = LengthFormat::new(i18n, app.ui_state.unit);
     let grid_mm = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
-    let art = app
-        .document_state
-        .active_engine()
+    let art = engine_in_view(app)
         .map(|engine| {
             selection_art(
                 engine.document(),

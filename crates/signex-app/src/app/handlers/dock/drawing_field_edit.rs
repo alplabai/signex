@@ -11,6 +11,7 @@ use super::row_edit::refuse_early;
 use crate::app::agent::outside_request_events;
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::projector::RefreshScope;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::{LiveDrawingEdit, WindowKind};
 use crate::panels::{DrawingFieldId, PanelKind};
 use signex_types::schematic::SelectedKind;
@@ -129,7 +130,7 @@ fn type_drawing_field(app: &mut Signex, field: DrawingFieldId, text: &str) {
         && field.reads(text)
     {
         // A typed Y is read from the sheet's page origin (#2034).
-        let value = match app.document_state.active_engine() {
+        let value = match engine_in_view(app) {
             Some(engine) if field.is_page_y() => engine.document().page_y(typed),
             _ => typed,
         };
@@ -160,12 +161,12 @@ fn preview_drawing_field(app: &mut Signex, field: DrawingFieldId, value: f64) {
     let Some(target) = target else {
         return;
     };
-    if app.refuse_if_channel_view().is_some() {
-        return;
-    }
     let Some(path) = app.document_state.edit_path().map(|p| p.to_path_buf()) else {
         return;
     };
+    if app.refuse_if_channel_view_at(&path).is_some() {
+        return;
+    }
     if refuse_early(app).is_some() {
         return;
     }
@@ -214,7 +215,7 @@ fn project_drawing_preview(
     patch: signex_engine::DocumentPatch,
 ) {
     let cause = ChangeCause::Edit;
-    let scope = if app.document_state.active_path.as_ref() == Some(&path) {
+    let scope = if app.sheet_in_view() == Some(path.as_path()) {
         RefreshScope::ActiveCanvas {
             clear_overlay: true,
             update_selection_info: true,

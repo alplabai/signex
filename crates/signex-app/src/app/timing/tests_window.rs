@@ -12,7 +12,9 @@ use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use super::TimingPanelMsg;
-use super::tests_draft::{STORED, TYPED, diagram_id, send, sheet_with_diagram, stored_on};
+use super::tests_draft::{
+    STORED, TYPED, diagram_id, diagram_on, send, sheet_with_diagram, stored_on,
+};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{Message, Signex, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
@@ -135,4 +137,21 @@ fn a_refused_window_draft_stays_in_the_window() {
     let main = &app.document_view.panel_ctx.annotation.timing;
     let in_main = !main.owed.is_empty() || main.source.is_some();
     assert!(!in_main, "not in main's");
+}
+
+/// Two sheets hold a diagram with the same id: the scale grip in an undocked
+/// window scales the window's, not the main window's.
+#[test]
+fn the_scale_grip_in_an_undocked_window_scales_its_own_sheet() {
+    let (dir, mut app, a, window) = typed_in_undocked_window();
+    let main = dir.path().join("copy.snxsch");
+    add_sheet_with(&mut app, &main, sheet_with_diagram());
+
+    drop(app.run_in_window(window, false, |app| {
+        app.timing_scale_dropped(diagram_id(), 150);
+        Task::none()
+    }));
+
+    assert_eq!(diagram_on(&app, &a).scale_percent, 150);
+    assert_eq!(diagram_on(&app, &main).scale_percent, 100);
 }

@@ -27,7 +27,7 @@ impl Signex {
     /// The part or net of the flag drawn at the world point `(x, y)` of
     /// the sheet in view, and the flag's kind.
     fn notebook_flag_at(&self, x: f64, y: f64) -> Option<(BadgeTarget, AnnotationKind)> {
-        let path = self.document_state.active_path.as_deref()?;
+        let path = self.sheet_in_view()?;
         let marks = self.notebook_badge_view(Some(path)).badges?;
         let snapshot = self.active_render_snapshot()?;
         let canvas = self.interaction_state.active_canvas();
@@ -90,7 +90,7 @@ impl Signex {
             );
             crate::diagnostics::log_info(line.into_string());
         }
-        let sheet = self.document_state.active_path.clone();
+        let sheet = self.sheet_in_view().map(std::path::Path::to_path_buf);
         self.open_notebook_from_badge(
             project,
             target.name().to_string(),

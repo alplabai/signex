@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::schematic::Point;
 
-use super::placement_operands::run_edit;
+use super::placement_operands::run_edit_on_sheet;
 use super::queries::text_operand;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -24,12 +24,18 @@ use super::Ran;
 /// [net_pattern=..] [net_start=n] [document=..]`: the in-app copy placed at
 /// once as one undo step. Answers with what landed.
 pub(super) fn smart_paste(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.smart_paste_from_operands(args))
+    run_edit_on_sheet(app, args, |app, target| {
+        app.smart_paste_from_operands(target, args)
+    })
 }
 
 impl Signex {
-    fn smart_paste_from_operands(&mut self, args: &CommandArgs) -> Result<CommandOutcome, String> {
-        smart_paste_from_operands(self, args)
+    fn smart_paste_from_operands(
+        &mut self,
+        target: &std::path::Path,
+        args: &CommandArgs,
+    ) -> Result<CommandOutcome, String> {
+        smart_paste_from_operands(self, target, args)
     }
 
     /// The project of `target` as a paste reads it: the prefetched read, or
@@ -43,29 +49,25 @@ impl Signex {
 
 fn smart_paste_from_operands(
     app: &mut Signex,
+    target: &std::path::Path,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
-    let target = app
-        .document_state
-        .edit_path()
-        .ok_or("no schematic is open")?
-        .to_path_buf();
     let Some(copied) = app.interaction_state.clipboard.as_ref() else {
         return Ok(CommandOutcome::Disabled {
             reason: Translatable::new(ids::SMART_PASTE_NOTHING_COPIED),
         });
     };
     let step = app.smart_paste_step_mm(copied.payload.fragment());
-    let mut state = SmartPasteState::new(target.clone(), step);
+    let mut state = SmartPasteState::new(target.to_path_buf(), step);
     choose(&mut state, args)?;
     state.input().map_err(problem_text)?;
     let at = anchor(args)?;
-    let seed = app.paste_seed_of(&target)?;
+    let seed = app.paste_seed_of(target)?;
     let placed = match app.smart_paste_at_once(&mut state, &seed, at) {
         Ok(placed) => placed,
         Err(reason) => return Ok(CommandOutcome::Disabled { reason }),
     };
-    Ok(CommandOutcome::Answered(answer(&target, &placed)))
+    Ok(CommandOutcome::Answered(answer(target, &placed)))
 }
 
 fn paste_seed_of(app: &Signex, target: &std::path::Path) -> Result<PasteSeed, String> {

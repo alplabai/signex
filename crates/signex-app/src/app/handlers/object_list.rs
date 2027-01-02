@@ -273,7 +273,7 @@ fn handle_object_list_message(app: &mut Signex, msg: ObjectListMsg) -> Task<Mess
 
 fn go_to_object(app: &mut Signex, target: &ObjectRef, zoom: bool) -> Task<Message> {
     let held = app.resolve_held_spelling(target.sheet.clone());
-    if app.document_state.active_path.as_deref() == Some(held.as_path()) {
+    if app.sheet_in_view() == Some(held.as_path()) {
         if zoom {
             return app.handle_focus_at(target.at.x, target.at.y, Some(target.item));
         }
@@ -338,9 +338,8 @@ fn list_canvas(app: &Signex, slot: ListSlot) -> Option<&CanvasSlot> {
 fn list_sheet(app: &Signex, slot: ListSlot) -> Option<PathBuf> {
     match slot {
         ListSlot::Main => app
-            .document_state
-            .active_path
-            .clone()
+            .sheet_in_view()
+            .map(std::path::Path::to_path_buf)
             .filter(|_| app.has_active_schematic() && !app.has_active_pcb()),
         ListSlot::Window(window) => match app.ui_state.windows.get(&window) {
             Some(WindowKind::UndockedTab { path, .. })

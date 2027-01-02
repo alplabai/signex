@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use signex_engine::Command;
 use signex_types::schematic::ChildSheet;
 
-use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target, text};
+use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target_sheet, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::canvas::{reference_from, resolve_new_sheet_path};
@@ -27,7 +27,9 @@ use super::Ran;
 /// `place_sheet_symbol start=x,y end=x,y name=.. file=.. [allow_merge=..]
 /// [document=..]`.
 pub(super) fn place_sheet_symbol(app: &mut Signex, args: &CommandArgs) -> Ran {
-    place_and_answer(app, args, |app| planned_sheet_symbol(app, args))
+    place_and_answer(app, args, |app, sheet| {
+        planned_sheet_symbol(app, sheet, args)
+    })
 }
 
 /// Place what `plan` makes, one undo step of the core's (#2704), and answer
@@ -35,11 +37,11 @@ pub(super) fn place_sheet_symbol(app: &mut Signex, args: &CommandArgs) -> Ran {
 fn place_and_answer(
     app: &mut Signex,
     args: &CommandArgs,
-    plan: impl FnOnce(&Signex) -> Result<(Command, Value), String>,
+    plan: impl FnOnce(&Signex, &Path) -> Result<(Command, Value), String>,
 ) -> Ran {
     run_on_document(app, args, |app| {
-        let landed = run_on_target(app, RunShown::COMMAND_OVERLAY_KEPT, |app| {
-            let (command, kept) = plan(app)?;
+        let landed = run_on_target_sheet(app, RunShown::COMMAND_OVERLAY_KEPT, |app, sheet| {
+            let (command, kept) = plan(app, sheet)?;
             Ok(Planned {
                 commands: vec![command],
                 kept,
@@ -213,11 +215,15 @@ fn new_sheet_symbol(
     })
 }
 
-/// The new sheet symbol's command, checked, and what the command answers.
-fn planned_sheet_symbol(app: &Signex, args: &CommandArgs) -> Result<(Command, Value), String> {
+/// The new sheet symbol's command on `sheet`, checked, and what the command
+/// answers.
+fn planned_sheet_symbol(
+    app: &Signex,
+    sheet: &Path,
+    args: &CommandArgs,
+) -> Result<(Command, Value), String> {
     let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
     let docs = &app.document_state;
-    let sheet = docs.edit_path().ok_or("no schematic is open")?;
     let child_sheet = app.new_sheet_symbol(sheet, args, allow_merge)?;
     let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
     let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());

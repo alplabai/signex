@@ -58,8 +58,8 @@ fn timing_lane_msg(app: &mut Signex, msg: TimingLaneMsg) {
     }
 }
 
-/// Make `change` to lane `lane` of the diagram `id` on the sheet the edit
-/// acts on. One that changes nothing asks and says nothing.
+/// Make `change` to lane `lane` of the diagram `id` on the sheet in view,
+/// whose lane list is open. One that changes nothing asks and says nothing.
 fn change_lane(
     app: &mut Signex,
     id: Uuid,
@@ -67,7 +67,7 @@ fn change_lane(
     change: LaneChange<'_>,
 ) -> Result<(), String> {
     let state = &app.document_state;
-    let sheet = state.edit_path().ok_or("no schematic is open")?;
+    let sheet = app.sheet_in_view().ok_or("no schematic is open")?;
     let commands = (state.plan_lane_binding(sheet, id, lane, change)?).commands;
     if commands.is_empty() {
         return Ok(());

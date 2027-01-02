@@ -75,7 +75,7 @@ fn focus_find_result(app: &mut Signex, index: usize) -> Task<Message> {
     }
     if let Some(sheet) = found.sheet.clone() {
         let held = app.resolve_held_spelling(sheet.clone());
-        if app.document_state.active_path.as_deref() != Some(held.as_path()) {
+        if app.sheet_in_view() != Some(held.as_path()) {
             let placement = found.hit.placement.clone().or_else(|| {
                 let hierarchy = app.document_view.panel_ctx.navigator.hierarchy.as_ref()?;
                 crate::app::state::default_placement(hierarchy.placements_of(&held))

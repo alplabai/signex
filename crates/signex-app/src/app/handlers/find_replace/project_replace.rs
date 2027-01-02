@@ -26,6 +26,7 @@ use super::super::super::*;
 use super::project_scan::{designator_scope_of, shown_path};
 use crate::app::project_sheets;
 use crate::app::sheet_hierarchy::build_sheet_hierarchy;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::commands::replace_text::{
     HitKey, Replacement, SheetReplace, replace_found_again,
 };
@@ -316,10 +317,7 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
         return;
     }
     let group = app.mint_undo_group();
-    let project_dir = app
-        .document_state
-        .active_document_project()
-        .map(|p| p.dir().to_path_buf());
+    let project_dir = project_of_sheet_in_view(app).map(|p| p.dir().to_path_buf());
     let mut run = SheetGroupRun::new(group, REPLACE_RULES);
     let (mut replaced, mut left_alone) = (0usize, 0usize);
 

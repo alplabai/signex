@@ -1,6 +1,7 @@
 //! The load-time Messages note for per-placement designators (#829).
 
 use crate::app::Signex;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 /// How many designators the note names before it elides the rest.
 const NAMED_LIMIT: usize = 6;
@@ -101,7 +102,7 @@ fn begin_instance_note(app: &mut Signex) -> iced::Task<crate::app::Message> {
 fn take_instance_note_scope(app: &mut Signex) -> Option<NoteScope> {
     let root_path = crate::app::project_sheets::resolve_netlist_root(&app.document_state)?;
     let (guard_key, pages, base_dir, fold) = {
-        let project = app.document_state.active_document_project();
+        let project = project_of_sheet_in_view(app);
         (
             project.map_or_else(|| root_path.clone(), |p| p.path.clone()),
             project

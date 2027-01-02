@@ -291,16 +291,15 @@ impl Signex {
         {
             self.ui_state.command_palette.index_snapshots_taken += 1;
         }
-        let ds = &self.document_state;
+        let project = super::sheet_in_view::project_of_sheet_in_view(self);
         Some(IndexInputs {
-            open: project_sheets::open_sheets_snapshot(ds),
-            pages: project_sheets::declared_pages(ds),
+            open: project_sheets::open_sheets_snapshot(&self.document_state),
+            pages: project_sheets::project_pages(project),
             root,
-            project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
-            fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+            project_dir: project.map(|p| p.dir().to_path_buf()),
+            fold: crate::app::state::project_case::fold_of(project),
             stamp,
-            naming: ds
-                .active_document_project()
+            naming: project
                 .map(|p| p.data.schematic_design.channel_naming.clone())
                 .unwrap_or_default(),
         })

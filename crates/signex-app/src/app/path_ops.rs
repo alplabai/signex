@@ -301,14 +301,11 @@ impl crate::app::Signex {
         for path in sheets {
             self.refuse_while_path_op(path, outcome)?;
         }
-        for path in crate::app::project_sheets::declared_pages(&self.document_state) {
+        let project = crate::app::sheet_in_view::project_of_sheet_in_view(self);
+        for path in crate::app::project_sheets::project_pages(project) {
             self.refuse_while_path_op(&path, outcome)?;
         }
-        let Some(dir) = self
-            .document_state
-            .active_document_project()
-            .map(|p| p.dir())
-        else {
+        let Some(dir) = project.map(|p| p.dir()) else {
             return Ok(());
         };
         match self.document_state.pending_path_ops.blocking_start(dir) {

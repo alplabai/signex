@@ -1,6 +1,7 @@
 //! Open or focus a project's Rules tab. One tab per project; its path is
 //! the `.snxprj` the rules are stored in, so Save writes them.
 
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::{Signex, TabInfo, TabKind};
 
@@ -26,7 +27,7 @@ fn rules_project_for(app: &Signex, project: Option<ProjectId>) -> Option<Project
                 .get(docs.active_tab)
                 .and_then(|tab| tab.project_id)
         })
-        .or_else(|| docs.active_document_project().map(|p| p.id))
+        .or_else(|| project_of_sheet_in_view(app).map(|p| p.id))
 }
 
 fn open_rules_tab(app: &mut Signex, id: ProjectId) {

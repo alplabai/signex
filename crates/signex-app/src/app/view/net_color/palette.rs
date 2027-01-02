@@ -15,6 +15,7 @@ use super::{SWATCH, swatch, swatch_button};
 use crate::app::handlers::editing_commands::net_color_palette::{
     CHOOSER_COLORS, PALETTE_WIDTH, PaletteRow, palette_window_height,
 };
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::{NetColorToast, NetColorsCleared};
 use crate::app::toast::{ToastAction, ToastCard, ToastTone};
 use crate::app::{Message, NetColorMsg, Signex};
@@ -140,10 +141,8 @@ fn view_net_color_palette_body(app: &Signex) -> Element<'_, Message> {
             .boxed()
     };
 
-    let has_colours = app
-        .document_state
-        .active_engine()
-        .is_some_and(|engine| !engine.document().net_colors.is_empty());
+    let has_colours =
+        engine_in_view(app).is_some_and(|engine| !engine.document().net_colors.is_empty());
     let footer = dialog_footer_split(
         vec![dialog_button(
             t!(i18n, ids::DIALOG_NET_COLOR_CLEAR_ALL),

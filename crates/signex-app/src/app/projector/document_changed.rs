@@ -66,7 +66,7 @@ impl Signex {
             self.refresh_erc_after_edit();
         }
         if update_selection_info {
-            self.update_selection_info();
+            self.refill_selection_after_edit();
         }
     }
 
@@ -95,6 +95,10 @@ impl Signex {
             self.prune_selected_wires();
             if !patch.is_display_only() {
                 self.refresh_erc_after_edit();
+            }
+            // After the person's own edit the caller or the next pick does it.
+            if patch != DocumentPatch::NONE && self.agent.origin.is_agent() {
+                self.refill_selection_after_edit();
             }
         }
     }

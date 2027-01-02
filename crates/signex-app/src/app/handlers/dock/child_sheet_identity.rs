@@ -8,6 +8,7 @@
 
 use crate::app::command::RunShown;
 use crate::app::project_sheets::ownership_reference;
+use crate::app::sheet_in_view::opened_sheet_in_view;
 use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::state::{ErrorNotice, untranslated};
 use signex_i18n::{Translatable, ids};
@@ -42,15 +43,18 @@ impl Signex {
         browse_child_sheet_file(self, id)
     }
 
-    /// The browsed file becomes the File reference of sheet `id`, relative to
-    /// the active sheet's folder, committed as if typed and Entered: the same
-    /// checks refuse a file outside the folder or used by another symbol.
+    /// The browsed file becomes the File reference of the sheet symbol `id`
+    /// on the opened sheet `opened`, relative to that sheet's folder, as if
+    /// typed and Entered: the same checks refuse a file outside the folder or
+    /// used by another symbol. That sheet is edited whichever one is in view
+    /// now; closed or reloaded, nothing changes and Messages says so.
     pub(super) fn child_sheet_file_browsed(
         &mut self,
+        opened: Option<u64>,
         id: uuid::Uuid,
         picked: Option<&std::path::Path>,
     ) {
-        child_sheet_file_browsed(self, id, picked)
+        child_sheet_file_browsed(self, opened, id, picked)
     }
 
     fn apply_child_sheet_edit(
@@ -123,6 +127,18 @@ fn commit_child_sheet_file(app: &mut Signex, id: uuid::Uuid) {
     else {
         return;
     };
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
+    repoint_child_sheet(app, sheet, id, filename);
+}
+
+/// Make `filename` the File reference of the sheet symbol `id` on `sheet`,
+/// the one edits go to, or raise the notice why not.
+fn repoint_child_sheet(
+    app: &mut Signex,
+    sheet: Option<std::path::PathBuf>,
+    id: uuid::Uuid,
+    filename: String,
+) {
     let trimmed = filename.trim();
     if let Err(why) = refuse_other_kinds_name(std::path::Path::new(trimmed)) {
         app.refuse_child_sheet_edit(untranslated(why));
@@ -137,7 +153,6 @@ fn commit_child_sheet_file(app: &mut Signex, id: uuid::Uuid) {
         );
         return;
     }
-    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
     // Browse… or typed, a symbol may not hold the sheet it sits on
     // (#2640): `file_used_by_another_open_sheet` skips that sheet.
     if (sheet.as_deref()).is_some_and(|sheet| resolves_to_sheet(sheet, trimmed)) {
@@ -160,6 +175,7 @@ fn browse_child_sheet_file(app: &mut Signex, id: uuid::Uuid) -> iced::Task<Messa
     let dir =
         (app.sheet_in_view()).and_then(|path| path.parent().map(std::path::Path::to_path_buf));
     let window = app.interaction_state.acting_window;
+    let sheet = opened_sheet_in_view(app);
     let picker = app.ui_state.io.picker.clone();
     let i18n = app.ui_state.i18n.clone();
     iced::Task::perform(
@@ -175,7 +191,11 @@ fn browse_child_sheet_file(app: &mut Signex, id: uuid::Uuid) -> iced::Task<Messa
         },
         move |picked| {
             let browsed = crate::dock::DockMessage::Panel(crate::panels::PanelMsg::SelectionForm(
-                crate::panels::SelectionFormMsg::SheetFileBrowsed(id, picked),
+                crate::panels::SelectionFormMsg::SheetFileBrowsed {
+                    sheet,
+                    symbol: id,
+                    picked,
+                },
             ));
             Message::Dock(match window {
                 Some(window) => crate::dock::DockMessage::ScopedToWindow(window, Box::new(browsed)),
@@ -185,22 +205,39 @@ fn browse_child_sheet_file(app: &mut Signex, id: uuid::Uuid) -> iced::Task<Messa
     )
 }
 
-fn child_sheet_file_browsed(app: &mut Signex, id: uuid::Uuid, picked: Option<&std::path::Path>) {
+fn child_sheet_file_browsed(
+    app: &mut Signex,
+    opened: Option<u64>,
+    id: uuid::Uuid,
+    picked: Option<&std::path::Path>,
+) {
     let Some(picked) = picked else {
         return;
     };
-    let reference = (app.sheet_in_view())
-        .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
-        .and_then(|dir| {
-            picked
-                .strip_prefix(dir)
-                .ok()
-                .map(std::path::Path::to_path_buf)
-        })
+    let engines = &app.document_state.engines;
+    let sheet = engines
+        .iter()
+        .find(|(_, engine)| Some(engine.instance_id()) == opened)
+        .map(|(path, _)| path.clone());
+    let Some(sheet) = sheet else {
+        crate::diagnostics::log_warning(
+            "Sheet file not changed: the sheet it was picked for was closed or reloaded meanwhile. Pick it again.",
+        );
+        return;
+    };
+    let reference = (sheet.parent())
+        .and_then(|dir| picked.strip_prefix(dir).ok())
         .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|| picked.to_string_lossy().into_owned());
-    app.type_child_sheet_file(id, &reference);
-    app.commit_child_sheet_file(id);
+    if app.sheet_in_view() == Some(sheet.as_path()) {
+        // The picked file replaces text still typed in the File box.
+        app.document_view.panel_ctx.child_sheet_file_buf = None;
+        repoint_child_sheet(app, Some(sheet), id, reference);
+    } else {
+        app.on_edit_target(&sheet, |app| {
+            repoint_child_sheet(app, Some(sheet.clone()), id, reference);
+        });
+    }
 }
 
 fn apply_child_sheet_edit(

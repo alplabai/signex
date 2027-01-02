@@ -121,7 +121,11 @@ fn every_properties_message_that_writes_the_shown_sheet_or_its_context_is_scoped
             PlacedPartAction::EditSymbol,
         )),
         P::SelectionForm(crate::panels::SelectionFormMsg::SheetFileBrowseClicked(id)),
-        P::SelectionForm(crate::panels::SelectionFormMsg::SheetFileBrowsed(id, None)),
+        P::SelectionForm(crate::panels::SelectionFormMsg::SheetFileBrowsed {
+            sheet: None,
+            symbol: id,
+            picked: None,
+        }),
         // #2638: Open Sheet / Create Sheet… read the window's selection, and
         // the selection form's own state is the window's.
         P::CommandButtonPressed("open_child_sheet"),

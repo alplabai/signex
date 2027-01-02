@@ -33,7 +33,7 @@ impl Signex {
         // (#3397).
         let hovered = |kind| is_net_kind(kind) || kind == SelectedKind::Directive;
         let target = hit.filter(|item| hovered(item.kind)).and_then(|item| {
-            let sheet = self.document_state.active_path.clone()?;
+            let sheet = self.sheet_in_view().map(std::path::Path::to_path_buf)?;
             Some((sheet, item, Point::new(world.0, world.1)))
         });
         let enabled = self.net_hover_allowed();

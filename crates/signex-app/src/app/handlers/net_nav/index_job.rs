@@ -232,7 +232,7 @@ fn ready_net_data(app: &Signex, project: ProjectId) -> Option<Arc<ProjectNetData
 }
 
 fn warm_net_index_for_pin_rows(app: &mut Signex) -> Task<Message> {
-    match app.document_state.active_path.clone() {
+    match app.sheet_in_view().map(std::path::Path::to_path_buf) {
         Some(active) => app.warm_net_index_of(&active),
         None => Task::none(),
     }
@@ -332,7 +332,7 @@ fn wait_for_net_index(
     let pending = Pending {
         project,
         action,
-        sheet: app.document_state.active_path.clone(),
+        sheet: app.sheet_in_view().map(std::path::Path::to_path_buf),
         selected: app.interaction_state.active_canvas().selected.clone(),
         cursor: app.cursor_world_now(),
     };
@@ -421,19 +421,14 @@ fn run_pending_for(app: &mut Signex, landed: ProjectId) -> Task<Message> {
         }
         return Task::none();
     }
-    let in_view = app
-        .document_state
-        .active_path
-        .as_deref()
-        .and_then(|p| app.project_of_sheet(p))
-        == Some(project);
+    let in_view = app.sheet_in_view().and_then(|p| app.project_of_sheet(p)) == Some(project);
     if !in_view {
         if user_command {
             crate::diagnostics::log_info(messages::command_dropped_left());
         }
         return Task::none();
     }
-    let same_context = sheet == app.document_state.active_path
+    let same_context = sheet.as_deref() == app.sheet_in_view()
         && selected == app.interaction_state.active_canvas().selected;
     if user_command && !same_context {
         crate::diagnostics::log_info(messages::command_dropped_moved());
@@ -533,12 +528,7 @@ fn net_nav_stamp(app: &Signex) -> u64 {
 }
 
 fn settle_net_index_blocking(app: &mut Signex) {
-    let Some(project) = app
-        .document_state
-        .active_path
-        .as_deref()
-        .and_then(|p| app.project_of_sheet(p))
-    else {
+    let Some(project) = app.sheet_in_view().and_then(|p| app.project_of_sheet(p)) else {
         return;
     };
     // The update that came before planned a task this test never ran:

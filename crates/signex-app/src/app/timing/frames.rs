@@ -77,7 +77,7 @@ fn sync_timing_frames(app: &mut Signex) {
             .document_state
             .refresh_timing_frames(&path, |d| cache.frame(d, text_mm).1);
         if let Some(stamp) = refreshed {
-            let shown = app.document_state.active_path.as_deref() == Some(path.as_path());
+            let shown = app.sheet_in_view() == Some(path.as_path());
             app.restamp_slots_from_engine(&path, shown, stamp);
             restamped = true;
         }

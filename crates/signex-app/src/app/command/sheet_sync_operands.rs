@@ -14,7 +14,7 @@ use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{RunShown, run_edit, text};
+use super::placement_operands::{RunShown, run_edit_on_sheet, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::project_sheets::resolve_child_reference_quiet;
@@ -27,13 +27,17 @@ use super::Ran;
 /// `create_sheet_symbol_from_sheet path=<.snxsch> [at=x,y] [allow_merge=..]
 /// [document=..]`.
 pub(super) fn create_sheet_symbol_from_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.symbol_from_sheet_from_operands(args))
+    run_edit_on_sheet(app, args, |app, sheet| {
+        app.symbol_from_sheet_from_operands(sheet, args)
+    })
 }
 
 /// `sync_sheet_entries symbol=<id or name> direction=to_symbol|to_sheet
 /// [document=..]`.
 pub(super) fn sync_sheet_entries(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.sync_sheet_entries_from_operands(args))
+    run_edit_on_sheet(app, args, |app, sheet| {
+        app.sync_sheet_entries_from_operands(sheet, args)
+    })
 }
 
 /// The sheet symbol Create Sheet Symbol From Sheet placed.
@@ -117,9 +121,10 @@ impl Signex {
     /// [`Self::place_symbol_from_sheet_file`], answered with the new symbol.
     fn symbol_from_sheet_from_operands(
         &mut self,
+        sheet: &Path,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        symbol_from_sheet_from_operands(self, args)
+        symbol_from_sheet_from_operands(self, sheet, args)
     }
 
     /// Create Sheet Symbol From Sheet on `sheet`, the edit target, for the GUI
@@ -145,9 +150,10 @@ impl Signex {
     /// worked out from the sheets as they are now, applied as one undo step.
     fn sync_sheet_entries_from_operands(
         &mut self,
+        sheet: &Path,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        sync_sheet_entries_from_operands(self, args)
+        sync_sheet_entries_from_operands(self, sheet, args)
     }
 
     /// Sheet to symbol: the reconcile with the preview's renames on `sheet`,
@@ -211,27 +217,21 @@ fn sheet_symbol_by_key<'app>(
         .ok_or_else(|| format!("no sheet symbol `{key}` on this sheet"))
 }
 
-/// The sheet the command acts on, read once; its steps are told.
-fn edited_sheet(app: &Signex) -> Result<PathBuf, String> {
-    let sheet = app.document_state.edit_path();
-    Ok(sheet.ok_or("no schematic is open")?.to_path_buf())
-}
-
 fn symbol_from_sheet_from_operands(
     app: &mut Signex,
+    sheet: &Path,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
     let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
     let file = sheet_file_operand(args)?;
-    let sheet = edited_sheet(app)?;
     let at = match args.operand("at") {
         Some(_) => {
             refuse_pin_ref(&args.operands.values, "at")?;
-            Some(app.grid_point(&sheet, args, "at")?)
+            Some(app.grid_point(sheet, args, "at")?)
         }
         None => None,
     };
-    let placed = app.place_symbol_from_sheet_file(&sheet, &file, at, allow_merge)?;
+    let placed = app.place_symbol_from_sheet_file(sheet, &file, at, allow_merge)?;
     Ok(CommandOutcome::Answered(placed.answer()))
 }
 
@@ -297,12 +297,12 @@ fn place_symbol_from_sheet_file(
 
 fn sync_sheet_entries_from_operands(
     app: &mut Signex,
+    sheet: &Path,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
     let direction = direction_operand(args)?;
-    let sheet = edited_sheet(app)?;
     let key = text(args, "symbol")?;
-    let symbol = app.sheet_symbol_by_key(&sheet, &key)?.clone();
+    let symbol = app.sheet_symbol_by_key(sheet, &key)?.clone();
     // Its child is a library sheet, which a sync never writes (#3511).
     if symbol.library_sheet.is_some() {
         return Err(format!(
@@ -334,10 +334,10 @@ fn sync_sheet_entries_from_operands(
     if !preview.is_empty() {
         match direction {
             SheetSyncDirection::SheetToSymbol => {
-                app.sync_entries_to_symbol(&sheet, &symbol, &child, &preview)?;
+                app.sync_entries_to_symbol(sheet, &symbol, &child, &preview)?;
             }
             SheetSyncDirection::SymbolToSheet => {
-                app.sync_ports_to_sheet(&sheet, &symbol, child_path, child, &preview)?;
+                app.sync_ports_to_sheet(sheet, &symbol, child_path, child, &preview)?;
             }
         }
     }

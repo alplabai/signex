@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::OLD;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::sheet_in_view::opened_sheet_in_view;
 use crate::app::state::document_kinds::{
     in_reverse_order, names_of_other_kinds, refuse_other_kinds_name,
 };
@@ -186,8 +187,12 @@ fn the_file_field_of_a_sheet_symbol_refuses_another_kinds_name() {
         said(app)
     });
     assert_refused(|app, dir, symbol, name| {
-        let picked = SelectionFormMsg::SheetFileBrowsed(symbol, Some(dir.join(name)));
-        panel(app, PanelMsg::SelectionForm(picked));
+        let browsed = SelectionFormMsg::SheetFileBrowsed {
+            sheet: opened_sheet_in_view(app),
+            symbol,
+            picked: Some(dir.join(name)),
+        };
+        panel(app, PanelMsg::SelectionForm(browsed));
         said(app)
     });
 }

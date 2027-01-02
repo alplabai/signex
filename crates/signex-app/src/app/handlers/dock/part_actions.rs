@@ -5,6 +5,7 @@
 use iced::Task;
 
 use super::super::super::*;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::library::{LibraryMessage, PlacedPartMsg};
 use crate::panels::net_inspector::NetInspectorTab;
 use crate::panels::{PanelKind, PartPanelEffect, PartPanelMsg};
@@ -199,7 +200,7 @@ fn sync_pin_focus_sections(app: &mut Signex, is_pin_focused: bool) {
 
 fn pin_focus_folds(app: &Signex, symbol: Option<uuid::Uuid>) -> bool {
     symbol.is_some_and(|id| {
-        let is_power = app.document_state.active_engine().is_some_and(|engine| {
+        let is_power = engine_in_view(app).is_some_and(|engine| {
             (engine.document().symbols.iter()).any(|s| s.uuid == id && s.is_power)
         });
         !is_power

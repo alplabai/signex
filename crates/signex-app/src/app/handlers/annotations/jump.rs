@@ -53,9 +53,8 @@ impl Signex {
         let i18n = Arc::clone(&self.ui_state.i18n);
         let ds = &self.document_state;
         let document_view = &self.document_view;
-        let active = ds
-            .active_path
-            .as_deref()
+        let active = self
+            .sheet_in_view()
             .and_then(|path| ds.document_project(path))
             .map(|p| p.id);
         let wanted = self.ui_state.annotations.target.as_ref().map(|t| t.0);

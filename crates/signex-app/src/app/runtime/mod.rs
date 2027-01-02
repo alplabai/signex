@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::sheet_in_view::engine_in_view;
 
 mod board_ctx;
 pub(in crate::app) mod board_not_fitted;
@@ -417,7 +418,7 @@ fn update_selection_info(app: &mut Signex) {
     // index landing) for as long as its part is the one selected part; any
     // other selection drops it.
     let keeps_focus = app.interaction_state.clicked_pin.as_ref().is_some_and(|c| {
-        let same_sheet = app.document_state.active_path.as_deref() == Some(c.sheet.as_path())
+        let same_sheet = app.sheet_in_view() == Some(c.sheet.as_path())
             && placements_agree(app.shown_placement(&c.sheet), &c.placement);
         same_sheet
             && crate::canvas::pin_focus::is_sole_selected_symbol(
@@ -440,7 +441,9 @@ fn update_selection_info(app: &mut Signex) {
         .follow_selection(&app.interaction_state.active_canvas().selected);
     app.sync_placed_panel();
     app.refresh_directive_panel();
-    app.refresh_port_net_params();
+    // The window's own sheet, also while a list edits another one.
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
+    app.refresh_port_net_params(sheet.as_deref());
     app.sync_sheet_symbol_repeat_view();
     app.document_view.panel_ctx.selection_form.kinds =
         crate::panels::SelectionKinds::of(&app.interaction_state.active_canvas().selected);
@@ -460,7 +463,7 @@ fn update_selection_info(app: &mut Signex) {
     app.document_view.panel_ctx.selected_device_sheet = None;
     app.document_view.panel_ctx.selected_wire_style = None;
     app.document_view.panel_ctx.multi_draft = None;
-    app.document_view.panel_ctx.multi_groups = match app.document_state.active_engine() {
+    app.document_view.panel_ctx.multi_groups = match engine_in_view(app) {
         Some(engine) if selected.len() > 1 => {
             signex_engine::selection_groups(engine.document(), selected)
         }
@@ -478,11 +481,9 @@ fn update_selection_info(app: &mut Signex) {
         return;
     }
 
-    // Borrow `engines` + `panel_ctx` as disjoint fields so the
-    // compiler can split the mutation below. Going through
-    // `active_engine()` would keep the whole `DocumentState`
-    // borrowed for the duration of the block.
-    let active_path = app.document_state.active_path.clone();
+    // Borrow `engines` and `panel_ctx` as disjoint fields for the writes
+    // below: `engine_in_view` would keep the whole app borrowed.
+    let active_path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     if let Some(path) = active_path
         && let Some(engine) = app.document_state.engines.get(&path)
         && let Some(details) = engine.describe_single_selection(selected)

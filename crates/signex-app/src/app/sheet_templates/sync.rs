@@ -20,7 +20,7 @@ impl Signex {
     /// active sheet (else the project in view), then each open library in
     /// open order.
     pub(crate) fn sheet_template_roots(&self) -> Vec<FrameRoot> {
-        let sheet = self.document_state.active_path.as_deref();
+        let sheet = self.sheet_in_view();
         let project = self
             .reuse_root(ReuseScope::Project, sheet)
             .ok()

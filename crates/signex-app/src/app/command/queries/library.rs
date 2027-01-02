@@ -6,6 +6,8 @@
 //! (`placed`) or a library symbol's id (`symbol`).
 //! Reads no file. Shape: `docs/CLI.md`, "Library rows".
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 use signex_library::ComponentRow;
 use uuid::Uuid;
@@ -46,10 +48,11 @@ fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
         let rows = library_rows(library, None, search.as_deref());
         return Ok(rows_answer(library_json(library), rows));
     };
+    let in_view = app.sheet_in_view();
     let Some(parts) = json_list(part) else {
         // A library symbol used by several rows answers them as a list
         // (#4096); every other part answers its one row.
-        let mut answers = part_answers(app, args, library, part)?;
+        let mut answers = part_answers(app, args, in_view, library, part)?;
         if answers.len() == 1 {
             return Ok(answers.remove(0));
         }
@@ -61,7 +64,7 @@ fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
     let answers: Vec<Value> = parts
         .into_iter()
         .flat_map(|part| {
-            part_answers(app, args, library, &part)
+            part_answers(app, args, in_view, library, &part)
                 .unwrap_or_else(|error| vec![json!({ "part": part, "error": error })])
         })
         .collect();
@@ -70,16 +73,18 @@ fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
 
 /// The answers for one `part`: its row, or, for the id of a placed part on
 /// the call's sheet, that part's row with `resolved_from`, or, for the id of
-/// a symbol of `library`, one answer per row that uses it (#4096).
+/// a symbol of `library`, one answer per row that uses it (#4096). `in_view`
+/// is the call's sheet when it names no `document`.
 fn part_answers(
     app: &Signex,
     args: &CommandArgs,
+    in_view: Option<&Path>,
     library: &OpenLibrary,
     part: &str,
 ) -> Result<Vec<Value>, String> {
     let (found, resolved_from) = match library_row(library, part) {
         Ok(found) => (found, None),
-        Err(refusal) => match placed_part_row(app, args, library, part) {
+        Err(refusal) => match placed_part_row(app, args, in_view, library, part) {
             Placed::Row(resolved) => {
                 let (found, from) = resolved?;
                 (found, Some(from))

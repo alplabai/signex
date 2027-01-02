@@ -9,6 +9,7 @@ use super::{
     set_field,
 };
 use crate::app::handlers::canvas::parse_value;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{Message, Signex};
 
 /// The id of the class Name field, focused by Rename.
@@ -103,7 +104,7 @@ impl Signex {
         if self.ui_state.diff_pair_classes.is_some() {
             return;
         }
-        let Some(project) = self.document_state.active_document_project() else {
+        let Some(project) = project_of_sheet_in_view(self) else {
             let line = signex_i18n::t!(self.ui_state.i18n, signex_i18n::ids::DIALOG_DPC_NO_PROJECT);
             crate::diagnostics::log_info(line.into_string());
             return;

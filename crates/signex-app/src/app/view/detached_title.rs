@@ -3,6 +3,7 @@
 use signex_i18n::{MessageId, ids};
 
 use crate::app::Signex;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ModalId;
 
 impl Signex {
@@ -61,7 +62,7 @@ fn detached_modal_subtitle(app: &Signex, modal: ModalId) -> Option<String> {
     let i18n = &app.ui_state.i18n;
     match modal {
         ModalId::AnnotateDialog => Some(i18n.message_plain(ids::DIALOG_SUBTITLE_ANNOTATE, &[])),
-        ModalId::ErcDialog => Some(app.document_state.active_document_project().map_or_else(
+        ModalId::ErcDialog => Some(project_of_sheet_in_view(app).map_or_else(
             || i18n.message_plain(ids::DIALOG_SUBTITLE_ERC_MACHINE, &[]),
             |p| p.data.name.clone(),
         )),

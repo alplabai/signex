@@ -13,6 +13,7 @@ use crate::app::Signex;
 use crate::app::command::part_operands::library_row;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::DocumentKey;
+use crate::app::state::DocumentState;
 use crate::library::state::OpenLibrary;
 
 /// Said after the plain refusal when the part id may be a placed part's but
@@ -33,17 +34,19 @@ pub(super) enum Placed {
 }
 
 /// The row and the `resolved_from` object, when `part` is the id of a part
-/// placed on the call's sheets.
+/// placed on the call's sheets. `in_view` is the sheet in view, for a call
+/// that names no `document`.
 pub(super) fn placed_part_row(
     app: &Signex,
     args: &CommandArgs,
+    in_view: Option<&Path>,
     library: &OpenLibrary,
     part: &str,
 ) -> Placed {
     let Ok(id) = Uuid::parse_str(part.trim()) else {
         return Placed::Absent;
     };
-    let Some((sheets, named_project)) = call_sheets(app, args) else {
+    let Some((sheets, named_project)) = call_sheets(app, args, in_view) else {
         return Placed::NoSheet;
     };
     let engines = &app.document_state.engines;
@@ -74,14 +77,18 @@ pub(super) fn placed_part_row(
 }
 
 /// The sheets to look on, and whether `document` named a project: the sheet
-/// `document` names, the loaded sheets of the project it names, else the
-/// active sheet. `None` when `document` names neither a loaded sheet nor an
+/// `document` names, the loaded sheets of the project it names, else
+/// `in_view`. `None` when `document` names neither a loaded sheet nor an
 /// open project.
-fn call_sheets(app: &Signex, args: &CommandArgs) -> Option<(Vec<PathBuf>, bool)> {
+fn call_sheets(
+    app: &Signex,
+    args: &CommandArgs,
+    in_view: Option<&Path>,
+) -> Option<(Vec<PathBuf>, bool)> {
     let target = match args.operand("document") {
         None => {
-            let active = app.document_state.active_path.iter().cloned().collect();
-            return Some((active, false));
+            let shown = in_view.into_iter().map(Path::to_path_buf).collect();
+            return Some((shown, false));
         }
         Some(OperandValue::Document(target)) => target,
         Some(_) => return None,
@@ -91,16 +98,18 @@ fn call_sheets(app: &Signex, args: &CommandArgs) -> Option<(Vec<PathBuf>, bool)>
         Some(DocumentKey::Schematic(path)) => Some((vec![path], false)),
         Some(DocumentKey::Project(_)) => {
             let project = app.project_named(target).ok()?;
-            Some((project_sheets(app, &project.path), true))
+            Some((
+                project_sheets(&app.document_state, &project.path, in_view),
+                true,
+            ))
         }
         _ => None,
     }
 }
 
-/// The loaded sheets of the project at `project`, the active one first, the
-/// rest in path order.
-fn project_sheets(app: &Signex, project: &Path) -> Vec<PathBuf> {
-    let docs = &app.document_state;
+/// The loaded sheets of the project at `project`, `in_view` first when it is
+/// one of them, the rest in path order.
+fn project_sheets(docs: &DocumentState, project: &Path, in_view: Option<&Path>) -> Vec<PathBuf> {
     let mut sheets: Vec<PathBuf> = docs
         .engines
         .keys()
@@ -111,8 +120,7 @@ fn project_sheets(app: &Signex, project: &Path) -> Vec<PathBuf> {
         .cloned()
         .collect();
     sheets.sort_unstable();
-    let active = docs.active_path.as_ref();
-    if let Some(at) = active.and_then(|active| sheets.iter().position(|p| p == active)) {
+    if let Some(at) = in_view.and_then(|shown| sheets.iter().position(|p| p == shown)) {
         let first = sheets.remove(at);
         sheets.insert(0, first);
     }
@@ -143,4 +151,35 @@ fn row_of_placed(
             library.display_name
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
+
+    #[test]
+    fn a_project_is_looked_through_from_the_sheet_the_call_hands_over() {
+        let mut app = app_workspace("/w/placed", &["a.snxsch", "b.snxsch"]);
+        let [a, b, loose] =
+            ["/w/placed/a.snxsch", "/w/placed/b.snxsch", "/w/c.snxsch"].map(PathBuf::from);
+        for path in [&a, &b, &loose] {
+            open_with(
+                &mut app.document_state,
+                path,
+                sheet_with_net("R1", "N", &[]),
+            );
+        }
+        let project = app.document_state.projects[0].path.clone();
+        let looked =
+            |in_view: Option<&Path>| project_sheets(&app.document_state, &project, in_view);
+
+        assert_eq!(looked(Some(&b)), [b.clone(), a.clone()]);
+        assert_eq!(
+            looked(Some(&loose)),
+            [a.clone(), b.clone()],
+            "not one of its sheets"
+        );
+        assert_eq!(looked(None), [a.clone(), b.clone()]);
+    }
 }

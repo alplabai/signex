@@ -12,6 +12,7 @@ use super::sheet_cells::{fold_cells, next_keepout_name};
 use super::state::{
     ErcPage, LayoutFocus, LayoutPage, LayoutRulesMsg, LayoutSection, PolicyChoice, RowMenu,
 };
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::{ErcMsg, Message, Signex};
 
@@ -225,7 +226,7 @@ impl Signex {
     ) -> Task<Message> {
         let project = match &focus {
             Some(LayoutFocus::Sheet(path)) => self.document_state.document_project(path),
-            _ => self.document_state.active_document_project(),
+            _ => project_of_sheet_in_view(self),
         }
         .map(|p| p.id);
         let Some(project) = project else {
@@ -263,8 +264,7 @@ impl Signex {
     /// A fresh page on the rules project `project` (the active document's
     /// when `None`) stores. Nothing without a project.
     fn start_layout_page(&mut self, project: Option<ProjectId>) {
-        let project =
-            project.or_else(|| self.document_state.active_document_project().map(|p| p.id));
+        let project = project.or_else(|| project_of_sheet_in_view(self).map(|p| p.id));
         let page = project.map(|id| LayoutPage::new(id, stored_layout(self, id)));
         self.ui_state.schematic_layout.page = page;
     }
@@ -318,7 +318,7 @@ impl Signex {
     /// The canvas Drawing Policy menu: `choice` on `target`, at once, one
     /// step of the active project's rule history.
     fn set_policy_from_menu(&mut self, target: &PolicyTarget, choice: PolicyChoice) {
-        let Some(project) = self.document_state.active_document_project().map(|p| p.id) else {
+        let Some(project) = project_of_sheet_in_view(self).map(|p| p.id) else {
             let line = t!(self.ui_state.i18n, ids::DIALOG_ERC_LAYOUT_NO_PROJECT);
             crate::diagnostics::log_info(line.into_string());
             return;

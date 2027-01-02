@@ -305,6 +305,42 @@ fn tolerance_on(app: &Signex, sheet: &Path, n: u128) -> Option<String> {
         .and_then(|s| s.fields.get("Tolerance").cloned())
 }
 
+/// Main shows `logic`, an undocked window `power`: Export… in the window
+/// lists the window's sheet, and the preview of `power` is applied from there,
+/// where main refuses it.
+#[test]
+fn export_and_apply_act_on_the_sheet_of_the_window_that_acts() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, answers, power, logic) = two_sheets_in(dir.path());
+    import(&mut app, &answers, dir.path(), EDITED);
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(logic);
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let window = iced::window::Id::unique();
+    let shown = crate::app::state::WindowKind::UndockedTab {
+        path: power.clone(),
+        title: "power".to_string(),
+    };
+    app.ui_state.windows.insert(window, shown);
+    (app.interaction_state.canvases).insert(window, crate::canvas::CanvasSlot::default());
+    let listed = |app: &Signex| {
+        let csv = app.listed_parameter_csv().expect("a sheet").expect("a csv");
+        String::from_utf8(csv).expect("utf-8")
+    };
+
+    let _ = app.accept_parameter_import();
+    assert_eq!(tolerance_on(&app, &power, 1).as_deref(), Some("1%"));
+    assert!(listed(&app).contains("R3"), "main lists its own sheet");
+
+    let mut in_window = String::new();
+    let _ = app.run_in_window(window, false, |app| {
+        in_window = listed(app);
+        app.accept_parameter_import()
+    });
+    assert!(in_window.contains("R1") && !in_window.contains("R3"));
+    assert_eq!(tolerance_on(&app, &power, 1).as_deref(), Some("2%"));
+}
+
 /// #1784: with All sheets the export lists every listed sheet's parts, the
 /// active sheet first, with a Sheet column after Reference.
 #[test]

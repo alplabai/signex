@@ -6,6 +6,7 @@ use iced::Task;
 use signex_types::schematic::{SchDrawing, SelectedKind};
 
 use super::TablesMsg;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 use crate::panels::{AnnotationPanelMsg, AnnotationPanelState};
 
@@ -17,7 +18,7 @@ impl Signex {
             return None;
         }
         let id = ctx.selected_uuid?;
-        let engine = self.document_state.active_engine()?;
+        let engine = engine_in_view(self)?;
         engine
             .document()
             .drawings
@@ -43,7 +44,7 @@ impl Signex {
         };
         match msg {
             AnnotationPanelMsg::FieldTyped(field, text) => {
-                let edit = match self.document_state.active_engine() {
+                let edit = match engine_in_view(self) {
                     Some(engine) => {
                         let sheet = engine.document();
                         field.edit(&text, |y| sheet.page_y(y))
@@ -96,7 +97,7 @@ impl Signex {
         let is_placement_form_idle = self.is_placement_form_idle_for(ctx.pre_placement.as_ref());
         let image = self.image_panel_state();
         let timing_lanes = self.timing_lanes_view();
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return AnnotationPanelState {
                 draft,
                 dimension_tool,

@@ -32,9 +32,7 @@ impl Signex {
 
 fn refresh_all_variant_values(app: &mut Signex) {
     let active = app
-        .document_state
-        .active_path
-        .as_deref()
+        .sheet_in_view()
         .map(|path| app.variant_values_for_path(path))
         .unwrap_or_default();
     store_variant_values(app.interaction_state.active_canvas_mut(), active);

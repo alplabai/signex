@@ -21,7 +21,7 @@ impl Signex {
         let docs = &self.document_state;
         let tab = docs.tabs.get(docs.active_tab)?;
         let shown = matches!(tab.kind, TabKind::Schematic)
-            && docs.active_path.as_deref() == Some(tab.path.as_path())
+            && self.sheet_in_view() == Some(tab.path.as_path())
             && docs.engines.contains_key(&tab.path);
         shown.then(|| tab.path.clone())
     }

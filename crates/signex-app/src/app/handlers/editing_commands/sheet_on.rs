@@ -104,7 +104,7 @@ impl Signex {
     /// the Properties panel's selection fields follow the edit, as the
     /// gateway's own refresh does for an edit of the active sheet.
     pub(crate) fn refresh_selection_on(&mut self, path: &Path) {
-        if self.document_state.active_path.as_deref() != Some(path) {
+        if self.sheet_in_view() != Some(path) {
             return;
         }
         self.interaction_state
@@ -119,7 +119,7 @@ impl Signex {
     /// sheet at `path`, which the main window shows.
     pub(crate) fn is_drawing_on(&self, path: &Path) -> bool {
         let interaction = &self.interaction_state;
-        self.document_state.active_path.as_deref() == Some(path)
+        self.sheet_in_view() == Some(path)
             && (interaction.wire_drawing
                 || !interaction.arc_points.is_empty()
                 || !interaction.polyline_points.is_empty()
@@ -139,7 +139,7 @@ impl Signex {
                     if shown == path
             )
         });
-        let main_shows = self.document_state.active_path.as_deref() == Some(path);
+        let main_shows = self.sheet_in_view() == Some(path);
         let slots: Vec<&crate::canvas::CanvasSlot> = undocked
             .map(|(_, slot)| slot)
             .chain(main_shows.then_some(&self.interaction_state.canvas))
