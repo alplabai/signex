@@ -151,6 +151,7 @@ mod quit_profile_writes;
 mod quit_unsaved;
 mod quit_wait_unsaved;
 mod rail_checks;
+pub(crate) mod read_document;
 pub(crate) mod reads;
 mod recovery_install;
 mod recovery_landing;

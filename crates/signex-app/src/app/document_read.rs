@@ -19,6 +19,8 @@ use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::state::read_document::{parse_footprint, parse_symbol};
+
 mod open_plan;
 
 pub(crate) use open_plan::OpenRoute;
@@ -369,33 +371,10 @@ impl ReadJob {
         }
         .map(Box::new)
     }
-
-    /// What this open says of a file that is not there; `None` when it is a
-    /// failed read like any other.
-    fn missing(&self, path: &Path) -> Option<OpenFailure> {
-        match self {
-            Self::TreeSchematic { .. }
-            | Self::TreePcb { .. }
-            | Self::Footprint { from_tree: true } => Some(tree_file_missing(path)),
-            Self::ChildSchematic { .. } => Some(OpenFailure::Missing(format!(
-                "Child-sheet file not found: {}",
-                path.display()
-            ))),
-            Self::DirectSymbol | Self::Footprint { from_tree: false } => None,
-        }
-    }
 }
 
 fn unread(path: &Path, why: &str) -> OpenFailure {
     OpenFailure::Card(format!("could not read {}: {why}", path.display()))
-}
-
-/// What a project tree open says of a file that is not there.
-pub(crate) fn tree_file_missing(path: &Path) -> OpenFailure {
-    OpenFailure::LogOnly(format!(
-        "project tree file does not exist: {}",
-        path.display()
-    ))
 }
 
 /// The text in `read`; bytes that are not UTF-8 fail as a read of the file
@@ -424,33 +403,6 @@ pub(crate) fn load_board(path: &Path, read: ReadBytes) -> Loaded<PcbBoard> {
         .with_context(|| format!("parse pcb {}", path.display()))
         .map(|parsed| (Box::new(parsed.board), disk))
         .map_err(|error| format!("{error:#}"))
-}
-
-/// The symbol container `bytes`, read from `path`, as an open document.
-pub(crate) fn parse_symbol(path: &Path, bytes: &[u8]) -> Result<LoadedDocument, OpenFailure> {
-    let card = |why: String| OpenFailure::Card(why);
-    // v0.18.4 — auto-detect TOML vs legacy JSON.
-    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(bytes)
-        .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
-    // Reported, not ignored: a container that decodes but holds nothing is a
-    // different problem from a corrupt one (#532).
-    if file.symbols.is_empty() {
-        return Err(card(format!("{} contains no symbols", path.display())));
-    }
-    Ok(LoadedDocument::Symbol {
-        file: Box::new(file),
-        repairs,
-    })
-}
-
-fn parse_footprint(path: &Path, text: &str) -> Result<LoadedDocument, OpenFailure> {
-    let card = |why: String| OpenFailure::Card(why);
-    let file = signex_library::FootprintFile::from_toml_str(text)
-        .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
-    if file.footprints.is_empty() {
-        return Err(card(format!("{} contains no footprints", path.display())));
-    }
-    Ok(LoadedDocument::Footprint(Box::new(file)))
 }
 
 #[cfg(test)]
