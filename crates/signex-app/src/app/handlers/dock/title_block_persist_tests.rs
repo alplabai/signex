@@ -696,7 +696,7 @@ fn save_commits_only_the_saved_documents_draft() {
 }
 
 /// Save All from Close Project's prompt writes project P and leaves project
-/// Q's draft pending and Q clean: the shared Save-All tail commits nothing.
+/// Q's draft pending and Q clean: the close settles P's drafts only.
 #[test]
 fn close_project_save_all_leaves_another_projects_draft_pending() {
     use crate::app::{ProjectCloseChoice, ProjectMsg};

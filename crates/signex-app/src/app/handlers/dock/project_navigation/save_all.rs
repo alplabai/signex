@@ -16,7 +16,7 @@ use crate::app::agreed_discards;
 use crate::app::contracts::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 use crate::app::document::library_answers;
 use crate::app::state::document_kinds::{
-    SettleScope, document_kind_at, not_saved_automatically, settle_open_modes,
+    SettleScope, document_kind_at, not_saved_automatically, settle_open_documents,
 };
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::volume_case::probe_directory_case;
@@ -496,10 +496,15 @@ fn close_project_after_save_all(
     sheet_refs: crate::app::state::sheet_refs::SheetRefs,
     kept_paths: &[std::path::PathBuf],
 ) -> Task<Message> {
-    // A board sketch drawn while the writes ran is an edit of its board
-    // (#4563); a refused bake ends the close.
-    if !settle_open_modes(app, SettleScope::Project(project_id)) {
+    // A value typed while the writes ran is an edit of its sheet, and a
+    // sketch drawn meanwhile one of its board (#4563); a refused bake ends
+    // the close.
+    if !settle_open_documents(app, SettleScope::Project(project_id)) {
         crate::extension::close_anyway::forget_notices(app, CloseTarget::Project(project_id));
+        return Task::none();
+    }
+    // A timing source its sheet refused asks (#3579).
+    if app.ask_before_closing_project(project_id, true) {
         return Task::none();
     }
     // Settings discarded at an earlier prompt of this close hold nothing.
