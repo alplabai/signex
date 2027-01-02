@@ -121,10 +121,17 @@ fn a_cross_probe_to_a_sheet_being_saved_leaves_the_history_and_no_probe() {
     };
     let before = back(&p);
     assert!(before.is_some());
+    let left_at = |p: &Project| {
+        p.app.ui_state.notebook_tabs[&project_id]
+            .from_schematic
+            .left_at
+    };
+    assert!(left_at(&p).is_none());
 
     cross_probe(&mut p, "R2");
 
     assert!(!p.has_tab(&mid));
+    assert!(left_at(&p).is_none(), "the notebook was not left");
     assert_eq!(notebook_in_front(&p), Some(project_id));
     assert_eq!(back(&p), before);
     assert!(p.app.ui_state.annotations.probe.is_none());

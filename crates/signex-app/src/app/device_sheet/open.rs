@@ -15,6 +15,7 @@ use signex_types::schematic::{LibrarySheetLink, SchematicSheet};
 
 use super::DeviceSheetMsg;
 use super::library_read::{library_sheet_file, read_library_sheet};
+use crate::app::handlers::canvas::sheet_start_refusal;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -42,6 +43,10 @@ impl Signex {
             }
         };
         if self.focus_open_sheet(&file) {
+            return Task::none();
+        }
+        if let Some(why) = sheet_start_refusal(self, &file) {
+            device_sheet_unreadable(&i18n, &link, why);
             return Task::none();
         }
         // The reads are small and few; they run inside the task's future.

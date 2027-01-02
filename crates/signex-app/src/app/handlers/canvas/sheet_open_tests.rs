@@ -167,6 +167,38 @@ fn a_refused_open_owes_no_note_editor() {
     assert!(app.ui_state.rich_notes.open_at.is_none());
 }
 
+/// A refused open overtakes nothing: the sheet still being read comes to the
+/// front, its jump is made and the note its search hit owes stays owed.
+#[test]
+fn a_refused_open_leaves_the_sheet_being_read_its_place_in_front() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let read = write_sheet(dir.path(), "read.snxsch", "NET_X");
+    let saved = write_sheet(dir.path(), "saved.snxsch", "NET_Y");
+    let (mut app, _task) = Signex::new();
+    let note = uuid::Uuid::from_u128(7);
+    app.open_rich_note_at_search_hit(note, 3);
+    let jump = AfterOpen::FocusAt {
+        x: 12.0,
+        y: 34.0,
+        item: Some(SelectedItem::new(note, SelectedKind::TextNote)),
+    };
+    let reading = app.open_sheet(read.clone(), SheetOpen::plain().then(jump));
+    assert!(app.ui_state.pending_sheet_opens.contains_key(&read));
+    let _writing = (app.document_state.document_saves).begin(saved.clone(), Vec::new());
+
+    let (_task, refused) = app.open_sheet_outcome(saved.clone(), SheetOpen::plain());
+    assert!(refused);
+    assert_eq!(app.ui_state.rich_notes.open_at, Some((note, 3)));
+    settle_task(&mut app, reading);
+
+    assert_eq!(
+        app.document_state.active_path.as_deref(),
+        Some(read.as_path())
+    );
+    assert!(app.interaction_state.canvas.pending_fit.get().is_some());
+    assert!(!has_tab(&app, &saved));
+}
+
 #[test]
 fn a_sheet_read_in_flight_does_not_open_after_every_document_closed() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -248,8 +248,16 @@ pub(crate) fn sheet_start_refusal(app: &Signex, path: &Path) -> Option<String> {
 /// An open that did not start: `detail` says why, in Messages and on a card.
 fn refused_open(app: &mut Signex, detail: String) -> (Task<Message>, bool) {
     // The note a search hit would edit on that sheet is not owed any more: a
-    // later open of the sheet must not bring its editor up.
-    app.ui_state.rich_notes.open_at = None;
+    // later open of the sheet must not bring its editor up. A note that a
+    // sheet still being read will jump to stays owed.
+    let owed = app.ui_state.rich_notes.open_at.map(|(note, _)| note);
+    let still_coming = app.ui_state.pending_sheet_opens.values().any(|pending| {
+        matches!(&pending.open.then, AfterOpen::FocusAt { item: Some(item), .. }
+            if Some(item.uuid) == owed)
+    });
+    if !still_coming {
+        app.ui_state.rich_notes.open_at = None;
+    }
     crate::diagnostics::log_warning(detail.clone());
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
         crate::app::state::untranslated(detail),
@@ -267,14 +275,13 @@ fn open_sheet_for(
     // Record under the spelling the tab is held at (#1149), not the
     // spelling the hierarchy resolved.
     let path = app.resolve_held_spelling_now(path);
-    app.ui_state.sheet_open_seq += 1;
-    let seq = app.ui_state.sheet_open_seq;
     let stepping = matches!(open.then, AfterOpen::ArriveHistory { .. });
     // A back / forward step's own focus change is not a visit.
     app.document_view.net_nav.history.hold(stepping);
     let focused = app.focus_open_sheet(&path);
     app.document_view.net_nav.history.hold(false);
     if focused {
+        app.ui_state.sheet_open_seq += 1;
         return (app.arrive_at_sheet(&path, open), false);
     }
     if let Some(why) = sheet_start_refusal(app, &path) {
@@ -287,6 +294,9 @@ fn open_sheet_for(
     {
         return refused_open(app, format!("{} {why}", path.display()));
     }
+    // Counted only now: a refused open overtakes no sheet still being read.
+    app.ui_state.sheet_open_seq += 1;
+    let seq = app.ui_state.sheet_open_seq;
     let title = path
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
