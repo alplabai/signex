@@ -37,7 +37,9 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::engine_notices::notice_line;
 use crate::app::output_job::run_job_edit;
 use crate::app::project_sheets::log_refusal;
-use crate::app::project_tab::{font_problem_words, no_parts_words, part_not_found, unread_refusal};
+use crate::app::project_tab::{
+    font_problem_words, no_parts_words, part_not_found, run_checklist_plan, unread_refusal,
+};
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rules_refused, run_rules_plan};
 use crate::app::runtime::designators::log_designator_refusal;
@@ -157,13 +159,17 @@ fn leaves_typing_run(app: &Signex, command: &AppCommandId) -> bool {
             | "delete_module"
             | "project_add_checklist_item"
             | "project_duplicate_variant"
+            | "project_export_checklist_csv"
             | "project_remove_checklist_item"
+            | "project_reset_checklist"
+            | "project_run_checklist"
             | "project_set_board_coordinate_limit"
             | "project_set_checklist_item"
             | "project_set_checklist_state"
             | "project_set_variant_alternate"
             | "project_set_variant_fit"
             | "project_set_variant_override"
+            | "project_start_checklist"
             | "rules_preset_apply"
             | "set_net_drawing_policy"
     ) || !takes_document(app, command)
@@ -220,8 +226,8 @@ fn plan_and_run(
         return waiting;
     }
     // What a run starts in the background: a footprint's, the check a board
-    // edit is answered after, the read of a DXF file, or the write of an
-    // Export Job's file.
+    // edit is answered after, the read of a DXF file, the write of an Export
+    // Job's file, or the file work of a design checklist.
     let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
@@ -310,6 +316,11 @@ fn plan_and_run(
         CommandPlan::Job(plan) => {
             let (outcome, write) = run_job_edit(app, command, args, plan);
             started = write;
+            Ok(outcome)
+        }
+        CommandPlan::Checklist(plan) => {
+            let (outcome, task) = run_checklist_plan(app, command, args, plan);
+            started = task;
             Ok(outcome)
         }
     });

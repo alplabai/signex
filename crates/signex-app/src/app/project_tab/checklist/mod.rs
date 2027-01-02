@@ -55,15 +55,13 @@ use signex_types::project::{
     NewChecklistItem, SavedTemplate, TemplateRef,
 };
 
-pub(crate) use commands::{project_run_checklist, project_start_checklist};
+pub(crate) use commands::run_checklist_plan;
 pub use links::LinkLanded;
 pub(crate) use links::project_open_checklist_link;
 pub use templates::LibraryUse;
-pub(crate) use templates::{
-    project_checklist_templates, project_reset_checklist, project_save_checklist_template,
-};
+pub(crate) use templates::{project_checklist_templates, project_save_checklist_template};
 pub use transfer::Imported;
-pub(crate) use transfer::{project_export_checklist_csv, project_import_checklist};
+pub(crate) use transfer::project_import_checklist;
 
 pub use tab_state::{ChecklistNotice, ChecklistTabState, SavedTemplates};
 

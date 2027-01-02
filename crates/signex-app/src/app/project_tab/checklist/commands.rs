@@ -1,34 +1,30 @@
 //! The Design Checklist catalog commands (#1291): the agent and CLI surface
-//! of the tab. Each names the project by `document`. A start and a reset run
-//! the tab's commit path (one General step) and answer with the checklist as
-//! `project_checklist` reads it; `project_run_checklist` runs the tab's
-//! checks, or one item's. The commands that edit the items are planned by the
-//! core (`state/commands/checklist.rs`), which answers `project_checklist`
-//! too. Shapes: `docs/DESIGN_CHECKLIST.md`, "Commands".
+//! of the tab. Each names the project by `document`. The core plans them
+//! (`state/commands/checklist.rs`) but those on a file it has no port for and
+//! the one that opens a link. Here the shell runs a plan: a start and a reset
+//! by the tab's commit path (one General step), answered with the checklist
+//! as `project_checklist` reads it, and the tab's checks, or one item's.
+//! Shapes: `docs/DESIGN_CHECKLIST.md`, "Commands".
 
 use iced::Task;
 use serde_json::Value;
 use signex_engine::ProjectChecklistCommand;
-use signex_i18n::{MessageId, Translatable, ids};
-use signex_types::project::{ChecklistProblem, TemplateRef};
+use signex_i18n::{MessageId, Translatable};
+use signex_types::project::TemplateRef;
 
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use super::LibraryUse;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::ChecklistPlan;
 use crate::app::state::commands::checklist::{self, problem_refusal};
 use crate::app::state::queries::project_reads::checklist_project_refusal;
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
 
 pub(super) fn refused(reason: Translatable) -> Ran {
     (CommandOutcome::Disabled { reason }, Task::none())
-}
-
-pub(super) fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
-    match args.operand(name) {
-        Some(OperandValue::Text(text)) => Some(text.as_str()),
-        _ => None,
-    }
 }
 
 /// The text operand `name`, or why it is missing; `what` says what it
@@ -58,7 +54,7 @@ fn edited_checklist(app: &Signex, id: ProjectId, changed: bool) -> Value {
 
 /// Apply `command` to project `id` and answer with the checklist and
 /// whether it changed.
-pub(super) fn edit(app: &mut Signex, id: ProjectId, command: &ProjectChecklistCommand) -> Ran {
+fn edit(app: &mut Signex, id: ProjectId, command: &ProjectChecklistCommand) -> Ran {
     match app.apply_project_checklist(id, command) {
         Ok(changed) => {
             let answer = edited_checklist(app, id, changed);
@@ -84,50 +80,49 @@ pub(super) fn edit_in_tab(
     }
 }
 
-/// `project_start_checklist {document, template}`: a built-in template's
-/// items are worded in the app's language, as the tab's Start words them;
-/// `user:<name>` starts from the user's saved template of that name.
-pub(crate) fn project_start_checklist(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let key = match required(args, "template", ids::CHECKLIST_OPERAND_TEMPLATE) {
-        Ok(key) => key.trim(),
-        Err(reason) => return refused(reason),
-    };
-    match TemplateRef::parse(key) {
-        Some(TemplateRef::Builtin(template)) => {
-            let command = app.start_command(template);
-            edit(app, id, &command)
+/// Run what the core planned for the checklist beside an edit of its items
+/// (`state/commands/checklist.rs`). A built-in template's items are worded in
+/// the app's language, as the tab's Start words them; a saved one is read
+/// from the user's library first.
+pub(crate) fn run_checklist_plan(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    plan: ChecklistPlan,
+) -> Ran {
+    match plan {
+        ChecklistPlan::FromTemplate {
+            project,
+            template: TemplateRef::Builtin(template),
+            reset,
+        } => {
+            let edited = if reset {
+                app.reset_command(template)
+            } else {
+                app.start_command(template)
+            };
+            edit(app, project, &edited)
         }
-        Some(TemplateRef::Saved(name)) => super::templates::start_from_saved(app, id, args, name),
-        None => refused(problem_refusal(&ChecklistProblem::UnknownTemplate(
-            key.to_string(),
-        ))),
-    }
-}
-
-/// `project_run_checklist {document, item?}`: Run checks in the project's
-/// tab, or the Run check of item `item`. `project_checklist` answers with the
-/// results once the run ended.
-pub(crate) fn project_run_checklist(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let only = text(args, "item").map(|item| item.trim().to_string());
-    if let Some(item) = &only {
-        let known = app
-            .document_state
-            .project_by_id(id)
-            .and_then(|project| project.data.design_checklist().ok().flatten())
-            .is_some_and(|checklist| checklist.item(item).is_some());
-        if !known {
-            return refused(problem_refusal(&ChecklistProblem::UnknownItem(
-                item.clone(),
-            )));
+        ChecklistPlan::FromTemplate {
+            project,
+            template: TemplateRef::Saved(name),
+            reset,
+        } => {
+            let then = if reset {
+                LibraryUse::Reset(name)
+            } else {
+                LibraryUse::Start(name)
+            };
+            super::templates::deferred_read(app, project, command, args, then)
         }
+        ChecklistPlan::Run { project, item } => {
+            let checks = app.run_checklist_in_tab(project, item);
+            (CommandOutcome::Ran, checks)
+        }
+        ChecklistPlan::ExportCsv {
+            project,
+            path,
+            replace,
+        } => super::transfer::export_csv(app, command, args, project, &path, replace),
     }
-    (CommandOutcome::Ran, app.run_checklist_in_tab(id, only))
 }

@@ -141,6 +141,7 @@ pub(crate) mod wires;
 pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use board_part_swap::PartSwapPlan;
 pub(crate) use board_then_check::BoardThenCheckPlan;
+pub(crate) use checklist::ChecklistPlan;
 pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
 pub(crate) use dxf_import::DxfImportPlan;
 pub(crate) use footprint_pads::{pad_centres, pads_answer};
@@ -215,6 +216,8 @@ pub(crate) enum CommandPlan {
     SketchMove(SketchMovePlan),
     /// An Export Job, edited in its draft or in its file.
     Job(JobPlan),
+    /// A command on a project's design checklist that is not an edit alone.
+    Checklist(ChecklistPlan),
 }
 
 /// Engine commands for one sheet, run as one undo step.
@@ -751,6 +754,22 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "project_set_checklist_state",
         DocumentState::plan_project_set_checklist_state,
+    ),
+    (
+        "project_start_checklist",
+        DocumentState::plan_project_start_checklist,
+    ),
+    (
+        "project_reset_checklist",
+        DocumentState::plan_project_reset_checklist,
+    ),
+    (
+        "project_run_checklist",
+        DocumentState::plan_project_run_checklist,
+    ),
+    (
+        "project_export_checklist_csv",
+        DocumentState::plan_project_export_checklist_csv,
     ),
     (
         "project_set_default_variant",

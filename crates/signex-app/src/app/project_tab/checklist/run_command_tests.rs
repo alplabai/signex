@@ -26,6 +26,7 @@ const START: &str = "project_start_checklist";
 const RESET: &str = "project_reset_checklist";
 const RUN: &str = "project_run_checklist";
 const READ: &str = "project_checklist";
+const EXPORT: &str = "project_export_checklist_csv";
 
 const PROTOTYPE: &[&str] = &["template=prototype_build"];
 
@@ -351,12 +352,17 @@ fn a_call_leaves_the_typing_run_on_the_sheet_that_names_the_project() {
     };
     let document = format!("document={}", sheet.display());
 
+    let file = dir.path().join("list.csv");
+    let csv = format!("path={}", file.display());
+    let export = [csv.as_str()];
+
     let begun = typed(&mut app, "R");
     let calls = [
         (START, PROTOTYPE),
         (RESET, &[][..]),
         (RUN, &[][..]),
         (READ, &[][..]),
+        (EXPORT, &export[..]),
     ];
     for (number, (command, operands)) in calls.into_iter().enumerate() {
         let id = AppCommandId::new(command).expect("a catalog id");
@@ -368,14 +374,43 @@ fn a_call_leaves_the_typing_run_on_the_sheet_that_names_the_project() {
             None => app.run_operands(&id, &args),
         };
         settle(&mut app, task);
-        assert!(
-            matches!(outcome, CommandOutcome::Answered(_) | CommandOutcome::Ran),
-            "{command}: {outcome:?}"
-        );
+        let taken = match outcome {
+            CommandOutcome::Answered(_) | CommandOutcome::Ran => true,
+            CommandOutcome::Deferred { .. } => command == EXPORT && file.is_file(),
+            _ => false,
+        };
+        assert!(taken, "{command}: {outcome:?}");
         assert_eq!(
             typed(&mut app, &format!("R{number}")),
             begun,
             "{command}: one undo step"
         );
     }
+}
+
+/// The export judges the project, then the file it is to write, then the
+/// checklist. It edits nothing, so it leaves the project clean.
+#[test]
+fn a_refused_export_names_the_first_thing_that_is_wrong() {
+    let (mut app, _id, dir) = app();
+    let operand = |name: &str| format!("path={}", dir.path().join(name).display());
+    let (sheet, csv) = (operand("a.snxsch"), operand("list.csv"));
+
+    assert_eq!(
+        refused_without(&mut app, EXPORT, &[&sheet], &["document", "path"]),
+        "no project for the design checklist: needs the operand `document`: \
+         the project or one of its documents"
+    );
+    assert_eq!(
+        refused_without(&mut app, EXPORT, &[&sheet], &["path"]),
+        "needs the operand `path`: the CSV file"
+    );
+    let why = refusal(&mut app, EXPORT, &[&sheet]);
+    assert!(why.contains("names a Signex document"), "{why}");
+    assert_eq!(
+        refusal(&mut app, EXPORT, &[&csv]),
+        "the project has no design checklist yet"
+    );
+    assert!(!dir.path().join("list.csv").exists());
+    assert!(!dirty(&app));
 }

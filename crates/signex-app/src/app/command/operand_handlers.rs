@@ -237,28 +237,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     // #1291: the Design Checklist tab.
     (
-        "project_start_checklist",
-        crate::app::project_tab::project_start_checklist,
-    ),
-    (
-        "project_run_checklist",
-        crate::app::project_tab::project_run_checklist,
-    ),
-    (
-        "project_reset_checklist",
-        crate::app::project_tab::project_reset_checklist,
-    ),
-    (
         "project_checklist_templates",
         crate::app::project_tab::project_checklist_templates,
     ),
     (
         "project_save_checklist_template",
         crate::app::project_tab::project_save_checklist_template,
-    ),
-    (
-        "project_export_checklist_csv",
-        crate::app::project_tab::project_export_checklist_csv,
     ),
     (
         "project_import_checklist",

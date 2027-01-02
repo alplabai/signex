@@ -78,9 +78,8 @@ mod undo_routing_tests;
 pub(crate) use bom_alternates::{bom_add_alternate, bom_remove_alternate, bom_set_alternate_order};
 pub use checklist::{ChecklistMsg, ChecklistTabState};
 pub(crate) use checklist::{
-    project_checklist_templates, project_export_checklist_csv, project_import_checklist,
-    project_open_checklist_link, project_reset_checklist, project_run_checklist,
-    project_save_checklist_template, project_start_checklist,
+    project_checklist_templates, project_import_checklist, project_open_checklist_link,
+    project_save_checklist_template, run_checklist_plan,
 };
 pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};

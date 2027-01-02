@@ -13,7 +13,7 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::ProjectChecklistCommand;
 use signex_i18n::{Translatable, ids};
-use signex_types::project::{ChecklistProblem, NewChecklistItem, parse_project};
+use signex_types::project::{NewChecklistItem, parse_project};
 
 use super::commands::{Ran, edit_in_tab, named_project, refused};
 use super::{ChecklistMsg, ChecklistNotice, message};
@@ -21,9 +21,9 @@ use crate::app::agent::{AgentMsg, OwedWork, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::WriteRule;
-use crate::app::notebook_project::{because, export_target, overwrite};
+use crate::app::notebook_project::{because, export_target};
 use crate::app::state::ProjectId;
-use crate::app::state::commands::checklist::problem_refusal;
+use crate::app::state::commands::checklist::{needs_operand, problem_refusal};
 use crate::app::{ExportMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -79,13 +79,6 @@ fn import_refusal(notice: &ChecklistNotice) -> Translatable {
     }
 }
 
-/// The refusal of a command without its `path`; `what` says what it is.
-fn needs_path(what: signex_i18n::MessageId) -> Translatable {
-    Translatable::new(ids::CHECKLIST_REFUSAL_NEEDS_OPERAND)
-        .arg("name", "path")
-        .arg("what", Translatable::new(what))
-}
-
 /// Read the project at `path` to import, off the UI thread.
 fn import_task(
     project_id: ProjectId,
@@ -138,47 +131,39 @@ fn answered_when_written(
     })
 }
 
-/// `project_export_checklist_csv {document, path, overwrite?}`: the
-/// checklist written to `path` as CSV, by the one export rule
-/// (`notebook_project::export_target`: a `.csv`, no Signex document, no
-/// file replaced without `overwrite=true`, nothing but a regular file
-/// replaced). Answered with the file and the number of items once the file
-/// is written, or refused with why it was not (#3250).
-pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let Some(path) = path_operand(args) else {
-        return refused(needs_path(ids::CHECKLIST_OPERAND_CSV));
-    };
-    let Some(project) = app.document_state.project_by_id(id) else {
+/// Run `project_export_checklist_csv`: the checklist of `project` written to
+/// `path` as CSV, by the one export rule (`notebook_project::export_target`:
+/// a `.csv`, no Signex document, no file replaced unless `replace`, nothing
+/// but a regular file replaced). Answered with the file and the number of
+/// items once the file is written, or refused with why it was not (#3250).
+pub(super) fn export_csv(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    project: ProjectId,
+    path: &Path,
+    replace: bool,
+) -> Ran {
+    let Some(loaded) = app.document_state.project_by_id(project) else {
         return refused(Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED));
     };
-    let (folder, document) = (project.dir().to_path_buf(), project.path.clone());
-    let target = match export_target(&folder, &path, "csv", true) {
+    let (folder, document) = (loaded.dir().to_path_buf(), loaded.path.clone());
+    let target = match export_target(&folder, path, "csv", true) {
         Ok(target) => target,
         Err(reason) => return refused(reason),
     };
     if let Err(why) = app.refuse_while_project_moves(&target, "export to") {
         return refused(because(why.to_string()));
     }
-    let (rows, bytes) = match app.checklist_csv(id) {
+    let (rows, bytes) = match app.document_state.checklist_csv(project) {
         Ok(csv) => csv,
         Err(problem) => return refused(problem_refusal(&problem)),
     };
-    let command = match AppCommandId::new("project_export_checklist_csv") {
-        Ok(command) => command,
-        Err(reason) => {
-            let reason = Translatable::new(ids::CHECKLIST_REFUSAL_COMMAND).arg("reason", reason);
-            return refused(reason);
-        }
-    };
-    let waiting = app.wait_for_command(&command, args);
+    let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let rule = WriteRule {
         confine: app.agent_write_root(&document),
-        replace: overwrite(args),
+        replace,
     };
     let answer = json!({"path": target.display().to_string(), "rows": rows});
     let log = csv_written_log(&target, rows);
@@ -210,7 +195,7 @@ pub(crate) fn project_import_checklist(app: &mut Signex, args: &CommandArgs) -> 
         Err(reason) => return refused(reason),
     };
     let Some(path) = path_operand(args) else {
-        return refused(needs_path(ids::CHECKLIST_OPERAND_IMPORT));
+        return refused(needs_operand("path", ids::CHECKLIST_OPERAND_IMPORT));
     };
     let command = match AppCommandId::new("project_import_checklist") {
         Ok(command) => command,
@@ -228,12 +213,6 @@ pub(crate) fn project_import_checklist(app: &mut Signex, args: &CommandArgs) -> 
 }
 
 impl Signex {
-    /// Project `id`'s checklist as CSV, with its number of items; refused
-    /// without one.
-    fn checklist_csv(&self, id: ProjectId) -> Result<(usize, Vec<u8>), ChecklistProblem> {
-        checklist_csv(self, id)
-    }
-
     /// More ▸ Export CSV…: the save dialog, then the write.
     pub(super) fn export_csv_dialog(&mut self, project_id: ProjectId) -> Task<Message> {
         export_csv_dialog(self, project_id)
@@ -266,16 +245,6 @@ impl Signex {
     }
 }
 
-fn checklist_csv(app: &Signex, id: ProjectId) -> Result<(usize, Vec<u8>), ChecklistProblem> {
-    app.document_state
-        .project_by_id(id)
-        .ok_or(ChecklistProblem::NotStarted)?
-        .data
-        .design_checklist()?
-        .map(|checklist| (checklist.items.len(), checklist.to_csv().into_bytes()))
-        .ok_or(ChecklistProblem::NotStarted)
-}
-
 fn export_csv_dialog(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
     app.checklist_tab(project_id).more_open = false;
     let name = app
@@ -302,7 +271,7 @@ fn write_checklist_csv(
     id: ProjectId,
     path: crate::io_ports::SavePick,
 ) -> Task<Message> {
-    let Ok((rows, bytes)) = app.checklist_csv(id) else {
+    let Ok((rows, bytes)) = app.document_state.checklist_csv(id) else {
         return Task::none();
     };
     let log = csv_written_log(&path, rows);
