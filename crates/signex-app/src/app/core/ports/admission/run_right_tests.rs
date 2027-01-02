@@ -55,7 +55,7 @@ fn no_catalog_row_gives_no_right() {
 /// refuses the edit, whatever the caller meant to ask for.
 #[test]
 fn a_denied_row_gives_no_right() {
-    let person = ActorId::default_local();
+    let person = ActorId::opaque("person").expect("an id");
     let reads_only = Ceiling {
         project_read: true,
         capabilities: [Capability::Read].into(),
