@@ -55,6 +55,7 @@ pub(super) fn stored_fill(
         layers,
         pieces: copper,
         islands: Vec::new(),
+        joined: Vec::new(),
     })
 }
 

@@ -978,9 +978,12 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   keeps its shape up to the rounding of its convex corners. A pour with both
   set opens by the wider of them. The order is: necks cut, thermal spokes
   joined, islands removed, dead copper removed. A piece a neck cut leaves
-  small is removed by `min_island_area`; an island a spoke joins is one piece
-  with what the spoke joins it to, so it can survive. Boards made elsewhere
-  remove islands before they join spokes, so that case can differ;
+  small is removed by `min_island_area`. That area is measured on each
+  piece as it was before the spokes joined it (#4558): a spoke never makes
+  an island big enough to stay, and a small island a spoke cross joins to a
+  larger piece is removed with the spoke into it, the larger piece keeping
+  its own spokes. Dead copper is read after the spokes join, so an island
+  whose only contact with its net is a spoke stays;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
   removed, when it is above 0; and, with `remove_dead_islands`, every island

@@ -152,7 +152,8 @@ fn edges(polygon: &Polygon) -> impl Iterator<Item = (PointNm, PointNm)> + '_ {
         .flat_map(|ring| (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()])))
 }
 
-fn overlap(a: &Polygon, b: &Polygon) -> bool {
+/// Whether `a` and `b` share copper.
+pub(super) fn overlap(a: &Polygon, b: &Polygon) -> bool {
     !intersection(std::slice::from_ref(a), std::slice::from_ref(b)).is_empty()
 }
 

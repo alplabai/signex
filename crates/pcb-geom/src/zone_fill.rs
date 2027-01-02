@@ -68,9 +68,23 @@ pub struct ZoneFill {
     /// The islands the pour's island rules dropped: no copper, but what a
     /// refill near a change starts from (#4139).
     pub islands: Vec<Polygon>,
+    /// The copper before the island rules, when they trimmed a piece (a
+    /// small island a spoke joined to a larger one, #4558); empty when
+    /// `pieces` and `islands` make it up. A refill starts from it.
+    pub joined: Vec<Polygon>,
 }
 
 impl ZoneFill {
+    /// The copper a refill near a change starts from: the pour's copper
+    /// with its spokes, before the island rules.
+    fn refill_base(&self) -> Vec<&Polygon> {
+        if self.joined.is_empty() {
+            self.pieces.iter().chain(&self.islands).collect()
+        } else {
+            self.joined.iter().collect()
+        }
+    }
+
     /// The copper area of the fill, in mm².
     pub fn area_mm2(&self) -> f64 {
         let twice: i128 = self.pieces.iter().map(Polygon::twice_area).sum();
@@ -432,8 +446,7 @@ fn fill_pour(
         if was.zone != zone {
             return None;
         }
-        let copper: Vec<&Polygon> = fill.pieces.iter().chain(&fill.islands).collect();
-        nearby::copper_after(zone, &copper, &was.cut().ok()?, &cut, inside)
+        nearby::copper_after(zone, &fill.refill_base(), &was.cut().ok()?, &cut, inside)
     });
     let copper = match near {
         Some(copper) => copper,
@@ -441,14 +454,15 @@ fn fill_pour(
         None => cut.copper(zone, inside)?,
     };
     let layers = run.layers();
-    let (pieces, islands) = islands::drop_islands(run.board, zone, layers, copper);
+    let kept = islands::drop_islands(run.board, zone, layers, copper, &cut.reliefs);
     Ok(ZoneFill {
         zone: zone.uuid,
         index: run.index,
         net: zone.net,
         layers,
-        pieces,
-        islands,
+        pieces: kept.pieces,
+        islands: kept.islands,
+        joined: kept.joined,
     })
 }
 

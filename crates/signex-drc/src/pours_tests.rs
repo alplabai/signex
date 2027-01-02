@@ -59,6 +59,7 @@ pub(super) fn hand_fill(board: &PcbBoard, index: usize, pieces: Vec<Polygon>) ->
         layers: layer_mask(std::iter::once(zone.layer.as_str())),
         pieces,
         islands: Vec::new(),
+        joined: Vec::new(),
     }
 }
 
