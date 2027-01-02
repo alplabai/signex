@@ -375,6 +375,9 @@ fn a_saved_project_closes_only_with_the_kept_files_it_showed() {
 
     let turned = [second, first.clone()];
     assert_eq!(saved(&docs, &turned, &[]), SavedClose::Closes);
+    // As many files, one of them another.
+    let other = [first.clone(), p("/w/p/unlisted_c.snxsch")];
+    assert_eq!(saved(&docs, &other, &[]), ASKS_AGAIN);
     assert_eq!(saved(&docs, &[first], &[]), ASKS_AGAIN);
     assert_eq!(saved(&docs, &[], &[]), ASKS_AGAIN);
 }

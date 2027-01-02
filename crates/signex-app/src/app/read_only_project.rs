@@ -126,18 +126,6 @@ impl Signex {
         self.document_state.read_only_offer(dirty, rows)
     }
 
-    /// Why `choice` is refused at a prompt listing `dirty` files and `rows`
-    /// rows; `None` when it goes ahead.
-    fn refused_choice(
-        &self,
-        choice: ProjectCloseChoice,
-        dirty: &[PathBuf],
-        rows: usize,
-    ) -> Option<String> {
-        let refused = (self.document_state).refused_answer(offered_answer(choice)?, dirty, rows)?;
-        Some(refusal_line(&refused))
-    }
-
     /// Whether the prompt listing `dirty` and `rows` offers Save All: not
     /// when only read-only projects' settings are unsaved.
     pub(crate) fn save_all_offered(&self, dirty: &[PathBuf], rows: usize) -> bool {
@@ -308,7 +296,7 @@ impl Signex {
         let Some(state) = &self.ui_state.project_close_confirm else {
             return self.handle_project_close_confirm(choice);
         };
-        let refused = self.refused_choice(choice, &state.dirty_paths, state.dirty_rows.len());
+        let refused = refused_choice(self, choice, &state.dirty_paths, state.dirty_rows.len());
         if let Some(refused) = refused {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': {refused}",
@@ -335,7 +323,7 @@ impl Signex {
         choice: ProjectCloseChoice,
     ) -> iced::Task<Message> {
         let refused = (self.ui_state.app_quit_confirm.as_ref()).and_then(|state| {
-            self.refused_choice(choice, &state.dirty_paths, state.dirty_rows.len())
+            refused_choice(self, choice, &state.dirty_paths, state.dirty_rows.len())
         });
         if let Some(refused) = refused {
             crate::diagnostics::log_warning(format!("Exit: {refused}"));
@@ -393,6 +381,18 @@ impl Signex {
         ));
         self.handle_app_quit_requested()
     }
+}
+
+/// Why `choice` is refused at a prompt listing `dirty` files and `rows` rows;
+/// `None` when it goes ahead.
+fn refused_choice(
+    app: &Signex,
+    choice: ProjectCloseChoice,
+    dirty: &[PathBuf],
+    rows: usize,
+) -> Option<String> {
+    let refused = (app.document_state).refused_answer(offered_answer(choice)?, dirty, rows)?;
+    Some(refusal_line(&refused))
 }
 
 /// The answer `choice` gives; `None` for one that every prompt offers.
