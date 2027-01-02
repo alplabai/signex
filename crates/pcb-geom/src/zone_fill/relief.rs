@@ -25,7 +25,8 @@ const RING_ARC_STEPS: usize = 8;
 /// What a pour's relief does round the pads of its net.
 #[derive(Debug, Default)]
 pub(super) struct Reliefs {
-    /// Each relieved pad grown by its air gap: the fill keeps clear of it.
+    /// Each relieved pad grown by its air gap, a rectangle's corners kept
+    /// square: the fill keeps clear of it.
     pub clear: Vec<Polygon>,
     /// The spokes, each from its pad's centre across the gap and a spoke
     /// width into the fill.
@@ -83,8 +84,10 @@ fn relieve(
         return;
     };
     for shape in pieces_on(pieces, layers) {
+        // The gap is the pad's pour clearance, so a rectangle's corners
+        // stay square, as the clearance's do (#4578).
         let ring = Polygon::new(
-            shape.inflated(gap).covering_ring(RING_ARC_STEPS),
+            shape.inflated_square(gap).covering_ring(RING_ARC_STEPS),
             Vec::new(),
         );
         if !ring.bounds().is_some_and(|b| b.intersects(&reach)) {

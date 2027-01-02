@@ -1062,9 +1062,11 @@ layer clear by an air gap (unless the pad's connect style says otherwise,
 below) and bridges the gap with spokes
 (`pcb_geom` `zone_fill::relief`):
 
-- the air gap is the pad's copper on that layer grown by the gap; a
-  through-hole pad gets one on every layer the pour is on where it has a
-  land (#4518), a non-plated hole none;
+- the air gap is the pad's copper on that layer grown by the gap, a
+  rectangle's corners kept square as the pour's clearance keeps them
+  (#4578; a rounded rectangle's corners stay round, the pad's radius plus
+  the gap); a through-hole pad gets one on every layer the pour is on
+  where it has a land (#4518), a non-plated hole none;
 - each spoke runs from the pad's centre across the gap and one spoke width
   into the fill, along the pad's own axes (the footprint's and the pad's turn
   composed): four spokes at 0°, 90°, 180° and 270°, two at 0° and 180°, one

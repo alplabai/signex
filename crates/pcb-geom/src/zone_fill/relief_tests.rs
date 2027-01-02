@@ -165,6 +165,30 @@ fn thermal_relief_on_crosses_the_air_gap_with_four_spokes() {
     assert_eq!(pieces(&b), 1, "the spokes join the pad to the fill");
 }
 
+/// #4578: the air gap round a rectangular pad keeps square corners, as its
+/// pour clearance does: off the 1 mm pad's corner the gap is void out to
+/// the gap on both axes, where a rounded gap would hold copper.
+#[test]
+fn the_air_gap_round_a_rectangular_pad_has_square_corners() {
+    let b = board(true, 0.0, pad(PadThermal::RULE));
+    for (x, y) in [(0.9, 0.9), (-0.9, 0.9), (0.9, -0.9), (-0.9, -0.9)] {
+        assert!(!copper_at(&b, x, y), "the gap's corner at ({x}, {y})");
+    }
+    assert!(copper_at(&b, 1.05, 1.05), "the fill past the corner");
+}
+
+/// #4578: a rounded rectangle's air gap stays round, its corners the
+/// pad's radius plus the gap.
+#[test]
+fn the_air_gap_round_a_rounded_pad_stays_round() {
+    let mut rounded = pad(PadThermal::RULE);
+    rounded.shape = PadShape::RoundRect;
+    rounded.roundrect_ratio = 0.25;
+    let b = board(true, 0.0, rounded);
+    assert!(!copper_at(&b, 0.75, 0.75), "inside the radius plus the gap");
+    assert!(copper_at(&b, 0.9, 0.9), "past the round corner");
+}
+
 fn connected(connect: PadConnect) -> PadThermal {
     PadThermal {
         connect,
