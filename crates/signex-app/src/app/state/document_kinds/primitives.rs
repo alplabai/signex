@@ -1105,7 +1105,7 @@ fn begin_draft_tab_save(
 ) -> anyhow::Result<Task<Message>> {
     refuse_tab_save(app, tab_path)?;
     let path = draft_saved_on(tab, tab_path).to_path_buf();
-    Ok(app.save_primitive_document(path, asked_by))
+    app.save_primitive_document(path, asked_by)
 }
 
 /// The dialog of the draft's own editor tab, or of a Pin table's symbol.

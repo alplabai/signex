@@ -30,7 +30,7 @@ use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
     apply_board_saved_as, begin_board_save, begin_board_save_as, drop_unread_board, install_board,
-    install_loaded_board, open_pcb_file, overwrite_board_at, save_sheet_and_project,
+    install_loaded_board, open_pcb_file, overwrite_board_at, save_on_tab,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
@@ -187,11 +187,11 @@ impl OpenDocumentKind for BoardKind {
     fn begin_tab_save(
         &self,
         app: &mut Signex,
-        _tab: &TabKind,
+        tab: &TabKind,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, Some(path.to_path_buf()), asked_by)
+        save_on_tab(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {

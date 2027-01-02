@@ -148,7 +148,7 @@ pub(crate) use store_write::{SaveExpect, version_of};
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::{
-    begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_sheet_and_project,
+    begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_on_tab,
 };
 #[cfg(test)]
 mod save_all_store_tests;

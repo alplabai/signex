@@ -18,7 +18,7 @@ use super::{
 use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
-use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
+use crate::app::handlers::document_files::{begin_page_save_asked, save_on_tab};
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
@@ -162,11 +162,11 @@ impl OpenDocumentKind for NotebookKind {
     fn begin_tab_save(
         &self,
         app: &mut Signex,
-        _tab: &TabKind,
+        tab: &TabKind,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None, asked_by)
+        save_on_tab(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -461,7 +461,7 @@ impl OpenDocumentKind for DesignReportKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         let Some(project_id) = tab.as_design_report() else {
-            return save_sheet_and_project(app, path, None, asked_by);
+            return save_on_tab(app, tab, path, asked_by);
         };
         let save = ReportTabMsg::SavePressed { project_id };
         Ok(Task::done(save.into()))

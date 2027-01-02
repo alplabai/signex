@@ -28,8 +28,7 @@ use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_sheet_path_save, begin_sheet_save, drop_unread_sheet,
-    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at,
-    save_sheet_and_project,
+    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at, save_on_tab,
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
@@ -207,11 +206,11 @@ impl OpenDocumentKind for SheetKind {
     fn begin_tab_save(
         &self,
         app: &mut Signex,
-        _tab: &TabKind,
+        tab: &TabKind,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None, asked_by)
+        save_on_tab(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {

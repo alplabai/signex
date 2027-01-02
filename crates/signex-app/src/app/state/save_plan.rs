@@ -92,18 +92,6 @@ pub(crate) enum SavePlan {
     WaitsForBind,
 }
 
-/// What Ctrl+S writes on a tab with no save of its own, in this order.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct TabSavePlan {
-    /// The active sheet, when it is open. Its refusal stops the whole save.
-    pub(crate) sheet: Option<PathBuf>,
-    /// The board. Its refusal is reported, and the projects are still saved.
-    pub(crate) board: Option<PathBuf>,
-    /// The projects written if dirty: the active one, then the one that names
-    /// the board, when that is another (a New PCB names it there).
-    pub(crate) projects: Vec<ProjectId>,
-}
-
 /// An admitted save: its stamp, its file and who asked.
 pub(crate) struct AdmittedSave {
     pub(crate) admitted: Admitted,
@@ -470,36 +458,6 @@ impl DocumentState {
             path: project.path.clone(),
             source,
         })
-    }
-
-    /// What Ctrl+S writes on a tab with no save of its own that shows
-    /// `board`, or no board; `sheet` is the one in view, which the caller
-    /// names.
-    pub(crate) fn plan_tab_save(
-        &self,
-        sheet: Option<&Path>,
-        board: Option<PathBuf>,
-    ) -> TabSavePlan {
-        let sheet = sheet.filter(|path| self.engines.contains_key(*path));
-        let naming = (board.as_deref())
-            .and_then(|path| self.project_naming_board(path))
-            .filter(|id| Some(*id) != self.active_project);
-        TabSavePlan {
-            sheet: sheet.map(Path::to_path_buf),
-            board,
-            projects: self.active_project.into_iter().chain(naming).collect(),
-        }
-    }
-
-    /// The project whose `pcb_file` is the board at `path`.
-    fn project_naming_board(&self, path: &Path) -> Option<ProjectId> {
-        self.projects
-            .iter()
-            .find(|p| {
-                (p.data.pcb_file.as_deref().map(str::trim))
-                    .is_some_and(|file| !file.is_empty() && p.dir().join(file) == path)
-            })
-            .map(|p| p.id)
     }
 }
 

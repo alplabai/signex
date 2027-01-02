@@ -23,6 +23,7 @@ use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, not_stepped_by_command, step_histories,
 };
 use crate::app::state::reads::WholeRead;
+use crate::app::state::{HeldSave, NamedSave, named_save};
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -99,14 +100,17 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(entry) => entry,
         Err(reason) => return refused(reason),
     };
-    if let (DocumentKind::BlockDiagram, Some(path)) = (entry.kind, entry.path.as_deref()) {
-        return crate::app::block_diagram::save_by_command(app, path);
-    }
-    let (Some(key), Some(path)) = (entry.key.clone(), entry.path.clone()) else {
-        return refused(format!(
-            "{} is not loaded, so there is nothing to save",
-            entry.name
-        ));
+    let (path, by) = match named_save(&entry) {
+        NamedSave::Diagram(path) => {
+            return crate::app::block_diagram::save_by_command(app, &path);
+        }
+        NamedSave::NotLoaded => {
+            return refused(format!(
+                "{} is not loaded, so there is nothing to save",
+                entry.name
+            ));
+        }
+        NamedSave::Held { path, by } => (path, by),
     };
     // As Ctrl+S does; a refusal holds the save with the same notice (#2543).
     if let Some(kind) = document_kind_at(app, &path)
@@ -114,21 +118,22 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
     {
         return refused(reason);
     }
-    let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
-    let started = match key {
-        DocumentKey::Pcb(_) => {
+    let started = match by {
+        HeldSave::Board => {
             let asked_by = app.command_subject();
             app.begin_pcb_save_asked(path.clone(), asked_by)
                 .map(|task| task.unwrap_or_else(Task::none))
         }
-        DocumentKey::Row(_) => {
+        HeldSave::Row => {
             return refused("a component row is saved from its library table");
         }
-        _ => app.begin_document_path_save(&path),
+        HeldSave::Primitive | HeldSave::AtPath => app.begin_document_path_save(&path),
     };
     match started {
         // A socket request is answered once the write settled (#4035).
-        Ok(task) if primitive => app.answer_primitive_save_when_settled(args, &path, task),
+        Ok(task) if by == HeldSave::Primitive => {
+            app.answer_primitive_save_when_settled(args, &path, task)
+        }
         Ok(task) => ran(task),
         Err(error) => {
             let reason = format!("{error:#}");

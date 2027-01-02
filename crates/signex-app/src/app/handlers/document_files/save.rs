@@ -13,7 +13,10 @@ use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
 use crate::app::state::library_entry::is_inside_project;
-use crate::app::state::{FileListing, SaveCause, SaveRequest, SaveTurn, save_order};
+use crate::app::state::{
+    DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed, SaveRequest, SaveTurn,
+    TabSaveStep, plan_draft_save, save_order,
+};
 
 /// Messages trims an entry to this many bytes.
 const MESSAGES_ENTRY_BYTES: usize = 160;
@@ -120,40 +123,8 @@ impl Signex {
         &mut self,
         path: PathBuf,
         asked_by: Subject,
-    ) -> iced::Task<Message> {
-        save_primitive_document(self, path, asked_by)
-    }
-
-    /// Ctrl+S on a sheet, a PCB or any tab with no file of its own: write
-    /// the active sheet and the PCB at `board`, then the dirty project.
-    fn save_sheet_pcb_and_project(
-        &mut self,
-        board: Option<PathBuf>,
-        asked_by: Subject,
     ) -> Result<iced::Task<Message>> {
-        save_sheet_pcb_and_project(self, board, asked_by)
-    }
-
-    /// Save the active project's `.snxprj` when it is dirty, off the UI
-    /// thread. No-op if no project is active or the file isn't dirty.
-    ///
-    /// Pending libraries (registered via the New Library flow) are created
-    /// by the same worker job, before the file that lists them
-    /// (`begin_project_save`). A failure is reported and the project stays
-    /// dirty so the user can fix the cause and save again; it never blocks
-    /// the document save this runs beside.
-    fn save_active_project_if_dirty(&mut self, asked_by: Subject) -> iced::Task<Message> {
-        save_active_project_if_dirty(self, asked_by)
-    }
-
-    /// Save project `project_id`'s `.snxprj` when it is dirty; a failure is
-    /// reported, never blocking the document save beside it.
-    fn save_project_if_dirty(
-        &mut self,
-        project_id: crate::app::state::ProjectId,
-        asked_by: Subject,
-    ) -> iced::Task<Message> {
-        save_project_if_dirty(self, project_id, asked_by)
+        save_primitive_document(self, path, asked_by)
     }
 
     /// A save failed: log it and raise the Save Failed card. A log line
@@ -340,20 +311,21 @@ impl Signex {
 }
 
 fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
-    if let Some(path) = app.document_state.active_path.clone() {
+    let docs = &app.document_state;
+    let SavePressed { typed_values, tab } =
+        docs.save_pressed(docs.active_path.as_deref(), docs.active_tab);
+    if let Some(path) = typed_values {
         app.commit_title_block_drafts_where(|sheet| sheet == path);
         // Part fields that do not evaluate are named in Messages (#1986).
         app.report_part_field_issues(&path);
     }
     let asked_by = app.command_subject();
-    let shown = (app.document_state.tabs)
-        .get(app.document_state.active_tab)
-        .map(|tab| (tab.kind.clone(), tab.path.clone()));
-    let Some((tab, path)) = shown else {
-        return app.save_sheet_pcb_and_project(None, asked_by);
+    let Some((tab, path)) = tab else {
+        let steps = (app.document_state).plan_tab_save(None, in_view(&app.document_state));
+        return save_steps(app, steps, &asked_by);
     };
     let Some(kind) = document_kind_shown(&tab) else {
-        return save_sheet_and_project(app, &path, None, asked_by);
+        return save_on_tab(app, &tab, &path, asked_by);
     };
     // A refusal holds the save; its notice card says why.
     if kind.settle(app, &path, SettleFor::Save).is_err() {
@@ -369,73 +341,61 @@ pub(crate) fn refuse_tab_save(app: &Signex, path: &std::path::Path) -> Result<()
     may_save_start(app, path, save_order::ASKED, None)
 }
 
-/// Ctrl+S on the tab at `path` of a kind with no save of its own: the active
-/// sheet, the PCB at `board` and the dirty project.
-pub(crate) fn save_sheet_and_project(
+/// The sheet and the project the person looks at now.
+fn in_view(docs: &DocumentState) -> InView<'_> {
+    InView {
+        sheet: docs.active_path.as_deref(),
+        project: docs.active_project,
+    }
+}
+
+/// Ctrl+S on `tab`, at `path`, which has no save of its own.
+pub(crate) fn save_on_tab(
     app: &mut Signex,
+    tab: &TabKind,
     path: &std::path::Path,
-    board: Option<PathBuf>,
     asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
     refuse_tab_save(app, path)?;
-    app.save_sheet_pcb_and_project(board, asked_by)
+    let docs = &app.document_state;
+    let steps = docs.plan_tab_save(Some((tab, path)), in_view(docs));
+    save_steps(app, steps, &asked_by)
 }
 
 fn save_primitive_document(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,
-) -> iced::Task<Message> {
+) -> Result<iced::Task<Message>> {
+    let mut file = DraftFile::OnDisk;
     if crate::io_ports::is_nothing_at(&path) {
-        return super::spawn_save_as_for_primitive(
+        file = DraftFile::Missing;
+    }
+    match plan_draft_save(path, file, app.document_state.active_project) {
+        DraftSave::AskName(path) => Ok(super::spawn_save_as_for_primitive(
             app.ui_state.io.picker.clone(),
             &app.ui_state.i18n,
             path,
-        );
+        )),
+        DraftSave::Write(steps) => save_steps(app, steps, &asked_by),
     }
-    // The write runs off the UI thread; the completion logs it, clears
-    // the dirty marker and queues the git commit.
-    // The person's Save: the one write of a file that opened repaired.
-    let task = match app.save_primitive_tab_for(&path, SaveCause::Explicit, &asked_by) {
-        Ok(task) => task,
-        Err(e) => {
-            app.report_save_failure("Save failed", &e);
-            iced::Task::none()
-        }
-    };
-    // Adding a primitive to `Project::libraries` marks the `.snxprj`
-    // dirty apart from the primitive; saving it here drops the
-    // project-root red dot with the primitive's own.
-    let project_save = app.save_active_project_if_dirty(asked_by);
-    app.refresh_panel_ctx();
-    iced::Task::batch([task, project_save])
 }
 
-fn save_sheet_pcb_and_project(
+/// Start the writes of a Ctrl+S in their order. Each runs off the UI thread;
+/// the git auto-commit and the dirty-marker clear follow its completion.
+fn save_steps(
     app: &mut Signex,
-    board: Option<PathBuf>,
-    asked_by: Subject,
+    steps: Vec<TabSaveStep>,
+    asked_by: &Subject,
 ) -> Result<iced::Task<Message>> {
-    // The write runs off the UI thread; the git auto-commit and the
-    // dirty-marker clear follow its completion (`handle_document_saved`).
-    let docs = &app.document_state;
-    let plan = docs.plan_tab_save(docs.active_path.as_deref(), board);
     let mut saves = Vec::new();
-    if let Some(path) = plan.sheet {
-        // Another spelling of this file held open must not be overwritten
-        // by this write (#1447).
-        saves.push(begin_sheet_path_save(app, &path, asked_by.clone())?);
-    }
-    if let Some(path) = plan.board {
-        match app.begin_pcb_save_asked(path, asked_by.clone()) {
-            Ok(task) => saves.extend(task),
-            Err(e) => app.report_save_failure("Failed to save PCB", &e),
+    for step in steps {
+        let ends_the_save = step.refusal_ends_the_save();
+        match begin_save_step(app, step, asked_by) {
+            Ok(task) => saves.push(task),
+            Err(refused) if ends_the_save => return Err(refused.error),
+            Err(refused) => app.report_save_failure(refused.label, &refused.error),
         }
-    }
-    // Best-effort: a failure saving the project file is logged but does
-    // not block the document save.
-    for project in plan.projects {
-        saves.push(app.save_project_if_dirty(project, asked_by.clone()));
     }
     // The project tree's red dirty dot reads the panel context, so it
     // must be refreshed to see the cleared dirty mark.
@@ -443,25 +403,43 @@ fn save_sheet_pcb_and_project(
     Ok(iced::Task::batch(saves))
 }
 
-fn save_active_project_if_dirty(app: &mut Signex, asked_by: Subject) -> iced::Task<Message> {
-    let Some(project_id) = app.document_state.active_project else {
-        return iced::Task::none();
-    };
-    app.save_project_if_dirty(project_id, asked_by)
+/// A write of a Ctrl+S that did not start, with the log label it is told
+/// under.
+struct StepRefused {
+    label: &'static str,
+    error: anyhow::Error,
 }
 
-fn save_project_if_dirty(
+fn begin_save_step(
     app: &mut Signex,
-    project_id: crate::app::state::ProjectId,
-    asked_by: Subject,
-) -> iced::Task<Message> {
-    match app.begin_project_save_asked(project_id, asked_by) {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save project file", &error);
-            iced::Task::none()
+    step: TabSaveStep,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>, StepRefused> {
+    let (label, started) = match step {
+        // The person's Save: the one write of a file that opened repaired.
+        TabSaveStep::Draft(path) => (
+            "Save failed",
+            app.save_primitive_tab_for(&path, SaveCause::Explicit, asked_by),
+        ),
+        // Another spelling of this file held open must not be overwritten
+        // by this write (#1447).
+        TabSaveStep::Sheet(path) => (
+            "Save failed",
+            begin_sheet_path_save(app, &path, asked_by.clone()),
+        ),
+        TabSaveStep::Board(path) => {
+            let started = app.begin_pcb_save_asked(path, asked_by.clone());
+            let started = started.map(|task| task.unwrap_or_else(iced::Task::none));
+            ("Failed to save PCB", started)
         }
-    }
+        // Pending libraries (registered via the New Library flow) are created
+        // by the same worker job, before the file that lists them.
+        TabSaveStep::Project(id) => (
+            "Failed to save project file",
+            app.begin_project_save_asked(id, asked_by.clone()),
+        ),
+    };
+    started.map_err(|error| StepRefused { label, error })
 }
 
 fn report_save_failure(app: &mut Signex, context: &str, error: &anyhow::Error) {

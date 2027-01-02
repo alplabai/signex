@@ -8,6 +8,7 @@ use signex_types::schematic::{Junction, Point};
 
 use super::commands::{CORE_COMMANDS, CommandPlan, CoreHandler, PlanRefusal};
 use super::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
+use super::{InView, TabSaveStep};
 use crate::app::command::queries::tests::{app_with, path};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
@@ -133,11 +134,15 @@ fn an_edit_that_names_a_document_is_planned_for_it_and_not_for_the_implied_sheet
 fn a_tab_save_writes_the_sheet_named_when_it_is_open() {
     let app = two_sheets();
     let docs = &app.document_state;
+    let planned = |sheet: Option<&Path>| {
+        let project = None;
+        docs.plan_tab_save(None, InView { sheet, project })
+    };
     let b = path("b.snxsch");
-    assert_eq!(docs.plan_tab_save(Some(&b), None).sheet, Some(b));
+    assert_eq!(planned(Some(&b)), [TabSaveStep::Sheet(b.clone())]);
     let closed = path("closed.snxsch");
-    assert_eq!(docs.plan_tab_save(Some(&closed), None).sheet, None);
-    assert_eq!(docs.plan_tab_save(None, None).sheet, None, "a is in view");
+    assert!(planned(Some(&closed)).is_empty());
+    assert!(planned(None).is_empty(), "a is in view");
 }
 
 #[test]

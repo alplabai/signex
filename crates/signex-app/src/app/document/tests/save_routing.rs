@@ -292,6 +292,29 @@ fn ctrl_s_on_a_board_also_saves_the_other_project_that_names_it() {
     assert!(!f.app.document_state.is_document_dirty(&active));
 }
 
+/// Ctrl+S on a symbol or footprint writes the project in view beside it, not
+/// the project whose folder holds the file: that one stays unsaved.
+#[test]
+fn ctrl_s_on_a_library_file_saves_the_project_in_view_and_not_its_owner() {
+    for (kind, want) in [(Kind::Symbol, "s.snxsym"), (Kind::Footprint, "f.snxfpt")] {
+        let mut f = setup(kind, true, false);
+        let elsewhere = tempfile::tempdir().unwrap();
+        super::project_at(&mut f.app, elsewhere.path());
+        let docs = &mut f.app.document_state;
+        assert!(f.tab_path.starts_with(docs.projects[0].dir()), "the owner");
+        let in_view = docs.projects[1].path.clone();
+        docs.active_project = Some(docs.projects[1].id);
+        docs.mark_document_dirty(&in_view);
+        std::fs::write(&in_view, OLD).unwrap();
+
+        assert_eq!(ctrl_s(&mut f), [want], "{kind:?}");
+        assert_ne!(bytes(&in_view).as_deref(), Some(OLD), "{kind:?}");
+        let docs = &f.app.document_state;
+        assert!(!docs.is_document_dirty(&in_view), "{kind:?}");
+        assert!(docs.is_document_dirty(&f.project), "{kind:?}");
+    }
+}
+
 /// #4387: a board of Q opening in front of P's sheet makes Q the active
 /// project, so Ctrl+S writes Q's project file and leaves P's unsaved.
 #[test]

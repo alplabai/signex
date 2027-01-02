@@ -20,7 +20,7 @@ use super::{
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
-use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::handlers::document_files::save_on_tab;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, RowWork};
 use crate::app::{Message, Signex, TabKind};
@@ -136,11 +136,11 @@ impl OpenDocumentKind for RowKind {
     fn begin_tab_save(
         &self,
         app: &mut Signex,
-        _tab: &TabKind,
+        tab: &TabKind,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None, asked_by)
+        save_on_tab(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
