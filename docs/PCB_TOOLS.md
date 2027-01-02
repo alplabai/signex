@@ -1619,8 +1619,10 @@ A footprint's designator and comment take the same face (#4383;
 `PcbProperty::face`, saved in the footprint's property table from
 `snxpcb/1.32`, a token of its own: an older build would drop the keys).
 `set_footprint_text document=<board> designator=<ref>
-text=designator|comment field=<field> value=<v>` sets it with the same
-fields and values as `set_board_string`, one undo step each; the
+text=designator|comment|text<N> field=<field> value=<v>` sets it with the
+same fields and values as `set_board_string`, one undo step each
+(`text<N>` is a free text, the N-th drawing of the footprint counted from
+1, and takes the face fields and `mirrored` only); the
 Component panel has no face rows yet. The glyphs are worked out, read
 and drawn as a board string's: the same filled outlines reach the canvas,
 the 3D legend, the Gerber files and the PDF, placed by the text's own

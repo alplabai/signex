@@ -527,7 +527,10 @@ pub fn item_id(item: &ItemRef) -> String {
         | ItemRef::Room(id) => id.to_string(),
         ItemRef::FootprintText { footprint, field } => format!("{footprint}/{}", field.id()),
         ItemRef::FootprintGraphic { footprint, index } => format!("{footprint}/graphic/{index}"),
-        ItemRef::FreeText { footprint, index } => format!("{footprint}/text/{index}"),
+        // Ends in the `text=` operand of `set_footprint_text` (#4582).
+        ItemRef::FreeText { footprint, index } => {
+            format!("{footprint}/{}", pcb_geom::free_text_name(*index))
+        }
     }
 }
 

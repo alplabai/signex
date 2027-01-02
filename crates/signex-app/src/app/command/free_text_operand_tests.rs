@@ -125,3 +125,23 @@ fn a_free_text_edit_is_refused_with_the_reason() {
     let shown = format!("{:?}", set(&mut app, &path, ["J5", "label", "font", "x"]));
     assert!(shown.contains("text<N>"), "{shown}");
 }
+
+/// r8: the id a finding or a query gives a free text ends in the `text=`
+/// operand that names the same drawing, so a script can pass it on.
+#[test]
+fn a_free_texts_item_id_names_the_text_set_footprint_text_sets() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let item = pcb_geom::ItemRef::FreeText {
+        footprint: J5,
+        index: 1,
+    };
+    let id = signex_drc::findings::item_id(&item);
+    let (owner, which) = id.split_once('/').expect("footprint/text");
+    assert_eq!(owner, J5.to_string());
+    assert_eq!(which, "text2", "{id}");
+    let answered = set(&mut app, &path, ["J5", which, "inverted", "true"]);
+    let done = matches!(answered, CommandOutcome::Answered(_));
+    assert!(done, "{answered:?}");
+    assert!(style(&app, &path).face.inverted, "the drawing the id names");
+}

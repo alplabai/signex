@@ -17,11 +17,10 @@ use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 use crate::app::state::queries::text;
 
-/// The drawing number `text=text<N>` names, counted from 1; None for any
-/// other word.
+/// The drawing number `text=text<N>` names, counted from 1
+/// (`pcb_geom::free_text_index`); None for any other word.
 pub(super) fn free_text_number(which: &str) -> Option<usize> {
-    let number = which.trim().strip_prefix("text")?.parse::<usize>().ok()?;
-    (number >= 1).then_some(number)
+    pcb_geom::free_text_index(which).map(|index| index as usize + 1)
 }
 
 impl DocumentState {

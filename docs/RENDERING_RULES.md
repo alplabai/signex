@@ -572,6 +572,13 @@ does: the footprint's turn plus the text's own, minus it on the bottom side.
   board undo step (`footprint_text_edit`, a `SetFootprintProperty`); a
   locked footprint refuses. The drag preview is the text's box.
   `set_footprint_text` does the same for an agent.
+- **A free text is picked on its own too (#4582):** the index holds each
+  text drawing of a footprint as `ItemRef::FreeText`, on the shape it draws
+  as a board string (`pcb_geom::text_shape`). A click picks it over its
+  part's body; a box or Select All takes the footprint. It does not move,
+  turn or delete on its own; its face and mirror are set in Properties or
+  with `set_footprint_text text=text<N>`, N counting the footprint's
+  drawings from 1, as a finding's id for it ends (`<footprint>/text<N>`).
 
 The texts travel in `PcbSnapshot::texts`, not in the `Scene`: the GPU glyph
 atlas can neither mirror nor follow a turned view. `pcb_canvas::BoardTextLayer`

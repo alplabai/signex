@@ -259,7 +259,7 @@ pub(super) fn run_drc_rules_and_items(
                         format!("{footprint}/graphic/{index}")
                     }
                     pcb_geom::ItemRef::FreeText { footprint, index } => {
-                        format!("{footprint}/text/{index}")
+                        format!("{footprint}/{}", pcb_geom::free_text_name(*index))
                     }
                 })
                 .collect();

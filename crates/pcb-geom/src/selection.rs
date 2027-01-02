@@ -105,9 +105,9 @@ impl Selection {
                 | ItemRef::FreePad(_)
                 | ItemRef::Dimension(_)
                 | ItemRef::Graphic { .. }
-                // A text moves on its own (#2368); a free text (#4582) is
-                // edited in Properties and never moves, turns or deletes
-                // its part.
+                // A text moves on its own (#2368); a free text (#4582)
+                // takes face and mirror edits only and never moves, turns
+                // or deletes its part.
                 | ItemRef::FootprintText { .. }
                 | ItemRef::FreeText { .. }
                 // A room moves its parts by its own command (#2457).
