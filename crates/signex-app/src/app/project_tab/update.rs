@@ -128,8 +128,9 @@ impl Signex {
     }
 
     /// `(can_undo, can_redo)` of a Project tab's history.
+    #[cfg(test)]
     pub(crate) fn project_tab_history_available(&self, project_id: ProjectId) -> (bool, bool) {
-        project_tab_history_available(self, project_id)
+        self.document_state.general_steps(project_id)
     }
 
     /// Ctrl+Z / Ctrl+Y in a Project tab. Returns whether a step moved.
@@ -605,15 +606,6 @@ fn after_project_general_change(app: &mut Signex, defaults_moved: bool) {
         app.clear_schematic_content_caches();
     }
     app.refresh_panel_ctx();
-}
-
-fn project_tab_history_available(app: &Signex, project_id: ProjectId) -> (bool, bool) {
-    app.document_state
-        .general_history
-        .get(&project_id)
-        .map_or((false, false), |history| {
-            (history.can_undo(), history.can_redo())
-        })
 }
 
 impl Signex {

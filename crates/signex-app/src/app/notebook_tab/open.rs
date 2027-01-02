@@ -244,12 +244,7 @@ fn open_notebook_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
 }
 
 fn reread_clean_notebook(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-    let id = app.notebook_at_path(path)?;
-    let doc = app.document_state.notebooks.get(&id)?;
-    if doc.is_unsaved() || doc.saving || doc.load == Load::Reading {
-        return None;
-    }
-    let at = doc.path.clone();
+    let (id, at) = app.document_state.notebook_to_read_again(path)?;
     Some(app.start_notebook_read(id, at))
 }
 

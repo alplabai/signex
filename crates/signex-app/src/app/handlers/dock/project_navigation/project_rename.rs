@@ -697,26 +697,13 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
     )
 }
 
-/// A document with a tab or with unsaved edits under the folder `job` would
-/// make: the re-key would put the project's own document in its place. There
-/// is one only when that folder is gone from the disk. The project's own
-/// documents do not count: when only the letter case changes, they lie under
-/// both names.
+/// The document the rename `job` would replace (the core decides); asks the
+/// kinds which paths are held.
 fn document_held_at_new_folder(app: &Signex, job: &ProjectRenameJob) -> Option<PathBuf> {
-    use crate::app::state::scope::path_is_under;
-    let docs = &app.document_state;
-    let project = docs.projects.iter().find(|p| p.id == job.project_id)?;
-    let fold = project.case_fold;
-    let tabs = docs.tabs.iter().map(|tab| tab.path.clone());
-    let mut held: Vec<PathBuf> = tabs
-        .chain(docs.dirty_document_paths())
-        .filter(|path| {
-            path_is_under(path, &job.new_dir, fold) && !path_is_under(path, &job.old_dir, fold)
-        })
-        .filter(|path| document_kind_at(app, path).is_some())
-        .collect();
-    held.sort();
-    held.into_iter().next()
+    let (from, to) = (&job.old_dir, &job.new_dir);
+    (app.document_state).document_held_at_new_folder(job.project_id, from, to, |path| {
+        document_kind_at(app, path).is_some()
+    })
 }
 
 /// Why the document at `held` stops the rename, and what to do about it.

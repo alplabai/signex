@@ -19,14 +19,6 @@ use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
 use crate::autosave::DocStamp;
 
 impl Signex {
-    /// Does an open symbol or footprint editor at `path` hold edits that
-    /// are not on disk? A save clears `dirty` when it starts, not when it
-    /// lands, so a write still in flight counts: if it fails the draft is
-    /// dirty again and its recovery copy must still be there.
-    pub(in crate::app) fn is_dirty_primitive_editor(&self, path: &Path) -> bool {
-        is_dirty_primitive_editor(self, path)
-    }
-
     /// The bytes a save of the editor at `path` would write, taken without
     /// touching the editor (a save stamps timestamps and clears `dirty`;
     /// a recovery copy must do neither). `None` when no editor backs `path`.
@@ -60,21 +52,6 @@ impl Signex {
     ) -> bool {
         restore_footprint_copy(self, path, file)
     }
-}
-
-fn is_dirty_primitive_editor(app: &Signex, path: &Path) -> bool {
-    let document = &app.document_state;
-    let open_dirty = document
-        .symbol_editors
-        .get(path)
-        .map(|editor| editor.is_dirty())
-        .or_else(|| {
-            document
-                .footprint_editors
-                .get(path)
-                .map(|editor| editor.is_dirty())
-        });
-    open_dirty.is_some_and(|dirty| dirty || document.document_saves.is_saving(path))
 }
 
 fn primitive_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, String>> {

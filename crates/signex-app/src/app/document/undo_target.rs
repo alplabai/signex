@@ -66,46 +66,15 @@ impl Signex {
 
     /// `(can_undo, can_redo)` of `target`.
     pub(crate) fn undo_availability(&self, target: &UndoTarget) -> (bool, bool) {
-        let docs = &self.document_state;
         match target {
             UndoTarget::None => (false, false),
-            UndoTarget::ProjectRules(id) | UndoTarget::RulesTab(id) => docs
-                .rules_history
-                .get(id)
-                .map_or((false, false), |h| (h.can_undo(), h.can_redo())),
+            UndoTarget::ProjectRules(id) | UndoTarget::RulesTab(id) => {
+                self.document_state.rules_steps(*id)
+            }
             UndoTarget::Document(key) => step_histories()
                 .find_map(|history| history.availability(self, key))
                 .unwrap_or((false, false)),
         }
-    }
-
-    /// `(can_undo, can_redo)` of a project: its General and rule histories
-    /// are one timeline to the person in its Project tab.
-    pub(crate) fn project_history_available(&self, id: ProjectId) -> (bool, bool) {
-        let (general_undo, general_redo) = self.project_tab_history_available(id);
-        let (rules_undo, rules_redo) = self.undo_availability(&UndoTarget::RulesTab(id));
-        (general_undo || rules_undo, general_redo || rules_redo)
-    }
-
-    /// Whether project `id`'s next step (`undo`, else redo) is on its rule
-    /// history: the one holding the nearer edit, or the only one that can
-    /// step.
-    pub(crate) fn project_step_is_rules(&self, id: ProjectId, undo: bool) -> bool {
-        let docs = &self.document_state;
-        let Some(rules) = docs.rules_history.get(&id) else {
-            return false;
-        };
-        let (general_undo, general_redo) = self.project_tab_history_available(id);
-        let (can_rules, can_general) = if undo {
-            (rules.can_undo(), general_undo)
-        } else {
-            (rules.can_redo(), general_redo)
-        };
-        let position = docs
-            .general_history
-            .get(&id)
-            .map_or(0, |history| history.position());
-        can_rules && (!can_general || rules.steps_before_general(undo, position))
     }
 
     /// Step `target` back (`undo`) or forward. Whether a history moved. A

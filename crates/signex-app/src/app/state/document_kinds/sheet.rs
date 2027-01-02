@@ -255,8 +255,7 @@ impl OpenDocumentKind for SheetKind {
 
     /// Only with unsaved edits: a clean one is read from its file.
     fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
-        let docs = &app.document_state;
-        if !(docs.engines.contains_key(path) && docs.is_document_dirty(path)) {
+        if !app.document_state.holds_unsaved_sheet(path) {
             return false;
         }
         let (path, title) = (path.to_path_buf(), title.to_string());
@@ -657,7 +656,7 @@ impl RecoveryCopies for SheetKind {
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
+        app.document_state.holds_unsaved_sheet(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

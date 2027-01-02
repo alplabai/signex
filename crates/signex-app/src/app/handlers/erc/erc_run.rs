@@ -667,7 +667,7 @@ fn ensure_sheet_open_and_active(app: &mut Signex, path: &std::path::Path) -> boo
         .unwrap_or_else(|| "sheet".to_string());
     // A dirty engine parked without a tab holds unsaved edits: reattach
     // it rather than replace it with the on-disk sheet (#1135).
-    if app.path_is_owned_by_open_document(path) {
+    if app.document_state.is_path_owned(path) {
         app.attach_parked_schematic_tab(path.clone(), title);
         app.sync_active_tab();
         return true;

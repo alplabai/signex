@@ -10,10 +10,8 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use crate::app::handlers::document_files::{
-    PageExpect, PageFile, PageLanded, PageRoute, begin_page_save,
-};
-use crate::app::state::ProjectId;
+use crate::app::handlers::document_files::{PageFile, PageLanded, PageRoute, begin_page_save};
+use crate::app::state::{PagePlan, ProjectId};
 use crate::app::{Message, Signex};
 
 /// The document store answered the save of `id`'s report: a failure is kept
@@ -71,16 +69,13 @@ impl Signex {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        let id = self
-            .generated_report_at(path)
+        let (id, PagePlan { text, expect }) = (self.document_state)
+            .plan_report_save(path)
             .ok_or_else(|| anyhow::anyhow!("no design report is held at {}", path.display()))?;
-        let text = self.document_state.generated_reports[&id].text.clone();
-        let path = path.to_path_buf();
-
         let file = PageFile {
-            path,
+            path: path.to_path_buf(),
             bytes: text.clone().into_bytes(),
-            expect: PageExpect::Found,
+            expect,
         };
         let landed = PageLanded::Report {
             project_id: id,

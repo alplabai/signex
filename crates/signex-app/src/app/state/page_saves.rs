@@ -1,15 +1,115 @@
-//! What a save of a Design Notebook file through the document store
-//! (`handlers/document_files/page_save.rs`) leaves in the document state.
+//! A save of a Design Notebook file through the document store
+//! (`handlers/document_files/page_save.rs`): what it writes and may replace,
+//! and what it leaves in the document state.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::NotebookFileError;
+use signex_notebook::{NotebookFileError, NotebookLoad};
 
 use super::{DocumentState, ProjectId};
 use crate::persist::{ContentHash, DocumentSaveJob, QueuedAfter, SeenVersion};
 
+/// What a page's write expects to find at its file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageExpect {
+    /// Nothing: a file found there is kept.
+    New,
+    /// These bytes, last read or saved, or a file that is gone: it is
+    /// written again.
+    AsRead(ContentHash),
+    /// These bytes and nothing else: a file that is gone is a change too.
+    Exactly(ContentHash),
+    /// What the File Changed on Disk card showed and the person chose to
+    /// replace.
+    Shown(SeenVersion),
+    /// Whatever a read right before the write finds.
+    Found,
+}
+
+/// What a page save writes, and what it may replace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PagePlan {
+    pub(crate) text: String,
+    pub(crate) expect: PageExpect,
+}
+
+/// The document a page save that waited is begun again for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HeldPage {
+    Notebook,
+    Report,
+}
+
 impl DocumentState {
+    /// The save of `id`'s notebook to `path`, or why there is none: one save
+    /// runs at a time, and a file a newer Signex wrote is refused. It expects
+    /// the file as it was read or saved; the first save of a new notebook
+    /// expects none; `replaces_shown` (Overwrite on the File Changed on Disk
+    /// card) replaces what the card showed.
+    pub(crate) fn plan_notebook_save(
+        &mut self,
+        id: ProjectId,
+        path: &Path,
+        replaces_shown: bool,
+    ) -> Result<PagePlan, String> {
+        let shown = (replaces_shown)
+            .then(|| self.document_saves.seen_version(path))
+            .flatten();
+        let doc = (self.notebooks.get_mut(&id))
+            .ok_or_else(|| "the notebook is no longer open".to_string())?;
+        if doc.saving {
+            return Err("a save of the notebook is already running".to_string());
+        }
+        let text = match doc.written_text() {
+            Some(Ok(text)) => text,
+            Some(Err(error)) => {
+                let why = error.to_string();
+                doc.save_error = Some(why.clone());
+                return Err(why);
+            }
+            None => return Err(format!("{} has no text to save", path.display())),
+        };
+        let expect = match (shown, &doc.disk_text) {
+            (Some(shown), _) => PageExpect::Shown(shown),
+            (None, Some(was)) => PageExpect::AsRead(ContentHash::of(was.as_bytes())),
+            (None, None) => PageExpect::New,
+        };
+        Ok(PagePlan { text, expect })
+    }
+
+    /// The save of the report held at `path`, and its project: it replaces
+    /// the report made before, whatever that is.
+    pub(crate) fn plan_report_save(&self, path: &Path) -> Option<(ProjectId, PagePlan)> {
+        let id = self.generated_report_at(path)?;
+        let text = self.generated_reports.get(&id)?.text.clone();
+        let expect = PageExpect::Found;
+        Some((id, PagePlan { text, expect }))
+    }
+
+    /// What is held at `path` for a page save that waited and is asked
+    /// again. `None` when it was closed meanwhile, or asked twice while it
+    /// waited: the other one runs.
+    pub(crate) fn page_to_save_again(&self, path: &Path) -> Option<HeldPage> {
+        if self.document_saves.is_store_writing(path) {
+            return None;
+        }
+        if self.notebook_at_path(path).is_some() {
+            return Some(HeldPage::Notebook);
+        }
+        (self.generated_report_at(path)).map(|_| HeldPage::Report)
+    }
+
+    /// The notebook to read again, and from where, when the file at `path`
+    /// changed: a clean one, so Save never writes the old text over the new
+    /// file (#3019). Not while it is being saved or read.
+    pub(crate) fn notebook_to_read_again(&self, path: &Path) -> Option<(ProjectId, PathBuf)> {
+        let id = self.notebook_at_path(path)?;
+        let doc = self.notebooks.get(&id)?;
+        let is_busy = doc.is_unsaved() || doc.saving || doc.load == NotebookLoad::Reading;
+        (!is_busy).then(|| (id, doc.path.clone()))
+    }
+
     /// The notebook file of project `id`.
     pub(crate) fn notebook_path_of(&self, id: ProjectId) -> Option<PathBuf> {
         let project = self.project_by_id(id)?;
@@ -137,3 +237,7 @@ impl DocumentState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "page_saves_tests.rs"]
+mod tests;

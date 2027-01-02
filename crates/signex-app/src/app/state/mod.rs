@@ -54,6 +54,8 @@ mod extension_drafts;
 mod fast_grids;
 mod file_writes;
 mod footprint_owner;
+mod footprint_steps;
+mod held_documents;
 mod history_restore;
 mod interaction;
 mod keymap_recorder;
@@ -62,6 +64,7 @@ mod keymap_writing;
 mod lane_nets;
 pub(crate) mod library_entry;
 mod link_policy;
+mod loose_documents;
 mod machine_rules;
 #[cfg(test)]
 mod machine_rules_tests;
@@ -104,6 +107,7 @@ pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
 pub(crate) mod project_names;
+mod project_steps;
 mod project_task;
 pub(crate) mod queries;
 mod quit_profile_writes;
@@ -177,6 +181,8 @@ pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
+pub use page_saves::PageExpect;
+pub(crate) use page_saves::{HeldPage, PagePlan};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 #[cfg(test)]
@@ -203,6 +209,7 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
+pub(crate) use project_steps::ProjectStep;
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };

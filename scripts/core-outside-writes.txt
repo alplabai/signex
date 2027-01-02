@@ -110,9 +110,10 @@ group accessors 7
 #   app/state/undo_group_step.rs steps the sheets of a mixed group (#2326).
 #   83 once app/state/sheet_group.rs runs, puts back and ends a step over
 #   several sheets (sheet write, Assign Footprints, linked board swaps,
-#   project Replace) (#2326).
+#   project Replace) (#2326). 82 once app/state/page_saves.rs plans a notebook
+#   save (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 83
+group documents 82
 field documents document_ids
 field documents engines
 field documents boards
@@ -140,9 +141,10 @@ field documents reuse_blocks
 #   libraries take the rows from `library_parts` in library/access.rs, one
 #   borrow counted once). They include the calls of the three counted-method row accessors
 #   below and the three `&mut self.document_state.row_drafts` inside them in
-#   app/row_editors.rs.
+#   app/row_editors.rs. 92 once app/state/held_documents.rs drops a symbol or
+#   footprint whose file cannot be read (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 94
+group drafts 92
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts

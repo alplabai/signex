@@ -212,7 +212,10 @@ mod tests {
         let before = app.snap_grid_in_view();
         let _ = app.cycle_grid_size(true);
         assert_ne!(app.snap_grid_in_view(), before, "G stepped the grid");
-        assert!(app.is_dirty_pcb(path), "the board reads changed");
+        assert!(
+            app.document_state.is_board_unsaved(path),
+            "the board reads changed"
+        );
         let _ = app.update(Message::Edit(crate::app::EditMsg::Undo));
         assert_eq!(app.snap_grid_in_view(), before, "one Undo takes G back");
     }

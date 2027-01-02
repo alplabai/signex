@@ -612,11 +612,11 @@ impl RecoveryCopies for BoardKind {
     }
 
     fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.dirty_pcb_paths()
+        app.document_state.unsaved_board_paths()
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.is_dirty_pcb(path)
+        app.document_state.is_board_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

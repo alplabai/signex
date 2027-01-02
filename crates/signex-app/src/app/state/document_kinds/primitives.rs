@@ -483,7 +483,8 @@ impl RecoveryCopies for SymbolKind {
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.document_state.symbol_editors.contains_key(path) && app.is_dirty_primitive_editor(path)
+        app.document_state.symbol_editors.contains_key(path)
+            && app.document_state.is_primitive_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -878,7 +879,7 @@ impl RecoveryCopies for FootprintKind {
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
         app.document_state.footprint_editors.contains_key(path)
-            && app.is_dirty_primitive_editor(path)
+            && app.document_state.is_primitive_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -1027,20 +1028,19 @@ impl StepHistory for FootprintKind {
         let DocumentKey::Footprint(path) = key else {
             return None;
         };
-        if app.footprint_dxf_holds(path) {
-            return Some((false, false));
-        }
-        let editor = app.document_state.footprint_editors.get(path);
-        Some(editor.map_or((false, false), |e| {
-            (e.draft.history.can_undo(), e.draft.history.can_redo())
-        }))
+        let card_is_open = app.footprint_dxf_holds(path);
+        let steps = app.document_state.footprint_steps(path, card_is_open);
+        Some(steps.unwrap_or((false, false)))
     }
 
     fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
         let DocumentKey::Footprint(path) = key else {
             return None;
         };
-        let moved = !app.footprint_dxf_holds(path)
+        let card_is_open = app.footprint_dxf_holds(path);
+        let steps = app.document_state.footprint_steps(path, card_is_open);
+        // A step is tried even with none recorded: it settles an owed solve.
+        let moved = steps.is_some()
             && app.editor_step_allowed(path, undo)
             && (app.document_state.footprint_editors.get_mut(path))
                 .is_some_and(|e| if undo { e.undo() } else { e.redo() });

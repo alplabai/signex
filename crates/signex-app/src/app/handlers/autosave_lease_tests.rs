@@ -258,8 +258,8 @@ fn a_copy_is_not_restored_into_a_held_document_of_any_kind() {
         assert!(unchanged(&app), "{kind}: the open document is as it was");
         assert!(
             !app.document_state.is_document_dirty(&path)
-                && !app.is_dirty_primitive_editor(&path)
-                && !app.is_dirty_pcb(&path)
+                && !app.document_state.is_primitive_unsaved(&path)
+                && !app.document_state.is_board_unsaved(&path)
                 && !app.document_state.is_row_unsaved(&path),
             "{kind}: nothing marked dirty"
         );
