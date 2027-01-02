@@ -208,6 +208,7 @@ fn a_refused_counted_draw_is_charged_its_bound() {
 #[test]
 fn each_refusal_is_charged_by_its_kind() {
     let none = [
+        GlyphFault::NotAFont,
         GlyphFault::MissingCharacters(vec!['x']),
         GlyphFault::NoOutlines,
         GlyphFault::Cff2Outlines,
@@ -217,7 +218,6 @@ fn each_refusal_is_charged_by_its_kind() {
         assert_eq!(glyph_charge(&fault, 1000), 0, "{fault:?}");
     }
     let whole = [
-        GlyphFault::NotAFont,
         GlyphFault::AccentedGlyph,
         GlyphFault::MalformedOutline,
         GlyphFault::Unrepresentable(GeomError::Unrepresentable("text.size")),

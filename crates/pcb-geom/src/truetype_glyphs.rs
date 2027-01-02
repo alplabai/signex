@@ -161,15 +161,16 @@ pub fn draw_glyphs_counted(
 }
 
 /// The outline points a string refused with `fault`, drawn within
-/// `max_points`, is charged. Refused before any glyph was walked (a
-/// character the face lacks, no outlines, CFF2, a CFF table past its
-/// bounds): 0. Any other refusal may have walked up to its bound, or was
+/// `max_points`, is charged. Refused before any glyph was walked (bytes
+/// that are no font, a character the face lacks, no outlines, CFF2, a CFF
+/// table past its bounds): 0. Any other refusal may have walked up to its bound, or was
 /// refused before the walk by a test the walk would also fail (a string
 /// longer than a board string is drawn from, a size that does not fit):
 /// the whole bound, `max_points` but at most [`MAX_GLYPH_POINTS`].
 pub fn glyph_charge(fault: &GlyphFault, max_points: usize) -> usize {
     match fault {
-        GlyphFault::MissingCharacters(_)
+        GlyphFault::NotAFont
+        | GlyphFault::MissingCharacters(_)
         | GlyphFault::NoOutlines
         | GlyphFault::Cff2Outlines
         | GlyphFault::CffTooLarge => 0,
