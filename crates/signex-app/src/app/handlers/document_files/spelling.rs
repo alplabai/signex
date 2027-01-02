@@ -96,8 +96,7 @@ fn resolve_held_spelling(app: &Signex, path: PathBuf) -> PathBuf {
 }
 
 fn is_same_document_file(app: &Signex, from: &Path, to: &Path) -> bool {
-    let fold = app.identity_fold_for(from);
-    path_key_with(from, fold) == path_key_with(to, fold)
+    app.document_state.is_one_file(from, to)
 }
 
 fn is_save_as_onto_own_file(_app: &Signex, from: &Path, to: &Path) -> bool {

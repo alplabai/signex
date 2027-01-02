@@ -245,7 +245,9 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+#[cfg(test)]
 pub(crate) use project_bodies::Hoisted;
+pub(crate) use project_bodies::RefsOnlySave;
 pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;

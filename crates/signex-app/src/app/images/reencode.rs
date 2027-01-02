@@ -17,7 +17,7 @@ use signex_types::schematic::{SchDrawing, SchematicSheet};
 use super::copy::CopyResult;
 use super::read::CopyLanded;
 use crate::app::Signex;
-use crate::app::project_bodies::RefsOnlySave;
+use crate::app::state::RefsOnlySave;
 use crate::persist::{DocumentSaveJob, SharedBytes};
 
 /// Where the save puts the sheet's library symbol bodies, owned so a worker
@@ -185,7 +185,7 @@ impl Signex {
     /// The sheet `engine` holds as a save that wrote `encoded` encodes it:
     /// a Save As to a new document (`new_document`) under the id `encoded`
     /// carries, a plain save with its bodies stored as
-    /// `encode_sheet_for_save` stores them under `refs_only`. `None` when
+    /// `DocumentState::encode_sheet` stores them under `refs_only`. `None` when
     /// the new document's id cannot be read back.
     fn sheet_snapshot(
         &self,

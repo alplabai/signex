@@ -103,7 +103,7 @@ fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     let before = on_disk(&project_path(&app));
     let asked = asked_about_project(&app, &book);
     assert!(
-        app.prepare_project_bodies(&sheet).is_none(),
+        app.prepare_project_bodies(&sheet, false).is_none(),
         "the sheet embeds"
     );
     assert_eq!(
@@ -116,7 +116,7 @@ fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     assert_eq!(on_disk(&project_path(&app)), before);
 
     release(&book);
-    app.prepare_project_bodies(&sheet);
+    app.prepare_project_bodies(&sheet, false);
     assert_eq!(table_refs(&app), 1, "released, the save holds the body");
     // The table is what the hoist makes of the sheet: hoisting it again
     // changes nothing, and the file on disk does not hold it yet.

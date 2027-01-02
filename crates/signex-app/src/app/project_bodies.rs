@@ -11,11 +11,12 @@ use signex_i18n::{ids, t};
 use signex_types::project::ProjectLibSymbols;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::Signex;
 use crate::app::file_extension::has_extension;
-use crate::app::state::Hoisted;
+use crate::app::state::sheet_refs::file_label;
+use crate::app::state::{RefsOnlySave, StepLease};
 use crate::app::unread_sheets::UnreadReason;
 use crate::app::untrusted_file::UntrustedRead;
-use crate::app::{ProjectId, Signex};
 use crate::io_ports::{LocalRegularFiles, RegularFileRead};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -41,25 +42,6 @@ pub(crate) fn body_table_path(sheet_path: &Path, pointer: &str) -> Option<PathBu
     }
     let name = name?;
     has_extension(Path::new(name), "snxprj").then(|| dir.join(name))
-}
-
-/// What a sheet at `sheet_path` writes as `body_table` for the project file
-/// `project_path`: `..` steps up to the project's folder and its file name.
-/// `None` for a sheet outside the project's folder: it keeps its bodies.
-pub(crate) fn body_table_pointer(sheet_path: &Path, project_path: &Path) -> Option<String> {
-    let below = sheet_path
-        .parent()?
-        .strip_prefix(project_path.parent()?)
-        .ok()?;
-    let mut pointer = String::new();
-    for component in below.components() {
-        if !matches!(component, Component::Normal(_)) {
-            return None;
-        }
-        pointer.push_str("../");
-    }
-    pointer.push_str(project_path.file_name()?.to_str()?);
-    Some(pointer)
 }
 
 /// Most other `.snxprj` files beside the named one that a reader tries.
@@ -144,69 +126,31 @@ pub(crate) fn read_bodies(path: &Path) -> Result<Option<ProjectLibSymbols>, Unre
     Ok(data.gives_bodies().then_some(data.lib_symbols))
 }
 
-/// A save of a project sheet that may leave its bodies out of the file.
-#[derive(Debug, Clone)]
-pub(crate) struct RefsOnlySave {
-    pub(crate) project: ProjectId,
-    /// The sheet's `body_table`.
-    pub(crate) pointer: String,
-}
-
 impl Signex {
-    /// Before a plain save of the open sheet at `path`: hold its bodies in its
-    /// project's table, and say whether the save may write refs only, which
-    /// it may once the project file on disk holds every one of them. Until
-    /// then the sheet embeds them and the project is marked unsaved, so its
-    /// next save writes the table first.
-    pub(crate) fn prepare_project_bodies(&mut self, path: &Path) -> Option<RefsOnlySave> {
-        let (id, project_path) = {
-            let project = self.document_state.document_project(path)?;
-            let data = &project.data;
-            if !data.gives_bodies() {
-                return None;
-            }
-            (project.id, project.path.clone())
-        };
-        let pointer = body_table_pointer(path, &project_path)?;
-        let sheet = self.document_state.engines.get(path)?.document();
-        // A sheet with no body gains nothing from 1.6: it keeps its token.
-        // One with a part drawn as a missing body embeds, so a 1.6 sheet
-        // never names a body its project's table did not hold.
-        if sheet.is_read_only() || sheet.lib_symbols.is_empty() || !every_part_has_a_body(sheet) {
-            return None;
-        }
-        // A held project file (#3076) keeps its table as it is: the sheet
-        // embeds its bodies, which loses nothing, and the save goes on.
+    /// Before a save of the open sheet at `path`: whether it may write refs
+    /// only ([`crate::app::DocumentState::hold_sheet_bodies`]), with the
+    /// lease hook asked about the project file and a collision said in
+    /// Messages.
+    pub(crate) fn prepare_project_bodies(
+        &mut self,
+        path: &Path,
+        is_save_as: bool,
+    ) -> Option<RefsOnlySave> {
+        let owner = (self.document_state).sheet_bodies_owner(path, is_save_as)?;
         let edit = crate::extension::EditKind::Edit;
-        if self.lease_refusal_line(&project_path, edit).is_some() {
-            return None;
-        }
-        let name = file_name(path);
-        match self.document_state.hoist_sheet_bodies(id, path, &name)? {
+        let lease = self.lease_refusal_line(&owner.project_file, edit);
+        let lease = StepLease::of(lease.is_none());
+        match (self.document_state).hold_sheet_bodies(path, owner, lease) {
+            Ok(refs_only) => refs_only,
             Err(collision) => {
                 let text = t!(
                     self.ui_state.i18n,
                     ids::PROJECT_BODIES_COLLISION,
-                    "sheet" => name,
+                    "sheet" => file_label(path),
                     "ref" => collision.body_ref
                 )
                 .into_string();
                 crate::diagnostics::log_warning(text);
-                None
-            }
-            Ok(Hoisted { on_disk: true, .. }) => Some(RefsOnlySave {
-                project: id,
-                pointer,
-            }),
-            // New bodies are a change of the project (ADR-0008 D7). Bodies
-            // the table already held are not: the project only has to stay
-            // unsaved until its file holds them.
-            Ok(Hoisted { added, .. }) => {
-                if added > 0 {
-                    self.document_state.mark_document_dirty(&project_path);
-                } else if !self.document_state.is_document_dirty(&project_path) {
-                    self.document_state.hold_document_dirty(&project_path);
-                }
                 None
             }
         }
@@ -228,24 +172,6 @@ impl Signex {
     /// was read from a newer minor.
     pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
         self.document_state.hydrate_sheet_of(sheet, path)
-    }
-
-    /// Encode the open sheet `engine` for a save: refs only into its
-    /// project's table when `refs_only` says so, embedded otherwise.
-    pub(crate) fn encode_sheet_for_save(
-        &self,
-        engine: &signex_engine::Engine,
-        refs_only: Option<&RefsOnlySave>,
-        measure: impl FnMut(&signex_types::schematic::TextProbe<'_>) -> Option<f64>,
-    ) -> Result<String, signex_engine::EngineError> {
-        let storage = refs_only.and_then(|save| {
-            let project = self.document_state.project_by_id(save.project)?;
-            Some(signex_types::format::BodyStorage::Project {
-                table: &project.data.lib_symbols,
-                project_file: save.pointer.as_str(),
-            })
-        });
-        engine.serialize_with_extents_as(storage, measure)
     }
 
     /// Whether the table of the project that owns `sheet` holds a different
@@ -297,53 +223,22 @@ impl Signex {
         sheet: &Path,
         body: &signex_types::schematic::LibSymbol,
     ) {
-        let Some((id, project_path)) = self
-            .document_state
-            .document_project(sheet)
-            .map(|p| (p.id, p.path.clone()))
-        else {
+        let Some(id) = self.document_state.document_project(sheet).map(|p| p.id) else {
             return;
         };
         let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(id, edit).is_some() {
-            return;
-        }
-        let Some(adopted) = self.document_state.adopt_project_body(id, body) else {
-            return;
-        };
-        match adopted {
-            Ok(changed) => {
-                if changed {
-                    self.document_state.mark_document_dirty(&project_path);
-                }
-            }
-            Err(collision) => {
-                let text = t!(
-                    self.ui_state.i18n,
-                    ids::PROJECT_BODIES_COLLISION,
-                    "sheet" => file_name(sheet),
-                    "ref" => collision.body_ref
-                )
-                .into_string();
-                crate::diagnostics::log_warning(text);
-            }
+        let lease = StepLease::of(self.refuse_if_project_leased(id, edit).is_none());
+        if let Err(collision) = (self.document_state).take_updated_body(id, body, lease) {
+            let text = t!(
+                self.ui_state.i18n,
+                ids::PROJECT_BODIES_COLLISION,
+                "sheet" => file_label(sheet),
+                "ref" => collision.body_ref
+            )
+            .into_string();
+            crate::diagnostics::log_warning(text);
         }
     }
-}
-
-/// Whether every part of `sheet` draws with a body the sheet holds.
-fn every_part_has_a_body(sheet: &SchematicSheet) -> bool {
-    sheet
-        .symbols
-        .iter()
-        .all(|s| sheet.lib_symbols.contains_key(s.body_key()))
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 #[cfg(test)]
@@ -482,23 +377,6 @@ mod tests {
         let sheet = parse_sheet(&text, &path).expect("parse").sheet;
         assert!(sheet.is_read_only());
         assert!(sheet.body_of(&sheet.symbols[0]).is_none());
-    }
-
-    #[test]
-    fn a_pointer_names_the_project_file_up_from_the_sheet() {
-        let project = Path::new("/w/p/Proj.snxprj");
-        assert_eq!(
-            body_table_pointer(Path::new("/w/p/a.snxsch"), project).as_deref(),
-            Some("Proj.snxprj")
-        );
-        assert_eq!(
-            body_table_pointer(Path::new("/w/p/sub/deep/b.snxsch"), project).as_deref(),
-            Some("../../Proj.snxprj")
-        );
-        assert_eq!(
-            body_table_pointer(Path::new("/w/x/c.snxsch"), project),
-            None
-        );
     }
 
     #[test]

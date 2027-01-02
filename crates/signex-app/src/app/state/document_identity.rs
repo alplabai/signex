@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_types::document_id::DocumentId;
+use signex_types::format::document_id_in_header;
 use signex_types::object_id::IdSource;
 use signex_types::project::{ErcWaiver, ProjectData};
 use uuid::Uuid;
@@ -170,8 +171,21 @@ impl DocumentState {
         held
     }
 
-    /// Whether `path` and `other` spell one file, under `path`'s case rule.
-    fn is_one_file(&self, path: &Path, other: &Path) -> bool {
+    /// The open sheet at `path` is the copy a Save As wrote as `bytes`: it
+    /// takes the id in them (#2172). The id it had and the new one, when
+    /// waivers may name the old one.
+    pub(crate) fn take_saved_copy_id(&mut self, path: &Path, bytes: &[u8]) -> Option<(Uuid, Uuid)> {
+        let id = document_id_in_header("snxsch", bytes)?.as_uuid();
+        let engine = self.engines.get_mut(path)?;
+        let old = engine.document().uuid;
+        engine.reassign_document_id(id);
+        (!old.is_nil() && old != id).then_some((old, id))
+    }
+
+    /// Whether `path` and `other` spell one file, under `path`'s case rule
+    /// (case, NFC / NFD, `.` and `..`). It folds while the directory's rule is
+    /// undecided, as open does.
+    pub(crate) fn is_one_file(&self, path: &Path, other: &Path) -> bool {
         let fold = self.identity_decision(path).fold;
         path_key_with(path, fold) == path_key_with(other, fold)
     }

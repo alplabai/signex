@@ -165,6 +165,35 @@ fn waivers_move_with_a_save_as_and_are_copied_for_a_duplicate() {
     }
 }
 
+/// The open sheet takes the id in the copy's bytes, and says which id the
+/// waivers named before, when it had one.
+#[test]
+fn a_sheet_saved_as_a_copy_takes_the_id_of_its_bytes() {
+    use signex_engine::Engine;
+    use signex_types::schematic::SchematicSheet;
+
+    let path = Path::new("/w/foo/b.snxsch");
+    let (old, new) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let bytes = {
+        let engine = Engine::new(SchematicSheet::default()).expect("it opens");
+        let text = engine.serialize_as_copy_with_extents(new, |_| None);
+        text.expect("it encodes").into_bytes()
+    };
+    for (was, told) in [(old, Some((old, new))), (Uuid::nil(), None), (new, None)] {
+        let mut docs = docs();
+        let sheet = SchematicSheet {
+            uuid: was,
+            ..Default::default()
+        };
+        let engine = Engine::new(sheet).expect("it opens");
+        docs.engines.insert(path.to_path_buf(), engine);
+        assert_eq!(docs.take_saved_copy_id(path, &bytes), told);
+        assert_eq!(docs.engines[path].document().uuid, new);
+    }
+    let mut docs = docs();
+    assert_eq!(docs.take_saved_copy_id(path, &bytes), None, "not open");
+}
+
 #[test]
 fn waivers_of_another_sheet_stay_as_they_are() {
     let (docs, _) = with_waiver(Uuid::from_u128(3));

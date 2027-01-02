@@ -15,6 +15,7 @@ use signex_commands::admission::Subject;
 
 use super::save_port::{SaveRoute, SheetSave};
 use super::save_start::may_save_start;
+use crate::app::engine_ids::app_ids;
 use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
@@ -381,31 +382,13 @@ fn encode_sheet(
     target: &std::path::Path,
     is_save_as: bool,
 ) -> Result<EncodedSheet> {
-    // A plain save of a project sheet may leave its library symbol
-    // bodies in the project's table (#2212); a Save As embeds them.
-    let refs_only = (!is_save_as)
-        .then(|| app.prepare_project_bodies(source))
-        .flatten();
-    let engine = app
-        .document_state
-        .engines
-        .get(source)
+    let refs_only = app.prepare_project_bodies(source, is_save_as);
+    let docs = &app.document_state;
+    let engine = (docs.engines.get(source))
         .with_context(|| format!("no open schematic at {}", source.display()))?;
     let measure = crate::schematic_runtime::text_width::live_extent_measure();
-    // A Save As makes a new document: the copy is written with an id of
-    // its own, and the document takes it when the write lands (#2172). A
-    // Save As onto another spelling of its own file (a case variant) is
-    // the same document: it keeps its id.
-    let new_document = is_save_as && !app.is_same_document_file(source, target);
-    let encoded = if new_document {
-        engine.serialize_as_copy_with_extents(
-            signex_types::document_id::DocumentId::new().as_uuid(),
-            measure,
-        )
-    } else {
-        app.encode_sheet_for_save(engine, refs_only.as_ref(), measure)
-    };
-    let bytes = encoded
+    let form = docs.sheet_form((source, target), is_save_as, refs_only, &mut app_ids());
+    let bytes = (docs.encode_sheet(engine, &form, measure))
         .with_context(|| format!("encode schematic {}", source.display()))?
         .into_bytes();
     // Picked images the sheet places are copied into the target's
@@ -414,7 +397,7 @@ fn encode_sheet(
     // when it cannot (#3275).
     let copies_owed = !app.image_copies_for_save(source, target).is_empty();
     let reencode = copies_owed
-        .then(|| app.reencode_for(engine, new_document, &bytes, refs_only.as_ref(), target));
+        .then(|| app.reencode_for(engine, form.is_copy(), &bytes, form.refs_only(), target));
     Ok(EncodedSheet {
         revision: engine.revision(),
         bytes,
@@ -642,22 +625,9 @@ fn adopt_saved_copy_id(
     saved: &crate::app::state::CommitBytes,
     owner: Option<crate::app::state::ProjectId>,
 ) {
-    let Some(id) = signex_types::format::document_id_in_header("snxsch", &saved.bytes) else {
-        return;
-    };
-    let Some(engine) = app.document_state.engines.get_mut(path) else {
-        return;
-    };
-    let old = engine.document().uuid;
-    engine.reassign_document_id(id.as_uuid());
     // The project follows the copy; its net waivers name the sheet by id.
-    if !old.is_nil() && old != id.as_uuid() {
-        app.follow_waivers(
-            owner,
-            old,
-            id.as_uuid(),
-            crate::app::state::WaiverFollow::Move,
-        );
+    if let Some((old, new)) = (app.document_state).take_saved_copy_id(path, &saved.bytes) {
+        app.follow_waivers(owner, old, new, crate::app::state::WaiverFollow::Move);
     }
 }
 

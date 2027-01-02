@@ -131,7 +131,7 @@ group accessors 2
 #   the net-class picks of a sheet's timeline (#2326). 67 once
 #   app/state/job_drafts.rs edits the draft of an Export Job (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 67
+group documents 66
 field documents document_ids
 field documents engines
 field documents boards
