@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use super::ModulesMsg;
 use super::fixture_tests::{command, modules, select_parts, sheet_app, sheet_path};
 use crate::app::{EditMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 fn send(app: &mut Signex, msg: ModulesMsg) {
     let _ = app.update(Message::Edit(EditMsg::Modules(msg)));
@@ -101,11 +102,14 @@ fn a_part_added_to_another_module_moves_with_a_line_in_messages() {
     send(&mut app, ModulesMsg::RenameCommitted);
     let buck = modules(&app)[1].id.clone();
     select_parts(&mut app, &["C1"]);
+    // The move is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut app, ModulesMsg::SelectedAddedTo(buck));
     let after = modules(&app);
     assert!(after[0].members.is_empty());
     assert_eq!(after[1].members, ["U1", "C1"]);
-    let said = crate::diagnostics::recent_entries()
+    let said = caught
+        .lines()
         .iter()
         .any(|entry| entry.message == "C1 moved from module Filter3666 to module Buck3666.");
     assert!(said, "the move is said in Messages");

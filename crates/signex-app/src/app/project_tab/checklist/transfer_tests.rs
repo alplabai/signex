@@ -201,7 +201,8 @@ fn a_template_save_that_lands_after_its_project_closed_is_answered_by_its_result
     close_project(&mut app, id);
 
     // The library refused the write: refused with why, and said in Messages.
-    let before = crate::diagnostics::logged_count("zz3250save");
+    // The outcome is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let failed = ChecklistMsg::TemplateSaved {
         saved: Err("zz3250save".into()),
         name: "Bring-up".into(),
@@ -209,10 +210,7 @@ fn a_template_save_that_lands_after_its_project_closed_is_answered_by_its_result
     };
     let reason = reason_of(deliver(&mut app, id, refused_ticket.ticket, failed));
     assert!(reason.contains("the template was not saved"), "{reason}");
-    assert!(
-        crate::diagnostics::logged_count("zz3250save") > before,
-        "Messages says it"
-    );
+    assert!(caught.count("zz3250save") > 0, "Messages says it");
 
     // The library took it: answered as saved, the file being written.
     let took = ChecklistMsg::TemplateSaved {

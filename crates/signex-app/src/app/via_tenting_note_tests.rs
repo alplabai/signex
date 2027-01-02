@@ -9,7 +9,7 @@ use signex_types::pcb_route_attrs::{MaskExpansion, ViaMaskSide};
 use uuid::Uuid;
 
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::diagnostics::logged_count;
+use crate::test_scope::OwnLines;
 
 /// A through via `n` whose top side is `top`.
 pub(crate) fn via(n: u128, top: ViaMaskSide) -> Via {
@@ -48,20 +48,20 @@ pub(crate) fn board(vias: Vec<Via>) -> PcbBoard {
     board
 }
 
-/// The Messages lines that name `path` with the note, without any
+/// The `caught` lines that name `path` with the note, without any
 /// direction-isolation marks around the arguments.
-pub(crate) fn notes_about(path: &Path) -> Vec<String> {
+pub(crate) fn notes_about(caught: &OwnLines, path: &Path) -> Vec<String> {
     let file = path.display().to_string();
     let marks = [0x2068, 0x2069].map(|c| char::from_u32(c).expect("a mark"));
-    (crate::diagnostics::recent_entries().into_iter())
-        .map(|e| e.message.replace(marks, ""))
+    (caught.messages().into_iter())
+        .map(|message| message.replace(marks, ""))
         .filter(|line| line.contains(&file) && line.contains("no tented setting"))
         .collect()
 }
 
 #[test]
 fn a_board_with_covered_sides_of_its_own_expansion_is_noted_once_on_open() {
-    let _ = logged_count("");
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let own = ViaMaskSide {
@@ -73,7 +73,7 @@ fn a_board_with_covered_sides_of_its_own_expansion_is_noted_once_on_open() {
 
     app.open_pcb_tab(noted.clone(), "noted".into(), board(vias));
 
-    let notes = notes_about(&noted);
+    let notes = notes_about(&caught, &noted);
     assert_eq!(notes.len(), 1, "one line on open: {notes:?}");
     assert!(notes[0].contains("2 vias have"), "{}", notes[0]);
     // #4536 review point 7: kept whole, past a plain warning's 160 bytes,
@@ -100,7 +100,7 @@ pub(crate) fn own_top_expansion() -> ViaMaskSide {
 /// opening before either.
 #[test]
 fn one_via_is_noted_as_one_and_a_side_a_blind_via_does_not_reach_is_left_out() {
-    let _ = logged_count("");
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let own = ViaMaskSide {
@@ -119,14 +119,14 @@ fn one_via_is_noted_as_one_and_a_side_a_blind_via_does_not_reach_is_left_out() {
         board(vec![via(1, own), blind]),
     );
 
-    let notes = notes_about(&single);
+    let notes = notes_about(&caught, &single);
     assert_eq!(notes.len(), 1, "one line on open: {notes:?}");
     assert!(notes[0].contains("1 via has"), "{}", notes[0]);
 }
 
 #[test]
 fn a_board_with_none_is_not_noted() {
-    let _ = logged_count("");
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let open = ViaMaskSide {
@@ -138,5 +138,5 @@ fn a_board_with_none_is_not_noted() {
 
     app.open_pcb_tab(plain.clone(), "plain".into(), board(vias));
 
-    assert!(notes_about(&plain).is_empty());
+    assert!(notes_about(&caught, &plain).is_empty());
 }

@@ -9,6 +9,7 @@ use signex_types::project::parse_project;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 fn app() -> (Signex, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("signex-prj-aj-{}", uuid::Uuid::now_v7()));
@@ -58,7 +59,6 @@ fn save(app: &mut Signex) {
 /// A malformed `agent_journal` value is not silently reset: Messages says so.
 #[test]
 fn a_malformed_agent_journal_value_is_said_in_messages() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Proj.snxprj");
     std::fs::write(
@@ -66,16 +66,12 @@ fn a_malformed_agent_journal_value_is_said_in_messages() {
         r#"{"name":"Proj","dir":"","schematic_root":null,"pcb_file":null,"agent_journal":"garbage-8c1d"}"#,
     )
     .unwrap();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let data = signex_types::project::parse_project(&path).unwrap();
 
     assert!(data.agent_journal.is_default());
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said: Vec<String> = caught.messages();
     assert!(
         said.iter()
             .any(|m| m.contains("agent journal settings are not readable")),

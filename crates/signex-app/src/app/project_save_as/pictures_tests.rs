@@ -22,6 +22,7 @@ use crate::app::new_project::TargetStatus;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 /// A PNG header of `w` × `h` pixels: enough for the image checks.
 fn png(w: u32, h: u32) -> Vec<u8> {
@@ -186,12 +187,13 @@ fn a_listed_sheet_that_does_not_read_is_named_in_messages() {
     list_sheet(&mut data, "broken-3660.snxsch");
     let out = tmp.path().join("out");
     fs::create_dir(&out).expect("out");
-    let before = crate::diagnostics::logged_count("broken-3660.snxsch");
+    // The copy is planned and written by direct calls, on this thread.
+    let caught = OwnLines::begin();
 
     write_the_copy(&dir, &data, &out, Vec::new());
 
     assert!(
-        crate::diagnostics::logged_count("broken-3660.snxsch") > before,
+        caught.count("broken-3660.snxsch") > 0,
         "Messages names the sheet whose pictures could not be found"
     );
 }

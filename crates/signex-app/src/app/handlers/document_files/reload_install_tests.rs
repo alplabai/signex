@@ -481,7 +481,7 @@ fn a_board_read_back_with_an_item_past_the_coordinate_limit_names_it() {
 #[test]
 fn a_board_read_back_with_a_via_covered_without_tenting_names_it() {
     use crate::app::load_gateway::via_tenting_note_tests as note;
-    let _ = crate::diagnostics::logged_count("");
+    let caught = crate::test_scope::OwnLines::begin();
     let mut open = Open::new(&BOARD, true);
     let mut read = board(NEW);
     let two_layers = note::board(vec![note::via(1, note::own_top_expansion())]);
@@ -491,7 +491,7 @@ fn a_board_read_back_with_a_via_covered_without_tenting_names_it() {
         let document = RestoreJobDocument::Pcb(Box::new(read.clone()));
         let (installed, _) = open.land(Ok(document), reload());
         assert!(installed, "read {round}");
-        let notes = note::notes_about(&open.path);
+        let notes = note::notes_about(&caught, &open.path);
         assert_eq!(notes.len(), round, "read {round}: {notes:?}");
         assert!(notes[0].contains("1 via has"), "{}", notes[0]);
         assert!(

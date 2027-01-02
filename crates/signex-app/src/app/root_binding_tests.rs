@@ -184,6 +184,8 @@ fn a_refused_rebind_leaves_the_project_unbound() {
     let admitted_before = issue_save(&app, project, &old, "b.snxsch");
     move_project(&mut app, project, &new);
 
+    // The rebind's result is handled on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let rebind = app.rebind_project_root(project, &new);
     settle(&mut app, rebind);
 
@@ -196,7 +198,10 @@ fn a_refused_rebind_leaves_the_project_unbound() {
     assert_eq!(bound_root(&app, project), None);
     assert_unreached(&app, project, &new);
     assert_unreached(&app, project, &old);
-    assert!(said_unbound_until_reopened(&new), "Messages names why");
+    assert!(
+        said_unbound_until_reopened(&caught, &new),
+        "Messages names why"
+    );
 }
 
 /// A bind that lands after its project's folder moved is released, and no
@@ -211,6 +216,8 @@ fn a_bind_that_lands_after_the_folder_moved_binds_nothing() {
     std::fs::create_dir(&new).expect("the folder is made");
     let mut app = configured();
     let project = loaded(&mut app, &old);
+    // The late result is handled on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let late = app.bind_project_root(project, &old);
     move_project(&mut app, project, &new);
 
@@ -219,7 +226,10 @@ fn a_bind_that_lands_after_the_folder_moved_binds_nothing() {
     assert_eq!(bound_root(&app, project), None);
     assert_unreached(&app, project, &new);
     assert_unreached(&app, project, &old);
-    assert!(said_unbound_until_reopened(&new), "Messages names why");
+    assert!(
+        said_unbound_until_reopened(&caught, &new),
+        "Messages names why"
+    );
 }
 
 /// The open project `project` now lives in `dir`, as the rename handler
@@ -259,9 +269,9 @@ fn assert_unreached(app: &Signex, project: ProjectId, dir: &Path) {
 
 /// Messages said that the project in `dir` stays unbound until it is
 /// closed and opened again.
-fn said_unbound_until_reopened(dir: &Path) -> bool {
+fn said_unbound_until_reopened(caught: &crate::test_scope::OwnLines, dir: &Path) -> bool {
     let named = dir.display().to_string();
-    crate::diagnostics::recent_entries().iter().any(|entry| {
+    caught.lines().iter().any(|entry| {
         entry.message.contains(&named)
             && entry
                 .message

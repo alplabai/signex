@@ -658,16 +658,15 @@ fn a_loop_through_two_closed_sheets_is_refused() {
             ..SchematicSheet::default()
         },
     );
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The read's result is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let msg = picked(&rig.app, b);
     send(&mut rig.app, msg);
     let engine = rig.app.document_state.active_engine().expect("parent");
     assert_eq!(engine.document().child_sheets.len(), 1, "nothing placed");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
+    let said: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .filter(|m| {
             m.starts_with("Create Sheet Symbol From Sheet:")
                 && m.contains("places this sheet below it")
@@ -698,12 +697,11 @@ fn apply_after_the_parent_sheet_closed_says_so_after_a_long_path() {
         vec![pin("GONE", "passive", 2.54, true)],
         vec![hierarchical("SDA", "input", 10.0)],
     );
+    // Apply is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let parent = apply_after_closing_the_parent(rig);
     assert!(parent.as_os_str().len() > 100, "{}", parent.display());
-    assert!(crate::diagnostics::said_whole(
-        &parent,
-        "is no longer open; nothing was changed."
-    ));
+    assert!(caught.said_whole(&parent, "is no longer open; nothing was changed."));
 }
 
 /// #3491: Symbol to Sheet refused because the closed child is being saved
@@ -718,7 +716,6 @@ fn a_child_being_saved_says_why_after_a_long_path() {
         ],
         vec![hierarchical("OLD", "output", 10.0)],
     );
-    let _ = crate::diagnostics::init_logging();
     send(&mut rig.app, SheetSyncMsg::Requested);
     send(
         &mut rig.app,
@@ -726,6 +723,8 @@ fn a_child_being_saved_says_why_after_a_long_path() {
     );
     let _saving = (rig.app.document_state.document_saves).begin_work(rig.child.clone());
 
+    // Apply is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(&mut rig.app, SheetSyncMsg::ApplyRequested);
 
     let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog stays");
@@ -733,14 +732,8 @@ fn a_child_being_saved_says_why_after_a_long_path() {
         state.problem,
         Some(super::SheetSyncProblem::Busy(rig.child.clone()))
     );
-    assert!(crate::diagnostics::said_whole(
-        &rig.child,
-        "nothing was changed: "
-    ));
-    assert!(crate::diagnostics::said_whole(
-        &rig.child,
-        "is being saved or moved"
-    ));
+    assert!(caught.said_whole(&rig.child, "nothing was changed: "));
+    assert!(caught.said_whole(&rig.child, "is being saved or moved"));
 }
 
 fn long_tempdir() -> tempfile::TempDir {
@@ -770,18 +763,17 @@ fn apply_after_closing_the_parent(mut rig: Rig) -> PathBuf {
         .remove_engine(&parent)
         .expect("the parent was open");
     assert_ne!(rig.app.document_state.documents_epoch, epoch);
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
 
     send(&mut rig.app, SheetSyncMsg::ApplyRequested);
 
     let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog stays");
     assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
     let closed = format!("{} is no longer open", parent.display());
-    let said = crate::diagnostics::entries_since(mark)
-        .entries
+    let said = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
         .any(|message| {
             message.starts_with("Synchronize Sheet Entries and Ports:") && message.contains(&closed)
         });

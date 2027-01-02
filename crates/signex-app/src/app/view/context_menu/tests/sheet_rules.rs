@@ -85,7 +85,7 @@ fn a_locked_selection_greys_the_rows_that_would_change_nothing() {
 
 #[test]
 fn turning_a_locked_selection_is_refused_with_a_reason_and_names_the_lock() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     let mut app = locked_part();
     let before = poses(&app);
     let (outcome, _task) =
@@ -99,7 +99,7 @@ fn turning_a_locked_selection_is_refused_with_a_reason_and_names_the_lock() {
     }
     assert_eq!(poses(&app), before, "the locked part turned");
     assert!(
-        logged(&["LK2419 is locked", "rotated"]),
+        logged(&caught, &["LK2419 is locked", "rotated"]),
         "the lock was not named"
     );
 }
@@ -206,7 +206,7 @@ fn net_color_row_opens_the_net_colour_palette() {
 /// it says is that the sheet has no project (no project is open here).
 #[test]
 fn highlight_net_row_aims_at_the_point_the_menu_was_opened_over() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     let wire = Wire {
         color: None,
         uuid: Uuid::from_u128(91),
@@ -235,10 +235,13 @@ fn highlight_net_row_aims_at_the_point_the_menu_was_opened_over() {
     let _ = app.update(message);
     assert_menu_closed(&app, "highlight net");
     assert!(
-        logged(&[
-            "Open the project (.snxprj) that owns this sheet",
-            "net highlight"
-        ]),
+        logged(
+            &caught,
+            &[
+                "Open the project (.snxprj) that owns this sheet",
+                "net highlight"
+            ]
+        ),
         "the wire at the opening point was not taken"
     );
 }
@@ -343,13 +346,16 @@ fn part_and_sheet_actions_open_as_submenus() {
         assert_eq!(app.interaction_state.context_submenu, Some(kind));
     }
     // The Part Actions rows reach the placed-part flow for the selected part.
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     let mut app = app_with(sheet_of(vec![symbol(1, "PA2419", 10.0, 10.0)]));
     select(
         &mut app,
         vec![SelectedItem::new(Uuid::from_u128(1), SelectedKind::Symbol)],
     );
     let _ = press(&mut app, "open_datasheet");
-    assert!(logged(&["PA2419"]), "the row did not reach the part");
+    assert!(
+        logged(&caught, &["PA2419"]),
+        "the row did not reach the part"
+    );
     assert_menu_closed(&app, "open datasheet");
 }

@@ -18,6 +18,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectSection, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
@@ -902,6 +903,8 @@ fn a_listed_file_at_the_copys_name_is_refused_and_left_unchanged() {
     let outside = tempfile::tempdir().expect("a folder");
     let file = source(outside.path(), "Installed-Regular.ttf", &bytes);
 
+    // The landed add is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     add_installed(&mut app, id, "Robotw", &[file]);
 
     assert_eq!(
@@ -911,12 +914,10 @@ fn a_listed_file_at_the_copys_name_is_refused_and_left_unchanged() {
     assert_eq!(families(&app), ["Listed 3401"], "nothing else is listed");
     let why = problem(&app, id).expect("the refusal is kept for the tab");
     assert!(why.contains("was left as it is"), "{why}");
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.contains(&name) && text.contains("was left as it is")
-        });
+    let said = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.contains(&name) && text.contains("was left as it is")
+    });
     assert!(said, "the refusal is said in Messages");
     crate::fonts::project_fonts::forget(&dir);
 }
@@ -1060,6 +1061,8 @@ fn a_failing_face_lists_nothing() {
     let good = source(outside.path(), "Robotv-Regular.ttf", &spare_font('v'));
     let bad = source(outside.path(), "Robotv-Bold.ttf", b"not a font");
 
+    // The landed add is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     add_installed(&mut app, id, "Robotv", &[good, bad]);
 
     assert!(families(&app).is_empty(), "nothing is listed");
@@ -1068,12 +1071,10 @@ fn a_failing_face_lists_nothing() {
         problem(&app, id).is_some(),
         "the refusal is kept for the tab"
     );
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.contains("Robotv-Bold.ttf")
-        });
+    let said = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.contains("Robotv-Bold.ttf")
+    });
     assert!(said, "the refusal names the file in Messages");
     crate::fonts::project_fonts::forget(&dir);
 }
@@ -1083,16 +1084,16 @@ fn a_failing_face_lists_nothing() {
 #[test]
 fn an_installed_family_with_no_files_adds_nothing_and_says_so() {
     let (mut app, id, _dir) = app();
+    // The landed add is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     add_installed(&mut app, id, "Nowhere Mono 3401", &[]);
     assert!(copied(&app).is_empty());
     assert!(families(&app).is_empty());
     assert!(!app.document_view.project_tabs[&id].fonts.adding);
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.starts_with("No font files of Nowhere Mono 3401 were found")
-        });
+    let said = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.starts_with("No font files of Nowhere Mono 3401 were found")
+    });
     assert!(said, "the empty find is said in Messages");
 }
 
@@ -1117,6 +1118,8 @@ fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_pro
         ))
     };
 
+    // The landed add is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     crate::task_driver::TaskDriver::new()
         .send(&mut app, pressed())
         .expect("the add settles");
@@ -1125,12 +1128,10 @@ fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_pro
     assert!(!tab.adding, "the add ran and finished");
     assert!(copied(&app).is_empty());
     assert!(families(&app).is_empty());
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-            text.starts_with(&format!("No font files of {FAMILY} were found"))
-        });
+    let said = caught.lines().into_iter().any(|entry| {
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.starts_with(&format!("No font files of {FAMILY} were found"))
+    });
     assert!(said, "the landed add is said in Messages");
 
     let (mut bare, _boot) = Signex::new();

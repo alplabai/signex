@@ -17,6 +17,7 @@ use crate::app::state::ModalId;
 use crate::app::{EditMsg, Message, Signex};
 use crate::io_ports::HeadlessAnswers;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 fn lib_pin(name: &str, number: &str, y: f64) -> LibPin {
     LibPin {
@@ -207,7 +208,8 @@ fn a_parse_error_is_a_messages_line_and_opens_nothing() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, answers, _power, _logic) = plain_sheets(dir.path());
-    let since = crate::diagnostics::recent_entries().last().map(|e| e.id);
+    // The read's result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     import(
         &mut app,
         &answers,
@@ -216,11 +218,7 @@ fn a_parse_error_is_a_messages_line_and_opens_nothing() {
         "alpha,beta\n1,2\n",
     );
     assert!(app.ui_state.pin_import.is_none());
-    let logged = |needle: &str| {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .any(|e| Some(e.id) > since && e.message.contains(needle))
-    };
+    let logged = |needle: &str| caught.said(needle);
     assert!(logged("wrong.csv"), "the line names the file");
     assert!(logged("no pin column"), "and the reason");
 

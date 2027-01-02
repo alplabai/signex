@@ -7,6 +7,7 @@ use signex_types::project::SetupProfile;
 
 use super::*;
 use crate::app::UpdatePcbMsg;
+use crate::test_scope::OwnLines;
 
 /// The main window with a project, and a board added to it from
 /// `profile`'s setup as Add PCB adds it once the path check found no file.
@@ -49,13 +50,6 @@ fn tool_cursor(app: &Signex) -> Option<signex_types::pcb::Point> {
         .and_then(|s| s.cursor)
 }
 
-fn messages_panel() -> Vec<String> {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect()
-}
-
 /// Arm `command` as a pick in `window` (`None`: the main window) does.
 fn arm_in(app: &mut Signex, command: &str, window: Option<iced::window::Id>) {
     let id = crate::keymap::AppCommandId::new(command).expect("a command");
@@ -80,6 +74,8 @@ struct Probe {
 /// armed a click places one via on the board at `path`.
 fn follows_and_places(app: &mut Signex, path: &std::path::Path, probe: &Probe) {
     let label = probe.label;
+    // The Messages panel lines a failure prints: this thread's.
+    let caught = OwnLines::begin();
     let mut ev = EventLoop::new();
     let canvas = probe.canvas;
     let a = Point::new(canvas.center_x(), canvas.center_y());
@@ -98,7 +94,7 @@ fn follows_and_places(app: &mut Signex, path: &std::path::Path, probe: &Probe) {
         "{label}: the cursor did not follow the pointer: {at_a:?} then {at_b:?}; \
          messages {:?}; Messages panel {:?}",
         ev.messages,
-        messages_panel()
+        caught.messages()
     );
     let before = app
         .document_state
@@ -115,7 +111,7 @@ fn follows_and_places(app: &mut Signex, path: &std::path::Path, probe: &Probe) {
         before + 1,
         "{label}: the click placed no via; messages {:?}; Messages panel {:?}",
         ev.messages,
-        messages_panel()
+        caught.messages()
     );
 }
 
@@ -176,15 +172,13 @@ fn probe_an_added_board_in_an_undocked_window() {
     follows_and_places(&mut app, &path, &probe);
 }
 
-/// The Messages lines `act` adds: only entries after a mark taken first, so
-/// a test running beside it cannot answer for it.
+/// The Messages lines `act` adds on this thread, so a test running beside it
+/// cannot answer for it.
 fn lines_said(app: &mut Signex, act: impl FnOnce(&mut Signex)) -> Vec<String> {
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     act(app);
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+    (caught.messages().into_iter())
+        .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
 }
 
@@ -591,6 +585,8 @@ fn probe_the_setup_dialog_flow_on_hdi() {
     use crate::app::handlers::document_files::new_project::{
         NewProjectLayout, NewProjectPlan, RuleSeed, write_new_project_files_with,
     };
+    // The Messages panel lines a failure prints: this thread's.
+    let caught = OwnLines::begin();
     let (mut app, main) = app();
     let dir = tempfile::tempdir().unwrap();
     let chosen = dir.path().join("HdiBoard.snxprj");
@@ -633,7 +629,7 @@ fn probe_the_setup_dialog_flow_on_hdi() {
         app.active_tab_path().as_deref(),
         Some(path.as_path()),
         "the board shows; Messages panel {:?}",
-        messages_panel()
+        caught.messages()
     );
     let canvas = app.canvas_bounds();
     let probe = Probe {
@@ -659,6 +655,6 @@ fn probe_the_setup_dialog_flow_on_hdi() {
         segments > 0,
         "setup dialog, HDI: Track placed nothing; messages {:?}; Messages panel {:?}",
         ev.messages,
-        messages_panel()
+        caught.messages()
     );
 }

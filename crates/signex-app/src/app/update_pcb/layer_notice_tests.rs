@@ -8,6 +8,7 @@ use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
 use super::tests::headless_project_with;
+use crate::test_scope::OwnLines;
 
 fn on(layer: &str) -> FpGraphic {
     FpGraphic {
@@ -73,12 +74,11 @@ fn adding(footprint: Footprint, revision: u64) -> EcoChangeList {
     }
 }
 
-fn noticed(since: u64, wanted: &str) -> bool {
-    crate::diagnostics::recent_entries().iter().any(|e| {
-        e.id > since
-            && e.message
-                .replace(['\u{2068}', '\u{2069}'], "")
-                .contains(wanted)
+fn noticed(caught: &OwnLines, wanted: &str) -> bool {
+    caught.messages().iter().any(|message| {
+        message
+            .replace(['\u{2068}', '\u{2069}'], "")
+            .contains(wanted)
     })
 }
 
@@ -96,7 +96,8 @@ fn update_pcb_names_the_mechanical_layers_the_board_does_not_list() {
         .board_engine(&path)
         .expect("open")
         .revision();
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    // The list runs by a direct call, on this thread.
+    let caught = OwnLines::begin();
     let list = adding(
         r9(&["Mechanical7", "TopAssembly", "TopSilkscreen"]),
         revision,
@@ -115,11 +116,11 @@ fn update_pcb_names_the_mechanical_layers_the_board_does_not_list() {
     .clone();
     assert!(placed.graphics.iter().any(|g| g.layer == "Mechanical7"));
     assert!(noticed(
-        since,
+        &caught,
         "R9 has footprint graphics on Mechanical 7, which this board does not list"
     ));
     assert!(
-        !noticed(since, "TopAssembly"),
+        !noticed(&caught, "TopAssembly"),
         "a technical layer is on every board"
     );
 }

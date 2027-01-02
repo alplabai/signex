@@ -385,17 +385,17 @@ fn a_channel_view_or_a_read_only_sheet_refuses_the_refresh() {
     let _ = crate::diagnostics::init_logging();
     // The refusal says so in Messages, with a reason after the colon.
     let refresh_says_why = |app: &mut Signex, case: &str| {
-        let before = crate::diagnostics::newest_entry_id();
+        let caught = crate::test_scope::OwnLines::begin();
         let said = crate::diagnostics::said_on_this_thread();
         app.refresh_bound_tables(None);
         assert!(
             crate::diagnostics::said_on_this_thread() > said,
             "{case}: nothing in Messages"
         );
-        let lines: Vec<String> = crate::diagnostics::entries_since(before)
-            .entries
+        let lines: Vec<String> = caught
+            .messages()
             .into_iter()
-            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+            .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
             .filter(|m| m.contains("Table refresh failed on"))
             .collect();
         assert!(
@@ -782,12 +782,11 @@ fn a_failed_csv_import_says_why_after_a_long_path() {
     let path = crate::diagnostics::long_test_dir().join("unread.csv");
     let picked = Some((path.clone(), Err("not UTF-8 zq3489".to_string())));
 
+    // A direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _task = app.csv_import_read(&path, uuid::Uuid::from_u128(1), picked);
 
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "was not read: not UTF-8 zq3489"
-    ));
+    assert!(caught.said_whole(&path, "was not read: not UTF-8 zq3489"));
 }
 
 #[test]
@@ -795,12 +794,11 @@ fn a_failed_csv_export_says_why_after_a_long_path() {
     let (mut app, _task) = Signex::new();
     let path = crate::diagnostics::long_test_dir().join("unwritten.csv");
 
+    // A direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     app.csv_exported(&path, Err("disk full zq3489".to_string()));
 
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "was not written: disk full zq3489"
-    ));
+    assert!(caught.said_whole(&path, "was not written: disk full zq3489"));
 }
 
 #[test]
@@ -809,13 +807,12 @@ fn a_contents_sheet_not_written_says_why_after_a_long_path() {
     let project = crate::app::state::ProjectId::test_id(1);
     let path = crate::diagnostics::long_test_dir().join("contents.snxsch");
 
+    // A direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _task =
         app.table_of_contents_written(project, path.clone(), Err("disk full zq3489".into()));
 
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "was not written: disk full zq3489"
-    ));
+    assert!(caught.said_whole(&path, "was not written: disk full zq3489"));
 }
 
 #[test]
@@ -824,12 +821,11 @@ fn a_contents_sheet_already_there_says_so_after_a_long_path() {
     let project = crate::app::state::ProjectId::test_id(1);
     let path = crate::diagnostics::long_test_dir().join("kept-contents.snxsch");
 
+    // A direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _task = app.table_of_contents_written(project, path.clone(), Err("exists".into()));
 
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "is there already and was kept"
-    ));
+    assert!(caught.said_whole(&path, "is there already and was kept"));
 }
 
 /// #4081: Add Table of Contents Sheet is running work from its start until

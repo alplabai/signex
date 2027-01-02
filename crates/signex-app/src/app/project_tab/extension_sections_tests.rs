@@ -13,6 +13,7 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::extension::test_project_data::{SET, STEP_TITLE, UNSET, planners};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
+use crate::test_scope::OwnLines;
 
 const WINDOW: iced::Size = iced::Size::new(1200.0, 800.0);
 
@@ -168,7 +169,7 @@ fn a_store_over_unreadable_extension_data_is_refused_and_said_in_messages() {
     assert!(project.data.has_unreadable_extension_data());
     let before = signex_types::project::encode_project(&project.data).unwrap();
     select_first(&mut app, id);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     edited(&mut app, id, json!({"from": "first"}));
 
@@ -176,11 +177,7 @@ fn a_store_over_unreadable_extension_data_is_refused_and_said_in_messages() {
     assert_eq!(after.unwrap(), before, "nothing stored");
     assert!(!can_undo(&app, id), "no undo step");
     assert!(!dirty(&app), "the project stays clean");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said: Vec<String> = caught.messages();
     assert!(
         said.contains(&says(ids::PROJECT_EXTENSION_DATA_UNREADABLE)),
         "{said:?}"

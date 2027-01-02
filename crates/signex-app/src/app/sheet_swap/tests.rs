@@ -230,11 +230,11 @@ fn a_swap_with_nothing_to_swap_says_why_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = sheet_app(dir.path());
     let before = live(&app, &path);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let _ = app.update(Message::from(SheetSwapMsg::PinsRequested));
 
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter()
             .any(|e| e.message.contains("did nothing") && e.message.contains("click the pin")),
@@ -344,11 +344,11 @@ fn a_swap_from_the_row_names_its_refusals_in_order_and_runs_while_drawing() {
     ] {
         let (mut app, path) = barred(dir.path(), bars);
         let before = live(&app, &path);
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
 
         let _ = app.update(Message::from(SheetSwapMsg::PinsRequested));
 
-        let said = crate::diagnostics::entries_since(mark).entries;
+        let said = caught.lines();
         let line =
             (said.iter().find(|e| e.message.contains("did nothing"))).expect("the row says why");
         assert!(line.message.contains(says), "{bars:?}: {}", line.message);
@@ -395,7 +395,7 @@ fn a_swap_with_nothing_on_either_pin_is_no_undo_step_and_says_so() {
     let steps = app.document_state.engines[&path].undo_position();
     let document = format!("document={}", path.display());
     let ids = format!("ids={UNIT_B}");
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     answered(headless(
         &mut app,
@@ -404,7 +404,7 @@ fn a_swap_with_nothing_on_either_pin_is_no_undo_step_and_says_so() {
     ));
 
     assert_eq!(app.document_state.engines[&path].undo_position(), steps);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         (said.iter()).any(|e| e.level == crate::diagnostics::DiagnosticLevel::Info
             && e.message.contains("nothing ends on pins")),

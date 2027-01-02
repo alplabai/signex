@@ -19,6 +19,7 @@ use super::read::{NumberingRead, NumberingRow, RowPlacement};
 use super::state::{NumberingProblem, SheetNumberingState};
 use crate::app::{Message, Signex};
 use crate::library::closed_sheets::FileStamp;
+use crate::test_scope::OwnLines;
 
 const X: u128 = 0x10;
 const Y: u128 = 0x20;
@@ -203,10 +204,12 @@ fn a_refused_apply_says_why_after_a_long_path() {
     let mut rig = rig_in(dir, Some(newer));
     assert!(rig.closed_parent.as_os_str().len() > 100);
 
+    // The refusal is said from `update`, on this thread.
+    let caught = OwnLines::begin();
     apply(&mut rig);
 
     assert_untouched(&rig);
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &rig.closed_parent,
         "is read-only (written by a newer Signex)"
     ));

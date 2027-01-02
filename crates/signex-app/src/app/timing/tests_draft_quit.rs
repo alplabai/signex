@@ -15,6 +15,7 @@ use super::tests_draft_close::{holds_typed, refuse_the_draft_on, settle};
 use crate::app::{EditMsg, Message, WindowMsg};
 use crate::dock::DockMessage;
 use crate::panels::PanelMsg;
+use crate::test_scope::OwnLines;
 
 /// Path 5: closing the main window is the quit request; it asks, naming
 /// the sheet, and the typed source stays.
@@ -38,9 +39,11 @@ fn a_headless_end_says_each_refused_timing_draft() {
     let (mut app, path) = app_with_diagram(dir.path());
     type_source(&mut app, TYPED);
     refuse_the_draft_on(&mut app, &path);
+    // The end is a direct call, on this thread.
+    let caught = OwnLines::begin();
     let end = app.end_headless_session();
     settle(&mut app, end);
-    let said = crate::diagnostics::said_whole(&path, "ended with the typed timing source");
+    let said = caught.said_whole(&path, "ended with the typed timing source");
     assert!(said, "said in Messages");
     assert!(holds_typed(&app, &path), "not dropped unsaid");
 }
@@ -75,7 +78,9 @@ fn a_dropped_timing_draft_is_said_in_messages() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_diagram(dir.path());
     type_source(&mut app, TYPED);
+    // The drop is a direct call, on this thread.
+    let caught = OwnLines::begin();
     app.drop_timing_drafts_where(&|sheet: &Path| sheet == path);
-    let said = crate::diagnostics::said_whole(&path, "dropped unwritten");
+    let said = caught.said_whole(&path, "dropped unwritten");
     assert!(said, "said in Messages");
 }

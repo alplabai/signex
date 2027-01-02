@@ -11,6 +11,7 @@ use super::tests_draft_agent::{empty_sheet, project_with_diagram};
 use super::tests_draft_close::{holds_typed, refuse_the_draft_on, settle};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{Message, OverlayMsg, Signex, TabContextAction, UiMsg, WindowMsg};
+use crate::test_scope::OwnLines;
 
 fn has_tab(app: &Signex, sheet: &Path) -> bool {
     (app.document_state.tabs.iter()).any(|tab| tab.path.as_path() == sheet)
@@ -49,11 +50,13 @@ fn keep_open_leaves_the_held_sheet_open_and_closes_the_rest() {
 fn discard_draft_drops_it_says_so_and_closes_every_tab() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path, other) = close_all_asked(dir.path());
+    // The answer is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(
         &mut app,
         Message::Overlay(OverlayMsg::TimingDraftDiscardChosen),
     );
-    let said = crate::diagnostics::said_whole(&path, "dropped unwritten");
+    let said = caught.said_whole(&path, "dropped unwritten");
     assert!(said, "the drop is said in Messages");
     assert!(
         !has_tab(&app, &path) && !has_tab(&app, &other),

@@ -505,6 +505,8 @@ fn a_commit_after_the_placement_changed_underneath_is_refused_and_logged() {
     let a = InstancePath::from_chain(vec![Uuid::from_u128(PLACEMENT_A)]);
     app.document_view.tab_placements.record(&child, Some(a));
     app.refresh_canvas_designators();
+    // The commit is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(crate::app::Message::TextEdit(
         crate::app::TextEditMsg::Submit,
     ));
@@ -512,7 +514,8 @@ fn a_commit_after_the_placement_changed_underneath_is_refused_and_logged() {
     assert_eq!(designator_in(&app, PLACEMENT_A), "R1");
     assert_eq!(designator_in(&app, PLACEMENT_B), "R101");
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("In-place edit discarded")
                 && e.message.contains("placement"))

@@ -12,6 +12,7 @@ use crate::app::{EditMsg, Message, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::library::editor::symbol::{PasteMode, PinTableMsg, SymbolPropsMsg};
 use crate::panels::PanelMsg;
+use crate::test_scope::OwnLines;
 
 fn opamp() -> Symbol {
     let mut sym = Symbol::empty("OPA2333");
@@ -184,11 +185,11 @@ fn a_comma_bulk_length_shows_the_reason_and_changes_no_pin() {
     let before = pins_of(&app, &path);
     let said = crate::diagnostics::said_on_this_thread();
     let sentence = "Pin length not applied: Use '.' as the decimal separator.";
-    let logged = crate::diagnostics::logged_count(sentence);
+    let caught = OwnLines::begin();
     table(&mut app, PinTableMsg::BulkApplied);
     assert_eq!(pins_of(&app, &path), before, "no pin changed");
     assert_eq!(crate::diagnostics::said_on_this_thread(), said + 1);
-    assert!(crate::diagnostics::logged_count(sentence) > logged);
+    assert!(caught.count(sentence) > 0);
     let ui = &app.library.symbol_props[&path].table;
     assert_eq!(ui.bulk.length, "5,08", "the typed text stays");
     assert_eq!(ui.bulk.electrical, Some(PinDirection::Input));
@@ -330,6 +331,7 @@ fn a_paste_with_comma_lengths_says_once_how_many_were_not_read() {
     );
     table(&mut app, PinTableMsg::PasteModePicked(PasteMode::Append));
     let said = crate::diagnostics::said_on_this_thread();
+    let caught = OwnLines::begin();
     table(&mut app, PinTableMsg::PasteApplied);
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
@@ -338,7 +340,8 @@ fn a_paste_with_comma_lengths_says_once_how_many_were_not_read() {
     );
     let line = "3 pin lengths not read: Use '.' as the decimal separator.";
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], "") == line),
         "no {line:?} in Messages"

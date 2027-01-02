@@ -16,6 +16,7 @@ use crate::app::{
     Message, OverlayMsg, RemoveChoice, RemoveDialogState, RemoveMsg, Signex, WindowMsg,
 };
 use crate::tab_bar::TabMessage;
+use crate::test_scope::OwnLines;
 
 fn has_tab(app: &Signex, sheet: &Path) -> bool {
     (app.document_state.tabs.iter()).any(|tab| tab.path.as_path() == sheet)
@@ -163,6 +164,8 @@ fn two_waiting_closes_each_ask_in_turn() {
 /// nothing discarded or said dropped.
 #[test]
 fn a_waiting_remove_whose_dialog_closed_leaves_everything_untouched() {
+    // A drop takes `&mut Signex`, so its line would be on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = project_with_diagram(dir.path());
     type_source(&mut app, TYPED);
@@ -195,7 +198,7 @@ fn a_waiting_remove_whose_dialog_closed_leaves_everything_untouched() {
         .flat_map(|ctx| ctx.annotation.timing.drafts())
         .any(|d| d.sheet == path && d.text() == TYPED && d.refused);
     assert!(refused, "the draft is intact and still refused");
-    let dropped = crate::diagnostics::said_whole(&path, "dropped unwritten");
+    let dropped = caught.said_whole(&path, "dropped unwritten");
     assert!(!dropped, "nothing was said dropped");
     assert!(
         app.ui_state.timing.waiting_held.is_empty(),

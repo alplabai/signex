@@ -11,6 +11,7 @@ use super::*;
 use crate::active_bar::{ActiveBarAction as A, ActiveBarMsg};
 use crate::app::path_ops::settle;
 use crate::app::{TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{
     Point, SchDrawing, SchematicSheet, SelectedItem, SelectedKind, Symbol, Wire,
 };
@@ -455,10 +456,9 @@ fn arrange_rows_reorder_the_selected_drawing() {
 
 // ---- placed-part rows ----
 
-pub(super) fn logged(needles: &[&str]) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| needles.iter().all(|n| e.message.contains(n)))
+/// Whether a line `caught` holds has every one of `needles`.
+pub(super) fn logged(caught: &crate::test_scope::OwnLines, needles: &[&str]) -> bool {
+    (caught.messages().iter()).any(|m| needles.iter().all(|n| m.contains(n)))
 }
 
 #[test]
@@ -482,8 +482,13 @@ fn placed_part_rows_reach_the_placed_part_flow() {
     for (id, reference, needles) in cases {
         let mut app = app_with(sheet_of(vec![symbol(1, reference, 10.0, 10.0)]));
         select_symbols(&mut app);
+        // The row's action runs in `update`, on this thread.
+        let caught = OwnLines::begin();
         let _ = press(&mut app, id);
-        assert!(logged(&needles), "{id}: nothing logged");
+        assert!(
+            (caught.messages().iter()).any(|message| needles.iter().all(|n| message.contains(n))),
+            "{id}: nothing logged"
+        );
         assert_menu_closed(&app, id);
     }
 }
@@ -944,6 +949,8 @@ fn open_row_on_a_missing_file_says_why_and_only_create_offers_the_dialog() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _tmp, child_path) = app_with_sheet_symbol(None);
     let tabs = app.document_state.tabs.len();
+    // The refusal is said from `update`, on this thread.
+    let caught = OwnLines::begin();
     let task = press(&mut app, "open_child_sheet");
     crate::app::path_ops::settle_task(&mut app, task);
     assert_eq!(app.document_state.tabs.len(), tabs, "no tab opened");
@@ -952,9 +959,7 @@ fn open_row_on_a_missing_file_says_why_and_only_create_offers_the_dialog() {
         .message_plain(signex_i18n::ids::PROPERTIES_SHEET_OPEN_MISSING, &[]);
     let logged = format!("{reason} ({})", child_path.display());
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message == logged),
+        caught.lines().iter().any(|entry| entry.message == logged),
         "{logged}"
     );
 
@@ -978,6 +983,8 @@ fn harness_go_to_a_missing_file_says_why_and_opens_nothing() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _tmp, child_path) = app_with_sheet_symbol(None);
     let tabs = app.document_state.tabs.len();
+    // The refusal is said from `update`, on this thread.
+    let caught = OwnLines::begin();
     let task = app.update(harness_go_to("Child"));
     crate::app::path_ops::settle_task(&mut app, task);
     assert_eq!(app.document_state.tabs.len(), tabs, "no tab opened");
@@ -987,9 +994,7 @@ fn harness_go_to_a_missing_file_says_why_and_opens_nothing() {
         .message_plain(signex_i18n::ids::PROPERTIES_SHEET_OPEN_MISSING, &[]);
     let logged = format!("{reason} ({})", child_path.display());
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message == logged),
+        caught.lines().iter().any(|entry| entry.message == logged),
         "{logged}"
     );
 }

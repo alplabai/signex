@@ -12,6 +12,7 @@ use super::UpdatePcbMsg;
 use super::tests::{document, headless_project_with_sheet, run};
 use crate::app::command::CommandOutcome;
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 const BOARD: &str =
     include_str!("../../../../signex-types/tests/corpus/pcb/real/linear-regulator.snxpcb");
@@ -140,14 +141,15 @@ fn a_real_difference_on_the_sample_is_listed_and_applied() {
     assert_eq!(answer["pad_locks"], serde_json::json!(["U1.4"]), "{answer}");
 
     let before = revision(&app, tmp.path());
-    let said = crate::diagnostics::logged_count(LOCKED_LINE);
+    // The apply from operands runs on this thread.
+    let caught = OwnLines::begin();
     let answer = answered(run(&mut app, &[&document(tmp.path()), "apply=true"]));
     assert_eq!(answer["applied"], 1, "{answer}");
     assert_eq!(answer["pad_locks"], serde_json::json!(["U1.4"]), "{answer}");
     assert_ne!(revision(&app, tmp.path()), before, "the board moved");
     assert!(tab_locked(&app, tmp.path()), "the tab locks with the row");
     assert!(
-        crate::diagnostics::logged_count(LOCKED_LINE) > said,
+        caught.count(LOCKED_LINE) > 0,
         "Messages says the pad was locked"
     );
 }

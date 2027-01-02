@@ -14,7 +14,7 @@ use crate::app::state::ProjectId;
 use crate::app::{CaseFold, Signex};
 use crate::dock::PanelSite;
 use crate::panels::PanelKind;
-use crate::test_scope::TestScope;
+use crate::test_scope::{OwnLines, TestScope};
 
 fn texts(app: &Signex, project: usize) -> Vec<(u64, String)> {
     app.document_state.projects[project]
@@ -41,13 +41,6 @@ fn add_project_b(app: &mut Signex, dir: &std::path::Path) -> ProjectId {
     let id = project.id;
     app.document_state.projects.push(project);
     id
-}
-
-/// Whether a logged line holds `text`; the test installs the logger first.
-fn said(text: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(text))
 }
 
 /// #3551: an edit opened in A and stored while B is in view lands in A's
@@ -151,7 +144,6 @@ fn esc_with_the_panel_behind_another_tab_leaves_the_edit_alone() {
 /// Messages line and changes no other project.
 #[test]
 fn an_edit_of_a_closed_project_is_refused() {
-    let _ = crate::diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app(tmp.path());
     add(&mut app, "A task");
@@ -159,10 +151,12 @@ fn an_edit_of_a_closed_project_is_refused() {
     send(&mut app, TodoMsg::EditChanged("lost".into()));
     let gone = app.document_state.mint_project_id();
     app.ui_state.todo.editing.as_mut().unwrap().project = gone;
+    // A direct call, refused on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_todo_message(TodoMsg::EditSubmitted);
     assert_eq!(texts(&app, 0), [(1, "A task".to_string())]);
     assert!(app.ui_state.todo.editing.is_none());
-    assert!(said("its project is no longer open"));
+    assert!(caught.said("its project is no longer open"));
 
     // Through the update loop the orphan edit is dropped at once.
     send(&mut app, TodoMsg::EditStarted(1));

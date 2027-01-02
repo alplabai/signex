@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::state::WindowKind;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::InstancePath;
 
 const A: u128 = 1;
@@ -147,17 +148,14 @@ fn the_window_canvas_shows_the_default_placements_designators() {
     assert_eq!(canvas.designators.get(&id).map(String::as_str), Some("R9"));
 }
 
-fn refusals_logged() -> usize {
-    crate::diagnostics::logged_count("Designator edit refused")
-}
-
 #[test]
 fn an_edit_refused_for_want_of_a_hierarchy_writes_nothing_and_says_why() {
     let mut f = fixture_with(Opts {
         pending: true,
         ..Opts::default()
     });
-    let before = refusals_logged();
+    // The edit is a direct call, refused on this thread.
+    let caught = OwnLines::begin();
     edit_in_window(&mut f, "R9");
 
     let symbol = f.app.document_state.engines[&f.child].document().symbols[0].clone();
@@ -165,7 +163,7 @@ fn an_edit_refused_for_want_of_a_hierarchy_writes_nothing_and_says_why() {
     assert_eq!(symbol.designator_in(&placement(A)), "R1");
     assert_eq!(symbol.designator_in(&placement(B)), "R1");
     assert!(
-        refusals_logged() > before,
+        caught.count("Designator edit refused") > 0,
         "nothing reached the Messages panel"
     );
 }

@@ -21,6 +21,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
@@ -270,12 +271,14 @@ fn a_copy_the_store_cannot_remove_is_said_in_messages() {
     std::fs::remove_file(&copy).expect("the copy");
     std::fs::create_dir(&copy).expect("a folder at its name");
 
+    // The removal's outcome is said from `update`, on this thread.
+    let caught = OwnLines::begin();
     let task = app.update(landed);
     settle(&mut app, task);
 
     assert!(!app.a_write_is_running(), "the removal ended");
     // Its name alone: the line spells the path with the project list's `/`.
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         Path::new(copy.file_name().expect("a name")),
         "was copied for a font that was not added and could not be removed: "
     ));

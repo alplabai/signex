@@ -5,6 +5,7 @@ use crate::app::handlers::menu::export::tests::current_placement::{
     PLACEMENT_A, PLACEMENT_B, placed_twice_on_disk,
 };
 use crate::app::{CommandPaletteMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 use signex_types::schematic::InstancePath;
 
 fn chain(n: u128) -> InstancePath {
@@ -36,12 +37,6 @@ fn rows(app: &Signex, label: &str) -> Vec<usize> {
 fn select_row(app: &mut Signex, index: usize) {
     let task = app.update(Message::CommandPalette(CommandPaletteMsg::Select(index)));
     crate::app::handlers::canvas::sheet_open_tests::finish_read(app, task);
-}
-
-fn logged(fragment: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(fragment))
 }
 
 #[test]
@@ -140,6 +135,7 @@ fn a_stale_row_after_a_sheet_is_renamed_opens_nothing_and_does_not_crash() {
     let tabs_before = app.document_state.tabs.len();
     std::fs::rename(&child, dir.path().join("renamed.snxsch")).unwrap();
 
+    let caught = OwnLines::begin();
     select_row(&mut app, hit);
 
     assert_eq!(
@@ -151,7 +147,7 @@ fn a_stale_row_after_a_sheet_is_renamed_opens_nothing_and_does_not_crash() {
         tabs_before,
         "no other file opened"
     );
-    assert!(logged("Search: could not open"));
+    assert!(caught.said("Search: could not open"));
 }
 
 #[test]
@@ -173,13 +169,14 @@ fn a_row_whose_symbol_is_gone_opens_the_sheet_and_says_so() {
     )
     .unwrap();
 
+    let caught = OwnLines::begin();
     select_row(&mut app, hit);
 
     assert_eq!(
         app.document_state.active_path.as_deref(),
         Some(child.as_path())
     );
-    assert!(logged("Search: that item is no longer on"));
+    assert!(caught.said("Search: that item is no longer on"));
 }
 
 #[test]
@@ -422,6 +419,7 @@ fn an_older_index_is_dropped_and_a_failed_build_is_logged() {
         stamp
     );
 
+    let caught = OwnLines::begin();
     send(
         &mut app,
         CommandPaletteMsg::IndexBuilt {
@@ -429,7 +427,7 @@ fn an_older_index_is_dropped_and_a_failed_build_is_logged() {
             result: std::sync::Arc::new(Err("index worker boom".into())),
         },
     );
-    assert!(logged("index worker boom"));
+    assert!(caught.said("index worker boom"));
     assert_eq!(
         app.ui_state.command_palette.index.as_ref().unwrap().stamp,
         stamp
