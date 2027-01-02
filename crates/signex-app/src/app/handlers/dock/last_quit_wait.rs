@@ -2,7 +2,8 @@
 //! can stay open after are waited for first. The window stays usable
 //! meanwhile, so the quit then looks for unsaved work once more, and asks
 //! about what changed. Only after that look is anything given up: what the
-//! person agreed to discard goes and the windows close. The journals, the
+//! person agreed to discard goes, the commits left out are named and the
+//! windows close. The journals, the
 //! agent connections, the locks and a running library import end in the
 //! flush after the main window closed (`exit_once_exports_ended`).
 
@@ -10,7 +11,7 @@ use iced::Task;
 
 use super::keymap_quit_wait::go_on_after_wait;
 use super::search_prefs_persist::wait_for_quit_writes_then;
-use crate::app::commit_waits::{commit_wait, exit_after_messages};
+use crate::app::commit_waits::{commit_wait, exit_after_messages, name_commits_left};
 use crate::app::contracts::CommitWaitMsg;
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::{Message, Signex};
@@ -57,7 +58,10 @@ pub(super) fn finish(app: &mut Signex) -> Task<Message> {
         return cleanup.chain(app.flush_quit_writes_then(close));
     };
     app.ui_state.quit_end.make_final();
+    // The commits the quit gave up on are said before the window closes.
+    let commits = name_commits_left(app);
     let others = app.ui_state.windows.keys().copied();
     let closes = [main].into_iter().chain(others.filter(|id| *id != main));
-    Task::batch([cleanup].into_iter().chain(closes.map(iced::window::close)))
+    let first = [cleanup, commits].into_iter();
+    Task::batch(first.chain(closes.map(iced::window::close)))
 }

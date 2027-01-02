@@ -37,6 +37,12 @@ pub(crate) struct CommitWaits {
     closing: HashMap<ProjectId, ClosingBind>,
     /// The quit's time ended: no commit waits any more.
     is_over: bool,
+    /// The files said to be maybe not committed: the flush after the close
+    /// does not say them again.
+    named_running: HashSet<RepoFile>,
+    /// The projects whose folder still moved when the windows closed, each
+    /// with the files named for it: not said again either.
+    named_moves: HashMap<ProjectId, Vec<RepoFile>>,
 }
 
 /// A closed project whose bind had not answered.
@@ -177,28 +183,12 @@ fn give_up_on_commits(app: &mut Signex) -> Task<Message> {
     app.resume_quit_after_wait()
 }
 
-/// The app goes now. What waited for a bind is refused by the drain; the
-/// other commits the quit waited for, and those of a folder still moving,
-/// are said here.
+/// The app goes now: the commits the quit waited for, and those of a folder
+/// still moving, are given up and said, unless [`name_commits_left`] said
+/// them before the windows closed.
 fn end_quit_wait(app: &mut Signex) -> Task<Message> {
-    app.agent.commit_waits.is_over = true;
-    let started = app.drain_pending_git_commits();
-    let held: HashSet<ProjectId> = app.document_state.version_queue.projects().collect();
-    for project in held {
-        for file in app.document_state.take_queued_versions(project) {
-            say_not_committed(&file, "the app quit before its turn came");
-        }
-        if let Some(file) = app.document_state.version_queue.running_of(project) {
-            crate::diagnostics::log_worded_warning(format!(
-                "[git] {} in {} may not be committed: the app quit while its commit ran",
-                file.path.display(),
-                file.root.display()
-            ));
-        }
-    }
-    let moving: Vec<ProjectId> =
-        (app.document_state.project_folder_renames.iter().copied()).collect();
-    for project in moving {
+    let started = give_up_queued(app);
+    for project in moving_projects(app) {
         say_commits_lost_to_move(
             app,
             project,
@@ -208,33 +198,113 @@ fn end_quit_wait(app: &mut Signex) -> Task<Message> {
     started
 }
 
-/// The open `project` goes away. When its folder is still moving, say that
-/// the rename, and what was saved meanwhile, get no commit.
-pub(crate) fn say_commits_lost_to_move(app: &mut Signex, project: ProjectId, why: &str) {
+/// The quit is final and its windows close next: say which commits it
+/// leaves, while Messages can be read. A folder still moving may arrive
+/// before the flush ends, so its commits are said as maybe not made and kept,
+/// and they may still wait for their bind.
+pub(crate) fn name_commits_left(app: &mut Signex) -> Task<Message> {
+    let started = give_up_queued(app);
+    let moving = moving_projects(app);
+    app.agent.commit_waits.is_over = moving.is_empty();
+    for project in moving {
+        name_commits_behind_move(app, project);
+    }
+    started
+}
+
+fn moving_projects(app: &Signex) -> Vec<ProjectId> {
+    (app.document_state.project_folder_renames.iter().copied()).collect()
+}
+
+/// No commit waits any more: what waited for a bind is refused by the drain,
+/// and the others are said here.
+fn give_up_queued(app: &mut Signex) -> Task<Message> {
+    app.agent.commit_waits.is_over = true;
+    let started = app.drain_pending_git_commits();
+    let held: HashSet<ProjectId> = app.document_state.version_queue.projects().collect();
+    for project in held {
+        for file in app.document_state.take_queued_versions(project) {
+            say_not_committed(&file, "the app quit before its turn came");
+        }
+        if let Some(file) = app.document_state.version_queue.running_of(project)
+            && app.agent.commit_waits.named_running.insert(file.clone())
+        {
+            say_maybe_not_committed("", file, "the app quit while its commit ran");
+        }
+    }
+    started
+}
+
+/// Messages says that `what` of `file`, or `file` itself with no `what`, may
+/// get no commit.
+fn say_maybe_not_committed(what: &str, file: &RepoFile, why: &str) {
+    crate::diagnostics::log_worded_warning(format!(
+        "[git] {what}{} in {} may not be committed: {why}",
+        file.path.display(),
+        file.root.display()
+    ));
+}
+
+/// What waits for the folder of an open project to arrive before it is
+/// committed.
+struct CommitsBehindMove {
+    /// The project file the rename gives a new name.
+    renamed: RepoFile,
+    /// The files saved meanwhile.
+    saved: Vec<RepoFile>,
+}
+
+/// `None`: the folder of `project` does not move, or it gets no commits.
+fn commits_behind_move(app: &Signex, project: ProjectId) -> Option<CommitsBehindMove> {
     let documents = &app.document_state;
     let records = (app.effect_ports.as_ref()).is_some_and(|ports| ports.records_versions());
-    let Some(open) = (documents.projects.iter())
+    let open = (documents.projects.iter())
         .find(|open| open.id == project && open.data.enable_git)
-        .filter(|_| records && documents.project_folder_renames.contains(&project))
-    else {
-        return;
-    };
+        .filter(|_| records && documents.project_folder_renames.contains(&project))?;
     let file = |path: &Path| RepoFile {
         root: open.dir().to_path_buf(),
         path: Signex::path_in_project(open, path).unwrap_or_else(|| path.to_path_buf()),
     };
-    let renamed = file(&open.path);
-    crate::diagnostics::log_worded_warning(format!(
-        "[git] The rename of {} in {} was not committed: {why}",
-        renamed.path.display(),
-        renamed.root.display()
-    ));
-    let saved: Vec<RepoFile> = (documents.version_queue.deferred_of(project))
-        .map(|commit| file(&commit.file))
-        .collect();
+    Some(CommitsBehindMove {
+        renamed: file(&open.path),
+        saved: (documents.version_queue.deferred_of(project))
+            .map(|commit| file(&commit.file))
+            .collect(),
+    })
+}
+
+fn name_commits_behind_move(app: &mut Signex, project: ProjectId) {
+    const WHY: &str = "the app quit while its folder was still moving";
+    let Some(behind) = commits_behind_move(app, project) else {
+        return;
+    };
+    say_maybe_not_committed("The rename of ", &behind.renamed, WHY);
+    for file in &behind.saved {
+        say_maybe_not_committed("", file, WHY);
+    }
+    (app.agent.commit_waits.named_moves).insert(project, behind.saved);
+}
+
+/// The open `project` goes away. When its folder is still moving, say that
+/// the rename, and what was saved meanwhile, get no commit; what a quit
+/// named before its windows closed is not said again.
+pub(crate) fn say_commits_lost_to_move(app: &mut Signex, project: ProjectId, why: &str) {
+    let Some(CommitsBehindMove { renamed, saved }) = commits_behind_move(app, project) else {
+        return;
+    };
     app.document_state.take_deferred_versions(project);
+    let named = app.agent.commit_waits.named_moves.get(&project);
+    if named.is_none() {
+        crate::diagnostics::log_worded_warning(format!(
+            "[git] The rename of {} in {} was not committed: {why}",
+            renamed.path.display(),
+            renamed.root.display()
+        ));
+    }
     for file in saved {
-        say_not_committed(&file, why);
+        if named.is_none_or(|named| !named.contains(&file)) {
+            say_not_committed(&file, why);
+        }
     }
 }
 
