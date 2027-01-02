@@ -269,7 +269,8 @@ mod dropped_write_tests {
     fn a_pref_write_dropped_while_it_runs_is_not_reported() {
         use futures::StreamExt as _;
         let needle = "The zq-running-write preference may not have been saved";
-        let before = crate::diagnostics::logged_count(needle);
+        // The task's future, and so its slot, is dropped on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
         let write = background_pref_write("zq-running-write", move || {
@@ -288,7 +289,7 @@ mod dropped_write_tests {
         drop(stream);
         release_tx.send(()).ok();
         drop(runtime);
-        assert_eq!(crate::diagnostics::logged_count(needle), before);
+        assert_eq!(caught.count(needle), 0);
     }
 
     #[test]

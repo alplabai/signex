@@ -23,6 +23,7 @@ use crate::command::catalog::all_metadata;
 use crate::headless::InstalledCommands;
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{LogRow, LogSource};
+use crate::test_scope::OwnLines;
 
 const fn own(id: &'static str) -> MessageId {
     match MessageId::extension(id) {
@@ -250,9 +251,9 @@ fn describe_gives_the_input_an_extension_query_declared() {
     assert_eq!(count["additionalProperties"], json!(false));
 }
 
-/// How often Messages said since `after` that `sample` came late.
-fn late_warnings(after: Option<u64>) -> usize {
-    let said = crate::diagnostics::entries_since(after).entries;
+/// How often Messages said, in `caught`, that `sample` came late.
+fn late_warnings(caught: &OwnLines) -> usize {
+    let said = caught.lines();
     let of_this = |text: &str| text.contains("not installed") && text.contains("sample");
     said.iter().filter(|row| of_this(&row.message)).count()
 }
@@ -274,9 +275,9 @@ fn an_app_that_has_served_anything_takes_no_extensions() {
     for (case, serve) in serve.into_iter().enumerate() {
         let mut app = Signex::new().0;
         serve(&mut app);
-        let before = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
         app.install_extensions(host());
-        assert_eq!(late_warnings(before), 1, "case {case}");
+        assert_eq!(late_warnings(&caught), 1, "case {case}");
         assert!(app.extensions().is_empty(), "case {case}");
         assert!(app.commands.row(ASK.id).is_none(), "case {case}");
     }
@@ -289,9 +290,9 @@ fn extensions_that_come_late_change_nothing_and_are_said_once() {
     let mut app = Signex::new().0.with_extensions(ExtensionHost::default());
     let catalog = Arc::clone(app.commands.catalog());
     for _ in 0..2 {
-        let before = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
         app.install_extensions(sample_host().0);
-        assert_eq!(late_warnings(before), 1);
+        assert_eq!(late_warnings(&caught), 1);
     }
     assert!(Arc::ptr_eq(app.commands.catalog(), &catalog));
     assert!(app.extensions().is_empty());

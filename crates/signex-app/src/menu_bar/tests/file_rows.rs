@@ -1,6 +1,7 @@
 //! What the File menu's rows do.
 
 use super::*;
+use crate::test_scope::OwnLines;
 
 /// A schematic app whose document is `dir/s.snxsch`, marked dirty.
 fn dirty_app_in(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
@@ -229,11 +230,10 @@ fn reports_bill_of_materials_opens_bom_studio_not_the_dialog() {
 
 #[test]
 fn export_erc_report_before_a_run_says_to_run_erc_first() {
-    let _ = crate::diagnostics::init_logging();
     let needle = "Cannot export the ERC report: ERC has not been run";
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let logged_before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let task = click(&mut app, "Tools/Reports/ERC Report…");
     assert!(!has_work(&task));
     assert_eq!(
@@ -243,10 +243,7 @@ fn export_erc_report_before_a_run_says_to_run_erc_first() {
             ..before
         }
     );
-    assert!(
-        crate::diagnostics::logged_count(needle) > logged_before,
-        "the refusal was not logged"
-    );
+    assert!(caught.count(needle) > 0, "the refusal was not logged");
 }
 
 #[test]
@@ -279,7 +276,7 @@ fn a_system_quit_request_asks_to_confirm_while_something_is_unsaved() {
     let (mut app, _path) = dirty_app_in(dir.path());
     let before = probe(&app);
     let needle = "Quit: the system asked Signex to quit";
-    let logged_before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let _ = app.update(Message::Window(crate::app::WindowMsg::QuitRequested));
     assert_eq!(
         probe(&app),
@@ -288,10 +285,7 @@ fn a_system_quit_request_asks_to_confirm_while_something_is_unsaved() {
             ..before
         }
     );
-    assert!(
-        crate::diagnostics::logged_count(needle) > logged_before,
-        "the request was not logged"
-    );
+    assert!(caught.count(needle) > 0, "the request was not logged");
 }
 
 #[test]

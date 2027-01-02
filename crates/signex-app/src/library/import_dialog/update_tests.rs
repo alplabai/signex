@@ -18,6 +18,7 @@ use crate::library::messages::LibraryImportMsg;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 use crate::library_import::run_state::{ImportFinished, ImportRun, MountTarget};
 use crate::library_import::{ImportError, ImportJobOutcome, RunFailure, RunMode};
+use crate::test_scope::OwnLines;
 
 /// The folder the update tests import into.
 fn out() -> String {
@@ -275,6 +276,7 @@ fn a_library_id_clash_says_why_after_long_paths() {
         staged: None,
     };
 
+    let caught = OwnLines::begin();
     drop(app.update(import(LibraryImportMsg::Finished(Box::new(
         ImportFinished {
             result: Ok(done),
@@ -284,14 +286,11 @@ fn a_library_id_clash_says_why_after_long_paths() {
 
     let facts = dialog(&app).finished().and_then(|r| r.run.as_ref());
     assert_eq!(facts.unwrap().mounted, Some(Mounted::Clash(other.clone())));
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &other,
         "which is already open, so it was not added. Close the other library first."
     ));
-    assert!(crate::diagnostics::said_whole(
-        &file,
-        "has the same library id as"
-    ));
+    assert!(caught.said_whole(&file, "has the same library id as"));
 }
 
 #[test]

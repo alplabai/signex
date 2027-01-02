@@ -12,6 +12,7 @@ use super::solved::unsolved_line;
 use crate::app::footprint_fixture_tests::{
     drag, one_point_footprint, open_footprint, send_before_the_solve_lands,
 };
+use crate::test_scope::OwnLines;
 
 #[test]
 fn the_unsolved_line_is_worded_from_the_catalog() {
@@ -43,11 +44,11 @@ fn the_unsolved_line_follows_the_ui_language() {
     send_before_the_solve_lands(&mut app, &path, drag(id, 1.0));
     let editor = (app.document_state.footprint_editors.get_mut(&path)).expect("open");
     assert!(editor.primitive_mut().sketch.take().is_some());
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     editor.settle_pending_solve();
 
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     let lines: Vec<&str> = (said.iter().map(|entry| entry.message.as_str()))
         .filter(|message| message.contains("unsolved-3806"))
         .collect();

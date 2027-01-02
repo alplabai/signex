@@ -1,6 +1,7 @@
 //! What the Tools and Help menus' rows do.
 
 use super::*;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 #[test]
@@ -165,7 +166,6 @@ fn document_options_opens_the_modal_for_an_editor_in_a_mounted_library() {
 /// project the handler says so in Messages instead of doing nothing silently.
 #[test]
 fn up_hierarchy_reports_when_the_sheet_is_not_in_a_loaded_project() {
-    let _ = crate::diagnostics::init_logging();
     let needle = "Up Hierarchy: the focused sheet is not part of a loaded project";
     let mut app = one_symbol_selected();
     app.document_view
@@ -174,9 +174,9 @@ fn up_hierarchy_reports_when_the_sheet_is_not_in_a_loaded_project() {
         .replace_hierarchy(placed_child_hierarchy(), None, &[]);
     app.document_state.tabs[0].path = std::path::PathBuf::from("/p/child.snxsch");
     assert!(row_is_live(&app, "Tools/Up Hierarchy"));
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let _ = click(&mut app, "Tools/Up Hierarchy");
-    assert!(crate::diagnostics::logged_count(needle) > before);
+    assert!(caught.count(needle) > 0);
 }
 
 fn placed_child_hierarchy() -> crate::app::sheet_hierarchy::SheetHierarchy {

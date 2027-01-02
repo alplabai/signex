@@ -155,18 +155,16 @@ mod tests {
 
     #[test]
     fn a_bad_stored_value_reaches_the_messages_panel() {
-        crate::diagnostics::init_logging().ok();
-        let before = crate::diagnostics::newest_entry_id();
+        let caught = crate::test_scope::OwnLines::begin();
         let prefs = json!({ "undo_depth": 0 });
         let path = std::path::Path::new("zq-undo-depth-prefs.json");
         assert_eq!(
             read_undo_depth_pref_from(Some(&prefs), path),
             DEFAULT_UNDO_DEPTH
         );
-        let delta = crate::diagnostics::entries_since(before);
         assert!(
-            delta
-                .entries
+            caught
+                .lines()
                 .iter()
                 .any(|e| e.message.contains("zq-undo-depth-prefs.json")
                     && e.message.contains("undo_depth")),

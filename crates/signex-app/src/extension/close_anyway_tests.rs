@@ -14,9 +14,9 @@ use super::{
 };
 use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::isolated::IsolatedConfigRoot;
-use crate::diagnostics::logged_count;
 use crate::io_ports::Clock;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// What a [`Teller`] does with the reply of its Close anyway notice.
 #[derive(Debug, Clone, Copy)]
@@ -111,8 +111,8 @@ fn close_anyway(driver: &mut TaskDriver, app: &mut Signex) {
     driver.send(app, choice).expect("Close anyway settled");
 }
 
-fn named_late(name: &str) -> usize {
-    logged_count(&format!("Extension '{name}' did not say within"))
+fn named_late(caught: &OwnLines, name: &str) -> usize {
+    caught.count(&format!("Extension '{name}' did not say within"))
 }
 
 /// An answer 50 ms after the notice: the window closes after it, and
@@ -124,7 +124,7 @@ fn an_answer_in_time_closes_the_window_after_it() {
     let after = Duration::from_millis(50);
     let budget = Duration::from_secs(30);
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::FinishesAfter(after), budget);
-    let late = named_late(name);
+    let caught = OwnLines::begin();
     let started = Instant::now();
 
     close_anyway(&mut driver, &mut app);
@@ -135,7 +135,11 @@ fn an_answer_in_time_closes_the_window_after_it() {
     let finished = seen.finished_at.expect("it finished");
     assert!(finished >= started + after, "fixture: it answered late");
     assert!(started.elapsed() < budget, "the deadline did not pass");
-    assert_eq!(named_late(name), late, "an answer in time is not named");
+    assert_eq!(
+        named_late(&caught, name),
+        0,
+        "an answer in time is not named"
+    );
 }
 
 /// A reply kept and never answered: the quit goes on at the deadline, and
@@ -147,7 +151,7 @@ fn no_answer_quits_at_the_deadline_and_names_the_extension() {
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
     // A fixed clock ends the deadline at once: no real wait.
     app.configure_clock(Clock::Fixed(chrono::Local::now()));
-    let late = named_late(name);
+    let caught = OwnLines::begin();
 
     close_anyway(&mut driver, &mut app);
 
@@ -155,7 +159,7 @@ fn no_answer_quits_at_the_deadline_and_names_the_extension() {
     let seen = seen.lock().expect("seen");
     assert_eq!(seen.told, 1, "told once");
     assert!(seen.kept.is_some(), "fixture: it never answered");
-    assert_eq!(named_late(name), late + 1, "Messages names it");
+    assert_eq!(named_late(&caught, name), 1, "Messages names it");
 }
 
 /// A second quit asked for while the wait runs does not run the quit gate
@@ -269,7 +273,7 @@ fn a_dropped_reply_goes_on_at_once() {
     let name = "teller_4206_drops";
     let budget = Duration::from_secs(30);
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Drops, budget);
-    let late = named_late(name);
+    let caught = OwnLines::begin();
     let started = Instant::now();
 
     close_anyway(&mut driver, &mut app);
@@ -280,5 +284,5 @@ fn a_dropped_reply_goes_on_at_once() {
         "the deadline was not waited"
     );
     assert_eq!(seen.lock().expect("seen").told, 1, "told once");
-    assert_eq!(named_late(name), late, "a dropped reply is not named");
+    assert_eq!(named_late(&caught, name), 0, "a dropped reply is not named");
 }

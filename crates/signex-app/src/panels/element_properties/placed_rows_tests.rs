@@ -10,6 +10,7 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use crate::app::{Signex, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 /// `sheet` open and active in a schematic tab at `path`.
 fn add_sheet_with(app: &mut Signex, path: &std::path::Path, sheet: SchematicSheet) {
@@ -646,10 +647,10 @@ fn a_position_past_the_files_range_is_refused_and_the_sheet_stays_saveable() {
     let (_dir, mut app) = wire_port_note_app();
     let port = SelectedItem::new(Uuid::from_u128(PORT), SelectedKind::Symbol);
     select(&mut app, port);
-    let before = crate::diagnostics::logged_count(SAID);
+    let caught = OwnLines::begin();
     type_field(&mut app, port, PlacedField::X, "1e13");
     assert_eq!(active_doc(&app).symbols[0].position, Point::new(60.0, 60.0));
-    assert!(crate::diagnostics::logged_count(SAID) > before, "said why");
+    assert!(caught.count(SAID) > 0, "said why");
     let draft = app.document_view.panel_ctx.placed.draft.as_ref();
     assert_eq!(
         draft.map(|d| d.text.as_str()),

@@ -23,6 +23,7 @@ use crate::extension::{
 };
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 const PROBE_ENV: &str = "SIGNEX_WINDOW_BOOT_EXTENSION_PROBE";
 
@@ -152,9 +153,9 @@ fn probe() {
     assert!(window.0.commands.query(COUNT.id).is_some());
 
     let (late_set, late_greeted) = host("latecomer", &LATE, None);
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     window.0.install_extensions(late_set);
-    let said = crate::diagnostics::entries_since(before).entries;
+    let said = caught.lines();
     let warnings = said
         .iter()
         .filter(|row| row.message.contains("not installed") && row.message.contains("latecomer"))

@@ -2,6 +2,7 @@
 //! it is (here a read-only file) says so in Messages, naming the library.
 
 use super::snapshot::record_snapshot;
+use crate::test_scope::OwnLines;
 
 const IMPORT: &str = "Import Lib\n\nSignex-Import: example-import 1.0\n";
 
@@ -19,11 +20,11 @@ fn a_read_only_gitattributes_is_said_in_messages() {
     let mut permissions = std::fs::metadata(&attributes).unwrap().permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(&attributes, permissions).unwrap();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     record_snapshot(&library, IMPORT).expect("committed");
 
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|entry| {
             entry.message.contains("attributes-skipped-3830")

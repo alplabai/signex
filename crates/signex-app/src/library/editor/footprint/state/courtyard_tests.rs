@@ -57,12 +57,12 @@ fn no_pads_is_an_error() {
 /// #1473 — the failure reaches the Messages panel, not only the return value.
 #[test]
 fn a_left_out_pad_is_reported_to_the_messages_panel() {
-    use crate::ignore::IgnoreResult;
     use crate::library::editor::footprint::updates::apply_footprint_primitive_edit;
     use crate::library::messages::FootprintEditorMsg;
+    use crate::test_scope::OwnLines;
     use signex_library::primitive::footprint::{Footprint, FootprintFile};
 
-    crate::diagnostics::init_logging().ignore("the logger may already be installed");
+    let caught = OwnLines::begin();
     let mut editor = crate::app::FootprintDocument::new(
         std::path::PathBuf::from("courtyard-island.snxfpt"),
         FootprintFile::from_footprint(Footprint::empty("island")),
@@ -79,7 +79,8 @@ fn a_left_out_pad_is_reported_to_the_messages_panel() {
 
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::RecomputeCourtyardOutline);
 
-    let reported = crate::diagnostics::recent_entries()
+    let reported = caught
+        .lines()
         .iter()
         .any(|e| e.message.contains("ISLAND_PAD") && e.message.contains("Courtyard outline"));
     assert!(reported, "the left-out pad must reach the Messages panel");
