@@ -25,7 +25,8 @@ use super::{Footprint, FootprintFile, Symbol, SymbolFile};
 /// What a merge applied, by primitive uuid.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct ContainerMerge {
-    /// Primitives the editor changed, added or removed.
+    /// Primitives the editor changed, added or removed; the file's own id
+    /// for a change of the file itself, such as its snap grids.
     pub changed: Vec<Uuid>,
     /// Of those, the ones another writer had also changed or removed on
     /// disk since the editor loaded them. The editor's version replaced
@@ -219,6 +220,16 @@ impl FootprintFile {
         changed_uuids(&self.footprints, &baseline.footprints)
     }
 
+    /// Whether this editor copy holds anything a save would write that
+    /// `baseline` does not hold: a footprint, the display name, the snap grids
+    /// or an embedded model.
+    pub fn is_changed_since(&self, baseline: &FootprintFile) -> bool {
+        !self.changed_since(baseline).is_empty()
+            || self.display_name != baseline.display_name
+            || !self.holds_grids_of(baseline)
+            || self.embeds_more_than(&[baseline])
+    }
+
     /// The footprint counterpart of [`SymbolFile::holds_content_of`], with the
     /// embedded models. The snap grids are not compared: a save keeps another
     /// window's, so the file may hold others than its editor
@@ -235,6 +246,10 @@ impl FootprintFile {
     /// loader made (its `load_repairs` record) is written only while `disk`
     /// still holds the version that was repaired. When another window saved
     /// it since, its version is kept: this editor never edited it.
+    ///
+    /// The snap grids are merged as one item (#4576): `disk`'s are kept unless
+    /// this copy changed them. The merge names them, and a model this copy
+    /// alone embeds, by the file's id.
     pub fn merge_into(
         &self,
         baseline: &FootprintFile,
@@ -260,7 +275,9 @@ impl FootprintFile {
             *edited != repaired || same_item(find(&disk.footprints, uuid), Some(loaded))
         });
         let renamed = self.display_name != baseline.display_name;
-        let overwritten = merge_items(
+        let regridded = !self.holds_grids_of(baseline);
+        let brings_models = self.embeds_more_than(&[baseline, &disk]);
+        let mut overwritten = merge_items(
             &mut disk.footprints,
             &self.footprints,
             &baseline.footprints,
@@ -272,11 +289,17 @@ impl FootprintFile {
         if renamed {
             disk.display_name = self.display_name.clone();
         }
-        if !changed.is_empty() || renamed {
-            disk.updated = now;
+        if regridded {
+            if !disk.holds_grids_of(baseline) && !disk.holds_grids_of(self) {
+                overwritten.push(self.file_uuid);
+            }
+            disk.grids = self.grids.clone();
         }
-        if renamed && changed.is_empty() {
+        if regridded || ((renamed || brings_models) && changed.is_empty()) {
             changed.push(self.file_uuid);
+        }
+        if !changed.is_empty() {
+            disk.updated = now;
         }
         Ok((
             disk,
@@ -378,6 +401,59 @@ mod tests {
         let mut left_behind = disk;
         left_behind.models.insert_step("z.step", b"another");
         assert!(left_behind.holds_content_of(&loaded));
+    }
+
+    /// A grid list whose first grid is named `name`.
+    fn grids(name: &str) -> Vec<crate::primitive::FpGrid> {
+        let base = crate::primitive::FpGrid::base();
+        let mut named = base.clone();
+        named.name = name.into();
+        vec![named, base]
+    }
+
+    /// #4576: the snap grids are merged three ways, as one item.
+    #[test]
+    fn snap_grids_are_merged_like_a_footprint() {
+        let baseline = FootprintFile::from_footprint(footprint("Y"));
+        let with_grids = |name: &str| FootprintFile {
+            grids: grids(name),
+            ..baseline.clone()
+        };
+        let (ours, theirs) = (with_grids("ours"), with_grids("theirs"));
+        let id = baseline.file_uuid;
+        for (editor, disk, kept, changed, overwritten) in [
+            (&ours, &baseline, &ours, vec![id], vec![]),
+            (&baseline, &theirs, &theirs, vec![], vec![]),
+            (&ours, &theirs, &ours, vec![id], vec![id]),
+            (&ours, &ours, &ours, vec![id], vec![]),
+        ] {
+            let (merged, merge) = editor
+                .merge_into(&baseline, disk.clone(), Utc::now())
+                .unwrap();
+            assert_eq!(merged.grids, kept.grids);
+            assert_eq!((merge.changed, merge.overwritten), (changed, overwritten));
+        }
+        assert!(ours.is_changed_since(&baseline));
+        assert!(!baseline.is_changed_since(&baseline));
+    }
+
+    /// A model embedded for an attachment the file already has changes no
+    /// footprint, and is written all the same.
+    #[test]
+    fn a_model_embedded_alone_is_a_change() {
+        let fp = footprint("Y");
+        let mut editor = FootprintFile::from_footprint(fp.clone());
+        (editor.attach_step_model(fp.uuid, "y.step", b"ISO-10303-21;")).expect("attached");
+        let mut baseline = editor.clone();
+        baseline.models = Default::default();
+        assert!(editor.changed_since(&baseline).is_empty());
+
+        let (merged, merge) = editor
+            .merge_into(&baseline, baseline.clone(), Utc::now())
+            .unwrap();
+
+        assert_eq!(merge.changed, [editor.file_uuid]);
+        assert!(merged.embeds_models_of(&editor));
     }
 
     #[test]

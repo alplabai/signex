@@ -90,7 +90,8 @@ the library's write lock and merges at primitive granularity
 (`signex_library::primitive::container_merge`, fed the bytes the app read):
 what the editor changed since it loaded or last saved the file is applied,
 every other primitive keeps its version on disk. A sibling another program
-changed is therefore kept, with no question.
+changed is therefore kept, with no question. The snap grids of a footprint file
+count as one more item, named by the file's id (#4576).
 
 When the other program changed or removed a primitive the editor changed too
 (`ContainerMerge::overwritten` is not empty), the save writes nothing

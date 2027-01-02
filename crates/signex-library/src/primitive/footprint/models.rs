@@ -416,6 +416,14 @@ impl FootprintFile {
         })
     }
 
+    /// Whether this file embeds a model it attaches that none of `others` does.
+    pub(crate) fn embeds_more_than(&self, others: &[&Self]) -> bool {
+        self.referenced_model_hashes().iter().any(|hash| {
+            self.models.get(hash).is_some()
+                && others.iter().all(|other| other.models.get(hash).is_none())
+        })
+    }
+
     /// True when a save writes a `[[models]]` entry.
     pub(super) fn writes_models(&self) -> bool {
         self.referenced_model_hashes()

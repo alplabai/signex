@@ -333,6 +333,10 @@ fn write_footprint(
         )
     })?;
     let name_in = |container: &FootprintFile, uuid: Uuid| {
+        // The merge names the grids, which belong to the file, by its id.
+        if uuid == container.file_uuid {
+            return Some("Snap grids".to_owned());
+        }
         container
             .footprints
             .iter()

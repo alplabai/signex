@@ -145,7 +145,7 @@ impl DocumentState {
         } else if let Some(editor) = self.footprint_editors.get_mut(path) {
             let draft = &mut editor.draft;
             pay_rows(&mut draft.cascade_owed, still_owed)
-                && draft.file.changed_since(&draft.baseline).is_empty()
+                && !draft.file.is_changed_since(&draft.baseline)
         } else {
             false
         };
