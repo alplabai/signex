@@ -5,6 +5,7 @@
 //! or row it already lists, and exits at once when nothing changed since.
 
 use crate::app::Signex;
+use crate::app::state::QuitWaitUnsaved;
 
 impl Signex {
     /// Mark the unsaved work the Exit confirm shows now.
@@ -25,8 +26,6 @@ fn mark_quit_prompt(app: &mut Signex) {
 }
 
 fn edited_behind_quit_prompt(app: &mut Signex) -> bool {
-    let Some(mark) = app.ui_state.quit_prompt_unsaved.take() else {
-        return false;
-    };
-    mark.changed_by(&app.unsaved_with_revisions())
+    let mark = app.ui_state.quit_prompt_unsaved.take().map(|mark| *mark);
+    QuitWaitUnsaved::is_edited_behind_prompt(mark, || app.unsaved_with_revisions())
 }

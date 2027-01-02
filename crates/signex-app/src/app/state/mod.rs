@@ -137,6 +137,7 @@ mod project_steps;
 mod project_task;
 pub(crate) mod queries;
 mod quit_profile_writes;
+mod quit_unsaved;
 mod quit_wait_unsaved;
 mod rail_checks;
 pub(crate) mod reads;
@@ -287,6 +288,7 @@ pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
+pub(crate) use quit_unsaved::{QuitUnsaved, ShownQuit};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};

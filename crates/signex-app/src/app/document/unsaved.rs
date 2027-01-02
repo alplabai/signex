@@ -34,7 +34,7 @@ impl Signex {
 }
 
 /// The unsaved work the kinds hold apart from the dirty marks and the drafts.
-fn unsaved_elsewhere(app: &Signex) -> UnsavedDocuments {
+pub(crate) fn unsaved_elsewhere(app: &Signex) -> UnsavedDocuments {
     let mut held = UnsavedDocuments::default();
     for kind in document_kinds() {
         let more = kind.unsaved_elsewhere(app);

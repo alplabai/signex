@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use signex_library::{ComponentRow, SimModel};
 use signex_sketch::SketchData;
 
+use super::{DocumentState, UnsavedDocuments};
 use crate::library::state::{EditorAddress, RowDraft};
 
 /// The unsaved work at one moment, with each file's revision.
@@ -69,6 +70,38 @@ impl QuitWaitUnsaved {
             && self.rows.is_empty()
             && self.owed_sketch.is_none()
             && !self.keymap_draft
+    }
+
+    /// Whether a quit asks again after its wait, which `mark` started. With
+    /// no mark any unsaved work counts: the quit asks rather than lose it.
+    pub(crate) fn is_edited_in_wait(mark: Option<Self>, now: &Self) -> bool {
+        mark.map_or_else(|| !now.is_empty(), |mark| mark.changed_by(now))
+    }
+
+    /// Whether work the Exit prompt showed was edited behind it. With no mark
+    /// (a prompt no quit request opened) none is known to be, and the check
+    /// of the lists it showed stands alone; `now` is not asked for then.
+    pub(crate) fn is_edited_behind_prompt(mark: Option<Self>, now: impl FnOnce() -> Self) -> bool {
+        mark.is_some_and(|mark| mark.changed_by(&now()))
+    }
+}
+
+impl DocumentState {
+    /// The files of `unsaved`, each at its revision now. The rows' work and
+    /// the sketch a board owes are the kinds' to add
+    /// (`DocumentKind::mark_unsaved`).
+    pub(crate) fn unsaved_mark(
+        &self,
+        unsaved: &UnsavedDocuments,
+        keymap_draft: bool,
+    ) -> QuitWaitUnsaved {
+        QuitWaitUnsaved {
+            files: (unsaved.files.iter())
+                .map(|path| (path.clone(), self.document_revision(path)))
+                .collect(),
+            keymap_draft,
+            ..Default::default()
+        }
     }
 }
 

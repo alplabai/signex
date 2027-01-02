@@ -9,7 +9,8 @@
 //! - Exclude: the unsaved files under a path and the sheets with typed
 //!   values that a save would keep, without the sketch and the rows;
 //! - a branch switch (`switch_unsaved.rs`), Close Project and Close Library
-//!   (`close_unsaved.rs`) each keep theirs there.
+//!   (`close_unsaved.rs`) each keep theirs there; what Exit does with its
+//!   set is in `quit_unsaved.rs`.
 //!
 //! What only the interface holds comes in as an argument, never as a default:
 //! work it was not told of would read as saved.
