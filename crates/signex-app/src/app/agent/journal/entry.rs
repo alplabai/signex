@@ -116,6 +116,21 @@ pub struct AdmissionEntry {
     pub verdict: String,
     /// The rule id that decided.
     pub rule: String,
+    /// Set on a line written after the run, never on a decision's own line:
+    /// what the admitted command changed outside its class (D10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beyond: Option<BeyondClass>,
+}
+
+/// That a run changed documents outside the class its row declares (ADR-0008
+/// D10). It names none of them: the line can go to several projects, and a
+/// project's journal never names another project's document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BeyondClass {
+    /// The declared class: `named`, `named+board` or `project`.
+    pub class: String,
+    /// How many documents, in whichever project.
+    pub documents: usize,
 }
 
 impl AdmissionEntry {

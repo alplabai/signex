@@ -14,6 +14,11 @@ mod tests;
 mod undo_group;
 #[cfg(test)]
 mod undo_group_tests;
+mod write_check;
+#[cfg(test)]
+mod write_check_tests;
+#[cfg(test)]
+mod write_footprint_confirmed_tests;
 
 use std::sync::Arc;
 
@@ -24,6 +29,7 @@ use signex_engine::StepProvenance;
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
 pub(crate) use subject::{admission_reason, admission_refusal};
+use write_check::{RunWrites, check_writes, watch_writes};
 
 use super::{CommandArgs, OperandValue};
 use crate::app::{Message, Signex};
@@ -119,7 +125,7 @@ impl Signex {
         surface: RequestSurface,
         subject: &Subject,
         request: CommandRequest,
-    ) -> (RequestOutcome, Task<Message>) {
+    ) -> (RequestOutcome, Task<Message>, RunWrites) {
         run_admitted_request(self, surface, subject, request)
     }
 
@@ -194,7 +200,8 @@ fn run_command_request(
     app.extensions.fix();
     // A refusal's name belongs to the request that gave it (#4132).
     app.document_state.clear_refusal_code();
-    let (outcome, task) = app.run_admitted_request(surface, &subject, request);
+    // What the run wrote is only reported, inside (ADR-0008 D10).
+    let (outcome, task, _) = app.run_admitted_request(surface, &subject, request);
     // A request run outside `update` starts the board job it owes, as
     // the end of `update` does (#3971), after the glyphs its strings owe
     // (#4383).
@@ -208,7 +215,7 @@ fn run_admitted_request(
     surface: RequestSurface,
     subject: &Subject,
     request: CommandRequest,
-) -> (RequestOutcome, Task<Message>) {
+) -> (RequestOutcome, Task<Message>, RunWrites) {
     let CommandRequest {
         command,
         args,
@@ -217,12 +224,12 @@ fn run_admitted_request(
     let (peer, origin) = app.request_source(surface);
     let rule = match app.request_admission((&command, &args), surface, subject, &peer) {
         Ok(rule) => rule,
-        Err(refusal) => return (refusal, Task::none()),
+        Err(refusal) => return (refusal, Task::none(), RunWrites::Nothing),
     };
     if let Some(expected) = if_revision
         && let Some(refusal) = app.revision_refusal(&args, expected)
     {
-        return (refusal, Task::none());
+        return (refusal, Task::none(), RunWrites::Nothing);
     }
     // Every step the request records carries its command (#3067) and
     // the rule admission let it go on by (D7), and its client's name.
@@ -236,6 +243,7 @@ fn run_admitted_request(
             let label = app.client_step_label(&command, &args);
             (label, crate::app::agent::Origin::Agent { pid, client })
         });
+    let writes = watch_writes(app, (&command, &args), surface);
     let watch = app.watch_run();
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
@@ -258,7 +266,9 @@ fn run_admitted_request(
     if let (Some((label, origin)), Some(group)) = (client_step, outcome.undo_group()) {
         app.record_client_step(group, label, &origin);
     }
-    (outcome, task)
+    let ended = (&outcome, task.units() > 0);
+    let wrote = check_writes(app, &writes, (subject, &peer, rule), ended);
+    (outcome, task, wrote)
 }
 
 fn run_window_drag_tick(

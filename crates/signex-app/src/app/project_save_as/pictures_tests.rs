@@ -212,15 +212,14 @@ fn a_listed_sheet_without_a_sheets_name_is_copied_and_named_in_messages() {
     data.pcb_file = Some("misnamed-board.dat".into());
     let out = tmp.path().join("out");
     fs::create_dir(&out).expect("out");
-    let said = crate::diagnostics::logged_count;
-    let before = (said("misnamed-sheet.txt"), said("misnamed-board.dat"));
+    let caught = crate::test_scope::OwnLines::begin();
 
     let copy = write_the_copy(&dir, &data, &out, Vec::new());
 
     assert_eq!(fs::read(copy.join("misnamed-sheet.txt")).ok(), Some(sheet));
     assert!(!images(&copy).join("misnamed.png").exists());
-    assert!(said("misnamed-sheet.txt") > before.0);
-    assert_eq!(said("misnamed-board.dat"), before.1);
+    assert!(caught.said("misnamed-sheet.txt"));
+    assert!(!caught.said("misnamed-board.dat"));
 }
 
 /// An open sheet gives its pictures from its engine, so a file on disk that

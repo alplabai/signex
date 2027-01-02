@@ -1,0 +1,4 @@
+# The commands whose write class a run has confirmed (ADR-0008 D10), one id
+# per line, sorted. Written by `write_footprint_confirmed_tests.rs`; do not
+# edit by hand. An id that declares a class and is not here was classed by
+# reading its code. An id that declares none is not verified at all.

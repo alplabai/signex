@@ -62,6 +62,18 @@ work it allowed runs (`consent-stale`, `consent-used`), are lines too. A
 policy snapshot is a line once the core takes one (ADR-0008 SS-6); none does
 yet.
 
+A line with `beyond` is not a decision. The check after a run (ADR-0008 D10)
+writes it, for any subject, when a command changed documents outside the class
+its catalog row declares. It repeats the `verdict` and `rule` the command was
+let in by, and `beyond` holds the `class` (`named`, `named+board` or
+`project`) and how many `documents` were outside it, in whichever project. It
+names none of them; the program's own log does, at debug level. The check
+only reports: nothing is refused or undone. It covers runs through the request path, but not yet a row replayed from the Command Log. It
+does not see work that lands later by its own message, or a file written
+straight to disk (an edit of a closed job, notebook or diagram is one), so no
+line is no proof that a command stayed inside its class. A row that declares
+no class writes none of these lines; no built-in row declares one yet.
+
 A line is at most 64 KiB. An edit over that first drops its `sub_steps`
 (#4132; the `group` still names the call, and the line stays whole and
 replayable). Still over, it keeps its `summary` and drops its other
@@ -311,7 +323,8 @@ journal over the cap exit 2 with the reason (`docs/CLI.md`).
 - **Which project an admission line goes to.** The project of the document
   the request names; a request that names none, or a document in no open
   project, goes to every open project. A line names no path, only the
-  command, so it says nothing of another project.
+  command, so it says nothing of another project. A line with `beyond` adds a
+  class and a count, no name.
 - **Which project an access event goes to.** A project's journal never names
   another project's place:
   - `accepted` and `closed` carry only a pid and go to every project the app has

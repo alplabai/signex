@@ -2,6 +2,9 @@ use std::path::PathBuf;
 
 use super::TabInfo;
 
+pub(crate) mod admitted_writes;
+#[cfg(test)]
+mod admitted_writes_tests;
 mod agent_edits;
 mod benches;
 mod board_3d;

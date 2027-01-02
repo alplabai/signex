@@ -214,7 +214,23 @@ fn open_project_tree_document(
         return Ok(app.handle_open_library_browser(file_path));
     }
 
+    if let Some(why) = listed_name_refusal(app, tree_path, claimed) {
+        anyhow::bail!("{filename} {why}");
+    }
     anyhow::bail!("unsupported project tree document: {filename}")
+}
+
+/// Why the sheet or board the project lists at this row is not read, in the
+/// words every reader of it uses. `None` when the project does not list it.
+fn listed_name_refusal(
+    app: &Signex,
+    tree_path: &[usize],
+    name: &std::path::Path,
+) -> Option<String> {
+    let tree = app.document_view.panel_ctx.project_tree.as_slice();
+    let node = signex_widgets::tree_view::get_node(tree, tree_path)?;
+    let may_read = listed_name_rule(app, tree_path, &node.key)?;
+    may_read(name).err()
 }
 
 /// Open the sheet of a tree row. The file is read on a worker; the tab is

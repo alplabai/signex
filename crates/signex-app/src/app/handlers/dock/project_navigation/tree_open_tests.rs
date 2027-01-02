@@ -126,45 +126,71 @@ fn a_row_opens_its_document_whatever_the_letter_case_of_its_extension() {
 
 #[test]
 fn a_listed_board_with_a_development_time_name_is_refused_from_its_row() {
-    for (way, name) in WAYS
-        .iter()
-        .zip(["RowRefused.standard_pcb", "RowRefused.STANDARD_PCB"])
-    {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        write_board(&tmp.path().join(name));
-        let mut app = project_app(tmp.path(), &[], Some(name), &[]);
-        let reason = format!("unsupported project tree document: {name}");
-        let said = crate::diagnostics::logged_count(&reason);
+    for extension in ["standard_pcb", "STANDARD_PCB"] {
+        for way in WAYS {
+            let name = format!("RowRefused.{extension}");
+            let tmp = tempfile::tempdir().expect("tempdir");
+            write_board(&tmp.path().join(&name));
+            let mut app = project_app(tmp.path(), &[], Some(&name), &[]);
+            let caught = crate::test_scope::OwnLines::begin();
 
-        open_row(&mut app, name, *way);
+            open_row(&mut app, &name, way);
 
-        assert!(open_tabs(&app).is_empty(), "{way:?}");
-        assert!(crate::diagnostics::logged_count(&reason) > said, "{way:?}");
+            let reason = format!(
+                "{name} is not read: its extension is .{extension}, and a board file has the \
+                 extension .snxpcb"
+            );
+            assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
+            assert!(caught.said(&reason), "{way:?}: {:?}", caught.messages());
+        }
     }
 }
 
 /// The project lists the file, so its row is selected and says why it does
-/// not open, whatever the extension is.
+/// not open, whatever the extension is, in the words of a sheet's readers.
 #[test]
 fn a_listed_sheet_without_a_sheets_name_is_refused_from_its_row() {
-    for name in ["SheetRefused.standard_sch", "SheetRefused.txt"] {
+    for extension in ["standard_sch", "txt"] {
         for way in WAYS {
+            let name = format!("SheetRefused.{extension}");
             let tmp = tempfile::tempdir().expect("tempdir");
-            write_sheet(tmp.path(), name, &[]);
-            let mut app = project_app(tmp.path(), &[name], None, &[]);
-            let (key, _) = row(&app, name);
-            let reason = format!("unsupported project tree document: {name}");
-            let said = crate::diagnostics::logged_count(&reason);
+            write_sheet(tmp.path(), &name, &[]);
+            let mut app = project_app(tmp.path(), &[&name], None, &[]);
+            let (key, _) = row(&app, &name);
+            let caught = crate::test_scope::OwnLines::begin();
 
-            open_row(&mut app, name, way);
+            open_row(&mut app, &name, way);
 
+            let reason = format!(
+                "{name} is not read: its extension is .{extension}, and a sheet file has the \
+                 extension .snxsch"
+            );
             let selected = app.document_view.panel_ctx.project_tree_selected.clone();
             assert_eq!(selected, Some(key), "{name} {way:?}");
             assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
-            let now = crate::diagnostics::logged_count(&reason);
-            assert!(now > said, "{name} {way:?}");
+            assert!(caught.said(&reason), "{way:?}: {:?}", caught.messages());
         }
     }
+}
+
+/// A row of a file the project lists neither as a sheet nor as its board
+/// keeps the general refusal.
+#[test]
+fn a_row_the_project_does_not_list_keeps_the_general_refusal() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_board(&tmp.path().join("main.snxpcb"));
+    let mut app = project_app(tmp.path(), &[], Some("main.snxpcb"), &[]);
+    let name = "other.standard_pcb";
+    let file = TreeNode::leaf(name, signex_widgets::tree_view::TreeIcon::File);
+    let documents = &mut app.document_view.panel_ctx.project_tree[0].children[0];
+    documents.children.push(file);
+    let path = [0, 0, documents.children.len() - 1];
+
+    let refused = app.open_project_tree_document(&path, name.to_string());
+
+    let why = refused.err().map(|error| error.to_string());
+    let want = format!("unsupported project tree document: {name}");
+    assert_eq!(why, Some(want));
 }
 
 /// A file the project does not list as a document does nothing.

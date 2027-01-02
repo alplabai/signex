@@ -140,6 +140,35 @@ fn a_later_step_that_depends_on_the_older_one_blocks_it_and_is_named() {
     assert_eq!(engine.undo_position(), position);
 }
 
+/// The refusal names a replayed later step by its command (#2326); it read
+/// "made in the window".
+#[test]
+fn a_later_step_replayed_from_the_command_log_is_named_by_its_command() {
+    use signex_types::schematic::{SelectedItem, SelectedKind};
+    let mut app = app();
+    let older = agent_step(&mut app, junction_at(20));
+    let junction = junction_id(&app, 20.0);
+    app.interaction_state.active_canvas_mut().selected =
+        vec![SelectedItem::new(junction, SelectedKind::Junction)];
+    let delete = AppCommandId::new("delete_selection").expect("a valid id");
+    let (ran, _task) = app.dispatch_command_reporting(&delete, CommandArgs::none(), None);
+    assert!(junctions(&app).is_empty(), "deleted: {ran:?}");
+    let newest = app.ui_state.command_log.log.rows().next_back();
+    let row = newest.expect("a row").seq;
+    assert!(app.apply_engine_undo(false));
+    assert_eq!(junctions(&app), ["20,20"]);
+
+    let replay = crate::panels::command_log::CommandLogMsg::ReplayRequested(row);
+    let _replayed = app.handle_command_log_message(replay);
+
+    assert!(junctions(&app).is_empty(), "the replay deleted it");
+    let reason = match revert_older(&mut app, older) {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(reason.contains("(`delete_selection`"), "{reason}");
+}
+
 /// The newest step reverts as it always did: discarded, not on the redo
 /// stack, no new step.
 #[test]

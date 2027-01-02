@@ -52,7 +52,7 @@ struct Told {
 /// answered with Create.
 fn ask(app: &mut Signex, board: &Path, surface: Surface) -> Told {
     let outcome = match surface {
-        Surface::Window => return ask_in_the_window(app, board),
+        Surface::Window => return ask_in_the_window(app),
         Surface::Headless => {
             // As a headless boot does.
             app.document_state.confine_to_project();
@@ -100,27 +100,15 @@ fn ask_as_an_agent(app: &mut Signex, board: &Path) -> Result<CommandOutcome, Str
     }
 }
 
-fn ask_in_the_window(app: &mut Signex, board: &Path) -> Told {
+fn ask_in_the_window(app: &mut Signex) -> Told {
+    let caught = crate::test_scope::OwnLines::begin();
     run_menu(app, COMMAND);
     if app.ui_state.rooms.create.is_some() {
         let task = app.update(Message::from(CreateRoomsMsg::Confirmed));
         settle(app, task);
     }
-    // Messages is shared by every test; the folder is this test's own, and so
-    // is a page listed by its full path.
-    let mut own = vec![board.parent().expect("a folder").display().to_string()];
-    let listed = app.document_state.projects[0].data.sheets.iter();
-    own.extend(
-        listed
-            .map(|page| page.filename.clone())
-            .filter(|page| Path::new(page).is_absolute()),
-    );
-    let line = crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|entry| entry.message)
-        .rfind(|line| {
-            line.starts_with("Create Rooms from Sheets") && own.iter().any(|own| line.contains(own))
-        });
+    let line =
+        (caught.messages().into_iter()).rfind(|line| line.starts_with("Create Rooms from Sheets"));
     Told { line, answer: None }
 }
 

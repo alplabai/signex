@@ -298,6 +298,11 @@ pub struct CommandMetadata {
     /// it from `mutates_doc`, the category and `needs_network` (#2959), and
     /// a built-in row none of them classes is unclassified (ADR-0008 D7).
     pub capability: Option<crate::capability::Capability>,
+    /// The documents a run may write (ADR-0008 D10). `None`: not declared
+    /// and not verified; [`crate::write_footprint::footprint_of`] counts it
+    /// as the whole project. Apart from `capability`: it gives and takes no
+    /// right.
+    pub write_footprint: Option<crate::write_footprint::WriteFootprint>,
     /// The answer keys that hold file paths or name documents, so a front end
     /// that shows the answer outside the project folder (the CLI's scrub)
     /// judges exactly these. Empty: the answer holds none (#2959).
@@ -331,6 +336,7 @@ impl CommandMetadata {
         needs_network: false,
         picks_own_project: false,
         capability: None,
+        write_footprint: None,
         path_keys: &[],
     };
 

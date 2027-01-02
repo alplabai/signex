@@ -119,8 +119,18 @@ pub fn log_info(message: impl AsRef<str>) {
 
 /// An Info line for the log alone: technical detail Messages does not show.
 pub fn log_outside_messages(message: impl AsRef<str>) {
-    if configured_level() >= LevelFilter::Info {
-        eprintln!("[INFO] {}", message.as_ref());
+    print_to_log_alone(Level::Info, message.as_ref());
+}
+
+/// [`log_outside_messages`] for a line the log holds only at debug level. A
+/// [`log_debug`] line is in Messages too at that level.
+pub fn log_debug_outside_messages(message: impl AsRef<str>) {
+    print_to_log_alone(Level::Debug, message.as_ref());
+}
+
+fn print_to_log_alone(level: Level, message: &str) {
+    if configured_level() >= level.to_level_filter() {
+        eprintln!("[{level}] {message}");
     }
 }
 

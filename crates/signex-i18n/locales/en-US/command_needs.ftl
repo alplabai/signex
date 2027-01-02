@@ -66,6 +66,11 @@ command-needs-admission = `{ $command }` is refused by the admission rule `{ $ru
 # Admission (ADR-0008 D7) denied the person's answer to an agent's request,
 # so it was not recorded and the request still waits. $rule as above.
 command-needs-admission-answer = Your answer to `{ $command }` was not recorded: admission rule `{ $rule }`. The request still waits.
+# The check after a run (ADR-0008 D10) found documents the command changed
+# and its catalog row does not admit. $class is the row's class (named,
+# named+board or project) and is not translated; $documents is how many. The
+# line names none: a request's reply carries it to a command client.
+command-needs-wider-class = `{ $command }` changed documents outside the class it declares (`{ $class }`): { $documents }, named in the program's log at debug level. Nothing was undone. Not compared: work that lands after the run, files written straight to disk (an edit of a closed job, notebook or diagram is one), and runs outside the request path.
 # `view_rotate` on the agent channel (#2550): the named board must be in a
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.
