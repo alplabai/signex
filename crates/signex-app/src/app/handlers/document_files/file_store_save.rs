@@ -17,7 +17,7 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, no_store, run_queued,
+    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
     written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
@@ -379,7 +379,6 @@ pub(super) fn file_write_ended(app: &mut Signex, end: FileStoreEnd) -> Task<Mess
         then,
     } = end;
     let after = app.document_state.file_write_ended(&path, landing);
-    let told = app.dispatch_update(*then);
-    let queued = run_queued(app, &path, after);
-    Task::batch([told, queued, app.run_waiting_file_writes()])
+    let told = land_and_run_queued(app, vec![(path, after)], |app| app.dispatch_update(*then));
+    Task::batch([told, app.run_waiting_file_writes()])
 }

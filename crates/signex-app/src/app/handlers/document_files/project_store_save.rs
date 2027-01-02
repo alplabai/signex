@@ -9,7 +9,9 @@ use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
 
-use super::save_port::{PortSaveMsg, StoreSave, no_store, run_queued, written_by_the_store};
+use super::save_port::{
+    PortSaveMsg, StoreSave, land_and_run_queued, no_store, written_by_the_store,
+};
 use super::store_write::StoreWrite;
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::images::reencode::ReencodedWrite;
@@ -129,6 +131,7 @@ pub(super) fn project_save_ended(
     let path = done.path.clone();
 
     let after = app.document_state.store_save_ended(&path, lost, seen);
-    let completed = app.handle_project_file_saved(done, Some(asked_by));
-    Task::batch([completed, run_queued(app, &path, after)])
+    land_and_run_queued(app, vec![(path, after)], |app| {
+        app.handle_project_file_saved(done, Some(asked_by))
+    })
 }

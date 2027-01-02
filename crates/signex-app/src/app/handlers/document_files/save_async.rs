@@ -7,19 +7,25 @@
 //! edit made while the write ran keeps the document dirty. A failed write
 //! never touches the flag and reaches the Messages panel.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::image_asset::PendingImageCopy;
 
 use super::board_save::begin_board_save;
 use super::external_change::say_disk_drift;
 use super::sheet_save::begin_sheet_save;
+use crate::app::document_lease::LeaseHook;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
-use crate::app::state::{SaveEnd, SaveRequest, SaveTurn};
-use crate::app::{FileMsg, Message, Signex, TabKind};
-use crate::persist::DocumentSaveDone;
+use crate::app::state::{
+    CommitBytes, DocumentLanding, LandingAnswers, SaveEnd, SaveRequest, SaveTurn, StepLease,
+    WrittenDocument,
+};
+use crate::app::{DocumentState, FileMsg, Message, Signex, TabKind};
+use crate::extension::EditKind;
+use crate::persist::{DocumentSaveDone, SaveOutcome};
 
 impl Signex {
     /// Snapshot the engine behind `save_as_from` (or `target` for a plain
@@ -145,20 +151,10 @@ impl Signex {
     /// A write of `path` landed. When the document moved on from `revision`
     /// the bytes are stale: it stays dirty and no "Save" commit is queued.
     /// Routed by path, so a board whose tab closed mid-write still commits.
-    pub(crate) fn mark_saved(
-        &mut self,
-        path: &std::path::Path,
-        revision: u64,
-        saved: crate::app::state::CommitBytes,
-    ) {
+    /// For tests that write the file themselves.
+    #[cfg(test)]
+    pub(crate) fn mark_saved(&mut self, path: &Path, revision: u64, saved: CommitBytes) {
         mark_saved(self, path, revision, saved)
-    }
-
-    /// The bytes for `path` landed and match the document: clear its dirty
-    /// markers, release a parked engine nothing holds open, and queue the
-    /// project git commit.
-    fn finish_clean_save(&mut self, path: &std::path::Path, saved: crate::app::state::CommitBytes) {
-        finish_clean_save(self, path, saved)
     }
 
     pub(crate) fn document_is_held_open(&self, path: &std::path::Path) -> bool {
@@ -260,79 +256,128 @@ fn handle_document_saved(
         // removal below was registered for quit to wait on.
         recovery_hold: _recovery_hold,
     } = done;
-    let runs_for = asked_by.clone();
-    let saved = crate::app::state::CommitBytes {
-        bytes,
-        sequence,
-        asked_by,
+    let written = WrittenDocument {
+        path,
+        save_as_from,
+        revision,
+        saved: CommitBytes {
+            bytes,
+            sequence,
+            asked_by,
+        },
     };
-    // The copies a Save As landed, released whether or not it wrote.
-    let landed = if save_as_from.is_some() {
-        app.take_save_as_landed(&path)
-    } else {
-        Vec::new()
-    };
-    match (app.document_state).document_save_ended(&path, save_as_from.as_deref(), result) {
-        SaveEnd::Written => {}
-        SaveEnd::Superseded => {
-            app.warn_unwritten_spellings(&path);
+    let mut project_write = Task::none();
+    let unwritten = match land_document(app, &written, result) {
+        DocumentLanding::NotWritten { end, unwritten } => {
+            say_not_written(app, &written, end);
+            say_unwritten(unwritten);
             return Task::none();
         }
-        SaveEnd::DiskChanged { path, drift } => {
-            say_disk_drift(app, path, drift);
-            return Task::none();
+        DocumentLanding::Saved {
+            is_clean,
+            unwritten,
+        } => {
+            say_written(app, &written.path, is_clean, written.saved.clone());
+            unwritten
         }
+        DocumentLanding::Copied {
+            pictures,
+            picture_root,
+        } => {
+            app.record_real_path_of(&written.path);
+            project_write = follow_copy(app, &written, pictures, &picture_root);
+            (app.document_state).settle_landed_save(&written.path, &picture_root)
+        }
+    };
+    say_unwritten(unwritten);
+    app.refresh_panel_ctx();
+    let WrittenDocument {
+        path,
+        save_as_from,
+        saved,
+        ..
+    } = written;
+    let mut tasks = vec![app.autosave_after_landed_save(&path, save_as_from.as_deref())];
+    tasks.push(project_write);
+    tasks.push(app.refresh_project_thumbnail(&path));
+    // Export Job profiles that run on save (mockup row 114).
+    tasks.push(app.auto_runs_after_save(&path, saved.asked_by));
+    Task::batch(tasks)
+}
+
+/// The core's landing of `written`, its questions answered: the clock, the
+/// lease hook and the windows that show a document.
+fn land_document(
+    app: &mut Signex,
+    written: &WrittenDocument,
+    result: Result<SaveOutcome, String>,
+) -> DocumentLanding {
+    let now = app.ui_state.io.clock.now().into();
+    let undocked = app.undocked_sheet_paths();
+    let hook = LeaseHook::new(&app.extensions, &app.library, &app.ui_state.i18n);
+    let lease = |docs: &DocumentState, path: &Path| {
+        StepLease::of((hook.lease_refusal_line(docs, path, EditKind::Edit)).is_none())
+    };
+    let answers = LandingAnswers {
+        now,
+        lease: &lease,
+        undocked: &undocked,
+    };
+    (app.document_state).land_document_save(written, result, &answers)
+}
+
+/// Tell the person why nothing of `written` is on disk.
+fn say_not_written(app: &mut Signex, written: &WrittenDocument, end: SaveEnd) {
+    match end {
+        SaveEnd::Written | SaveEnd::Superseded => {}
+        SaveEnd::DiskChanged { path, drift } => say_disk_drift(app, path, drift),
         SaveEnd::Failed(reason) => {
-            let context = if save_as_from.is_some() {
+            let context = if written.save_as_from.is_some() {
                 "Failed to save active document as"
             } else {
                 "Failed to save active document"
             };
-            app.report_write_failure(&path, context, &anyhow::anyhow!(reason));
-            return Task::none();
+            app.report_write_failure(&written.path, context, &anyhow::anyhow!(reason));
         }
     }
-    app.note_written_baseline(&path, &saved);
-    let left = save_as_from.clone();
-    // Where the sheet's pictures belong, judged before a Save As moves
-    // its project's entry (#3275).
-    let source = save_as_from.as_deref().unwrap_or(path.as_path());
-    let picture_root = app.save_image_root(source, &path);
-    let mut project_write = Task::none();
-    if save_as_from.is_some() {
-        app.record_real_path_of(&path);
+}
+
+/// The document at `path` is in its own file: the project's history records
+/// it when it still is what was written.
+fn say_written(app: &mut Signex, path: &Path, is_clean: bool, saved: CommitBytes) {
+    crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
+    if is_clean {
+        let label = crate::app::state::sheet_refs::file_label(path);
+        app.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
     }
-    match save_as_from {
-        None => app.mark_saved(&path, revision, saved),
-        Some(from) => {
-            let copy = LandedSaveAs {
-                from: &from,
-                to: &path,
-                revision,
-                saved: &saved,
-                asked_by: runs_for.clone(),
-                pictures: landed,
-                picture_root: &picture_root,
-            };
-            project_write = match save_as_of(&path) {
-                Ok(kind) => (kind.landed)(app, copy),
-                Err(error) => {
-                    crate::diagnostics::log_error("[save] Save As", &error);
-                    Task::none()
-                }
-            };
+}
+
+/// A Save As landed: its kind says what the open document does now.
+fn follow_copy(
+    app: &mut Signex,
+    written: &WrittenDocument,
+    pictures: Vec<PendingImageCopy>,
+    picture_root: &Path,
+) -> Task<Message> {
+    let Some(from) = written.save_as_from.as_deref() else {
+        return Task::none();
+    };
+    let copy = LandedSaveAs {
+        from,
+        to: &written.path,
+        revision: written.revision,
+        saved: &written.saved,
+        asked_by: written.saved.asked_by.clone(),
+        pictures,
+        picture_root,
+    };
+    match save_as_of(&written.path) {
+        Ok(kind) => (kind.landed)(app, copy),
+        Err(error) => {
+            crate::diagnostics::log_error("[save] Save As", &error);
+            Task::none()
         }
     }
-    // A picture the sheet shows whose copy failed (a Save As included).
-    app.keep_unsaved_while_copy_owed_into(&path, &picture_root);
-    app.warn_unwritten_spellings(&path);
-    app.refresh_panel_ctx();
-    let mut tasks = vec![app.autosave_after_landed_save(&path, left.as_deref())];
-    tasks.push(project_write);
-    tasks.push(app.refresh_project_thumbnail(&path));
-    // Export Job profiles that run on save (mockup row 114).
-    tasks.push(app.auto_runs_after_save(&path, runs_for));
-    Task::batch(tasks)
 }
 
 /// The copy of a sheet landed: the open sheet follows it, in its project too.
@@ -402,7 +447,11 @@ fn adopt_saved_copy_id(
 }
 
 fn warn_unwritten_spellings(app: &mut Signex, path: &std::path::Path) {
-    for path in app.document_state.take_unwritten_spellings(path) {
+    say_unwritten(app.document_state.take_unwritten_spellings(path));
+}
+
+fn say_unwritten(unwritten: Vec<PathBuf>) {
+    for path in unwritten {
         crate::diagnostics::log_warning(format!(
             "[save] {} was not written: a newer write to the same file landed first; \
                  it stays modified",
@@ -429,28 +478,11 @@ fn wait_for_document_saves_then(app: &mut Signex, next: Task<Message>) -> Task<M
     .chain(next)
 }
 
-fn mark_saved(
-    app: &mut Signex,
-    path: &std::path::Path,
-    revision: u64,
-    saved: crate::app::state::CommitBytes,
-) {
-    crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-    if app.document_state.save_landed(path, revision) {
-        app.finish_clean_save(path, saved);
-    }
-}
-
-fn finish_clean_save(
-    app: &mut Signex,
-    path: &std::path::Path,
-    saved: crate::app::state::CommitBytes,
-) {
-    let owes_copy = app.sheet_owes_image_copy(path);
+#[cfg(test)]
+fn mark_saved(app: &mut Signex, path: &Path, revision: u64, saved: CommitBytes) {
     let undocked = app.undocked_sheet_paths();
-    (app.document_state).finish_clean_save(path, owes_copy, &undocked);
-    let label = crate::app::state::sheet_refs::file_label(path);
-    app.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
+    let is_clean = (app.document_state).own_file_landed(path, revision, &undocked);
+    say_written(app, path, is_clean, saved);
 }
 
 fn document_is_held_open(app: &Signex, path: &std::path::Path) -> bool {

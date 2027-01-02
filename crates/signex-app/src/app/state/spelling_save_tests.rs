@@ -3,12 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_engine::pcb::BoardEngine;
 use signex_types::schematic::SchematicSheet;
 
 use super::{SpellingGuard, WaitedSave, waited_save};
 use crate::app::core::case_probe::CaseProbeOutcome;
+use crate::app::handlers::document_files::save_async_tests::empty_board;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::DocumentState;
+use crate::app::{TabInfo, TabKind};
 
 const DIR: &str = "/loose/spellings";
 
@@ -74,6 +77,46 @@ fn a_waited_save_asks_for_a_restore_before_the_spellings() {
         .waited_save_guard(&upper())
         .expect_err("it is restored");
     assert!(restoring.to_string().contains("History restore"));
+}
+
+/// Each holder of a spelling goes before the ones added first here; a sheet
+/// holds its own only while it is unsaved.
+#[test]
+fn the_spelling_a_tab_shows_is_held_before_any_other() {
+    let mut docs = docs(None);
+    answer(&mut docs, CaseProbeOutcome::Decided(true));
+    let asked = Path::new(DIR).join("LIB.snxsch");
+    let of = |name: &str| Path::new(DIR).join(name);
+    assert_eq!(docs.held_spelling(&asked), None, "a saved sheet, no tab");
+
+    let board = BoardEngine::new(empty_board(), 1);
+    docs.parked_pcb_boards.insert(of("liB.snxsch"), board);
+    assert_eq!(docs.held_spelling(&asked), Some(of("liB.snxsch")));
+    docs.mark_document_dirty(&upper());
+    assert_eq!(docs.held_spelling(&asked), Some(upper()));
+    docs.pending_restores.insert(of("lIb.snxsch"));
+    assert_eq!(docs.held_spelling(&asked), Some(of("lIb.snxsch")));
+    docs.pending_opens.insert(of("lIB.snxsch"));
+    assert_eq!(docs.held_spelling(&asked), Some(of("lIB.snxsch")));
+    docs.tabs.push(TabInfo {
+        title: "s".into(),
+        path: of("LiB.snxsch"),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    assert_eq!(docs.held_spelling(&asked), Some(of("LiB.snxsch")));
+}
+
+#[test]
+fn a_spelling_is_held_for_another_only_where_the_folder_folds() {
+    let lower = Path::new(DIR).join("lib.snxsch");
+    for (folds, held) in [(true, Some(upper())), (false, None)] {
+        let mut docs = docs(None);
+        docs.mark_document_dirty(&upper());
+        answer(&mut docs, CaseProbeOutcome::Decided(folds));
+        assert_eq!(docs.held_spelling(&lower), held);
+        assert_eq!(docs.held_spelling(&upper()), Some(upper()));
+    }
 }
 
 #[test]

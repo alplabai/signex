@@ -123,16 +123,6 @@ impl Signex {
         record_disk_baseline(self, path, hash)
     }
 
-    /// A schematic write landed: the file now holds `saved`. Only the newest
-    /// write begun for the file says what is on disk.
-    pub(crate) fn note_written_baseline(
-        &mut self,
-        path: &Path,
-        saved: &crate::app::state::CommitBytes,
-    ) {
-        note_written_baseline(self, path, saved)
-    }
-
     /// For the blocking save of `try_save_dirty_path_with` (tests only),
     /// which writes the engine itself: refuse when the file drifted. No card
     /// here; the caller reports the error.
@@ -319,11 +309,6 @@ fn record_disk_baseline(app: &mut Signex, path: &Path, hash: ContentHash) {
     app.document_state
         .document_saves
         .set_baseline_from_read(path.to_path_buf(), hash);
-}
-
-fn note_written_baseline(app: &mut Signex, path: &Path, saved: &crate::app::state::CommitBytes) {
-    let now = app.ui_state.io.clock.now().into();
-    app.document_state.note_written_version(path, saved, now);
 }
 
 fn record_written_parent_baselines(

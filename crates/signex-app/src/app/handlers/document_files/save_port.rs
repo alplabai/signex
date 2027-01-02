@@ -26,8 +26,8 @@ use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::run_effect;
-use crate::app::state::document_kinds::{document_kind_at, not_saved_by_path, waiting_save_of};
-use crate::app::state::{AdmittedSave, SavePlan};
+use crate::app::state::document_kinds::{document_kind_at, resumed_save_of};
+use crate::app::state::{AdmittedSave, QueuedNext, SavePlan, land_then_queued};
 pub(crate) use crate::app::state::{SavePlace, UnboundSave, no_store};
 use crate::app::{FileMsg, Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -133,13 +133,9 @@ fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
 fn saves_after_bind(app: &mut Signex) -> Task<Message> {
     let waiting = app.document_state.take_saves_after_bind();
     let saves = Task::batch(waiting.into_iter().map(|(asked, save_as_from)| {
-        // Its folder was refused just now: run again it would ask for the
-        // same bind once more, without end.
-        let docs = &app.document_state;
-        let place = docs.save_place(&asked.0, save_as_from.as_deref());
-        if docs.is_loose_place_refused(&place) {
-            let refusal = docs.unbound_save(&asked.0, &place, &asked.1);
-            report_waiting_failed(app, asked.0, &refusal);
+        let goes_on = (app.document_state).resume_after_bind(&asked, save_as_from.as_deref());
+        if let Err(refusal) = goes_on {
+            app.report_save_failure(WAITED_SAVE_FAILED, &refusal);
             return Task::none();
         }
         run_asked(app, asked, save_as_from)
@@ -152,8 +148,11 @@ fn saves_after_bind(app: &mut Signex) -> Task<Message> {
 fn report_waiting_failed(app: &mut Signex, path: PathBuf, error: &anyhow::Error) {
     app.document_state
         .store_save_failed(path, format!("{error:#}"));
-    app.report_save_failure("Failed to save active document", error);
+    app.report_save_failure(WAITED_SAVE_FAILED, error);
 }
+
+/// The log label of a save that waited and did not run.
+const WAITED_SAVE_FAILED: &str = "Failed to save active document";
 
 impl Signex {
     pub(crate) fn dispatch_port_save(&mut self, msg: PortSaveMsg) -> Task<Message> {
@@ -387,37 +386,41 @@ fn store_save_ended(
     (lost, seen): (Option<ContentHash>, Option<SeenVersion>),
 ) -> Task<Message> {
     let path = done.path.clone();
-    let after = app.document_state.store_save_ended(&path, lost, seen);
-    if matches!(done.result, Ok(SaveOutcome::Written)) {
-        // A Save As may have replaced a file whose own save was lost.
-        app.document_state.store_save_landed(&path);
-    }
-    let completed = app.handle_document_saved(done, Some(asked_by));
-    let next = run_queued(app, &path, after);
-    Task::batch([completed, next])
+    let is_written = matches!(done.result, Ok(SaveOutcome::Written));
+    let after = (app.document_state).store_document_ended(&path, is_written, lost, seen);
+    land_and_run_queued(app, vec![(path, after)], |app| {
+        app.handle_document_saved(done, Some(asked_by))
+    })
 }
 
-/// The save queued behind `path`'s write goes on, or is refused with it.
-pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> Task<Message> {
-    match after {
-        QueuedAfter::None => Task::none(),
-        QueuedAfter::Runs((queued, asked_by), mark) => {
-            // Its token is released only once its own job holds one; a path
-            // operation registered after it was queued waits for it.
-            let before = PathOpId::from_mark(mark);
-            let begun = begin_again(app, queued, asked_by, Some(before));
-            let task = begun.unwrap_or_else(|error| {
-                report_waiting_failed(app, path.to_path_buf(), &error);
-                Task::none()
-            });
-            app.document_state.queued_save_handed_over(path);
-            task
+/// The store writes of `ended` are over: `land` takes their result, then the
+/// saves queued behind them go on, in the core's order
+/// (`state/waited_saves.rs`).
+pub(super) fn land_and_run_queued(
+    app: &mut Signex,
+    ended: Vec<(PathBuf, QueuedAfter)>,
+    land: impl FnOnce(&mut Signex) -> Task<Message>,
+) -> Task<Message> {
+    let hand_over = |app: &mut Signex, path: &Path| {
+        app.document_state.queued_save_handed_over(path);
+    };
+    Task::batch(land_then_queued(app, ended, land, run_queued, hand_over))
+}
+
+/// The save queued behind a write goes on, or is refused with it.
+fn run_queued(app: &mut Signex, next: QueuedNext) -> Task<Message> {
+    let ((path, asked_by), before) = match next {
+        QueuedNext::Begins(asked, before) => (asked, before),
+        QueuedNext::Refused(asked) => {
+            refuse_queued(&asked);
+            return Task::none();
         }
-        QueuedAfter::Refused(queued) => {
-            refuse_queued(&queued);
-            Task::none()
-        }
-    }
+    };
+    let begun = begin_again(app, path.clone(), asked_by, Some(before));
+    begun.unwrap_or_else(|error| {
+        report_waiting_failed(app, path, &error);
+        Task::none()
+    })
 }
 
 /// Begin the save of `path` that waited, by the kind of document held there,
@@ -428,14 +431,12 @@ pub(crate) fn begin_again(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>> {
-    let Some(begin) = waiting_save_of(&app.document_state, &path) else {
-        // Closed, and saved by the write it waited for: nothing to write.
-        if queued_before.is_some() && document_kind_at(app, &path).is_none() {
-            return Ok(Task::none());
-        }
-        return Err(not_saved_by_path());
-    };
-    begin(app, &path, asked_by, queued_before)
+    let is_held = || document_kind_at(app, &path).is_some();
+    let was_queued = queued_before.is_some();
+    match resumed_save_of(&app.document_state, &path, was_queued, is_held)? {
+        Some(begin) => begin(app, &path, asked_by, queued_before),
+        None => Ok(Task::none()),
+    }
 }
 
 /// The save queued behind a lost or overdue write is refused: said in
@@ -500,19 +501,9 @@ fn store_save_verified(
     asked_by: Subject,
     read: Result<Option<ContentHash>, String>,
 ) -> Task<Message> {
-    let found = match read {
-        Ok(found) => found,
-        Err(why) => {
-            let why = format!("after its lost save the file could not be read: {why}");
-            crate::diagnostics::log_warning(format!(
-                "[save] {} was not saved: {why}",
-                path.display()
-            ));
-            app.document_state.store_save_failed(path, why);
-            return Task::none();
-        }
-    };
-    app.document_state.lost_save_read(&path, found);
-
+    if let Err(why) = app.document_state.lost_save_verified(&path, read) {
+        crate::diagnostics::log_warning(format!("[save] {} was not saved: {why}", path.display()));
+        return Task::none();
+    }
     run_asked(app, (path, asked_by), None)
 }

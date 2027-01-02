@@ -18,7 +18,7 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, admit_save, run_queued, written_by_the_store,
+    PortSaveMsg, SaveRoute, StoreSave, admit_save, land_and_run_queued, written_by_the_store,
 };
 use super::save_start::may_save_start;
 use super::store_write::{SaveExpect, StoreWrite};
@@ -367,11 +367,8 @@ pub(super) fn page_save_ended(app: &mut Signex, end: PageSaveEnd) -> Task<Messag
         }
         queued.push((path, after));
     }
-    let landed = page_landed(app, landed, refused.map_or(Ok(()), Err));
-    let next: Vec<_> = (queued.into_iter())
-        .map(|(path, after)| run_queued(app, &path, after))
-        .collect();
-    Task::batch(std::iter::once(landed).chain(next))
+    let result = refused.map_or(Ok(()), Err);
+    land_and_run_queued(app, queued, |app| page_landed(app, landed, result))
 }
 
 fn page_landed(

@@ -150,10 +150,21 @@ impl DocumentState {
         target: &Path,
         lease: AskLease<'_>,
     ) -> Vec<PendingImageCopy> {
+        let root = self.picture_root_of_save(source, target, lease);
+        self.image_copies_into(source, &root)
+    }
+
+    /// [`Self::image_root_of_save`], `lease` asked only about the project
+    /// file that would point at `target`.
+    pub(crate) fn picture_root_of_save(
+        &self,
+        source: &Path,
+        target: &Path,
+        lease: AskLease<'_>,
+    ) -> PathBuf {
         let lease = (self.project_followed_by_save(source, target))
             .map_or(StepLease::Granted, |project| lease(self, &project.path));
-        let root = self.image_root_of_save(source, target, lease);
-        self.image_copies_into(source, &root)
+        self.image_root_of_save(source, target, lease)
     }
 
     /// The copies a save of the sheet at `source` makes into `root`: every

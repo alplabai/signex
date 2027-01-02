@@ -176,6 +176,7 @@ impl Signex {
 
     /// Whether the open sheet at `path` shows a picture whose copy into its
     /// project has not landed: until it has, the sheet is unsaved work.
+    #[cfg(test)]
     pub(crate) fn sheet_owes_image_copy(&self, path: &Path) -> bool {
         sheet_owes_image_copy(self, path)
     }
@@ -183,18 +184,12 @@ impl Signex {
     /// A write of the sheet at `path` landed: while a picture it shows
     /// still owes its copy, the sheet stays unsaved, so the close and quit
     /// gates keep it and ask (#3249). For the blocking save (tests only); the
-    /// async save passes its picture root.
+    /// async save settles it in the core (`state/document_landing.rs`).
     #[cfg(test)]
     pub(crate) fn keep_unsaved_while_copy_owed(&mut self, path: &Path) {
         let root = self.image_root(path);
-        self.keep_unsaved_while_copy_owed_into(path, &root);
-    }
-
-    /// [`Self::keep_unsaved_while_copy_owed`] for pictures that belong to
-    /// `root`: a Save As whose project lists the new file only later passes
-    /// that project's folder ([`Self::save_image_root`]).
-    pub(crate) fn keep_unsaved_while_copy_owed_into(&mut self, path: &Path, root: &Path) {
-        keep_unsaved_while_copy_owed_into(self, path, root)
+        self.document_state
+            .keep_unsaved_while_copy_owed(path, &root);
     }
 
     /// Every waiting copy an open sheet of `sheets` names, once, as it
@@ -212,12 +207,6 @@ impl Signex {
         results: Vec<(PendingImageCopy, CopyResult)>,
     ) {
         image_copies_written(self, save, results)
-    }
-
-    /// The copies a Save As to `target` landed, taken off the list: its
-    /// write finished, landed or not.
-    pub(crate) fn take_save_as_landed(&mut self, target: &Path) -> Vec<PendingImageCopy> {
-        take_save_as_landed(self, target)
     }
 
     /// A Save As landed and its sheet's pictures belong to `root`: each of
@@ -293,13 +282,10 @@ fn body_pictures(app: &Signex) -> BodyPictures {
     app.document_state.body_pictures()
 }
 
+#[cfg(test)]
 fn sheet_owes_image_copy(app: &Signex, path: &Path) -> bool {
     let docs = &app.document_state;
     docs.owes_image_copy(path, &docs.image_root(path))
-}
-
-fn keep_unsaved_while_copy_owed_into(app: &mut Signex, path: &Path, root: &Path) {
-    app.document_state.keep_unsaved_while_copy_owed(path, root);
 }
 
 fn image_copies_named_by(app: &Signex, sheets: &[PathBuf]) -> Vec<PendingImageCopy> {
@@ -375,10 +361,6 @@ fn image_copies_written(
     if written {
         app.ui_state.image_cache.retry_missing();
     }
-}
-
-fn take_save_as_landed(app: &mut Signex, target: &Path) -> Vec<PendingImageCopy> {
-    app.document_state.take_save_as_landed_copies(target)
 }
 
 fn owe_landed_copies_at(app: &mut Signex, landed: Vec<PendingImageCopy>, root: &Path) {

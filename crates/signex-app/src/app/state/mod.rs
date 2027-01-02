@@ -41,6 +41,7 @@ mod document;
 mod document_close;
 mod document_identity;
 pub(crate) mod document_kinds;
+mod document_landing;
 mod document_load;
 pub(crate) mod document_memos;
 mod document_view;
@@ -175,6 +176,7 @@ pub(crate) mod untrusted_file;
 pub(crate) mod variant_parts;
 mod version_commits;
 pub(crate) mod volume_case;
+mod waited_saves;
 #[cfg(test)]
 mod window_fullscreen_tests;
 pub(crate) mod window_hierarchies;
@@ -209,6 +211,7 @@ pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_close::{TabClose, TabCloseStep};
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
+pub(crate) use document_landing::{DocumentLanding, LandingAnswers, WrittenDocument};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -287,6 +290,7 @@ pub use tab_placements::{TabPlacements, default_placement};
 pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
+pub(crate) use waited_saves::{QueuedNext, land_then_queued};
 pub(crate) use write_start::{
     FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
 };
