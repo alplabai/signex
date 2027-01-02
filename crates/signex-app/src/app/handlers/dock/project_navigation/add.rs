@@ -397,19 +397,15 @@ impl Signex {
         project_dir_and_path(self, project_id, action, on_disk)
     }
 
-    /// Push a freshly added file into the project's in-memory model so
-    /// the tree picks it up. Returns `true` when something was actually
-    /// inserted (the caller flips the project dirty bit on `true`).
-    /// Files already referenced are skipped — re-adding the same file
-    /// is a no-op rather than a duplicate row.
+    /// List the sheet made for the project, which is not written yet
+    /// (`state/project_files.rs`), and say in Messages why it was not.
     pub(crate) fn register_project_file(
         &mut self,
         project_id: ProjectId,
         file_path: &std::path::Path,
-    ) -> bool {
-        let listing = self.document_state.list_file(project_id, file_path);
+    ) {
+        let listing = self.document_state.list_made_sheet(project_id, file_path);
         say_listing(file_path, &listing);
-        listing == FileListing::Listed
     }
 }
 

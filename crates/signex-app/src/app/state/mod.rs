@@ -285,7 +285,7 @@ pub(crate) use project_bodies::RefsOnlySave;
 pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
-pub(crate) use project_files::{FileListing, project_entry_name};
+pub(crate) use project_files::{FileListing, MadeSheetPlan, project_entry_name};
 pub(crate) use project_save::{
     LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
     ProjectSaveRequest, ProjectSaveWrite,

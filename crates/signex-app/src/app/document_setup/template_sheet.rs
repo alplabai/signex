@@ -16,8 +16,8 @@ use signex_types::schematic::SchematicSheet;
 use super::{DocumentSetupMsg, SheetChoice, TemplateSheetAsked};
 use crate::app::command::queries::{Purpose, ReadHold, SettledWork};
 use crate::app::handlers::dock::project_navigation::add_io::{new_project_sheet, on_blocking_pool};
-use crate::app::state::ProjectId;
 use crate::app::state::reads::{ProjectReads, WholeRead};
+use crate::app::state::{MadeSheetPlan, ProjectId};
 use crate::app::{Message, Signex};
 
 /// The made sheet and where it goes, or why it was not made.
@@ -122,17 +122,17 @@ fn open_made_sheet(
 ) {
     let project = asked.project;
     let i18n = app.ui_state.i18n.clone();
-    let loaded = app.document_state.project_by_id(project);
-    let Some(project_path) = loaded.map(|loaded| loaded.path.clone()) else {
-        return;
-    };
     let name = path
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    if app.has_tab_for(&path) {
-        let why = t!(i18n, ids::SETUP_TEMPLATE_SHEET_TAKEN, "sheet" => name.as_str());
-        crate::diagnostics::log_warning(not_made(app, why.into_string()));
-        return;
+    match app.document_state.plan_made_sheet(project, &path) {
+        MadeSheetPlan::ProjectClosed => return,
+        MadeSheetPlan::NameTaken => {
+            let why = t!(i18n, ids::SETUP_TEMPLATE_SHEET_TAKEN, "sheet" => name.as_str());
+            crate::diagnostics::log_warning(not_made(app, why.into_string()));
+            return;
+        }
+        MadeSheetPlan::GoesIn => {}
     }
     if app.refuse_add_in_read_only_project(project, &path) {
         return;
@@ -142,9 +142,7 @@ fn open_made_sheet(
         crate::diagnostics::log_warning(line);
         return;
     }
-    if app.register_project_file(project, &path) {
-        app.document_state.mark_document_dirty(&project_path);
-    }
+    app.register_project_file(project, &path);
     app.open_schematic_tab(path.clone(), name.clone(), Arc::unwrap_or_clone(sheet));
     app.document_state.mark_document_dirty(&path);
     app.reconcile_document_ids();

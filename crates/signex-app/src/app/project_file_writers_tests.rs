@@ -161,6 +161,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ])),
     ("app/state/project_files.rs", "list_added_files",
         Asked(&[(ADD, "handle_add_existing_files_copied")])),
+    ("app/state/project_files.rs", "list_made_sheet",
+        Asked(&[("app/document_setup/template_sheet.rs", "open_made_sheet")])),
     ("app/state/project_files.rs", "list_written_sheet",
         Asked(&[(ADD, "register_written_schematic")])),
     ("app/state/project_files.rs", "name_new_board",
@@ -215,6 +217,7 @@ const WRITE_SITES: &[&str] = &[
     // The core's changes of what a project lists that take no `held` answer:
     // their callers ask.
     ".list_file(",
+    ".list_made_sheet(",
     ".list_child_sheet(",
     ".name_new_board(",
     ".list_pending_library(",
