@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::super::DocumentState;
-use super::super::sheet_refs::{CloseScan, SheetRefs, StaleRefs};
+use super::super::sheet_refs::{CloseScan, SheetRefs, StaleRefs, UnreadableSheet};
 use super::super::unsaved_work::tests::{
     CLEAN_SHEET, LIBRARY, LOOSE, PROJECT, SHEET, SYMBOL, docs, p, row, unsaved,
 };
@@ -139,8 +139,13 @@ fn stale_references_are_read_again_first() {
 #[test]
 fn an_unreadable_sheet_stops_only_discard_all() {
     let docs = docs();
-    let refs = docs.sheet_ref_inputs().resolve(|_| true);
-    assert!(refs.discard_blocked_reason().is_some(), "no file is there");
+    let mut refs = refs(&docs);
+    refs.unreadable.push(UnreadableSheet {
+        path: p(CLEAN_SHEET),
+        reason: "is not a regular file".into(),
+        whole_path: false,
+    });
+    assert!(refs.discard_blocked_reason().is_some());
     let shown = asks(&docs, &[], &[]);
     let now = |answer| confirmed(&docs, answer, &shown, &refs, &[]);
     assert!(matches!(
