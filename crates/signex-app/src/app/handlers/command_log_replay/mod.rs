@@ -32,6 +32,7 @@ mod sheet_guard;
 mod sketch_drag_row;
 
 pub(crate) use book::{BoardDrop, ReplayBook};
+pub(super) use gate::log_unadmitted_replay;
 #[cfg(test)]
 pub(super) use safe_list::{SAFE_COMMANDS, replay_proof};
 #[cfg(test)]

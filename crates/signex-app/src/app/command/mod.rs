@@ -311,6 +311,7 @@ pub(crate) use placed_operands::{set_sheet_text_size, set_text_style};
 pub(crate) use placement_operands::{
     OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
 };
+pub(crate) use replay::ReplayRefusal;
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

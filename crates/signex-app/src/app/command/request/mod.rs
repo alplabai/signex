@@ -15,8 +15,11 @@ mod undo_group;
 #[cfg(test)]
 mod undo_group_tests;
 
+use std::sync::Arc;
+
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::StepProvenance;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
@@ -130,6 +133,19 @@ impl Signex {
         args: &CommandArgs,
     ) -> Task<Message> {
         run_window_drag_tick(self, command, args)
+    }
+
+    /// Run a row of the Command Log again, as the window's `command`:
+    /// admitted once as any window request, then `run`, which is Replay's
+    /// own way to run that row, with its undo steps stamped. Refused, `run`
+    /// is never called.
+    pub(crate) fn run_window_replay(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        run: impl FnOnce(&mut Self) -> Task<Message>,
+    ) -> Result<Task<Message>, RequestOutcome> {
+        run_window_replay(self, command, args, run)
     }
 
     /// The agent channel's runner: a window-layout command runs as its menu
@@ -250,13 +266,9 @@ fn run_window_drag_tick(
     command: &AppCommandId,
     args: &CommandArgs,
 ) -> Task<Message> {
-    let surface = RequestSurface::Gui { window: None };
-    let person = app.window_subject();
-    let (peer, origin) = app.request_source(surface);
-    let Ok(rule) = app.request_admission((command, args), surface, &person, &peer) else {
+    let Ok(provenance) = admit_from_main_window(app, command, args) else {
         return Task::none();
     };
-    let provenance = step_provenance(command, args, (origin, &peer), rule);
     app.stamped(&provenance, |app| {
         let person = crate::app::agent::Origin::Person;
         let (_, task) = app.logged_drag_tick(command, args, |app| {
@@ -264,6 +276,31 @@ fn run_window_drag_tick(
         });
         task
     })
+}
+
+fn run_window_replay(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    run: impl FnOnce(&mut Signex) -> Task<Message>,
+) -> Result<Task<Message>, RequestOutcome> {
+    app.document_state.clear_refusal_code();
+    let provenance = admit_from_main_window(app, command, args)?;
+    Ok(app.stamped(&provenance, run))
+}
+
+/// Admission of the person's `command` from the main window, and what its
+/// undo steps are stamped with.
+fn admit_from_main_window(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Result<Arc<StepProvenance>, RequestOutcome> {
+    let surface = RequestSurface::Gui { window: None };
+    let person = app.window_subject();
+    let (peer, origin) = app.request_source(surface);
+    let rule = app.request_admission((command, args), surface, &person, &peer)?;
+    Ok(step_provenance(command, args, (origin, &peer), rule))
 }
 
 fn run_agent_request(

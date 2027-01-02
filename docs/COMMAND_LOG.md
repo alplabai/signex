@@ -240,7 +240,11 @@ bar (mockup row 161); More opens its strip under the filter row.
   class, `rules_*` and `project_*` command (no guard on the project's tables).
 
   A listed row runs as the person's command and logs a new GUI row; it is one
-  undo step. The kinds of row, for the commands the list admits:
+  undo step. It is asked for once, by the window's request path
+  (`Signex::run_window_replay`), so its undo step names the command
+  ([PROVENANCE.md](PROVENANCE.md)). If admission refuses it, nothing runs and
+  the new failed row says why; that row can be replayed once the command is
+  allowed. The kinds of row, for the commands the list admits:
   - **Operands:** runs through the command's operand handler by one
     sanctioned entry in `app/command` (`replay_operands`, as the person's
     command, #2731), as the CLI does. `scripts/check_command_entry.sh` fails

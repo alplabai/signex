@@ -27,7 +27,8 @@ of each history, `app::command::request::provenance` (stamping) and
   mark before it runs the request and, once the request returns, gives the
   request's provenance to every step recorded after the mark in any of the
   histories above. The second run of a waiting agent request
-  (`app/agent/deferred.rs`) stamps the same way.
+  (`app/agent/deferred.rs`), a canvas sketch drag and a row the Command Log
+  replays stamp the same way.
 - **A stamp is never replaced.** A request run inside another (an undocked
   window's Undo, an agent request's own command) stamps first and keeps its
   provenance. An undo or a redo records no step, so it stamps nothing.

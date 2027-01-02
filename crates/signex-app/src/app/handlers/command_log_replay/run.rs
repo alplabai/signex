@@ -486,6 +486,11 @@ fn duplicate_keeping_clipboard(app: &mut Signex) -> bool {
 fn refuse_replay(app: &mut Signex, row: &LogRow, reason: Translatable) {
     let reason = reason.render_en_us();
     crate::diagnostics::log_warning(&reason);
+    log_refused_replay(app, row, reason);
+}
+
+/// The new failed row of a refusal already said in Messages.
+pub(super) fn log_refused_replay(app: &mut Signex, row: &LogRow, reason: String) {
     let input = app.ui_state.command_replay.input_of(row.seq);
     let guard = app.ui_state.command_replay.target_guard_of(row.seq);
     app.record_refused_replay(row, reason);

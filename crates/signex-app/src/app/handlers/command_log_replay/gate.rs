@@ -14,11 +14,12 @@ use uuid::Uuid;
 
 use super::book::ReplayInput;
 use super::rebase;
-use super::run::document_name;
+use super::run::{document_name, log_refused_replay};
 use super::safe_list::{ReplayProof, replay_proof};
 use super::selection::board_selection;
 use super::sheet_guard::{SheetTargetGuard, TargetGuard, copy_would_stack};
 use crate::app::Signex;
+use crate::app::command::RequestOutcome;
 use crate::app::handlers::clipboard_workflows::DEFAULT_PASTE_OFFSET_MM;
 use crate::app::handlers::pcb_placement::deletable_items;
 use crate::keymap::AppCommandId;
@@ -232,6 +233,25 @@ fn refuse_unproven_replay(app: &mut Signex, row: &LogRow) -> bool {
     };
     let guard = app.ui_state.command_replay.operand_guard_of(row.seq);
     app.refuse_replay(row, reason);
+    carry_operand_guard(app, row, guard);
+    true
+}
+
+/// The request path refused to run `row` again and has said so: a new failed
+/// row with its reason, which can be replayed once the command is allowed.
+pub(in crate::app::handlers) fn log_unadmitted_replay(
+    app: &mut Signex,
+    row: &LogRow,
+    refusal: RequestOutcome,
+) {
+    let (_, reason, _) = refusal.into_verdict();
+    let guard = app.ui_state.command_replay.operand_guard_of(row.seq);
+    log_refused_replay(app, row, reason.unwrap_or_else(|| "refused".to_string()));
+    carry_operand_guard(app, row, guard);
+}
+
+/// The newest row, when it is newer than `row`, takes its operand `guard`.
+fn carry_operand_guard(app: &mut Signex, row: &LogRow, guard: Option<Arc<BoardReplayGuard>>) {
     let log = &app.ui_state.command_log.log;
     let oldest = log.rows().next().map(|new| new.seq);
     let newest = log.rows().next_back().map(|new| new.seq);
@@ -240,7 +260,6 @@ fn refuse_unproven_replay(app: &mut Signex, row: &LogRow) -> bool {
             .command_replay
             .keep_operand_guard(seq, guard, oldest);
     }
-    true
 }
 
 fn replay_refusal(app: &Signex, row: &LogRow) -> Option<Translatable> {

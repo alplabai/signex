@@ -121,7 +121,7 @@ fn pad_shape_of(app: &Signex, path: &Path) -> PadShape {
     board.footprints[0].pads[0].shape
 }
 
-fn pad_shape_args(path: &Path, shape: &str) -> CommandArgs {
+pub(super) fn pad_shape_args(path: &Path, shape: &str) -> CommandArgs {
     let command = AppCommandId::new("set_pad_shape").expect("an id");
     let document = format!("document={}", path.display());
     let ids = format!("ids={}", uuid::Uuid::from_u128(101));
@@ -620,7 +620,7 @@ fn a_lock_row_naming_an_item_it_did_not_write_is_refused() {
     assert!(!track(&app, &path, SECOND).locked);
 }
 
-const FIRST: u128 = 11;
+pub(super) const FIRST: u128 = 11;
 const SECOND: u128 = 12;
 
 fn new_track(id: u128, y: f64) -> Segment {
@@ -634,7 +634,7 @@ fn new_track(id: u128, y: f64) -> Segment {
     .expect("a track")
 }
 
-fn app_with_tracks(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn app_with_tracks(dir: &Path) -> (Signex, PathBuf) {
     let mut app =
         crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
@@ -664,7 +664,7 @@ fn replace(app: &mut Signex, path: &Path, tracks: Vec<Segment>) {
 }
 
 /// A Properties panel width edit of `ids`: one row.
-fn widen(app: &mut Signex, path: &Path, ids: &[u128]) -> u64 {
+pub(super) fn widen(app: &mut Signex, path: &Path, ids: &[u128]) -> u64 {
     let tracks = ids
         .iter()
         .map(|id| Segment {
