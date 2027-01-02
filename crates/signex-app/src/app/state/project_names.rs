@@ -8,9 +8,11 @@
 //! stands. The check is read-only and silent: no Messages line. Rules:
 //! `docs/CLI.md`, "Why `allow_merge`".
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use signex_net::ProjectNetChange;
+use signex_net::{ProjectNetChange, SheetKey};
+use signex_types::project::ChannelNaming;
 use signex_types::schematic::{Point, SchematicSheet};
 
 use super::DocumentState;
@@ -103,6 +105,52 @@ fn project_name_changes_of(
     after: &SchematicSheet,
     allow_merge: bool,
 ) -> Result<Option<Vec<ProjectNetChange>>, String> {
+    // The verdict does not depend on the naming; an unreadable one only
+    // leaves the names as written on their sheets.
+    judged_on_project(
+        docs,
+        sheet,
+        after,
+        allow_merge,
+        "place it",
+        |edit| match edit.naming {
+            Some(naming) => signex_net::project_name_changes_named(
+                &edit.before,
+                &edit.after,
+                edit.edited,
+                naming,
+            ),
+            None => {
+                signex_net::project_name_changes_as_written(&edit.before, &edit.after, edit.edited)
+            }
+        },
+    )
+}
+
+/// The project stitched before and after an edit of one of its sheets.
+pub(crate) struct ProjectEdit<'a> {
+    pub(crate) before: signex_net::ProjectGraph<'a>,
+    pub(crate) after: signex_net::ProjectGraph<'a>,
+    /// The edited sheet's key.
+    pub(crate) edited: &'a SheetKey,
+    /// The project's saved channel naming; `None` when it cannot be read.
+    pub(crate) naming: Option<&'a ChannelNaming>,
+    /// The file each sheet key was read from.
+    pub(crate) paths: &'a HashMap<SheetKey, PathBuf>,
+}
+
+/// `judge` run on the project of `sheet` stitched with the sheet as it is and
+/// as `after`; `None` for a loose sheet. A project that cannot be read
+/// completely is refused, in words that end "pass allow_merge=true to `doing`
+/// anyway", unless `allow_merge`, which answers `None`.
+pub(crate) fn judged_on_project<T>(
+    docs: &DocumentState,
+    sheet: &Path,
+    after: &SchematicSheet,
+    allow_merge: bool,
+    doing: &str,
+    judge: impl FnOnce(&ProjectEdit<'_>) -> T,
+) -> Result<Option<T>, String> {
     let Some(project) = docs.document_project(sheet) else {
         return Ok(None);
     };
@@ -137,7 +185,7 @@ fn project_name_changes_of(
             Ok(None)
         } else {
             Err(format!(
-                "the project cannot be read completely ({}), so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
+                "the project cannot be read completely ({}), so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to {doing} anyway (see docs/CLI.md, \"Why allow_merge\")",
                 unreadable_reason(set)
             ))
         };
@@ -157,7 +205,9 @@ fn project_name_changes_of(
         return if allow_merge {
             Ok(None)
         } else {
-            Err("this sheet is not among the sheets the project reads, so the names on its net are unknown; pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")".to_string())
+            Err(format!(
+                "this sheet is not among the sheets the project reads, so the names on its net are unknown; pass allow_merge=true to {doing} anyway (see docs/CLI.md, \"Why allow_merge\")"
+            ))
         };
     };
     let base = project.dir().to_path_buf();
@@ -184,17 +234,14 @@ fn project_name_changes_of(
         resolved: &after_graph.resolved,
         roots: &roots,
     };
-    // The verdict does not depend on the naming; an unreadable one only
-    // leaves the names as written on their sheets.
     let saved = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
-    Ok(Some(match saved.readable() {
-        Some(naming) => {
-            signex_net::project_name_changes_named(&project_before, &project_after, &edited, naming)
-        }
-        None => {
-            signex_net::project_name_changes_as_written(&project_before, &project_after, &edited)
-        }
-    }))
+    Ok(Some(judge(&ProjectEdit {
+        before: project_before,
+        after: project_after,
+        edited: &edited,
+        naming: saved.readable(),
+        paths: &after_graph.paths,
+    })))
 }
 
 /// The first change that needs `allow_merge`.
