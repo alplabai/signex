@@ -15,11 +15,14 @@ use crate::persist::DiskDrift;
 const SHEET: &str = "/w/foo/a.snxsch";
 type Read = Result<&'static str, RestoreFailure>;
 
-/// The sheet open with nothing unsaved.
+/// The sheet open with nothing unsaved, as it was read from its file: a new
+/// engine alone has no save point.
 fn docs() -> DocumentState {
     let mut docs = app_workspace("/w/foo", &["a.snxsch"]).document_state;
     let engine = Engine::new(SchematicSheet::default()).expect("the sheet opens");
     docs.engines.insert(SHEET.into(), engine);
+    docs.mark_installed_engine_saved(Path::new(SHEET), true);
+    assert!(names_its_file(&docs) && !is_dirty(&docs));
     docs
 }
 
