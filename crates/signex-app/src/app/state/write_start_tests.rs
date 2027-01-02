@@ -9,7 +9,7 @@ use super::{FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart};
 use crate::app::Signex;
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::ProjectId;
+use crate::app::state::{ProjectId, SaveCause};
 use crate::app::{DocumentState, SymbolDocument};
 use crate::persist::ContentHash;
 
@@ -145,7 +145,10 @@ fn a_librarys_file_is_let_into_its_project_or_told_why_not() {
 fn a_running_symbol_save_queues_a_save_and_refuses_save_as_and_overwrite() {
     let (mut docs, ..) = unbound();
     let path = Path::new("/w/foo/a.snxsym");
-    let save = PrimitiveAsk::Save { agent_asked: false };
+    let save = PrimitiveAsk::Save {
+        cause: SaveCause::Other,
+        agent_asked: false,
+    };
     for ask in [save, PrimitiveAsk::SaveAs, PrimitiveAsk::Overwrite] {
         let start = docs.plan_primitive_save(path, ask).expect("starts");
         assert_eq!(start, PrimitiveStart::Now, "{ask:?}");
@@ -166,4 +169,31 @@ fn a_running_symbol_save_queues_a_save_and_refuses_save_as_and_overwrite() {
     assert!(why.contains("try again once it finishes"), "{why}");
     let why = said(docs.plan_primitive_save(path, PrimitiveAsk::Overwrite));
     assert!(why.contains("save again once it finishes"), "{why}");
+
+    // A restore is named before the running save, and nothing more is queued.
+    (docs.pending_restores.begin(path.to_path_buf())).expect("it begins");
+    for ask in [save, PrimitiveAsk::SaveAs] {
+        let why = said(docs.plan_primitive_save(path, ask));
+        assert!(why.contains("History restore"), "{why}");
+    }
+    let why = said(docs.plan_primitive_save(path, PrimitiveAsk::Overwrite));
+    assert!(why.contains("save again once it finishes"), "{why}");
+}
+
+#[test]
+fn only_an_agents_plain_save_is_its_own_and_only_save_as_replaces_the_file() {
+    let agents = PrimitiveAsk::Save {
+        cause: SaveCause::Other,
+        agent_asked: true,
+    };
+    assert!(agents.is_agents());
+    assert_eq!(agents.cause(), SaveCause::Other);
+    assert!(!agents.replaces_the_file() && !agents.overwrites_their_changes());
+    for ask in [PrimitiveAsk::SaveAs, PrimitiveAsk::Overwrite] {
+        assert!(!ask.is_agents(), "{ask:?}");
+        assert_eq!(ask.cause(), SaveCause::Explicit, "{ask:?}");
+        assert_eq!(ask.replaces_the_file(), ask == PrimitiveAsk::SaveAs);
+        let overwrites = ask.overwrites_their_changes();
+        assert_eq!(overwrites, ask == PrimitiveAsk::Overwrite);
+    }
 }

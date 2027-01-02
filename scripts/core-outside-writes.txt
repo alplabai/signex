@@ -310,9 +310,10 @@ field check_results profile_writes
 #   the entry of a sheet saved as another file at it (#2326). 26: and that of
 #   a renamed file (#2326). 25: project_libraries.rs points the entry of a
 #   renamed library at it (#2326). 24: project_entries.rs takes a removed file
-#   off its project (#2326).
+#   off its project (#2326). 23: app/state/primitive_save.rs marks the
+#   project's folder as changed when a symbol or footprint is saved (#2326).
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
-group projects 24
+group projects 23
 field projects projects
 field projects active_project
 field projects next_project_id
@@ -337,7 +338,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 113: why a drifted file keeps its document unsaved is
+# evidence: 110: a symbol's or footprint's save begins in
+#   app/state/primitive_save.rs (#2326).
+#   113: why a drifted file keeps its document unsaved is
 #   recorded in app/state/save_landing.rs (#2326).
 #   114: a save that waits for its folder is kept in
 #   app/state/sheet_save.rs (#2326).
@@ -372,7 +375,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 113
+group owed_work 110
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

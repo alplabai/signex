@@ -12,7 +12,7 @@ use signex_io::StoreKey;
 
 use super::save_plan::{SAVE_DOCUMENT, is_within_write_roots};
 use super::scope::rebase_under;
-use super::{AdmittedSave, DocumentState, ProjectId, SavePlace};
+use super::{AdmittedSave, DocumentState, ProjectId, SaveCause, SavePlace};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::unbound_save::UnboundSave;
 use crate::app::root_binding::folder_key;
@@ -79,11 +79,45 @@ impl NotLetIn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PrimitiveAsk {
     Save {
+        cause: SaveCause,
         agent_asked: bool,
     },
+    /// It comes from the person's dialog only.
     SaveAs,
-    /// The conflict card's Overwrite.
+    /// The conflict card's Overwrite, the person's choice.
     Overwrite,
+}
+
+impl PrimitiveAsk {
+    pub(crate) fn cause(self) -> SaveCause {
+        match self {
+            Self::Save { cause, .. } => cause,
+            Self::SaveAs | Self::Overwrite => SaveCause::Explicit,
+        }
+    }
+
+    pub(crate) fn is_agents(self) -> bool {
+        matches!(
+            self,
+            Self::Save {
+                agent_asked: true,
+                ..
+            }
+        )
+    }
+
+    /// Whether the file is written whole, over what it holds. Every other
+    /// save merges into it, and only such a one moves the library rows that
+    /// use what it writes.
+    pub(crate) fn replaces_the_file(self) -> bool {
+        self == Self::SaveAs
+    }
+
+    /// Whether it writes over another writer's change to the same symbol or
+    /// footprint (#3197).
+    pub(crate) fn overwrites_their_changes(self) -> bool {
+        self == Self::Overwrite
+    }
 }
 
 /// How that save goes.
@@ -229,18 +263,23 @@ impl DocumentState {
 
     /// How the save `ask` of the symbol or footprint at `path` goes while
     /// another of it may still run: a plain one is queued behind it, a Save
-    /// As and an Overwrite are refused.
+    /// As and an Overwrite are refused. While the file is restored or its
+    /// branch is switched, none is queued; an Overwrite is refused for that
+    /// when it starts.
     pub(crate) fn plan_primitive_save(
         &mut self,
         path: &Path,
         ask: PrimitiveAsk,
     ) -> Result<PrimitiveStart> {
+        if !ask.overwrites_their_changes() {
+            self.refuse_save_while_restoring(path)?;
+        }
         if !self.document_saves.is_saving(path) {
             return Ok(PrimitiveStart::Now);
         }
         let file = path.display();
         let agent_asked = match ask {
-            PrimitiveAsk::Save { agent_asked } => agent_asked,
+            PrimitiveAsk::Save { agent_asked, .. } => agent_asked,
             PrimitiveAsk::SaveAs => {
                 anyhow::bail!("{file}: a save is still running; try again once it finishes")
             }

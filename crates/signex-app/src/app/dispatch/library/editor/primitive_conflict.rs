@@ -4,9 +4,8 @@
 //! Cancel. Siblings changed only on disk still merge. See
 //! `docs/architecture/library-writes.md`, "Disk conflicts".
 
-use super::container_save::ContainerWrite;
 use super::*;
-use crate::app::state::{PrimitiveAsk, SaveCause};
+use crate::app::state::PrimitiveAsk;
 use crate::persist::{DiskDrift, PrimitiveConflict, SaveAsOrigin};
 
 /// The Messages line (and the blocking save's error) of a save stopped for
@@ -55,17 +54,9 @@ fn save_primitive_overwriting_their_changes(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    (app.document_state).plan_primitive_save(path, PrimitiveAsk::Overwrite)?;
-    // The card's Overwrite is the person's choice.
-    let agent_asked = false;
-    app.begin_primitive_save(
-        path,
-        ContainerWrite::Merge,
-        None,
-        SaveCause::Explicit,
-        true,
-        agent_asked,
-    )
+    let ask = PrimitiveAsk::Overwrite;
+    (app.document_state).plan_primitive_save(path, ask)?;
+    app.begin_primitive_save(path, ask, None)
 }
 
 fn stop_primitive_save_for_conflict(

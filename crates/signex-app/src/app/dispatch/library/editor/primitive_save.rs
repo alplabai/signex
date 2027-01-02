@@ -16,10 +16,13 @@ use super::container_save::ContainerWrite;
 use super::primitive_refresh::{PostSaveRefresh, refresh_after_write};
 use super::primitive_write::PrimitiveWrite;
 use super::*;
-use crate::app::core::ports::admission::Admitted;
 use crate::app::core::version_queue::OnMerge;
-use crate::app::handlers::document_files::{CommitRequest, may_save_start};
-use crate::app::state::{PrimitiveAsk, PrimitiveRefusal, PrimitiveStart, SaveCause, save_order};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
+use crate::app::handlers::document_files::CommitRequest;
+use crate::app::state::{
+    PrimitiveAsk, PrimitiveNotSaved, PrimitiveRefusal, PrimitiveSaveAnswers, PrimitiveSaveWrite,
+    PrimitiveStart, SaveCause, StoreAnswers,
+};
 use crate::app::symbol_repairs::repaired_write_refusal;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
@@ -92,26 +95,15 @@ impl Signex {
         save_primitive_tab_replacing(self, path, origin)
     }
 
-    /// `overwrite_their_changes`: the conflict card's Overwrite (#3197).
-    /// `agent_asked`: an agent asked for this save (#3835).
+    /// Begin the save `ask`, which nothing running holds up
+    /// (`plan_primitive_save`).
     pub(super) fn begin_primitive_save(
         &mut self,
         path: &std::path::Path,
-        mode: ContainerWrite,
+        ask: PrimitiveAsk,
         save_as: Option<SaveAsOrigin>,
-        cause: SaveCause,
-        overwrite_their_changes: bool,
-        agent_asked: bool,
     ) -> anyhow::Result<Task<Message>> {
-        begin_primitive_save(
-            self,
-            path,
-            mode,
-            save_as,
-            cause,
-            overwrite_their_changes,
-            agent_asked,
-        )
+        begin_primitive_save(self, path, ask, save_as)
     }
 
     /// Save the primitive at `path` now, on this thread, for the tests that
@@ -167,8 +159,13 @@ impl Signex {
             );
         }
         let asked_by = self.command_subject();
+        let ask = PrimitiveAsk::Save {
+            cause,
+            agent_asked: false,
+        };
+        // Written here, past the store, so its file takes no admission.
         let (write, generation, guard) =
-            self.prepare_primitive_save(path, ContainerWrite::Merge, cause, &asked_by, None)?;
+            self.prepare_primitive_save(path, ask, None, &asked_by, false)?;
         let result = {
             let _in_flight = guard;
             write.run_within(limit)
@@ -206,17 +203,18 @@ impl Signex {
 
     /// Snapshot the editor and register the write: the pieces of one
     /// container save, ready to run. The library it goes through, and each
-    /// one its cascade reaches, is admitted for `asked_by`; `stamp` is the
-    /// file's own admission.
+    /// one its cascade reaches, is admitted for `asked_by`; the file itself
+    /// only when the shell `has_store`. The order is the core's
+    /// (`state/primitive_save.rs`).
     fn prepare_primitive_save(
         &mut self,
         path: &std::path::Path,
-        mode: ContainerWrite,
-        cause: SaveCause,
+        ask: PrimitiveAsk,
+        save_as_from: Option<&std::path::Path>,
         asked_by: &Subject,
-        stamp: Option<Admitted>,
+        has_store: bool,
     ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
-        prepare_primitive_save(self, path, mode, cause, asked_by, stamp)
+        prepare_primitive_save(self, path, ask, save_as_from, asked_by, has_store)
     }
 
     /// The save generation of the editor at `path`, if one is open.
@@ -409,8 +407,7 @@ fn save_primitive_tab_asked(
     cause: SaveCause,
     agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
-    app.refuse_save_while_restoring(path)?;
-    let ask = PrimitiveAsk::Save { agent_asked };
+    let ask = PrimitiveAsk::Save { cause, agent_asked };
     let start = (app.document_state).plan_primitive_save(path, ask)?;
     if let PrimitiveStart::AfterTheRunning { is_news } = start {
         if is_news {
@@ -421,7 +418,7 @@ fn save_primitive_tab_asked(
         }
         return Ok(Task::none());
     }
-    app.begin_primitive_save(path, ContainerWrite::Merge, None, cause, false, agent_asked)
+    app.begin_primitive_save(path, ask, None)
 }
 
 fn save_primitive_tab_replacing(
@@ -429,42 +426,28 @@ fn save_primitive_tab_replacing(
     path: &std::path::Path,
     origin: SaveAsOrigin,
 ) -> anyhow::Result<Task<Message>> {
-    app.refuse_save_while_restoring(path)?;
-    (app.document_state).plan_primitive_save(path, PrimitiveAsk::SaveAs)?;
-    app.begin_primitive_save(
-        path,
-        ContainerWrite::Replace,
-        Some(origin),
-        SaveCause::Explicit,
-        false,
-        // Save As of a library file comes from the person's dialog only.
-        false,
-    )
+    let ask = PrimitiveAsk::SaveAs;
+    (app.document_state).plan_primitive_save(path, ask)?;
+    app.begin_primitive_save(path, ask, Some(origin))
 }
 
 fn begin_primitive_save(
     app: &mut Signex,
     path: &std::path::Path,
-    mode: ContainerWrite,
+    ask: PrimitiveAsk,
     save_as: Option<SaveAsOrigin>,
-    cause: SaveCause,
-    overwrite_their_changes: bool,
-    agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
     // A queued follow-up runs with no origin of its own; it carries its asker.
-    let asked_by = if agent_asked {
+    let asked_by = if ask.is_agents() {
         app.agent_subject()
     } else {
         app.window_subject()
     };
     let save_as_from = save_as.as_ref().map(|origin| origin.from.as_path());
-    let stamp = (app.admit_into_project_folder(path, &asked_by))
-        .map_err(|error| super::super::save_admission::for_save_as(error, save_as_from))?;
+    let has_store = app.effect_ports.is_some();
     let (mut write, generation, guard) =
-        app.prepare_primitive_save(path, mode, cause, &asked_by, stamp)?;
-    write.origin = save_as.as_ref().map(|origin| origin.from.clone());
-    write.overwrite_their_changes = overwrite_their_changes;
-    write.project_local = super::project_local::project_local_check(app, path, agent_asked);
+        app.prepare_primitive_save(path, ask, save_as_from, &asked_by, has_store)?;
+    write.project_local = super::project_local::project_local_check(app, path, ask.is_agents());
     let target = path.to_path_buf();
     let done_for = asked_by.clone();
     Ok(Task::perform(
@@ -492,42 +475,45 @@ fn begin_primitive_save(
 fn prepare_primitive_save(
     app: &mut Signex,
     path: &std::path::Path,
-    mode: ContainerWrite,
-    cause: SaveCause,
+    ask: PrimitiveAsk,
+    save_as_from: Option<&std::path::Path>,
     asked_by: &Subject,
-    stamp: Option<Admitted>,
+    has_store: bool,
 ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
-    // A rename or delete still moving this file would recreate it (#859); a
-    // write into a folder being renamed can land in the old one and never
-    // reach the new one.
-    may_save_start(app, path, save_order::PRIMITIVE, None)?;
-    // The editors write the container file themselves, bypassing the
-    // adapter, so the read-only mount is enforced here (#329). A library on
-    // a server keeps no container files: a save aimed into its folder would
-    // write a file the library never reads.
-    let library = app.library_save_refusal(path);
-    match (app.document_state).primitive_save_refusal(path, cause, library) {
-        Some(PrimitiveRefusal::Library(refusal)) => return Err(app.library_refusal_error(refusal)),
-        Some(PrimitiveRefusal::Repaired) => {
-            anyhow::bail!(repaired_write_refusal(path, &app.ui_state.i18n));
-        }
-        None => {}
-    }
     let fold = app.identity_fold_for(path);
     let target = app.library.write_target_library(path, fold);
     let mounted_library = target.map(|lib| lib.root.clone());
     let mounted_alias = alias_under(path, target);
-    // Before the snapshot, which marks the draft saved.
-    let permit = (mounted_library.as_deref())
-        .map(|library| app.admit_library_write(library, asked_by.clone()))
-        .transpose()?;
+    let binds = &app.agent.journal_binds_running;
+    let answers = PrimitiveSaveAnswers {
+        store: StoreAnswers {
+            has_store,
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, path),
+        // The editors write the container file themselves, bypassing the
+        // adapter, so the read-only mount is asked for here (#329). A library
+        // on a server keeps no container files: a save aimed into its folder
+        // would write a file the library never reads.
+        library: app.library_save_refusal(path),
+        permit: &|| {
+            (mounted_library.as_deref())
+                .map(|library| app.admit_library_write(library, asked_by.clone()))
+                .transpose()
+        },
+    };
+    let let_in = (app.document_state)
+        .let_primitive_save_in(path, ask.cause(), asked_by, answers)
+        .map_err(|why| not_saved(app, path, save_as_from, why))?;
     let now = app.ui_state.io.clock.now().with_timezone(&chrono::Utc);
-    let generation = app.document_state.document_saves.mint_generation();
     let kept = app.library.owed_cascades.of(path);
-    let snapshot = (app.document_state).take_primitive_snapshot(path, now, generation, kept)?;
-    // The container write may add or replace a listed `.snxsym` /
-    // `.snxfpt` without changing the path set (#111).
-    app.document_state.project_fs.invalidate();
+    let PrimitiveSaveWrite {
+        snapshot,
+        generation,
+        claim,
+        in_flight,
+        permit,
+    } = (app.document_state).begin_primitive_write(let_in, now, kept)?;
     if mounted_library.is_some() && app.library.libraries_share_folder_of(path, fold) {
         crate::diagnostics::log_warning(format!(
             "{}: several libraries share its folder; saved through {}.",
@@ -539,10 +525,11 @@ fn prepare_primitive_save(
     let turn = (mounted_library.as_deref().zip(permit))
         .map(|(library, permit)| app.library.writes.library_write_turn(library, permit));
     // Only a Merge save cascades.
-    let others = if mode == ContainerWrite::Merge {
-        app.cascade_targets(mounted_library.as_deref().as_slice(), asked_by)
+    let (mode, others) = if ask.replaces_the_file() {
+        (ContainerWrite::Replace, Vec::new())
     } else {
-        Vec::new()
+        let others = app.cascade_targets(mounted_library.as_deref().as_slice(), asked_by);
+        (ContainerWrite::Merge, others)
     };
     let write = PrimitiveWrite {
         path: path.to_path_buf(),
@@ -552,18 +539,36 @@ fn prepare_primitive_save(
         now,
         snapshot,
         turn,
-        claim: app.document_state.document_saves.claim(path, stamp),
+        claim,
         others,
-        origin: None,
-        overwrite_their_changes: false,
-        // Set by the caller, which knows who asked.
+        origin: save_as_from.map(std::path::Path::to_path_buf),
+        overwrite_their_changes: ask.overwrites_their_changes(),
+        // Set by the caller that runs the write off the UI thread.
         project_local: None,
     };
-    let guard = app
-        .document_state
-        .document_saves
-        .begin_work(path.to_path_buf());
-    Ok((write, generation, guard))
+    Ok((write, generation, in_flight))
+}
+
+/// What a save that did not begin says.
+fn not_saved(
+    app: &Signex,
+    path: &std::path::Path,
+    save_as_from: Option<&std::path::Path>,
+    why: PrimitiveNotSaved,
+) -> anyhow::Error {
+    match why {
+        PrimitiveNotSaved::NotLetIn(refused) => {
+            super::super::save_admission::for_save_as(refused.of_save(path), save_as_from)
+        }
+        PrimitiveNotSaved::NotNow(why) => anyhow::anyhow!(why.save_line(path)),
+        PrimitiveNotSaved::Refused(PrimitiveRefusal::Library(refusal)) => {
+            app.library_refusal_error(refusal)
+        }
+        PrimitiveNotSaved::Refused(PrimitiveRefusal::Repaired) => {
+            anyhow::anyhow!(repaired_write_refusal(path, &app.ui_state.i18n))
+        }
+        PrimitiveNotSaved::NoPermit(error) => error,
+    }
 }
 
 fn primitive_save_generation(app: &Signex, path: &std::path::Path) -> Option<u64> {
