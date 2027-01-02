@@ -100,10 +100,13 @@ impl Signex {
             // Released before a move over the sheet armed it: read it now and
             // place it when it lands.
             self.cancel_placement_session();
-            let Some((epoch, task)) = self.read_snippet_for_cursor(drag.file) else {
+            // Noted first: a read refused at once takes the drop back.
+            let epoch = self.interaction_state.placement_epoch;
+            self.ui_state.snippets.pending_drop = Some((epoch, world));
+            let Some((_, task)) = self.read_snippet_for_cursor(drag.file) else {
+                self.ui_state.snippets.pending_drop = None;
                 return Task::none();
             };
-            self.ui_state.snippets.pending_drop = Some((epoch, world));
             return task;
         }
         // Arming cleared any other session, so one on the cursor is this

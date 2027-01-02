@@ -11,6 +11,7 @@
 mod corners;
 mod operands;
 mod read_sheets;
+mod settled;
 mod state;
 mod tool;
 mod tree;

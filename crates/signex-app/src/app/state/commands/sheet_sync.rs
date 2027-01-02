@@ -104,7 +104,7 @@ impl DocumentState {
             )
         })?;
         self.refuse_child_place(&path)?;
-        let child = (self.prefetched_sheet(&path)?)
+        let child = (self.prefetched_child(sheet, &path)?)
             .ok_or_else(|| format!("child schematic not found: {}", path.display()))?;
         Ok((path, child))
     }

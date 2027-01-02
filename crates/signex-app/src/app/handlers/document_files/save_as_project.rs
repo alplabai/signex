@@ -177,10 +177,30 @@ fn save_as_listing(app: &Signex, idx: usize, from: &Path, to: &Path) -> SaveAsLi
 }
 
 fn project_dir_after_save_as(app: &Signex, from: &Path, to: &Path) -> Option<PathBuf> {
+    let (project, listing) = listing_of(app, from, to)?;
+    (listing == SaveAsListing::Lists).then(|| project.dir().to_path_buf())
+}
+
+/// The project whose sheets are pointed at `to` once a Save As of `from`
+/// landed there, with or without its page list. `None` when it stays as it is.
+pub(super) fn project_that_follows<'a>(
+    app: &'a Signex,
+    from: &Path,
+    to: &Path,
+) -> Option<&'a LoadedProject> {
+    let (project, listing) = listing_of(app, from, to)?;
+    matches!(listing, SaveAsListing::Lists | SaveAsListing::NotListed).then_some(project)
+}
+
+fn listing_of<'a>(
+    app: &'a Signex,
+    from: &Path,
+    to: &Path,
+) -> Option<(&'a LoadedProject, SaveAsListing)> {
     let id = app.document_state.document_project(from)?.id;
     let idx = (app.document_state.projects.iter()).position(|p| p.id == id)?;
     let listing = app.save_as_listing(idx, from, to);
-    (listing == SaveAsListing::Lists).then(|| app.document_state.projects[idx].dir().to_path_buf())
+    Some((&app.document_state.projects[idx], listing))
 }
 
 fn repoint_parents_of_save_as(app: &mut Signex, idx: usize, from: &Path, to: &Path) {

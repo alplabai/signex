@@ -23,6 +23,7 @@ mod command;
 mod job;
 mod read;
 mod request;
+mod settled;
 mod state;
 mod takes;
 mod update;

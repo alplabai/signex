@@ -137,6 +137,10 @@ compare without their surrounding whitespace. A net label on a sheet without
 one is that sheet's own net and keeps its name. So do a sheet entry, the pin on
 the parent's sheet symbol and the member names of a bus.
 
+The rail is renamed in one state of the project (#4445): while a branch switch
+or a reload of an open document runs, the rename waits, at most 30 seconds in
+all, and is then refused in Messages with the reason and the document.
+
 A rename can still change which pins are one net. It joins two nets when the
 new name is in use: a Port, power label or power port of that name anywhere, or
 a net label of that name on a sheet of the rail. It splits the net when part of

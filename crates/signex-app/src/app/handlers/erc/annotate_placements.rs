@@ -12,7 +12,6 @@ use signex_types::schematic::{InstancePath, Symbol};
 use super::annotate_sheet_prefix::StoredSheetPrefixes;
 use crate::app::Signex;
 use crate::app::project_sheets::{self as ps, ProjectSheetSet};
-use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::LoadedProject;
 
 /// Every sheet file the project reaches more than once, or whose symbols hold
@@ -133,8 +132,8 @@ impl<'a> WalkDocs<'a> {
     }
 }
 
-/// The directory sheet keys are made relative to: the folder of `project`,
-/// else the root sheet's.
+/// The directory sheet keys are made relative to: the folder of the `project`
+/// numbered, else the root sheet's.
 pub(super) fn project_base_dir(
     project: Option<&LoadedProject>,
     set: &ProjectSheetSet,
@@ -185,9 +184,8 @@ pub(super) fn unit_pages(
     pages
 }
 
-/// The numbering scheme of `project`, the one in view (#1292), read by
-/// the pass and the preview alike; a sheet in no project numbers
-/// continuously.
+/// The numbering scheme of the `project` numbered (#1292), read by the pass
+/// and the preview alike; a sheet in no project numbers continuously.
 pub(super) fn numbering_scheme(project: Option<&LoadedProject>) -> NumberingScheme {
     project
         .map(|project| project.data.annotate_numbering())
@@ -271,28 +269,38 @@ impl Signex {
     /// placement (#1835). `resets` says the run clears every unlocked
     /// designator, so those do not hold a number back. `in_run` are the paths
     /// the run numbers: under a page scheme (#1292) only their units get a
-    /// block, and each of them needs a page of its own.
+    /// block, and each of them needs a page of its own. `project` is the one
+    /// `project_set` was read of, whatever is in view; its scheme numbers.
     pub(super) fn walk_project(
         &self,
+        project: Option<&LoadedProject>,
         project_set: &ProjectSheetSet,
         ordered_paths: &[PathBuf],
         locked: &std::collections::HashSet<uuid::Uuid>,
         resets: bool,
         in_run: &[PathBuf],
     ) -> Walked {
-        walk_project(self, project_set, ordered_paths, locked, resets, in_run)
+        walk_project(
+            self,
+            project,
+            project_set,
+            ordered_paths,
+            locked,
+            resets,
+            in_run,
+        )
     }
 }
 
 fn walk_project(
     app: &Signex,
+    project: Option<&LoadedProject>,
     project_set: &ProjectSheetSet,
     ordered_paths: &[PathBuf],
     locked: &std::collections::HashSet<uuid::Uuid>,
     resets: bool,
     in_run: &[PathBuf],
 ) -> Walked {
-    let project = project_of_sheet_in_view(app);
     let base_dir = project_base_dir(project, project_set);
     let multi = multi_placed_files(project_set, base_dir.as_deref());
     let walk = WalkDocs::new(

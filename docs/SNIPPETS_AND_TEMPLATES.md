@@ -162,7 +162,11 @@ format or block library.
   the block lands on the cursor. A Snippets card and Place Design Block
   read them too whenever the paste preference counts them (Keep unless
   taken, Next free). A sheet that cannot be read is named in Messages and
-  its designators are not counted.
+  its designators are not counted. The read is of one state of the project
+  (#4445, `handlers/paste/settled.rs`): it waits, at most 30 seconds, while a
+  branch switch or a reload of an open sheet runs. When the project changed
+  after the read, the click places nothing, says so in Messages and reads the
+  designators again.
 - Nets: every label keeps its text, so the block's nets join the sheet's
   nets of the same name. A local net label joins same-named nets on this
   sheet; a global label and a power port (by its value) join their net

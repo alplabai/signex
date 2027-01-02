@@ -21,6 +21,7 @@ use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
 use crate::app::engine_ids::app_ids;
 use crate::app::handlers::document_files::{FileWriteEnd, SaveExpect};
+use crate::app::notebook_project::target_exists;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
@@ -66,6 +67,8 @@ pub(crate) struct SyncJob {
     /// held when the run started, `None` when nothing was there. The run's
     /// worker reads it first.
     pub(crate) at_start: Option<ContentHash>,
+    /// `CommandArgs::agreed_before_switch` of its command.
+    pub(crate) agreed_before_switch: bool,
 }
 
 impl SyncJob {
@@ -162,6 +165,9 @@ impl SyncJob {
 
     fn generate(&self, derived: &DerivedDiagram, overwrite: bool) -> Result<SyncRun, Translatable> {
         if !overwrite && self.target.exists() {
+            if self.agreed_before_switch {
+                return Err(target_exists(true, &self.target));
+            }
             return Err(self.about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS));
         }
         let mut id_source = app_ids();

@@ -5,6 +5,8 @@ use std::sync::Arc;
 use signex_engine::{FindHit, FindQuery, MatchOptions, PatternError};
 use signex_types::schematic::SelectedItem;
 
+use crate::app::command::queries::ReadHold;
+
 /// One result: where it is (`sheet`, plus the hit's placement and position)
 /// and what the scan saw there. The hit's text is for display; a replace
 /// re-reads the live document.
@@ -65,6 +67,9 @@ pub struct ReplaceJob {
     /// The included results the user was looking at: the only hits it may
     /// replace. A row whose include box was cleared is not in it (#2525).
     pub matches: Vec<FindMatch>,
+    /// The state of the project `matches` were found in (#4445). When the
+    /// project went to another one, nothing is replaced.
+    pub(crate) hold: Option<Box<ReadHold>>,
 }
 
 /// Identity of a result across a rescan: its sheet, the item and the
@@ -114,6 +119,11 @@ pub struct FindReplaceState {
     /// result carrying an older number is dropped.
     pub scan_generation: u64,
     pub scanning: bool,
+    /// The state of the project the running project scan reads (#4445).
+    pub(crate) scan_hold: Option<Box<ReadHold>>,
+    /// The state the project scan of `matches` read. Boxed, as is the one
+    /// above: the state of the UI is kept small (#2412).
+    pub(crate) matches_hold: Option<Box<ReadHold>>,
     /// Sheets already reported to the Messages panel as skipped, so typing
     /// does not repeat the warning on every keystroke.
     pub skips_reported: BTreeSet<PathBuf>,

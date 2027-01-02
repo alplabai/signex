@@ -121,6 +121,8 @@ mod restore_store;
 mod restore_store_tests;
 mod save;
 mod save_as_retarget;
+mod save_as_settled;
+pub(crate) use save_as_settled::sheets_followed;
 mod save_as_target;
 #[cfg(test)]
 mod save_as_target_tests;

@@ -18,6 +18,7 @@ use uuid::Uuid;
 use super::CreateRoomsMsg;
 use super::read_sheets::{self, Told};
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::{Purpose, chosen_reads, edit_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::commands::place_room::side;
 use crate::app::state::commands::rooms_from_sheets::{RoomSheets, sheets_for_rooms};
@@ -27,6 +28,8 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
+
+const ID: &str = "create_rooms_from_sheets";
 
 /// A refusal with its catalog message.
 pub(super) fn refused(reason: Translatable) -> Ran {
@@ -102,19 +105,18 @@ fn room_options(args: &CommandArgs) -> Result<RoomOptions, Translatable> {
 /// `create_rooms_from_sheets document=.. margin=? shape=? side=?
 /// move_parts=? keep_parts_inside=? replace=? rooms=?`: the project's
 /// sheets are read off the UI thread, then the rooms are made as one undo
-/// step and the command is answered ([`CommandOutcome::Deferred`]). The
-/// dialog's Create hands over the sheets it read (`EditReads::room_sheets`)
-/// and it runs on them at once.
+/// step and the command is answered ([`CommandOutcome::Deferred`]). It waits
+/// while the project changes, and reads again when it changed before the
+/// rooms are made (#4445). With `rooms`, which its caller chose by an earlier
+/// read, it is refused instead. The dialog's Create hands over the sheets it
+/// read (`EditReads::room_sheets`) and it runs on them at once.
 pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match app.named_output_board(args) {
-        Ok(path) => path,
-        Err(why) => return refused_why(why),
-    };
-    let request = match rooms_request(args) {
-        Ok(request) => request,
+    let (path, request) = match asked_for(app, args) {
+        Ok(asked) => asked,
         Err(reason) => return refused(reason),
     };
-    // The dialog's Create hands over the sheets it read (#2987).
+    // The dialog's Create hands over the sheets it read (#2987), and asked
+    // whether they still count.
     let given = app.document_state.agent_edits.reads.as_ref();
     if let Some(sheets) = given.and_then(|reads| reads.room_sheets.clone()) {
         let outcome = match app.make_rooms_from_sheets(&path, Ok(sheets), &request) {
@@ -123,6 +125,34 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
         };
         return (outcome, Task::none());
     }
+    let read = super::settled::sheets_read(&app.document_state, &path);
+    let command = match AppCommandId::new(ID) {
+        Ok(command) => command,
+        Err(why) => return refused_why(why),
+    };
+    let purpose = match chosen_reads(ID, args) {
+        Some(_) => Purpose::Choice,
+        None => Purpose::Change,
+    };
+    edit_settled(app, (&command, args), read, purpose, |app| {
+        read_and_make(app, args)
+    })
+}
+
+/// The board `args` name and the rooms they ask for on it.
+fn asked_for(app: &Signex, args: &CommandArgs) -> Result<(PathBuf, RoomsRequest), Translatable> {
+    let path = app
+        .named_output_board(args)
+        .map_err(|why| Translatable::new(ids::ROOMS_REFUSED).arg("why", why))?;
+    Ok((path, rooms_request(args)?))
+}
+
+/// Read the sheets for the rooms `args` ask for.
+fn read_and_make(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let (path, request) = match asked_for(app, args) {
+        Ok(asked) => asked,
+        Err(reason) => return refused(reason),
+    };
     let Some((plan, project_dir, _)) = app.room_sheet_source(&path) else {
         let board = path.file_name().map_or_else(
             || document_of(&path),
@@ -130,7 +160,7 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
         );
         return refused(Translatable::new(ids::ROOMS_BOARD_NO_PROJECT).arg("board", board));
     };
-    let command = match AppCommandId::new("create_rooms_from_sheets") {
+    let command = match AppCommandId::new(ID) {
         Ok(command) => command,
         Err(why) => return refused_why(why),
     };

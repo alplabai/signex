@@ -61,12 +61,14 @@ mod documents;
 mod holders;
 mod images;
 mod library;
+mod list_holds;
 pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 pub(crate) use library::{library_json, row_json, rows_answer};
+pub(crate) use list_holds::ListHolds;
 
 mod read;
 mod read_wait;
-pub(crate) use read_wait::ParkedQuery;
+pub(crate) use read_wait::{ParkedQuery, Purpose};
 mod reading;
 pub use reading::ReadingLanded;
 mod reading_edit;
@@ -83,7 +85,12 @@ pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
 mod whole_read;
-pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
+pub(crate) use whole_read::{
+    Writes, answer as answer_settled, branch_changed_since_asked, change as change_settled,
+    change_chosen as change_chosen_settled, change_over as change_settled_over, chosen_reads,
+    edit as edit_settled, edit_of_another_branch, edit_taken_before, export as export_settled,
+    may_change_now, read_named,
+};
 
 use iced::Task;
 use serde_json::Value;

@@ -57,6 +57,9 @@ pub struct AgentEdits {
     /// ([`DocumentState::edit_sheets`]): they are read and the command is run
     /// again.
     pub(crate) sheets_wanted: std::cell::Cell<Option<(ProjectId, EditNeeds)>>,
+    /// Set by a check that would have joined sheets of two states of the
+    /// project (#4445): `run_operands` waits or says why it is refused.
+    pub(crate) is_unsettled: std::cell::Cell<bool>,
     /// What was read for it (nothing for `EditNeeds::OneState`), set while the
     /// command runs again.
     pub(crate) sheets: Option<EditSheets>,
@@ -141,6 +144,12 @@ impl DocumentState {
     /// away once it ran.
     pub(crate) fn give_edit_sheets(&mut self, sheets: Option<EditSheets>) {
         self.agent_edits.sheets = sheets;
+    }
+
+    /// Whether a check found the project in two states since the last call,
+    /// and forget that it did.
+    pub(crate) fn take_unsettled(&self) -> bool {
+        self.agent_edits.is_unsettled.take()
     }
 
     /// Keep `steps`, the edits of the call that landed as `group` (#4132).

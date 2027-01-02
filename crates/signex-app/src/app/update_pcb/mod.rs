@@ -18,6 +18,7 @@ mod headless;
 mod new_pcb;
 // #1489: the rules the schematic's Net Parameters directives ask for.
 pub(crate) mod rules_from_schematic;
+mod settled;
 mod state;
 pub(crate) mod table;
 mod target;

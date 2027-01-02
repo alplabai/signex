@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::RoomField;
 use crate::app::command::OperandValue;
+use crate::app::command::queries::ReadHold;
 use crate::app::state::commands::rooms_from_sheets::UnreadSheet;
 
 /// The rooms slice of the UI state.
@@ -33,8 +34,8 @@ pub struct RoomsUi {
     pub(crate) create: Option<Box<CreateRoomsDialog>>,
     /// Generation of the newest sheet read; an older answer is dropped.
     pub(crate) reads: u64,
-    /// The board and project file the read in flight is for.
-    pub(crate) pending: Option<(PathBuf, String)>,
+    /// What the read in flight is for.
+    pub(crate) pending: Option<Box<PendingRooms>>,
     /// A room row clicked while its board was closed: the board and the
     /// room to select once the board's read lands (#3381).
     pub(crate) tree_select: Option<(PathBuf, Uuid)>,
@@ -59,6 +60,15 @@ impl RoomsUi {
     }
 }
 
+/// A running read of the sheets for the dialog.
+#[derive(Debug, Clone)]
+pub struct PendingRooms {
+    pub(crate) board: PathBuf,
+    pub(crate) project_file: String,
+    /// The state of the project it reads (#4445).
+    pub(crate) hold: ReadHold,
+}
+
 /// One row of the dialog's list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoomRow {
@@ -79,6 +89,8 @@ pub struct CreateRoomsDialog {
     /// The project file, as the subtitle names it.
     pub project_file: String,
     pub sheets: Vec<SheetMembers>,
+    /// The state of the project `sheets` were read in (#4445).
+    pub(crate) hold: Option<ReadHold>,
     /// The sheets not read that no room needs, for Create's answer.
     pub unread: Vec<UnreadSheet>,
     /// Rooms left out, by name; every room starts ticked.
@@ -125,6 +137,7 @@ impl CreateRoomsDialog {
             project_file,
             sheets,
             unread: Vec::new(),
+            hold: None,
             unticked: BTreeSet::new(),
             margin_text: format!("{:.3}", options.margin_mm),
             options,

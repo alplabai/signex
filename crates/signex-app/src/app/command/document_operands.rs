@@ -12,14 +12,17 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_i18n::{ids, t};
+use signex_i18n::{Translatable, ids, t};
 
+use super::queries::{branch_changed_since_asked, change_settled_over, may_change_now};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
+use crate::app::handlers::document_files::sheets_followed;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, not_stepped_by_command, step_histories,
 };
+use crate::app::state::reads::WholeRead;
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -139,8 +142,14 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
 }
 
 /// `save_document_as document=.. path=.. [overwrite=true]`: write that sheet to
-/// a new file, which becomes a new document with an id of its own.
+/// a new file, which becomes a new document with an id of its own. One that
+/// re-points the sheets of its project waits until that is of one state.
 pub(super) fn save_as(app: &mut Signex, args: &CommandArgs) -> Ran {
+    const ID: &str = "save_document_as";
+    // It is sent again after the wait, and writes then.
+    if let Some(read) = sheets_waited_for(app, args) {
+        return change_settled_over(app, ID, (args, args), read, save_as);
+    }
     let Some(OperandValue::Path(target)) = args.operand("path") else {
         return refused("`save_document_as` needs the operand `path`");
     };
@@ -158,7 +167,15 @@ pub(super) fn save_as(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let target = PathBuf::from(target);
     let overwrite = matches!(args.operand("overwrite"), Some(OperandValue::Bool(true)));
+    // The caller agreed to replace the file there was before the wait.
+    let agreed_before = overwrite && branch_changed_since_asked(app);
+    let overwrite = overwrite && !agreed_before;
     if !overwrite && target.exists() {
+        if agreed_before {
+            let reason = Translatable::new(ids::COMMAND_NEEDS_SAVE_AS_ASKED_BEFORE);
+            let reason = reason.arg("file", file_name(&target));
+            return (CommandOutcome::Disabled { reason }, Task::none());
+        }
         return refused(format!(
             "{} exists; pass overwrite=true to replace it",
             target.display()
@@ -172,6 +189,16 @@ pub(super) fn save_as(app: &mut Signex, args: &CommandArgs) -> Ran {
             refused(reason)
         }
     }
+}
+
+/// The sheets `save_document_as` re-points, while they are not of one state.
+fn sheets_waited_for(app: &Signex, args: &CommandArgs) -> Option<WholeRead> {
+    let from = named_sheet(app, args, "`save_document_as`").ok()?;
+    let Some(OperandValue::Path(to)) = args.operand("path") else {
+        return None;
+    };
+    let read = sheets_followed(app, &from, Path::new(to))?;
+    (!may_change_now(app, &read)).then_some(read)
 }
 
 /// `close_active_document document=..`: close that document's tab, as its

@@ -119,6 +119,8 @@ fn read_for(scene: &mut Scene, command: &str, operands: &[&str]) -> (u64, Vec<Me
     }
 }
 
+/// A part edit goes by a choice from before the switch and ends at once; a
+/// copy waits for the open sheet, which is not read again.
 #[test]
 fn a_branch_switch_while_an_edit_reads_its_sheets_refuses_it() {
     for (command, operands) in &EDITS[..4] {
@@ -131,10 +133,11 @@ fn a_branch_switch_while_an_edit_reads_its_sheets_refuses_it() {
         let told = refused(scene.settle_beside(Asked { ticket, task }, reload));
 
         assert!(told.starts_with("Nothing was changed"), "{command}: {told}");
-        assert!(
-            told.contains("before the branch switch"),
-            "{command}: {told}"
-        );
+        let why = match *command {
+            DUPLICATE => "before the branch switch",
+            _ => "choose from the new answer",
+        };
+        assert!(told.contains(why), "{command}: {told}");
         assert_unchanged(&scene);
     }
 }

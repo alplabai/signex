@@ -6,7 +6,7 @@ use iced::Task;
 
 use super::super::super::*;
 use super::annotate::{PassFailed, annotate_unopened_in_memory, read_only_sheets};
-use crate::app::project_sheets::ProjectSheetSet;
+use super::annotated_project::NumberedSheets;
 
 /// What one project-wide pass does: the engine mode, and (#1315) an optional
 /// re-prefix map that makes the pass one Re-prefix to standard run.
@@ -20,39 +20,40 @@ pub(super) struct AnnotatePass<'a> {
     /// The pass's name in the Messages panel.
     pub label: &'static str,
     /// The sheet a `document` operand named (#2470), which takes the active
-    /// sheet's place in the walk order; `None`: the active sheet.
+    /// sheet's place: it ends the walk order when the set does not hold it;
+    /// `None`: the active sheet.
     pub anchor: Option<&'a std::path::Path>,
 }
 
 impl Signex {
-    /// Annotate the project `project_set` (read by a worker): one shared
-    /// counter across every sheet, in the order `ordered_project_sheet_paths`
+    /// Annotate the project `sheets` (read by a worker): one shared counter
+    /// across every sheet, in the order `ordered_project_sheet_paths`
     /// defines. Open sheets are annotated in place; each unopened sheet loads
     /// into a parked engine, unsaved until the user saves (#2760).
     pub(super) fn apply_annotate(
         &mut self,
         mode: signex_engine::AnnotateMode,
-        project_set: ProjectSheetSet,
+        sheets: NumberedSheets,
         anchor: Option<&std::path::Path>,
     ) -> Task<Message> {
-        apply_annotate(self, mode, project_set, anchor)
+        apply_annotate(self, mode, sheets, anchor)
     }
 
-    /// Number `project_set` under `pass`. Shared by Annotate and Re-prefix:
-    /// each reaches it with sheets a worker read.
+    /// Number `sheets` under `pass`, by the project they were read of. Shared
+    /// by Annotate and Re-prefix: each reaches it with sheets a worker read.
     pub(super) fn number_project(
         &mut self,
         pass: AnnotatePass<'_>,
-        project_set: ProjectSheetSet,
+        sheets: NumberedSheets,
     ) -> Task<Message> {
-        number_project(self, pass, project_set)
+        number_project(self, pass, sheets)
     }
 }
 
 fn apply_annotate(
     app: &mut Signex,
     mode: signex_engine::AnnotateMode,
-    project_set: ProjectSheetSet,
+    sheets: NumberedSheets,
     anchor: Option<&std::path::Path>,
 ) -> Task<Message> {
     app.number_project(
@@ -62,14 +63,14 @@ fn apply_annotate(
             label: "Annotate",
             anchor,
         },
-        project_set,
+        sheets,
     )
 }
 
 fn number_project(
     app: &mut Signex,
     pass: AnnotatePass<'_>,
-    project_set: ProjectSheetSet,
+    sheets: NumberedSheets,
 ) -> Task<Message> {
     let AnnotatePass {
         mode,
@@ -77,6 +78,10 @@ fn number_project(
         label,
         anchor,
     } = pass;
+    let NumberedSheets {
+        project,
+        set: project_set,
+    } = sheets;
     // Designators before the pass, to tell afterwards which symbols it
     // renumbered.
     let before: std::collections::HashMap<_, std::collections::HashMap<uuid::Uuid, String>> = app
@@ -162,7 +167,14 @@ fn number_project(
         placements,
         blocks,
         sheet_prefixes,
-    } = app.walk_project(&project_set, &ordered_paths, &locked, resets, &numbered);
+    } = app.walk_project(
+        project.and_then(|id| app.document_state.project_by_id(id)),
+        &project_set,
+        &ordered_paths,
+        &locked,
+        resets,
+        &numbered,
+    );
     // A page scheme that cannot give every page a block of its own
     // refuses the run before any sheet changes (#1292).
     let blocks = match blocks {
@@ -179,7 +191,7 @@ fn number_project(
     // it has no choice of its own, the preference) asks for one per
     // sheet (#1692). Which sheets it touched is filled in below.
     let undo_group = (reprefix.is_some()
-        || app.annotate_undo_of(project_set.root.as_deref())
+        || app.annotate_undo_of(project.and_then(|id| app.document_state.project_by_id(id)))
             == crate::annotate_undo::AnnotateUndo::Project)
         .then(|| app.mint_undo_group());
     let mut touched_sheets = crate::app::UndoGroupSheets {

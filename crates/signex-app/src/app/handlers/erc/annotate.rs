@@ -5,7 +5,7 @@ use signex_i18n::RenderTranslatable;
 
 use super::super::super::*;
 use super::annotate_job::PassKind;
-use crate::app::sheet_in_view::project_of_sheet_in_view;
+use super::annotated_project::dialog_project;
 
 /// Annotate a sheet that exists only on disk, in memory, WITHOUT writing it.
 /// Returns the engine (path set) when the pass changed it, so the caller can
@@ -178,7 +178,7 @@ impl Signex {
     }
 
     /// Annotate the whole project. The sheets are read and numbered by
-    /// [`Self::begin_project_run`]'s two steps; nothing blocks `update`, and
+    /// [`Self::begin_run_at`]'s two steps; nothing blocks `update`, and
     /// no file changes until the user saves (#2760).
     pub(crate) fn handle_annotate(&mut self, mode: signex_engine::AnnotateMode) -> Task<Message> {
         handle_annotate(self, mode)
@@ -412,7 +412,7 @@ fn handle_annotate(app: &mut Signex, mode: signex_engine::AnnotateMode) -> Task<
         );
         return Task::none();
     }
-    app.begin_project_run(PassKind::Annotate(mode))
+    super::annotate_settled::start_annotate(app, mode)
 }
 
 fn handle_open_annotate_dialog(app: &mut Signex) -> Task<Message> {
@@ -446,7 +446,7 @@ fn handle_close_annotate_dialog(app: &mut Signex) -> Task<Message> {
 }
 
 fn handle_reset_duplicate_designators(app: &mut Signex) -> Task<Message> {
-    app.begin_project_run(PassKind::ResetDuplicates)
+    super::annotate_settled::start_project_run(app, PassKind::ResetDuplicates)
 }
 
 fn handle_annotate_order_changed(
@@ -466,7 +466,7 @@ fn handle_annotate_numbering_picked(
     if app.ui_state.annotate_runs.is_running() {
         return;
     }
-    let Some(project_id) = project_of_sheet_in_view(app).map(|project| project.id) else {
+    let Some(project_id) = dialog_project(app).map(|project| project.id) else {
         return;
     };
     let command = signex_engine::ProjectSectionCommand::SetAnnotateNumbering { scheme };

@@ -133,6 +133,8 @@ dialog-annotate-col-proposed = Proposed
 dialog-annotate-col-location = Location
 dialog-annotate-loading = Loading project sheets…
 dialog-annotate-load-failed = Could not load the project's sheets - see the Messages panel.
+# $why says why it is not known which project the sheet in view belongs to.
+dialog-annotate-undecided = This sheet cannot be numbered: { $why }.
 dialog-annotate-nothing-to-number = No symbols need annotation — every reference has a number.
 # Banner when no designator changes. $total is a whole number.
 dialog-annotate-summary-nothing = Nothing to number: all { $total } designators are set. Reset All or Reset & Renumber renumbers from scratch.

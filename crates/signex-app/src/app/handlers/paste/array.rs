@@ -4,6 +4,7 @@ use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_engine::Command;
+use signex_i18n::RenderTranslatable as _;
 use signex_types::schematic::Point;
 
 use crate::app::{Message, PasteIntent, PasteRequest, Signex};
@@ -98,7 +99,18 @@ impl Signex {
                         seeding = self.seed_paste_array();
                     }
                 }
-                PasteArrayMsg::ApplyPressed => self.apply_paste_array(),
+                PasteArrayMsg::ApplyPressed => {
+                    let reads_project = state.designators.reads_project();
+                    match super::settled::refuse_array(self) {
+                        Some(why) => {
+                            crate::diagnostics::log_worded_warning(why.render_en_us());
+                            if reads_project {
+                                seeding = self.seed_paste_array();
+                            }
+                        }
+                        None => self.apply_paste_array(),
+                    }
+                }
                 PasteArrayMsg::EscapePressed | PasteArrayMsg::Closed => {
                     self.ui_state.paste_array = None;
                 }
@@ -117,11 +129,7 @@ impl Signex {
             dialog: self.ui_state.paste_array.as_ref().map_or(0, |d| d.id),
             from_agent: false,
         };
-        let task = self.paste_seed_task(&request);
-        if let (Some(_), Some(dialog)) = (&task, self.ui_state.paste_array.as_mut()) {
-            dialog.seed_pending = true;
-        }
-        task.unwrap_or_else(Task::none)
+        super::settled::read_numbers(self, request)
     }
 
     /// Close the dialog when the active sheet is not the one it was opened

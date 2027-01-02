@@ -6,14 +6,14 @@ use std::path::Path;
 use std::time::Duration;
 
 use iced::Task;
-use signex_i18n_ids::{Translatable, ids};
+use signex_i18n_ids::{MessageId, Translatable, ids};
 
 use super::reading::ReadingRun;
 use super::settled_work::WaitingWork;
 use super::whole_read::WholeRun;
 use crate::app::Message;
 use crate::app::state::DocumentState;
-use crate::app::state::reads::{Settled, WholeRead};
+use crate::app::state::reads::{ReadRevision, Settled, WholeRead};
 use crate::io_ports::TimeLimit;
 
 /// What is kept in `AgentState::readings` until its next step lands.
@@ -23,7 +23,8 @@ pub(crate) enum ParkedQuery {
     /// The shell reads its whole project in one go, for a query or for the
     /// export of a command.
     Whole(Box<WholeRun>),
-    /// An export of the window or an Export Job run that has not started.
+    /// An export of the window, an Export Job run or the read for the list of
+    /// a dialog that has not started.
     Work(Box<WaitingWork>),
     /// Work of a [`Self::Whole`] query that went on, or was refused, without
     /// it: what it brings is dropped when it lands.
@@ -110,31 +111,90 @@ pub(super) fn may_read(settled: Settled, folder: &Path) -> Result<bool, Translat
     settled.may_go_on(folder, behind_files, behind_switch)
 }
 
-/// [`may_read`] for an export over `read`: its refusals say that no file was
-/// written, and name the document concerned.
-pub(super) fn may_export(docs: &DocumentState, read: &WholeRead) -> Result<bool, Translatable> {
-    let (id, file) = match docs.whole_read_settled(read) {
+/// What work does with the project it read. Its refusals say that this did
+/// not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// It writes files made from the project.
+    Export,
+    /// It changes documents of the project.
+    Change,
+    /// It changes documents by what its caller chose from an earlier answer,
+    /// so a refusal also says to check again.
+    Choice,
+    /// It changes documents at a point or a pin its caller read before. Its
+    /// refusals are those of [`Self::Choice`].
+    Place,
+}
+
+/// [`may_read`] for work over `read` that is not a query: its refusals say
+/// that nothing was written or changed, and name the document concerned.
+pub(super) fn may_work(
+    docs: &DocumentState,
+    read: &WholeRead,
+    purpose: Purpose,
+) -> Result<bool, Translatable> {
+    let (export, change, choice, file) = match docs.whole_read_settled(read) {
         Some(Settled::Yes) => return Ok(true),
         Some(Settled::NotYet) => return Ok(false),
-        Some(Settled::SheetBehindSwitch(document)) => {
-            (ids::COMMAND_NEEDS_EXPORT_SHEET_BEHIND_SWITCH, document)
-        }
+        Some(Settled::SheetBehindSwitch(document)) => (
+            ids::COMMAND_NEEDS_EXPORT_SHEET_BEHIND_SWITCH,
+            ids::COMMAND_NEEDS_CHANGE_SHEET_BEHIND_SWITCH,
+            ids::COMMAND_NEEDS_CHOICE_SHEET_BEHIND_SWITCH,
+            document,
+        ),
         Some(Settled::BehindItsFiles) => (
             ids::COMMAND_NEEDS_EXPORT_BEHIND_FILES,
+            ids::COMMAND_NEEDS_CHANGE_BEHIND_FILES,
+            ids::COMMAND_NEEDS_CHOICE_BEHIND_FILES,
             read.file().to_path_buf(),
         ),
         None => (
             ids::COMMAND_NEEDS_EXPORT_PROJECT_CLOSED,
+            ids::COMMAND_NEEDS_CHANGE_PROJECT_CLOSED,
+            ids::COMMAND_NEEDS_CHANGE_PROJECT_CLOSED,
             read.file().to_path_buf(),
         ),
     };
-    Err(Translatable::new(id).arg("file", file.display().to_string()))
+    let id = match purpose {
+        Purpose::Export => export,
+        Purpose::Change => change,
+        Purpose::Choice | Purpose::Place => choice,
+    };
+    Err(naming(id, &file))
 }
 
-/// The refusal of an export over `read` whose time to wait or start again is
+/// The refusal of a change by what `read` took at `taken_at`, which no longer
+/// holds. `read_before` is the text for a project that is of one state again.
+pub(super) fn out_of_date(
+    docs: &DocumentState,
+    (read, taken_at): (&WholeRead, ReadRevision),
+    purpose: Purpose,
+    read_before: MessageId,
+) -> Translatable {
+    match may_work(docs, read, purpose) {
+        Err(why) => why,
+        Ok(false) => not_in_time(docs, read, purpose),
+        Ok(true) => naming(read_before, &docs.read_again_since(read, taken_at)),
+    }
+}
+
+/// The refusal of such work over `read` whose time to wait or start again is
 /// over.
-pub(super) fn not_exported_in_time(docs: &DocumentState, read: &WholeRead) -> Translatable {
-    let file = docs.waited_for(read);
-    Translatable::new(ids::COMMAND_NEEDS_EXPORT_STILL_CHANGING)
-        .arg("file", file.display().to_string())
+pub(super) fn not_in_time(
+    docs: &DocumentState,
+    read: &WholeRead,
+    purpose: Purpose,
+) -> Translatable {
+    let id = match purpose {
+        Purpose::Export => ids::COMMAND_NEEDS_EXPORT_STILL_CHANGING,
+        Purpose::Change => ids::COMMAND_NEEDS_CHANGE_STILL_CHANGING,
+        Purpose::Choice | Purpose::Place => ids::COMMAND_NEEDS_CHOICE_STILL_CHANGING,
+    };
+    naming(id, &docs.waited_for(read))
+}
+
+/// The refusal `id`, with the document `file` it is about.
+fn naming(id: MessageId, file: &Path) -> Translatable {
+    Translatable::new(id).arg("file", file.display().to_string())
 }

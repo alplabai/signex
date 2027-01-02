@@ -103,7 +103,8 @@ fn view_back_annotate_card(app: &Signex) -> Element<'_, Message> {
     let count = state
         .ready_list()
         .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
-    let can_execute = ready && !app.back_annotate_stale() && count > 0;
+    let is_blocked = app.back_annotate_change_refusal().is_some() || app.back_annotate_stale();
+    let can_execute = ready && !is_blocked && count > 0;
     let status = footer_left(state, i18n, tokens);
     let status: Option<Element<'_, Message>> =
         (!status.is_empty()).then(|| row(status).spacing(SP.m).align_y(Alignment::Center).boxed());
@@ -175,7 +176,12 @@ fn back_annotate_banner<'a>(
             let Some(list) = state.list() else {
                 return Space::new().boxed();
             };
-            if app.back_annotate_stale() {
+            let refusal = app.back_annotate_change_refusal();
+            if refusal.is_some() || app.back_annotate_stale() {
+                let why = match refusal {
+                    Some(why) => line(UserText::new(why), danger),
+                    None => line(t!(i18n, ids::BACK_ANNOTATE_STALE), danger),
+                };
                 // No Refresh while Execute states the closed sheets.
                 let refresh = (!state.checking).then(|| {
                     link(
@@ -183,11 +189,7 @@ fn back_annotate_banner<'a>(
                         ba(BackAnnotateMsg::RefreshRequested),
                     )
                 });
-                return callout(
-                    banner(line(t!(i18n, ids::BACK_ANNOTATE_STALE), danger), refresh),
-                    PillTone::Err,
-                    tokens,
-                );
+                return callout(banner(why, refresh), PillTone::Err, tokens);
             }
             if list.rows.is_empty() {
                 return line(t!(i18n, ids::BACK_ANNOTATE_NOTHING), muted);

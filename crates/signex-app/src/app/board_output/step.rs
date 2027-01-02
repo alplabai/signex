@@ -366,6 +366,10 @@ impl Signex {
             }
             StepTarget::Command { target, owed } => (*target, *owed),
         };
+        // What the caller may do can have changed while the model was made.
+        if let Some(turned_away) = self.turn_away_owed_change(owed.waiting(), board) {
+            return turned_away;
+        }
         // The rename may have started while the model was made.
         if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
             return self.refuse_owed_export(owed, because(why.to_string()));

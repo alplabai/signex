@@ -18,6 +18,9 @@ use signex_i18n::Translatable;
 use super::BlockDiagramSyncMsg;
 use super::job::not_run;
 use crate::app::block_diagram::SyncFound;
+use crate::app::command::queries::ReadHold;
+use crate::app::state::DocumentState;
+use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, ProjectMsg, Signex};
 
 /// A finished check of the diagram at `path`.
@@ -26,6 +29,13 @@ pub struct SyncChecked {
     pub(crate) path: PathBuf,
     pub(crate) generation: u64,
     pub(crate) result: Result<SyncFound, Translatable>,
+}
+
+/// The state of its project a check of the diagram at `path` reads (#4445).
+fn reading_of(docs: &DocumentState, path: &Path) -> Option<Box<ReadHold>> {
+    let project = crate::app::block_diagram::project_holding(docs, path)?;
+    let read = WholeRead::of_project(project, ProjectReads::Sheets);
+    Some(Box::new(ReadHold::now(docs, read)))
 }
 
 impl Signex {
@@ -38,11 +48,13 @@ impl Signex {
         };
         let base = editor.diagram.clone();
         let job = self.sync_check_job(path);
+        let reading = reading_of(&self.document_state, path);
         let views = &mut self.document_view;
         views.block_diagram_checks += 1;
         let next = views.block_diagram_checks;
         let sync = &mut crate::app::block_diagram::view_of(&mut views.block_diagrams, path).sync;
         let generation = sync.begin(next);
+        sync.reading = reading;
         let job = match job {
             Ok(job) => job,
             Err(reason) => {

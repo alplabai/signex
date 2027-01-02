@@ -2,6 +2,7 @@
 //! (#1845, #1903). Open sheets and mounted rows are read from memory; the
 //! closed sheets of the open projects are read from disk by a `Task`.
 
+use super::delete_holds;
 use super::*;
 use crate::app::CaseFold;
 use crate::library::LibraryMessage;
@@ -169,6 +170,10 @@ fn sch_library_delete_symbol(app: &mut Signex, idx: usize) -> Task<Message> {
     let (path, symbol) = (editor.path.clone(), editor.draft.file.symbols[idx].uuid);
     let history = editor.draft.history_generation;
     let name = editor.draft.file.symbols[idx].name.clone();
+    let holds = delete_holds::taken_now(&app.document_state);
+    if delete_holds::refuse_changed(app, &holds, &name) {
+        return Task::none();
+    }
     let (usage, target) = app.symbol_usage_lines(&path, symbol);
     let plan = app.closed_scan_plan();
     let checking = plan.has_work();
@@ -195,7 +200,9 @@ fn sch_library_delete_symbol(app: &mut Signex, idx: usize) -> Task<Message> {
         idx,
         name,
     };
-    app.library.pending_symbol_delete = Some(PendingSymbolDelete::new(subject, usage, checking));
+    let mut pending = PendingSymbolDelete::new(subject, usage, checking);
+    pending.holds = holds;
+    app.library.pending_symbol_delete = Some(pending);
     app.refresh_panel_ctx();
     if !checking {
         return Task::none();
@@ -242,6 +249,9 @@ fn handle_symbol_delete_closed_sheets_scanned(
     let (path, symbol) = (pending.path.clone(), pending.symbol);
     if !app.symbol_delete_is_current(&path) {
         return app.drop_stale_symbol_delete();
+    }
+    if delete_holds::refuse_pending(app) {
+        return Task::none();
     }
     let mut scan = report.scan;
     app.note_unscanned(&mut scan, &report.plan);
@@ -294,6 +304,9 @@ fn handle_symbol_delete_closed_sheets_verified(
     let (path, symbol) = (pending.path.clone(), pending.symbol);
     if !app.symbol_delete_is_current(&path) {
         return app.drop_stale_symbol_delete();
+    }
+    if delete_holds::refuse_pending(app) {
+        return Task::none();
     }
     for line in &verdict.changed {
         crate::diagnostics::log_warning(format!("SCH Library delete: {line}"));
@@ -380,6 +393,9 @@ fn note_unscanned(app: &Signex, scan: &mut ClosedSheetScan, asked: &ScanPlan) {
 }
 
 fn sch_library_confirm_delete_symbol(app: &mut Signex, idx: usize) -> bool {
+    if delete_holds::refuse_pending(app) {
+        return true;
+    }
     let Some(pending) = app.library.pending_symbol_delete.take() else {
         return true;
     };

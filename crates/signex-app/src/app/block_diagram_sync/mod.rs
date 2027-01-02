@@ -22,6 +22,7 @@ mod no_id_tests;
 mod operands;
 #[cfg(test)]
 mod review_tests;
+mod settled;
 #[cfg(test)]
 mod store_tests;
 mod tab_merge;
@@ -43,9 +44,10 @@ use signex_i18n::{Translatable, ids, t};
 
 use self::job::SyncWrite;
 use self::operands::open_in_tab;
+use self::settled::WindowRun;
 use crate::app::agent::WaitingCommand;
-use crate::app::command::translator;
-use crate::app::command::{CommandOutcome, OperandValue};
+use crate::app::command::CommandOutcome;
+use crate::app::command::queries::ReadHold;
 use crate::app::handlers::document_files::{FileContent, FileWrite};
 use crate::app::{Message, ProjectMsg, Signex};
 
@@ -84,17 +86,24 @@ pub struct SyncLanded {
     pub(crate) written_to: Option<PathBuf>,
     /// The tab's Re-sync: what it merges into the open diagram.
     pub(crate) merge: Option<TabMerge>,
+    /// A person's run and the state it read its project in, until its file is
+    /// written: what was written is not made again (#4445).
+    pub(crate) window: Option<Box<(WindowRun, ReadHold)>>,
 }
 
 /// Write what the run gave through the document store; the run lands with
-/// the write's end. A diagram opened in a tab since the run started is not
-/// written under (#4508).
+/// the write's end. One whose project changed since it read starts again. A
+/// diagram opened in a tab since the run started is not written under (#4508).
 fn write_derived(app: &mut Signex, derived: SyncDerived) -> Task<Message> {
     let SyncDerived {
         mut landed,
         write,
         asked_by,
     } = derived;
+    if let Some(again) = settled::made_again(app, &landed) {
+        return again;
+    }
+    landed.window = None;
     let SyncWrite {
         target,
         fold,
@@ -134,7 +143,8 @@ impl Signex {
                 self.request_block_diagram_sync(diagram, regenerate, apply)
             }
             BlockDiagramSyncMsg::Derived(derived) => write_derived(self, *derived),
-            BlockDiagramSyncMsg::Synced(landed) => self.land_block_diagram_sync(*landed),
+            BlockDiagramSyncMsg::Synced(landed) => settled::made_again(self, &landed)
+                .unwrap_or_else(|| self.land_block_diagram_sync(*landed)),
             BlockDiagramSyncMsg::Checked(checked) => self.land_sync_check(*checked),
         }
     }
@@ -160,27 +170,19 @@ impl Signex {
             self.say_block_diagram_refused(&why.render(&self.ui_state.i18n));
             return Task::none();
         };
-        let (id, mut operands) = if regenerate {
-            let apply = vec![("apply", OperandValue::Bool(apply))];
-            ("regenerate_block_diagram", apply)
-        } else {
-            ("generate_block_diagram", Vec::new())
+        let tab = (diagram.as_deref()).and_then(|path| self.open_diagram_view(path));
+        let tab = tab.filter(|_| regenerate && apply);
+        let listed_from = (tab.filter(|tab| !tab.sync.changes.is_empty()))
+            .and_then(|tab| tab.sync.listed_from.clone());
+        let run = WindowRun {
+            is_merge: tab.is_some(),
+            listed_from,
+            diagram,
+            project,
+            regenerate,
+            apply,
         };
-        if let Some(path) = &diagram {
-            let path = path.to_string_lossy().into_owned();
-            operands.push(("path", OperandValue::Path(path)));
-        }
-        let (outcome, task) = translator::run(self, id, &project, operands);
-        if let CommandOutcome::Disabled { reason } = outcome {
-            let why = reason.render(&self.ui_state.i18n);
-            self.say_block_diagram_refused(&why);
-            // The tab's own status says why too (#3179): a refused fill
-            // leaves the new diagram's empty-state line with the reason.
-            if let Some(path) = &diagram {
-                return Task::batch([task, self.check_block_diagram_sync(path)]);
-            }
-        }
-        task
+        settled::start_window_run(self, run)
     }
 
     fn land_block_diagram_sync(&mut self, landed: SyncLanded) -> Task<Message> {
@@ -190,6 +192,7 @@ impl Signex {
             result,
             written_to,
             merge,
+            window: _,
         } = landed;
         if let Some(target) = &written_to {
             self.end_project_write(target);

@@ -430,6 +430,9 @@ notice-import-graphics-skipped = Import graphics: { $count } entit(ies) in { $fi
 # What a placed design block or snippet leaves out (#1667). $count is how many
 # sheet symbols the file $file (a path) has.
 notice-design-block-skipped = Place design block: { $count } sheet symbol(s) in { $file } are not placed; a design block carries parts, wires, labels, text and drawings.
+# A sheet $file (a path) of the project was not read for the reason $why when
+# the parts of a block or a snippet were numbered (#4445).
+notice-design-block-uncounted = Designators on paste: { $file } could not be read ({ $why }), so its designators and net names are not counted.
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.

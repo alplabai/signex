@@ -16,8 +16,8 @@ use signex_types::designator::{NumberingScheme, SheetPrefixes, normalize_sheet_p
 use signex_types::project::ProjectData;
 
 use super::annotate_placements::per_unit;
+use super::annotated_project::dialog_project;
 use crate::app::Signex;
-use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::LoadedProject;
 use crate::app::state::scope::CaseFold;
 use crate::app::state::sheet_prefixes::sheet_prefix_key;
@@ -47,9 +47,9 @@ fn sheet_prefix_project(project: Option<&LoadedProject>) -> Option<&LoadedProjec
     project.filter(|project| project.data.annotate_numbering() == NumberingScheme::SheetPrefix)
 }
 
-/// The active project's usable sheet prefixes (#3458) when it numbers by
-/// sheet prefix: its folder, its `CaseFold` and the prefixes by folded key.
-/// Built once per preview load or run, off the render path.
+/// A project's usable sheet prefixes (#3458) when it numbers by sheet prefix:
+/// its folder, its `CaseFold` and the prefixes by folded key. Built once per
+/// preview load or run, off the render path.
 #[derive(Debug, Clone)]
 pub(crate) struct StoredSheetPrefixes {
     dir: PathBuf,
@@ -105,8 +105,8 @@ impl StoredSheetPrefixes {
     }
 }
 
-/// Hash what the stored sheet prefixes of `project` are, in place
-/// (no copy), for the Annotate preview's fingerprint.
+/// Hash what the stored sheet prefixes of `project` are, in place (no copy),
+/// for the Annotate preview's fingerprint.
 pub(super) fn hash_sheet_prefixes(project: Option<&LoadedProject>, h: &mut impl Hasher) {
     let stored = sheet_prefix_project(project)
         .and_then(|project| project.data.annotation.as_ref())
@@ -158,7 +158,7 @@ fn handle_annotate_sheet_prefix_submitted(app: &mut Signex, path: PathBuf) {
         return;
     };
     let typed = typed.clone();
-    let Some(project) = sheet_prefix_project(project_of_sheet_in_view(app)) else {
+    let Some(project) = sheet_prefix_project(dialog_project(app)) else {
         return;
     };
     let project_id = project.id;
@@ -192,7 +192,7 @@ fn annotate_prefix_drafts_pending(app: &Signex) -> bool {
     if session.prefix_drafts.is_empty() {
         return false;
     }
-    let Some(project) = sheet_prefix_project(project_of_sheet_in_view(app)) else {
+    let Some(project) = sheet_prefix_project(dialog_project(app)) else {
         return false;
     };
     let (dir, fold) = (project.dir(), project.case_fold);

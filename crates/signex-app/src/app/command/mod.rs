@@ -164,6 +164,7 @@ mod net_tie_operand_tests;
 mod no_erc_operand_tests;
 #[cfg(test)]
 mod notebook_generate_tests;
+mod one_state_edits;
 mod opened;
 #[cfg(test)]
 mod operand_error_tests;
@@ -292,6 +293,7 @@ pub(crate) use edit_reads::{PartKey, args_on_target};
 #[cfg(test)]
 pub(crate) use enablement::is_enabled;
 pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
+pub(crate) use one_state_edits::read_before_refusal;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
     AppCommands, AppCommandsBuilder, built_in_commands, refused, runs_headless_without_operands,

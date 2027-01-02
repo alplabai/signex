@@ -4,6 +4,8 @@ use super::super::super::*;
 
 mod add;
 pub(crate) mod add_io;
+mod add_settled;
+pub(crate) use add_settled::add_schematic;
 #[cfg(test)]
 mod add_library_tests;
 #[cfg(test)]
@@ -68,6 +70,8 @@ mod rename_apply;
 mod rename_library;
 #[cfg(all(test, unix))]
 mod rename_library_link_tests;
+mod rename_settled;
+pub(crate) use rename_settled::submit_rename;
 mod rename_start;
 mod save_all;
 #[cfg(test)]

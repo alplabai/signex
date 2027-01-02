@@ -13,6 +13,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
 use super::read::{CompareRead, compute};
+use super::settled::start_dialog_read;
 use super::{CompareBoardMsg, CompareBoardState, JumpSide};
 use crate::app::assign_footprints::AssignRefusal;
 use crate::app::project_sheets::project_root_sheet_path;
@@ -44,7 +45,7 @@ impl Signex {
     /// Read the design both ways on the worker. The report shown so far is
     /// kept until the new one lands, which keeps its directions.
     pub(super) fn start_compare_read(&mut self) -> Task<Message> {
-        start_compare_read(self)
+        start_dialog_read(self)
     }
 
     /// Both reads landed: build the report (the shared-sheet check needs the
@@ -298,7 +299,8 @@ fn sync_compare_board(app: &mut Signex) -> Task<Message> {
     Task::none()
 }
 
-fn start_compare_read(app: &mut Signex) -> Task<Message> {
+/// Read the design both ways on the worker, as the project is now.
+pub(super) fn read_design(app: &mut Signex) -> Task<Message> {
     let Some(state) = app.ui_state.compare_board.as_ref() else {
         return Task::none();
     };
@@ -349,6 +351,9 @@ fn compare_board_read(
     else {
         return Task::none();
     };
+    if let Some(goes_on) = super::settled::read_again(app) {
+        return goes_on;
+    }
     let read = match result {
         Ok(read) => read,
         Err(why) => {
@@ -553,7 +558,8 @@ fn linked_part(app: &Signex, board: &Path, id: uuid::Uuid) -> Option<PartOccurre
 
 fn fail_compare_board(app: &mut Signex, why: String) {
     let line = t!(app.ui_state.i18n, ids::COMPARE_BOARD_FAILED, "why" => why.as_str());
-    crate::diagnostics::log_warning(line.into_string());
+    // Whole: the reason can name a document by its full path.
+    crate::diagnostics::log_worded_warning(line.into_string());
     if let Some(state) = app.ui_state.compare_board.as_mut() {
         state.phase = Phase::Failed(why);
         state.report = None;

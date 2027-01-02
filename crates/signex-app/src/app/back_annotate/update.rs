@@ -39,6 +39,9 @@ impl Signex {
         match msg {
             M::Requested => self.open_back_annotate(),
             M::Read { job, result } => {
+                if let Some(goes_on) = super::settled::read_again(self, job) {
+                    return goes_on;
+                }
                 self.back_annotate_read(job, result);
                 Task::none()
             }
@@ -148,12 +151,10 @@ impl Signex {
         Task::none()
     }
 
-    /// Read the design and diff it against the board on the worker.
-    /// `previous` is the list a Refresh replaces; the new one keeps its ticks.
-    pub(super) fn start_back_annotate_read(
-        &mut self,
-        previous: Option<BackChangeList>,
-    ) -> Task<Message> {
+    /// Read the design and diff it against the board on the worker, as the
+    /// project is now. `previous` as for
+    /// [`Self::start_back_annotate_read`].
+    pub(super) fn read_back_design(&mut self, previous: Option<BackChangeList>) -> Task<Message> {
         let Some(state) = self.ui_state.back_annotate.as_ref() else {
             return Task::none();
         };
@@ -286,7 +287,8 @@ impl Signex {
     /// The read or the board open failed: the dialog says why.
     pub(super) fn fail_back_annotate(&mut self, why: String) {
         let line = t!(self.ui_state.i18n, ids::BACK_ANNOTATE_FAILED_LINE, "why" => why.as_str());
-        crate::diagnostics::log_warning(line.into_string());
+        // Whole: the reason can name a document by its full path.
+        crate::diagnostics::log_worded_warning(line.into_string());
         if let Some(state) = self.ui_state.back_annotate.as_mut() {
             state.phase = Phase::Failed(why);
             state.list = None;

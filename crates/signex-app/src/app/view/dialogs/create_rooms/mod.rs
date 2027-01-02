@@ -59,7 +59,8 @@ impl Signex {
 
     /// What the dialog is: title and project, the card's size, the footer.
     /// Create waits for a plan with rooms in it and a margin that reads; the
-    /// footer note says which, when it is the margin.
+    /// footer note says which, when it is the margin. It is off for a list
+    /// whose project went to another state; the line above the list says why.
     fn create_rooms_spec(
         &self,
         dialog: &CreateRoomsDialog,
@@ -81,8 +82,18 @@ fn view_create_rooms_dialog(app: &Signex) -> Element<'_, Message> {
     let i18n = app.ui_state.i18n.as_ref();
     let plan = dialog.preview(board);
     let spec = app.create_rooms_spec(dialog, plan.rooms.len(), plan.moves.len());
+    let mut left: Column<Element<'_, Message>> = column![].spacing(SP.m);
+    if let Some(why) = app.create_rooms_refusal() {
+        left = left.push(
+            text(UserText::new(why))
+                .size(TS.body)
+                .color(ti(tokens.error))
+                .boxed(),
+        );
+    }
+    let left = left.push(left_column(dialog, &dialog.rows(board), i18n, tokens));
     let left = scrollable(
-        container(left_column(dialog, &dialog.rows(board), i18n, tokens))
+        container(left)
             .padding([SP.l, SP.l])
             .width(Length::Fixed(LEFT_W)),
     )
@@ -117,6 +128,7 @@ fn create_rooms_spec<'app>(
     )
     .into_string();
     let margin_ok = dialog.margin_problem().is_none();
+    let holds = app.create_rooms_refusal().is_none();
     let note: Label<'_> = if margin_ok {
         t!(i18n, ids::ROOMS_FOOTER, "rooms" => rooms, "parts" => parts).into()
     } else {
@@ -142,7 +154,7 @@ fn create_rooms_spec<'app>(
     .action(
         FooterKind::Primary,
         t!(i18n, ids::ROOMS_CREATE, "count" => rooms).into(),
-        (rooms > 0 && margin_ok).then(|| cr(CreateRoomsMsg::Confirmed)),
+        (rooms > 0 && margin_ok && holds).then(|| cr(CreateRoomsMsg::Confirmed)),
     )
 }
 

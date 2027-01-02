@@ -31,6 +31,7 @@ use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
 use super::document_operands::{editable_named_board, named_sheet};
+use super::one_state_edits::{branch_refusal, joins_sheets, numbers_by_project, start_edit};
 use super::placement_operands::text;
 use super::translator::document_target;
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -40,6 +41,7 @@ use crate::app::project_sheets::{
     project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
 };
 use crate::app::state::commands::file_blocks::NamedSnippet;
+use crate::app::state::reads::{ProjectReads, ProjectTaken};
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -82,6 +84,9 @@ pub struct EditReads {
     /// For a loose target, the files its sheet symbols refer to and what they
     /// place, as read.
     pub(crate) subtree: Option<ProjectSheetSet>,
+    /// The state of the project when the reads began (#4445); `None` for a
+    /// window's edit.
+    pub(crate) taken: Option<ProjectTaken>,
     /// Why the reads did not run to their end (the reader panicked).
     pub(crate) failed: Option<String>,
 }
@@ -133,6 +138,8 @@ struct ReadPlan {
     /// `(picked file, project root, names picks not saved yet took)`.
     images: Vec<ImageRead>,
     footprints: Vec<PrimitiveRef>,
+    /// Whether an edit compares its sheet with others of the project.
+    joins_sheets: bool,
 }
 
 impl ReadPlan {
@@ -232,6 +239,7 @@ impl ReadPlan {
             images,
             footprints,
             room_sheets: None,
+            taken: None,
             failed: None,
         }
     }
@@ -440,12 +448,29 @@ impl Signex {
 
 fn defer_for_reads(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
     let (target, plan) = app.read_plan(command, args, false)?;
-    Some(app.start_reads(command, args, &target, plan))
+    Some(start_or_wait(app, (command, args), &target, plan))
 }
 
 fn defer_for_project(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
     let (target, plan) = app.read_plan(command, args, true)?;
-    Some(app.start_reads(command, args, &target, plan))
+    Some(start_or_wait(app, (command, args), &target, plan))
+}
+
+/// Start the reads of `plan`; those of an edit that joins sheets once the
+/// project is of one state (#4445). Another edit is not held up: should it
+/// join sheets after all, its check refuses it.
+fn start_or_wait(
+    app: &mut Signex,
+    (command, args): (&AppCommandId, &CommandArgs),
+    target: &Path,
+    plan: ReadPlan,
+) -> Ran {
+    if !plan.joins_sheets {
+        return app.start_reads(command, args, target, plan);
+    }
+    start_edit(app, (command, args), target, |app| {
+        app.start_reads(command, args, target, plan)
+    })
 }
 
 fn read_plan(
@@ -471,7 +496,12 @@ fn read_plan(
     } else {
         vec![(command.clone(), args.clone(), target.clone())]
     };
-    let mut plan = ReadPlan::default();
+    let mut plan = ReadPlan {
+        joins_sheets: wants_project
+            || (edits.iter())
+                .any(|(id, edit, _)| joins_sheets(id, edit) || numbers_by_project(app, id)),
+        ..ReadPlan::default()
+    };
     // Each edit is planned on the sheet it acts on (a list may name other
     // sheets of the call's project, #2178).
     let previous = app.document_state.agent_edits.target.clone();
@@ -541,6 +571,8 @@ fn start_reads(
     plan: ReadPlan,
 ) -> Ran {
     let revisions = app.watched_revisions(target);
+    let docs = &app.document_state;
+    let taken = docs.project_taken(docs.whole_read_of(target, ProjectReads::Sheets));
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
     edits.in_flight += 1;
@@ -558,8 +590,9 @@ fn start_reads(
     let task = Task::perform(
         async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
         move |reads| {
+            let taken = Some(taken);
             let loaded = ReadsLoaded {
-                reads: Arc::new(reads),
+                reads: Arc::new(EditReads { taken, ..reads }),
                 ..request
             };
             Message::Agent(AgentMsg::EditReadsLoaded(Box::new(loaded)))
@@ -692,6 +725,7 @@ fn with_gui_reads<T>(
     let placed = place(app);
     app.document_state.agent_edits.reads = None;
     app.document_state.take_project_wanted();
+    app.document_state.take_unsettled();
     placed
 }
 
@@ -789,12 +823,17 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
             loaded.command.as_str()
         ));
     }
+    let taken = Arc::clone(&loaded.reads);
     let placed = app.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
         let args =
             args_on_target(app, &loaded.args, &loaded.target).map_err(|why| why.render_en_us())?;
         Ok(app.with_origin(loaded.origin, |app| {
             let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-            let ran = app.run_operands(&loaded.command, &args);
+            let call = (&loaded.command, args.as_ref());
+            let ran = match branch_refusal(app, call, &taken) {
+                Some(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
+                None => app.run_operands(call.0, call.1),
+            };
             app.agent.serving = serving;
             ran
         }))

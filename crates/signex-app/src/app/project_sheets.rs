@@ -35,7 +35,7 @@ use crate::app::core::project::paths::path_key_with;
 pub(crate) use crate::app::core::project::paths::{project_pages, project_root_sheet_path};
 use crate::app::core::unreadable_cause::UnreadableCause;
 use crate::app::document_ids::{NotReadable, open_sheets_inside, readable_in};
-use crate::app::state::{DocumentState, SheetUnreadable};
+use crate::app::state::{DocumentState, LoadedProject, SheetUnreadable};
 use crate::library::closed_sheets::FileStamp;
 /// The one resolution rule without the error log, for a caller that only
 /// asks where a reference leads.
@@ -230,8 +230,12 @@ pub(crate) fn resolve_netlist_root(document_state: &DocumentState) -> Option<Pat
 
 /// [`resolve_netlist_root`] for an explicit `source` document.
 pub(crate) fn resolve_netlist_root_for(document_state: &DocumentState, source: &Path) -> PathBuf {
-    document_state
-        .document_project(source)
+    netlist_root_of(document_state.document_project(source), source)
+}
+
+/// The root sheet `project` declares, else `source` itself.
+pub(crate) fn netlist_root_of(project: Option<&LoadedProject>, source: &Path) -> PathBuf {
+    project
         .and_then(project_root_sheet_path)
         .unwrap_or_else(|| source.to_path_buf())
 }
@@ -522,15 +526,25 @@ pub(crate) fn plan_project_sheets_for(
     document_state: &DocumentState,
     source: &Path,
 ) -> ProjectSheetPlan {
-    let project = document_state.document_project(source);
-    let fold = crate::app::state::project_case::fold_of(project);
-    let pages = project_pages(project);
-    let root = resolve_netlist_root_for(document_state, source);
+    plan_project_sheets_of(
+        document_state,
+        document_state.document_project(source),
+        source,
+    )
+}
+
+/// [`plan_project_sheets_for`] with the project already decided: `project`'s
+/// sheets, or `source` alone when it is in none.
+pub(crate) fn plan_project_sheets_of(
+    document_state: &DocumentState,
+    project: Option<&LoadedProject>,
+    source: &Path,
+) -> ProjectSheetPlan {
     ProjectSheetPlan {
         open: open_sheets_snapshot(document_state),
-        pages,
-        root,
-        fold,
+        pages: project_pages(project),
+        root: netlist_root_of(project, source),
+        fold: crate::app::state::project_case::fold_of(project),
     }
 }
 

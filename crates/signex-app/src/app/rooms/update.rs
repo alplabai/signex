@@ -21,13 +21,13 @@ use signex_engine::pcb::rooms::part_box;
 use signex_types::object_id::short_id;
 use signex_types::schematic::InstancePath;
 
-use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg, read_sheets};
+use super::{CreateRoomsMsg, RoomField, RoomMsg, settled};
 use crate::app::command::{CommandOutcome, EditReads, OperandValue, translator};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::project_sheets::{
     ProjectSheetPlan, plan_project_sheets_for, project_root_sheet_path,
 };
-use crate::app::state::commands::rooms_from_sheets::{RoomSheets, not_needed, sheets_for_rooms};
+use crate::app::state::commands::rooms_from_sheets::RoomSheets;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_room_properties::{RoomFacts, RoomPart, SheetChoice};
@@ -284,8 +284,7 @@ impl Signex {
             return self.read_room_sheets();
         }
         if let CreateRoomsMsg::SheetsRead { job, result } = msg {
-            self.open_create_rooms(job, result);
-            return Task::none();
+            return settled::land_dialog_read(self, job, result);
         }
         if let CreateRoomsMsg::SheetsReadFor {
             waiting,
@@ -348,59 +347,25 @@ impl Signex {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
             return Task::none();
         };
-        let Some((plan, project_dir, project_file)) = self.room_sheet_source(&path) else {
-            let line = t!(self.ui_state.i18n, ids::ROOMS_NO_PROJECT);
-            crate::diagnostics::log_warning(line.into_string());
-            return Task::none();
-        };
-        let rooms = &mut self.ui_state.rooms;
-        rooms.reads += 1;
-        rooms.pending = Some((path, project_file));
-        let job = rooms.reads;
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    read_sheets::read(&plan, &project_dir, read_sheets::Told::InFull)
-                })
-                .await
-                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
-            },
-            move |result| Message::from(CreateRoomsMsg::SheetsRead { job, result }),
-        )
+        settled::start_dialog_read(self, path)
     }
 
-    /// The sheets came back: open the dialog, or say why not. Messages names
-    /// the sheets not read either way.
-    fn open_create_rooms(&mut self, job: u64, result: Result<RoomSheets, String>) {
-        let rooms = &mut self.ui_state.rooms;
-        if job != rooms.reads {
-            return;
-        }
-        let Some((board, project_file)) = rooms.pending.take() else {
-            return;
-        };
-        let told = match sheets_for_rooms(result) {
-            Ok(RoomSheets { placed, unread }) => {
-                let told = not_needed(&unread);
-                let mut dialog = CreateRoomsDialog::new(board, project_file, placed);
-                dialog.unread = unread;
-                rooms.create = Some(Box::new(dialog));
-                told
-            }
-            Err(reason) => Some(reason),
-        };
-        // Kept whole: it names the sheets not read.
-        if let Some(line) = told {
-            crate::diagnostics::log_worded_warning(line.render(&self.ui_state.i18n));
-        }
+    /// Why the open dialog may not make its rooms any more (#4445).
+    pub(crate) fn create_rooms_refusal(&self) -> Option<String> {
+        settled::change_refusal(self)
     }
 
     /// Create: the ticked rooms and their part moves as one step on the
     /// board the dialog was opened on, made by the operand handler the CLI
     /// runs, on the sheets the dialog read, handed over as the handler's
     /// read (#2987). Rooms of a name already on the board that are kept are
-    /// said in Messages. Returns what the step left to do.
+    /// said in Messages. A list whose project went to another state makes no
+    /// room, and the dialog stays open. Returns what the step left to do.
     fn create_rooms(&mut self) -> Task<Message> {
+        if let Some(why) = self.create_rooms_refusal() {
+            crate::diagnostics::log_worded_warning(why);
+            return Task::none();
+        }
         let Some(dialog) = self.ui_state.rooms.create.take() else {
             return Task::none();
         };

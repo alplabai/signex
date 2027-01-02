@@ -14,10 +14,13 @@ use super::book::ReplayInput;
 use super::scope::{ReplayScope, acts_on_all_when_empty, replay_scope};
 use super::selection::{Shown, TabKey, board_selection};
 use super::sheet_guard::TargetGuard;
+use crate::app::command::queries::ReadHold;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::clipboard_workflows::{CopyOutcome, DEFAULT_PASTE_OFFSET_MM};
+use crate::app::handlers::paste::{rule_in_force, sheet_refusal};
 use crate::app::project_sheets::{plan_project_sheets_for, resolve_child_reference_quiet};
 use crate::app::state::PasteCounters;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{LogRow, LogSource};
@@ -106,8 +109,9 @@ impl Signex {
 
     /// Make the project's designators ready for a Duplicate on `document`.
     /// Project-wide numbering is read from the open sheets only, as a replay
-    /// cannot wait for a disk read: `false` when one of them is not open.
-    fn read_duplicate_numbers(&mut self, document: &Path) -> bool {
+    /// cannot wait for a disk read: refused when one of them is not open. Any
+    /// other numbering is refused only while `document` itself is behind.
+    fn read_duplicate_numbers(&mut self, document: &Path) -> Result<(), Translatable> {
         read_duplicate_numbers(self, document)
     }
 
@@ -267,9 +271,9 @@ fn replay_on_targets(
     }
     if command.as_str() == "duplicate"
         && matches!(targets, RecordedTargets::Sheet(_))
-        && !app.read_duplicate_numbers(document)
+        && let Err(reason) = app.read_duplicate_numbers(document)
     {
-        app.refuse_replay(row, numbers_unread(document));
+        app.refuse_replay(row, reason);
         return Task::none();
     }
     // A paste still waiting for its numbers has yet to place its copy.
@@ -415,24 +419,27 @@ fn dispatch_on_targets(
         .1
 }
 
-fn read_duplicate_numbers(app: &mut Signex, document: &Path) -> bool {
-    let mode = app
-        .document_state
-        .settings
-        .effective_paste_designators(app.interaction_state.paste_designators_override);
-    if !mode.reads_project() {
-        return true;
+fn read_duplicate_numbers(app: &mut Signex, document: &Path) -> Result<(), Translatable> {
+    if !rule_in_force(app).reads_project() {
+        return sheet_refusal(app, document).map_or(Ok(()), Err);
     }
-    let Some(references) = app.open_project_references(document) else {
-        return false;
-    };
+    let docs = &app.document_state;
+    let read = docs.whole_read_of(document, ProjectReads::Sheets);
+    let hold = ReadHold::now(docs, read);
+    // Sheets that are being read again after a switch are not ready (#4445).
+    if !hold.holds(docs) {
+        return Err(numbers_unread(document));
+    }
+    let references =
+        (app.open_project_references(document)).ok_or_else(|| numbers_unread(document))?;
     app.interaction_state.paste_counters = Some(PasteCounters {
         target: document.to_path_buf(),
         counters: seed_counters(references.iter().map(String::as_str)),
         used: references.iter().map(|r| r.trim().to_owned()).collect(),
+        hold: Some(hold),
         ..PasteCounters::default()
     });
-    true
+    Ok(())
 }
 
 fn open_project_references(app: &Signex, document: &Path) -> Option<Vec<String>> {

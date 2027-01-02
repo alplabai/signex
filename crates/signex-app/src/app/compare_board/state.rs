@@ -13,6 +13,7 @@ use signex_engine::pcb::eco::{
 
 use super::read::CompareRead;
 use crate::app::back_annotate::FileEdits;
+use crate::app::command::queries::ListHolds;
 use crate::app::state::ProjectId;
 use crate::app::update_pcb::{Phase, file_name};
 
@@ -59,6 +60,8 @@ pub struct CompareBoardState {
     pub(crate) error: Option<String>,
     /// Libraries whose open failure was already logged.
     pub(crate) logged_library_errors: HashSet<PathBuf>,
+    /// The state of the project its report was read in.
+    pub(crate) holds: ListHolds,
 }
 
 impl CompareBoardState {
@@ -79,6 +82,7 @@ impl CompareBoardState {
             pending: None,
             error: None,
             logged_library_errors: HashSet::new(),
+            holds: ListHolds::default(),
         }
     }
 

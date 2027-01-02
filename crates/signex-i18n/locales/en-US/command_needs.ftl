@@ -122,3 +122,26 @@ command-needs-export-behind-files = Nothing was written, because `{ $file }` cha
 command-needs-export-sheet-behind-switch = Nothing was written, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
 command-needs-export-project-closed = Nothing was written, because the project `{ $file }` is no longer open.
 command-needs-export-agreed-before = Nothing was written, because the branch changed after this command was sent, and the file at `{ $file }` may not be the one you agreed to replace; look at it and send the command again.
+# The same for a change of documents; the last one is for a list in a dialog
+# that was made before.
+command-needs-change-still-changing = Nothing was changed, because `{ $file }` is still being read again after a branch switch or a reload from disk; try again in a moment.
+command-needs-change-behind-files = Nothing was changed, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again.
+command-needs-change-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
+command-needs-change-project-closed = Nothing was changed, because the project `{ $file }` is no longer open.
+command-needs-change-read-before = Nothing was changed, because `{ $file }` was read before a branch switch or a reload from disk; read the project again first.
+# The same for a command that carries ids its caller chose from an earlier
+# answer: they may stand for something else now.
+command-needs-choice-still-changing = Nothing was changed, because `{ $file }` is still being read again after a branch switch or a reload from disk; check again in a moment and choose from the new answer.
+command-needs-choice-behind-files = Nothing was changed, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again, then check again.
+command-needs-choice-sheet-behind-switch = Nothing was changed, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk, then check again.
+command-needs-choice-read-before = Nothing was changed, because `{ $file }` was read before a branch switch or a reload from disk; check again and choose from the new answer.
+command-needs-choice-switch-running = Nothing was changed on `{ $file }`, because a branch switch was running; check again once it has ended and choose from the new answer.
+# The same for an edit at a point or a pin.
+command-needs-place-read-before = Nothing was changed, because `{ $file }` changed with a branch switch after the points or pins of this edit were read; read the document again and take them from there.
+# A copy whose next free designators were read before a change of the project.
+command-needs-paste-numbers = Nothing was placed, because the designators in use in the project of `{ $file }` are not read as they are now; try again in a moment.
+# A Save As that waited while the files changed: another one may have the name
+# picked.
+command-needs-save-as-picked-before = Nothing was written, because a branch switch changed the files after `{ $file }` was picked; choose Save As again.
+# The same for a command that replaces its target.
+command-needs-save-as-asked-before = Nothing was changed, because a branch switch changed the files after this command was sent, and `{ $file }` may be another file now; look at it again and send the command again to replace it.

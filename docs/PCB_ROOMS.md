@@ -233,6 +233,11 @@ The planner is pure (`plan_rooms_from_sheets`):
 Create runs the command's operand handler (below) on the sheets the dialog
 read, with the dialog's options and the ticked rooms by name.
 
+While a branch switch or a reload of an open document runs, the dialog waits
+before it opens, at most 30 seconds. When the project changed that way after
+the list was read, the dialog says so and Create is off; close it and open it
+again (#4445).
+
 ## Arrange in room
 
 `arrange_in_room` (#2457), from the palette on the room Properties shows,

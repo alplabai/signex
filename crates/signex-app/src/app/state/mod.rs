@@ -218,6 +218,7 @@ pub use page_saves::PageExpect;
 pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
+pub(crate) use paste_numbering::numbers_in;
 pub(crate) use pasted_pictures::AfterPastedRead;
 pub(crate) use path_op_cover::names_one_of;
 #[cfg(test)]

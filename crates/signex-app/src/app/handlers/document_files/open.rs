@@ -521,20 +521,7 @@ fn handle_active_document_save_as_requested(
     from_path: PathBuf,
     to_path: PathBuf,
 ) -> iced::Task<Message> {
-    // An undocked window's Save As finishes while the main window shows
-    // another document; write the window's own (#1794).
-    let save_as = |app: &mut Signex| match app.save_active_document_as(&from_path, to_path.clone())
-    {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save active document as", &error);
-            iced::Task::none()
-        }
-    };
-    match app.undocked_schematic_window(&from_path) {
-        Some(window) => app.run_in_window_document(window, save_as),
-        None => save_as(app),
-    }
+    super::save_as_settled::save_as_picked(app, from_path, to_path)
 }
 
 fn open_document_path(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {

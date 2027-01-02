@@ -2185,7 +2185,8 @@ The commands that write files made from the project follow the same rule:
   hold for the file of another branch. When a branch switch changed files after
   the command was sent, it writes to a free name and leaves a file that is
   there; look at that file and send the command again. After a reload with no
-  switch it replaces the file as asked.
+  switch it replaces the file as asked. The time a request of an agent waits
+  for the person's Allow counts too, also for `export_board_report`.
 - A document that is only opened, edited, saved or closed meanwhile does not
   start them again.
 - `run_output_job` that waited or starts again reads its job file again. It is
@@ -2199,6 +2200,91 @@ The commands that write files made from the project follow the same rule:
   of those. An assembly drawing asks this for the side it draws only.
 - `export_board_report` and `export_board_step` read the open board and nothing
   else, so they do not wait: they write the board as it is in memory.
+
+The commands that change the board or the schematic by the other one follow it
+too: `update_pcb_from_schematic`, `apply_board_schematic_differences` and
+`back_annotate_schematics`, their dry runs included.
+
+- One that is refused changes nothing, on the board or on any sheet; it begins
+  with "Nothing was changed" and names the document.
+- `update_pcb_from_schematic` and `back_annotate_schematics` wait as above. They
+  check once more before the first change, and start again within the same 30
+  seconds or are refused.
+- `apply_board_schematic_differences` carries ids chosen from an earlier check,
+  and the same id can stand for another value on the other branch. So it does
+  not wait and does not start again: it is refused while a switch or a reload
+  runs, and when one came between its read and its change. Check again and
+  choose from the new answer.
+- A switch or a reload that ended before the Apply was sent does not refuse it.
+  `expect_revision` compares the board only: a change of the sheets alone is
+  not noticed by it (#4478). After a switch or a reload, check again first.
+- `update_pcb_from_schematic` without `document` stays with the project that
+  was active when it was sent, also when it waits.
+- `apply_board_schematic_differences` whose read lands while the files are being
+  switched is refused because a branch switch was running, and is not run
+  later. Check again once the switch has ended.
+- A switch in any open repository counts, also one of another project.
+
+`annotate_schematic_quietly` and `force_annotate_all_schematics` wait and start
+again like `update_pcb_from_schematic`, for the project they number. Without
+`document` a run that waits stays with the sheet that was in view when it was
+sent.
+
+An edit that joins the sheets of its project (the name check of a wire or a
+label, the designators for `place_component`, the entries of
+`sync_sheet_pins`) waits the same way when it names no item by its id. One that
+names an item by its id, and an `apply_edits` list with such an edit, is
+refused while a switch or a reload runs or when one came while it read: read
+the sheet again and choose from the new answer. `preview_edits` waits or is
+refused in the same way. An edit that names a point (`start=10,20`) or a pin
+(`R1.2`), and a list with one, waits too, but is refused when the branch
+changed before it ran: read the document again and take the place from there.
+The time it waits for the person's Allow counts too, for every command that
+names a place, also as text (`points`, `corners`, `through`, `pins`, `pin`) or as
+the value of a coordinate `field` (`x`, `y`, `start_x`, `bounds`, ...);
+`docs/AGENT_EDITS.md` lists what does not count as a place. It counts for an
+edit that names an item by its id too. An edit with no place, no id and no other
+earlier choice then runs. After a reload with no branch switch an edit at a
+place runs; `if_revision` on a socket request, or `expect_revision` of a list,
+then refuses it when the sheet changed.
+Known limit: a `git checkout` made outside Signex counts as a reload, not as a
+branch switch, so an edit at a point then runs.
+`docs/AGENT_EDITS.md`, "Edits that read the disk", has the details.
+
+`project_set_variant_fit`, `project_set_variant_alternate` and
+`project_set_variant_override` name a part by a designator read before, so they
+are refused while a switch or a reload runs, and also when the branch changed
+while they waited for the person's Allow, as is
+`apply_board_schematic_differences`. `project_duplicate_variant` waits.
+
+`create_rooms_from_sheets` waits and starts again like
+`update_pcb_from_schematic`, for the project of the board. With `rooms`, whose
+names were read before, it is refused as the variant commands above are: check
+the sheets again and choose from the new answer. `generate_block_diagram` and
+`regenerate_block_diagram` wait and start again like the commands that write
+files, before the diagram is written; so does a `regenerate_block_diagram` that
+only lists its changes. A `generate_block_diagram overwrite=true` that waited is
+refused when a branch switch changed files after it was sent and its file
+exists: look at the file and send the command again.
+
+`place_design_block` and `place_snippet` count the designators on every sheet
+of the project when the paste preference is Keep unless taken or Next free.
+They name a point, so they wait and are refused like an edit that names one.
+With Keep or Reset they need only the sheet they place on: they do not wait, and
+are refused while that sheet is read again or is of the branch before a switch.
+`new_schematic_sheet template=..` gives its parts the next free designators, so
+it waits and starts again like `update_pcb_from_schematic`; without a template
+it does not wait.
+
+`save_document_as` of a sheet to a file beside it in its project points the
+sheets that place it at the new file. So it waits, and one that is refused
+wrote no file. With `overwrite=true` it is also refused when a branch switch
+changed files while it waited and the target exists, because that may be another
+file than the one you agreed to replace: look at it and send the command again.
+A Save As into another folder, or of a sheet of no project, does not wait.
+
+A switch that ended before one of these commands was sent is not noticed
+(#4478).
 
 ## Checks on demand
 
@@ -3713,8 +3799,12 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   board's `{id, path, kind}`, as `new_document` does.
 - `annotate_schematic_quietly` numbers the parts whose designator ends in `?`,
   `force_annotate_all_schematics` resets and renumbers every part, across the
-  whole project of the sheet named, whatever tab is active. The run is the
-  menu's: the same undo step (one for the project, or one per sheet when the
+  whole project of the sheet named, by that project's numbering scheme,
+  whatever tab is active. A sheet of no project numbers on its own. One in an
+  open project's folder that the project does not list is numbered with the
+  project when a sheet of the project places it, also a closed one, and is
+  refused when a sheet of that project cannot be read. The run is the menu's:
+  the same undo step (one for the project, or one per sheet when the
   project's Annotate undo setting asks for that) and the same refusals. It
   answers `mode` (`incremental` or `reset_and_renumber`), `changes` (each
   `{sheet, symbol, old, new}`: the sheet file, the symbol's uuid, the
@@ -4414,9 +4504,11 @@ or named twice, a direction is one the row does not allow (its `blocked`
 reason, for example a pin whose wire also connects other
 pins), a row named
 `to_board` needs a row that is not named, the board is not at
-`expect_revision` (the `revision` the check answered), the board or a sheet
-the read used changed since, a closed sheet changed on disk, or the board is
-read-only. Naming a footprint row can change the net rows; a net row named
+`expect_revision` (the `revision` the check answered, of the board only: a
+change of the sheets alone does not move it), the board or a sheet
+the read used changed since, a closed sheet changed on disk, a branch switch
+or a reload runs or came before the change ("Answers of one state"), or the
+board is read-only. Naming a footprint row can change the net rows; a net row named
 with it whose id changed is refused, so apply the footprint rows first, then
 check again. Capability `edit`; it cannot be one of the edits of an
 `apply_edits` list.

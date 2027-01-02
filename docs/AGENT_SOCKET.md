@@ -312,9 +312,11 @@ by Caner on 2026-11-27). Four modes:
   no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
-  still open, admission, its `if_revision`); Allow for this session also
-  lets the client process's next requests of the same class (edit, or
-  write) run unasked until its last connection closes; Deny refuses it
+  still open, admission, its `if_revision`, and no branch switch since the
+  request when it names a point, a pin or an item by its id, or carries another
+  choice from an earlier answer, #4445); Allow for this session also lets the
+  client process's next requests of the same class (edit, or write)
+  run unasked until its last connection closes; Deny refuses it
   ("The person denied ..."). A request nobody answers is refused after 60 s
   ("No answer from the person within 60 s"), and one whose connection closes
   is refused then; when a process's last connection closes, its session

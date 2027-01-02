@@ -34,9 +34,10 @@ pub(crate) use store::{
 };
 
 use crate::app::agent::WaitingCommand;
-use crate::app::command::{CommandArgs, CommandOutcome, args_on_target};
+use crate::app::command::{CommandArgs, CommandOutcome, args_on_target, read_before_refusal};
 use crate::app::core::call_context::ReuseFolders;
 pub(crate) use crate::app::core::reuse_names::{checked_name, scope_of};
+use crate::app::state::reads::ReadRevision;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -95,6 +96,8 @@ impl ListAnswer {
 pub struct RerunAs {
     /// Over the agent socket.
     pub serving: bool,
+    /// The state of the documents when the listing started.
+    pub(crate) asked_at: ReadRevision,
     /// The sheet edits went to when `place_snippet` or `save_snippet` was
     /// asked for: it runs there also when another one is in view by now.
     /// `None` for a command whose `document` is not a sheet.
@@ -179,6 +182,7 @@ impl Signex {
         let rerun_as = RerunAs {
             serving: self.agent.serving,
             sheet: (sheet.filter(|_| acts_on_a_sheet(command))).map(Path::to_path_buf),
+            asked_at: self.document_state.read_revision(),
         };
         let task = Task::perform(
             async move {
@@ -223,7 +227,8 @@ impl Signex {
     /// ([`Self::reuse_file`]), so a file made outside the app since the last
     /// listing is found. The person's Save as Snippet runs again as the
     /// person; nobody waits on its ticket. A snippet command stays on the
-    /// sheet it was asked for on ([`args_on_target`]).
+    /// sheet it was asked for on ([`args_on_target`]). One that names a point
+    /// is refused when the branch changed since the listing started (#4445).
     fn rerun_on_listing(
         &mut self,
         mut waiting: WaitingCommand,
@@ -239,6 +244,11 @@ impl Signex {
                     return self.finish_waiting_command(waiting, sheet, refused);
                 }
             }
+        }
+        let call = (&waiting.command, &waiting.args);
+        if let Some(reason) = read_before_refusal(self, call, rerun_as.asked_at) {
+            let refused = CommandOutcome::Disabled { reason };
+            return self.finish_waiting_command(waiting, Path::new(""), |_| refused);
         }
         let WaitingCommand {
             ticket,

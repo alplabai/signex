@@ -12,9 +12,11 @@ use iced::Task;
 use signex_engine::DesignatorScope;
 
 use super::super::super::*;
+use crate::app::command::queries::ReadHold;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::sheet_hierarchy::SheetHierarchy;
 use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::state::scope::CaseFold;
 use crate::find_replace::{FindMatch, FindReplaceMsg, ProjectScan};
 
@@ -173,7 +175,19 @@ fn begin_project_scan(app: &mut Signex) -> Option<(u64, ScanInputs)> {
         return None;
     };
     find.scanning = true;
+    let hold = hold_of(app, &inputs);
+    app.ui_state.find_replace.scan_hold = Some(Box::new(hold));
     Some((generation, inputs))
+}
+
+/// The state of the project a scan of `inputs` reads.
+fn hold_of(app: &Signex, inputs: &ScanInputs) -> ReadHold {
+    let docs = &app.document_state;
+    let read = match project_of_sheet_in_view(app) {
+        Some(project) => WholeRead::of_project(project, ProjectReads::Sheets),
+        None => docs.whole_read_of(&inputs.root, ProjectReads::Sheets),
+    };
+    ReadHold::now(docs, read)
 }
 
 fn capture_scan_inputs(app: &Signex, query: signex_engine::FindQuery) -> Option<ScanInputs> {
@@ -228,5 +242,6 @@ fn apply_project_scan(app: &mut Signex, generation: u64, result: &Result<Project
     find.skipped_note =
         (!skipped.is_empty()).then(|| format!("Not searched: {}", skipped.join(", ")));
     find.matches = scan.matches.clone();
+    find.matches_hold = find.scan_hold.take();
     find.selected_index = (!find.matches.is_empty()).then_some(0);
 }

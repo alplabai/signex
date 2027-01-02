@@ -177,6 +177,9 @@ fn compare_board_apply_block(app: &Signex) -> Option<String> {
     if let Some(why) = app.board_block_in(&state.board, &app.ui_state.i18n) {
         return Some(why);
     }
+    if let Some(why) = super::settled::change_refusal(app) {
+        return Some(why);
+    }
     app.compare_board_stale()
         .then(|| t!(app.ui_state.i18n, ids::COMPARE_BOARD_STALE).into_string())
 }

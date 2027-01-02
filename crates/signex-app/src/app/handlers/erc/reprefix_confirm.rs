@@ -11,6 +11,7 @@ use signex_types::designator::DesignatorStandard;
 use uuid::Uuid;
 
 use super::reprefix_plan::{ReprefixPlan, SkipReason};
+use crate::app::command::queries::ReadHold;
 use crate::library::reprefix_lookup::ReprefixLookup;
 
 /// Changes named in the confirm; the last row counts the rest.
@@ -44,6 +45,9 @@ pub struct ReprefixConfirm {
     pub generation: u64,
     pub project: Option<PathBuf>,
     pub lookup: Arc<ReprefixLookup>,
+    /// The state of the project the list was read in: Confirm is refused once
+    /// it no longer counts (#4445).
+    pub hold: ReadHold,
     pub standard: DesignatorStandard,
     /// The changes shown, so a re-plan that differs is shown again instead of
     /// being applied unseen.
@@ -80,8 +84,8 @@ fn skip_label(reason: SkipReason) -> MessageId {
 impl ReprefixConfirm {
     pub(super) fn from_plan(
         generation: u64,
-        project: Option<PathBuf>,
         lookup: Arc<ReprefixLookup>,
+        hold: ReadHold,
         standard: DesignatorStandard,
         plan: &ReprefixPlan,
     ) -> Self {
@@ -101,8 +105,9 @@ impl ReprefixConfirm {
         }
         Self {
             generation,
-            project,
+            project: lookup.project.clone(),
             lookup,
+            hold,
             standard,
             shown: plan.targets(),
             more: parts - changes.len(),

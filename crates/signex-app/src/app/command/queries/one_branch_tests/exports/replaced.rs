@@ -38,12 +38,12 @@ fn target(scene: &Scene, export: &Export) -> PathBuf {
     }
 }
 
-fn put_a_file_at(path: &Path) {
+pub(super) fn put_a_file_at(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("make the folder");
     std::fs::write(path, THEIRS).expect("write the file");
 }
 
-fn is_theirs(path: &Path) -> bool {
+pub(super) fn is_theirs(path: &Path) -> bool {
     std::fs::read(path).expect("read the file") == THEIRS
 }
 

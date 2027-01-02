@@ -316,6 +316,7 @@ define_ids! {
     LIBRARY_SYMBOL_DELETE_REBIND_ROW = "library-symbol-delete-rebind-row";
     LIBRARY_SYMBOL_DELETE_REBIND_ALL = "library-symbol-delete-rebind-all";
     LIBRARY_SYMBOL_DELETE_SHOW_ALL = "library-symbol-delete-show-all";
+    LIBRARY_SYMBOL_DELETE_NOT_KNOWN = "library-symbol-delete-not-known";
     // picker-and-change-component
     LIBRARY_CHANGE_COMPONENT_NOTE = "library-change-component-note";
     LIBRARY_CHANGE_COMPONENT_SEARCH = "library-change-component-search";

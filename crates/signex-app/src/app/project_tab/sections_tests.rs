@@ -224,7 +224,8 @@ fn the_project_annotate_choice_overrides_preferences_and_none_follows_them() {
     let root = app.document_state.projects[0]
         .path
         .with_file_name("a.snxsch");
-    assert_eq!(app.annotate_undo_of(Some(&root)), AnnotateUndo::PerSheet);
+    let own = |app: &Signex| app.annotate_undo_of(app.document_state.open_document_project(&root));
+    assert_eq!(own(&app), AnnotateUndo::PerSheet);
     send(
         &mut app,
         ProjectTabMsg::AnnotateUndoPicked {
@@ -234,7 +235,7 @@ fn the_project_annotate_choice_overrides_preferences_and_none_follows_them() {
     );
     let data = &app.document_state.projects[0].data;
     assert_eq!(data.annotate_undo(), Some(AnnotateUndo::Project));
-    assert_eq!(app.annotate_undo_of(Some(&root)), AnnotateUndo::Project);
+    assert_eq!(own(&app), AnnotateUndo::Project);
     assert_eq!(
         app.document_state.settings.annotate_undo,
         AnnotateUndo::PerSheet,

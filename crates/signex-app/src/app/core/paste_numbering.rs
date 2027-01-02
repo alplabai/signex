@@ -19,6 +19,12 @@ pub(crate) struct PasteFacts {
     pub(crate) prefixes: Option<SheetPrefixes>,
 }
 
+/// Whether `payload` holds a part that `rule` numbers by the project.
+pub(crate) fn takes_numbers(payload: &PlacementPayload, rule: PasteDesignators) -> bool {
+    let mut symbols = payload.fragment().symbols.iter();
+    rule.reads_project() && symbols.any(|s| !s.is_power && !s.reference.starts_with('#'))
+}
+
 /// The numbering of one paste, or of several copies pasted in a row: the
 /// preference and, for Next free, the counters the copies share.
 pub(crate) struct PasteNumbering {

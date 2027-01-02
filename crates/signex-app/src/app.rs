@@ -339,7 +339,9 @@ pub use contracts::{
     TuneMsg, UiMsg, VersionControlScope, ViewAngleEntry, ViewRotationMsg, WindowMsg,
 };
 pub(crate) use document::{Document, DocumentKey};
-pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
+pub use document_setup::{
+    DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice, TemplateSheetAsked,
+};
 pub use documents::{
     ComponentEditorTab, FootprintDocument, FootprintEditorView, FootprintHistorySnapshot,
     GraphicFillPicker, LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView,

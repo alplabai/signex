@@ -16,7 +16,11 @@ use signex_i18n::{Translatable, ids, t};
 
 use crate::app::agent::AgentMsg;
 use crate::app::project_git::ProjectGitMsg;
-use crate::app::{FileMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
+use crate::app::{
+    BlockDiagramSyncMsg, CompareBoardMsg, FileMsg, Message, PcbMsg, ProjectMsg, Signex, UiMsg,
+    WindowMsg,
+};
+use crate::find_replace::FindReplaceMsg;
 use crate::library::LibraryMessage;
 use crate::panels::command_log::CommandLogMsg;
 use crate::panels::history::HistoryRepoEvent;
@@ -97,7 +101,6 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::ContextMenu(_)
         | Message::Rename(_)
         | Message::Remove(_)
-        | Message::FindReplaceMsg(_)
         | Message::MoveSelection(_)
         | Message::NetColor(_)
         | Message::PcbCanvas(_)
@@ -115,6 +118,13 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         // The debounced preference writes (outside every repository) and
         // their results: nothing a person does is among them.
         Message::SearchPrefs(_) => Hold,
+        // A project search or the read of a Replace came back. Dropped, it
+        // would leave Find waiting for it (#4445). The rest is a person's.
+        Message::FindReplaceMsg(
+            FindReplaceMsg::ProjectScanFinished { .. }
+            | FindReplaceMsg::ProjectReplacePrepared { .. },
+        ) => Hold,
+        Message::FindReplaceMsg(_) => Refuse,
         Message::DockLayout(layout) => dock_layout_during_checkout(layout),
         Message::Autosave(autosave) => autosave_during_checkout(autosave),
         Message::Annotate(annotate) => annotate_during_checkout(annotate),
@@ -195,14 +205,15 @@ fn annotate_during_checkout(message: &crate::app::AnnotateMsg) -> DuringCheckout
 /// board comparison, board outputs, footprint swap, layer sets, DXF import,
 /// reuse blocks, room creation and the view save are held; every board
 /// edit, tool, route, pour, lock and dialog action is refused, and so is a
-/// step of a command's Apply of the comparison. The action set is large, so
+/// step of a command's Apply of the comparison, whose caller is told
+/// ([`Signex::answer_refused_agent_result`]). The action set is large, so
 /// it defaults to refuse; every result is named.
 fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
     use crate::app::board_reuse::ReuseBlockMsg;
     use crate::app::rooms::CreateRoomsMsg;
     use crate::app::{
-        BackAnnotateMsg, Board3dMsg, BoardOutputMsg, CompareBoardMsg, DxfImportMsg, FabOutputsMsg,
-        FootprintSwapMsg, LayerSetMsg, PcbMsg as M,
+        BackAnnotateMsg, Board3dMsg, BoardOutputMsg, DxfImportMsg, FabOutputsMsg, FootprintSwapMsg,
+        LayerSetMsg, PcbMsg as M,
     };
     match message {
         // The query that waits for it reads again after the checkout.
@@ -243,7 +254,9 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | ReuseBlockMsg::Replaced { .. }
             | ReuseBlockMsg::Read { .. },
         )
-        | M::CreateRooms(CreateRoomsMsg::SheetsRead { .. }) => DuringCheckout::Hold,
+        | M::CreateRooms(
+            CreateRoomsMsg::SheetsRead { .. } | CreateRoomsMsg::SheetsReadFor { .. },
+        ) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
 }
@@ -359,6 +372,15 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
             msg: crate::app::project_tab::ChecklistMsg::LinkOpenLanded(_),
             ..
         }) => Hold,
+        // What a generate or a regenerate read, or the end of its write.
+        // Dropped, its caller has no answer, its tab stays at "re-syncing"
+        // and its file stays held (#4445).
+        ProjectMsg::BlockDiagramSync(
+            BlockDiagramSyncMsg::Derived(_) | BlockDiagramSyncMsg::Synced(_),
+        ) => Hold,
+        // The sheet made for New Schematic from template, whose dialog has
+        // closed: numbered again if the switch changed the project (#4445).
+        ProjectMsg::DocumentSetup(crate::app::DocumentSetupMsg::TemplateSheetMade { .. }) => Hold,
         ProjectMsg::Setup { .. }
         | ProjectMsg::DocumentSetup { .. }
         | ProjectMsg::SaveAs { .. }
@@ -822,9 +844,19 @@ impl Signex {
     }
 
     /// A refused edit's reads or check run is no longer in flight, and its
-    /// caller is answered with the refusal instead of waiting for ever.
+    /// caller is answered with the refusal instead of waiting for ever. So is
+    /// the caller of a refused Apply of the comparison (#4445), which was
+    /// never counted as in flight.
     fn answer_refused_agent_result(&mut self, message: &Message) {
+        let reason = Translatable::new(ids::PROJECT_VCS_SWITCHING_REFUSED);
         let (ticket, id) = match message {
+            Message::Pcb(PcbMsg::CompareBoard(CompareBoardMsg::Job(step))) => {
+                // Its ids may stand for other values after the switch.
+                let reason = Translatable::new(ids::COMMAND_NEEDS_CHOICE_SWITCH_RUNNING)
+                    .arg("file", step.board().display().to_string());
+                let waiting = step.waiting();
+                return self.refuse_waiting(waiting.ticket, waiting.command.as_str(), reason);
+            }
             Message::Agent(AgentMsg::EditReadsLoaded(loaded)) => {
                 (loaded.ticket, loaded.command.as_str().to_string())
             }
@@ -843,7 +875,6 @@ impl Signex {
             _ => return,
         };
         self.document_state.agent_edit_landed();
-        let reason = Translatable::new(ids::PROJECT_VCS_SWITCHING_REFUSED);
         self.refuse_waiting(ticket, &id, reason);
     }
 

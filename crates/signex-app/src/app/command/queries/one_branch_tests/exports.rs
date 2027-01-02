@@ -22,6 +22,7 @@ use crate::test_adapter::saves_to_disk;
 use crate::test_scope::OwnLines;
 
 mod admitted;
+mod allowed;
 mod replaced;
 mod strings;
 mod window;

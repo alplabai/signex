@@ -12,7 +12,9 @@
 //! A change under way does not get into an answer. A round waits while a branch
 //! switch or a reload of an open document runs, and starts again from nothing
 //! when `ReadRevision` moved since the walk began. One time limit holds for
-//! all the waits and new starts of a run.
+//! all the waits and new starts of a run. An edit that carries a choice from
+//! an earlier answer is refused where another one waits for a switch or a
+//! reload ([`lost_choice`]).
 
 use std::path::{Path, PathBuf};
 
@@ -21,9 +23,13 @@ use serde_json::Value;
 use signex_i18n_ids::{Translatable, ids};
 use signex_io::{BindRefusal, StoreKey};
 
-use super::read_wait::{ParkedQuery, ReadWait, may_read, project_closed, still_changing};
+use super::read_wait::{
+    ParkedQuery, Purpose, ReadWait, may_read, may_work, not_in_time, out_of_date, project_closed,
+    still_changing,
+};
 use super::reading_edit::{edit_on_sheets, edit_refused};
 use super::reading_files::{FileRead, FolderLost, WantedRead, probe_sheets, read_files};
+use super::whole_read::chosen_reads;
 use super::{in_words, refusal_outcome, settled_work, whole_read};
 use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::request::admission_refusal;
@@ -32,9 +38,10 @@ use crate::app::core::ports::admission::{Action, NotAdmitted};
 use crate::app::state::project_case::fold_of;
 use crate::app::state::queries::{QueryAnswer, QueryRefusal};
 use crate::app::state::reads::{
-    ReadPlace, ReadRevision, ReadingQuery, SheetReads, Wanted, lies_under, why_not_bound,
+    ProjectReads, ReadPlace, ReadRevision, ReadingQuery, SheetReads, Wanted, WholeRead, lies_under,
+    why_not_bound,
 };
-use crate::app::state::{EditNeeds, ProjectId};
+use crate::app::state::{DocumentState, EditNeeds, ProjectId};
 use crate::app::unread_sheets::UnreadReason;
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::{run_job, run_pure};
@@ -196,10 +203,15 @@ impl ReadingRun {
     }
 
     /// The refusal when the time to wait or to start again is over.
-    fn still_changing(&self) -> Translatable {
-        match self.kind {
-            Reading::Query(_) => still_changing(),
-            Reading::Edit(_) => Translatable::new(ids::COMMAND_NEEDS_EDIT_STILL_CHANGING),
+    fn still_changing(&self, docs: &DocumentState) -> Translatable {
+        let project = docs.project_read(self.project, &self.file);
+        match (&self.kind, project) {
+            (Reading::Query(_), _) => still_changing(),
+            (Reading::Edit(_), Some(project)) => {
+                let read = WholeRead::of_project(project, ProjectReads::Sheets);
+                not_in_time(docs, &read, Purpose::Change)
+            }
+            (Reading::Edit(_), None) => project_closed(),
         }
     }
 
@@ -318,6 +330,9 @@ fn take_step(
     run: &mut ReadingRun,
     step: Step,
 ) -> Result<Option<Task<Message>>, Translatable> {
+    if let Some(why) = lost_choice(&app.document_state, run) {
+        return Err(why);
+    }
     if matches!(step, Step::WaitEnded) || start_again_if_changed(app, run)? {
         return Ok(None);
     }
@@ -374,7 +389,7 @@ fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Tr
         return Ok(false);
     }
     if !run.reads.is_empty() && run.wait.left(app.agent.read_wait).is_zero() {
-        return Err(run.still_changing());
+        return Err(run.still_changing(docs));
     }
     run.project = project.id;
     run.folder = project.dir().to_path_buf();
@@ -384,9 +399,32 @@ fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Tr
     Ok(true)
 }
 
+/// Why the edit of `run` may not go on: its caller chose a part from an
+/// earlier answer, and the project is not of one state now, or a switch or a
+/// reload came since the run read (#4445). `None` for any other run.
+fn lost_choice(docs: &DocumentState, run: &ReadingRun) -> Option<Translatable> {
+    let waiting = &run.waiting;
+    let reads = chosen_reads(waiting.command.as_str(), &waiting.args)?;
+    let project = docs.project_read(run.project, &run.file)?;
+    let read = WholeRead::of_project(project, reads);
+    match may_work(docs, &read, Purpose::Choice) {
+        Err(why) => Some(why),
+        Ok(false) => Some(not_in_time(docs, &read, Purpose::Choice)),
+        Ok(true) if docs.changed_on_disk_since(&read, run.revision) => {
+            let read_before = ids::COMMAND_NEEDS_CHOICE_READ_BEFORE;
+            let taken = (&read, run.revision);
+            Some(out_of_date(docs, taken, Purpose::Choice, read_before))
+        }
+        Ok(true) => None,
+    }
+}
+
 /// The next round. It runs in one step on the update thread, so nothing moves
 /// between its checks and the open sheets an answer takes.
 pub(super) fn round(app: &mut Signex, run: &mut ReadingRun) -> Result<Round, Translatable> {
+    if let Some(why) = lost_choice(&app.document_state, run) {
+        return Err(why);
+    }
     start_again_if_changed(app, run)?;
     if let Some(task) = wait_until_settled(app, run)? {
         return Ok(Round::GoesOn(task));
@@ -539,7 +577,7 @@ fn wait_until_settled(
     if may_go_on? {
         return Ok(None);
     }
-    let too_long = run.still_changing();
+    let too_long = run.still_changing(docs);
     wait(app, run, too_long).map(Some)
 }
 

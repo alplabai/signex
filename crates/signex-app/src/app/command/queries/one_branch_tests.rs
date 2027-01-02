@@ -18,19 +18,31 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use signex_vcs::change::SwitchRefusal;
 use uuid::Uuid;
 
-use super::{ParkedQuery, SHELL_QUERIES};
-
+use super::{ParkedQuery, ReadHold, SHELL_QUERIES};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::project_git::{ProjectGitMsg, SwitchDone};
+use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, Signex, TabKind};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
+mod block_diagram;
+mod changes;
 mod checkout;
+mod copies;
 mod cross_references;
+mod edits;
 mod exports;
+mod names;
+mod numbering;
+mod person;
+mod rails;
+mod replace;
+mod rooms;
+mod symbol_delete;
+mod variants;
 
 const OPEN: &str = "open.snxsch";
 const CLOSED: &str = "closed.snxsch";
@@ -203,10 +215,10 @@ impl Scene {
     }
 
     fn report_switch(&mut self, result: Result<SwitchDone, SwitchRefusal>) -> Task<Message> {
-        let switched = ProjectGitMsg::BranchSwitched {
-            project_id: self.app.document_state.projects[0].id,
-            result,
-        };
+        let mut projects = self.app.document_state.projects.iter();
+        let switched = projects.find(|project| project.dir() == self.folder);
+        let project_id = switched.expect("the project of the scene").id;
+        let switched = ProjectGitMsg::BranchSwitched { project_id, result };
         self.app.update(switched.into())
     }
 
@@ -232,6 +244,16 @@ impl Scene {
         }
         let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
         self.app.run_query(&command, &args).expect("a query")
+    }
+
+    /// Whether Messages took, after the line `mark`, a refusal that names
+    /// `document` of this scene. Tests that run at the same time log there too.
+    fn has_said_nothing_was_changed(&self, mark: Option<u64>, document: &str) -> bool {
+        let folder = self.folder.file_name().expect("a named folder");
+        let folder = folder.to_string_lossy();
+        let words = ["Nothing was changed", &*folder, document];
+        let lines = crate::diagnostics::entries_since(mark).entries;
+        (lines.iter()).any(|line| words.iter().all(|word| line.message.contains(word)))
     }
 
     fn settle(&mut self, task: Task<Message>) {
@@ -454,6 +476,24 @@ fn every_query_waits_for_the_reload_and_answers_the_new_branch() {
         let waited = without_run(answered(query, outcome));
         assert_eq!(waited, scene.answer(query, document), "{query}");
     }
+}
+
+/// The reload of the open sheet began before the list was read and landed
+/// after it, so no reload began since.
+#[test]
+fn a_list_read_before_the_reload_landed_never_counts() {
+    let mut scene = Scene::new();
+    let reloads = scene.switch();
+    let docs = &scene.app.document_state;
+    let read = WholeRead::of_project(&docs.projects[0], ProjectReads::Sheets);
+    let hold = ReadHold::now(docs, read);
+
+    scene.settle(reloads);
+
+    let docs = &scene.app.document_state;
+    assert!(!hold.holds(docs), "it is of two branches");
+    let why = hold.change_refusal(docs).expect("a refusal").render_en_us();
+    assert!(why.contains("Nothing was changed"), "{why}");
 }
 
 /// With no time to wait, a query that waited would be refused.

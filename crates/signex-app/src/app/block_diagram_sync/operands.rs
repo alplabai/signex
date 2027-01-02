@@ -11,6 +11,7 @@ use signex_types::block_diagram::BlockDiagram;
 
 use super::job::{SyncJob, SyncMode, not_run};
 use super::{BlockDiagramSyncMsg, SyncDerived, SyncLanded, TabMerge};
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::document_files::FileRead;
@@ -18,6 +19,7 @@ use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::plan_projects;
 use crate::app::state::LoadedProject;
 use crate::app::state::project_case::fold_of;
+use crate::app::state::reads::ProjectReads;
 use crate::app::state::scope::CaseFold;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -38,6 +40,29 @@ struct Planned {
 const SNXBLK: &str = signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
 pub(crate) fn generate_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
+    run_settled(app, "generate_block_diagram", args, generate)
+}
+
+pub(crate) fn regenerate_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
+    run_settled(app, "regenerate_block_diagram", args, regenerate)
+}
+
+/// Run `run` of the command `id` once its project is of one state (#4445). A
+/// run of the window waited for that already (`settled`).
+fn run_settled(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    run: fn(&mut Signex, &CommandArgs) -> Ran,
+) -> Ran {
+    if args.context.from_view {
+        return run(app, args);
+    }
+    let reads = (ProjectReads::Sheets, Writes::Later);
+    export_settled(app, id, args, reads, run)
+}
+
+fn generate(app: &mut Signex, args: &CommandArgs) -> Ran {
     let overwrite = bool_operand(args, "overwrite").unwrap_or(false);
     start(
         app,
@@ -47,7 +72,7 @@ pub(crate) fn generate_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ra
     )
 }
 
-pub(crate) fn regenerate_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
+fn regenerate(app: &mut Signex, args: &CommandArgs) -> Ran {
     let apply = bool_operand(args, "apply").unwrap_or(false);
     start(
         app,
@@ -123,6 +148,7 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
                 result,
                 written_to,
                 merge: merge.map(|(path, base)| TabMerge { path, base, merged }),
+                window: None,
             });
             Message::Project(ProjectMsg::BlockDiagramSync(match write {
                 Some(write) => BlockDiagramSyncMsg::Derived(Box::new(SyncDerived {
@@ -215,6 +241,7 @@ impl Signex {
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink,
             at_start: None,
+            agreed_before_switch: args.agreed_before_switch(),
         };
         Ok(Planned {
             job,
@@ -270,6 +297,7 @@ impl Signex {
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink: true,
             at_start: None,
+            agreed_before_switch: false,
         })
     }
 }

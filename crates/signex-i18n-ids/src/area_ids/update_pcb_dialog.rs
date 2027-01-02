@@ -22,6 +22,7 @@ define_ids! {
     UPDATE_PCB_BOARD_MISSING = "update-pcb-board-missing";
     UPDATE_PCB_NO_SCHEMATIC = "update-pcb-no-schematic";
     UPDATE_PCB_NOT_IN_PROJECT = "update-pcb-not-in-project";
+    UPDATE_PCB_PROJECT_CLOSED = "update-pcb-project-closed";
     UPDATE_PCB_GROUP_COUNT = "update-pcb-group-count";
     UPDATE_PCB_ROW_ADD = "update-pcb-row-add";
     UPDATE_PCB_ROW_REMOVE = "update-pcb-row-remove";

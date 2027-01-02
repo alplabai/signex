@@ -42,7 +42,7 @@ impl Signex {
     /// memory when every sheet is open; a loose sheet counts alone. A project
     /// with a closed sheet not read yet is refused here, and `run_operands`
     /// reads it and runs the command again.
-    fn paste_seed_of(&self, target: &std::path::Path) -> Result<PasteSeed, String> {
+    pub(crate) fn paste_seed_of(&self, target: &std::path::Path) -> Result<PasteSeed, String> {
         paste_seed_of(self, target)
     }
 }

@@ -25,6 +25,7 @@ use super::library_recovery_operands as lib_recovery;
 use super::library_row_operands as lib_rows;
 use super::library_update_operands as lib_updates;
 use super::live_erc_operands as live_erc;
+use super::one_state_edits::after_two_states;
 use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::queries::{SHELL_QUERIES, ShellQueryHandler, read_then_edit};
@@ -549,6 +550,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     }
     app.document_state.take_project_wanted();
     app.document_state.take_sheets_wanted();
+    app.document_state.take_unsettled();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(&app.commands, command) {
@@ -556,10 +558,15 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     } else {
         run_route(app, command, route, args)
     };
+    let is_refused = matches!(ran.0, CommandOutcome::Disabled { .. });
+    // Refused with nothing applied: the sheets it joins are of two states.
+    if app.document_state.take_unsettled() && is_refused {
+        return after_two_states(app, (command, args), ran);
+    }
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.
     if app.document_state.take_project_wanted()
-        && matches!(ran.0, CommandOutcome::Disabled { .. })
+        && is_refused
         && let Some(deferred) = app.defer_for_project(command, args)
     {
         return deferred;

@@ -13,6 +13,7 @@ mod apply;
 mod command;
 pub(crate) mod duplicates;
 pub(crate) mod read;
+mod settled;
 mod update;
 
 #[cfg(test)]
@@ -29,6 +30,7 @@ pub(crate) use apply::FileEdits;
 pub(crate) use command::back_annotate_schematics;
 pub use read::BackRead;
 
+use crate::app::command::queries::ListHolds;
 use crate::app::state::ProjectId;
 use crate::app::update_pcb::Phase;
 
@@ -121,6 +123,8 @@ pub struct BackAnnotateState {
     pub(crate) notes_folded: bool,
     /// The row the banner's Show link points at, drawn highlighted.
     pub(crate) focused: Option<BackKey>,
+    /// The state of the project its list was read in.
+    pub(crate) holds: ListHolds,
 }
 
 impl BackAnnotateState {
@@ -143,6 +147,7 @@ impl BackAnnotateState {
             folds: std::collections::BTreeMap::new(),
             notes_folded: false,
             focused: None,
+            holds: ListHolds::default(),
         }
     }
 

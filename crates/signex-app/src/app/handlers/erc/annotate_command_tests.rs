@@ -5,15 +5,17 @@
 use std::path::Path;
 
 use signex_engine::AnnotateMode::{Incremental, ResetAndRenumber};
+use signex_types::designator::NumberingScheme::{Continuous, PageHundreds};
 
-use super::annotate_tests::{child_path, project, root_refs, unit};
+use super::annotate_tests::{child_path, project, root_refs, sheet_of, unit};
 use crate::annotate_undo::AnnotateUndo;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::tests::open_with;
 use crate::app::path_ops::settle_task;
 use crate::app::{AnnotateMsg, Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
-fn show_root_tab(app: &mut Signex, dir: &Path) {
+pub(super) fn show_root_tab(app: &mut Signex, dir: &Path) {
     app.document_state.tabs.push(TabInfo {
         title: "a_root.snxsch".into(),
         path: dir.join("a_root.snxsch"),
@@ -24,7 +26,7 @@ fn show_root_tab(app: &mut Signex, dir: &Path) {
 }
 
 /// Run `id` headless on the sheet `sheet`, its task chain to the end.
-fn run_named(app: &mut Signex, id: &str, sheet: &Path) -> CommandOutcome {
+pub(super) fn run_named(app: &mut Signex, id: &str, sheet: &Path) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a command id");
     let document = format!("document={}", sheet.display());
     let args = CommandArgs::parse_operands(&command, &[document.as_str()]).expect("operands parse");
@@ -34,7 +36,7 @@ fn run_named(app: &mut Signex, id: &str, sheet: &Path) -> CommandOutcome {
 }
 
 /// The designators of the sheet an engine holds at `path` (a parked one).
-fn held_refs(app: &Signex, path: &Path) -> Vec<String> {
+pub(super) fn held_refs(app: &Signex, path: &Path) -> Vec<String> {
     app.document_state
         .engines
         .get(path)
@@ -47,7 +49,7 @@ fn held_refs(app: &Signex, path: &Path) -> Vec<String> {
 }
 
 /// Each change of the answer as (sheet file name, old, new).
-fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
+pub(super) fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
     let CommandOutcome::Answered(answer) = outcome else {
         panic!("the run answers with its changes: {outcome:?}");
     };
@@ -67,7 +69,7 @@ fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
+pub(super) fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
     (sheet.to_string(), old.to_string(), new.to_string())
 }
 
@@ -200,6 +202,127 @@ fn a_named_run_needs_no_sheet_in_view() {
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(changes(&outcome), [triple("a_root.snxsch", "R?", "R1")]);
     assert_eq!(refs, ["R1"]);
+}
+
+/// Add the project of `source` to `app`, with its root sheet open in a tab:
+/// a second open project, whose folder is `dir`.
+fn open_beside(app: &mut Signex, source: &Signex, dir: &Path) {
+    let mut other = source.document_state.projects[0].clone();
+    other.id = app.document_state.mint_project_id();
+    app.document_state.projects.push(other);
+    let root = dir.join("a_root.snxsch");
+    let sheet = source.document_state.engines[&root].document().clone();
+    open_with(&mut app.document_state, &root, sheet);
+    show_root_tab(app, dir);
+}
+
+/// Bring the tab at `index` to the front.
+pub(super) fn show(app: &mut Signex, index: usize) {
+    app.document_state.active_tab = index;
+    app.document_state.active_path = Some(app.document_state.tabs[index].path.clone());
+}
+
+/// Open a sheet of one part `reference` at `path` in a tab, not in view.
+pub(super) fn open_in_tab(app: &mut Signex, path: &Path, reference: &str) {
+    let sheet = sheet_of(&[], vec![unit(reference, 1, 0.0)]);
+    open_with(&mut app.document_state, path, sheet);
+    app.document_state.tabs.push(TabInfo {
+        title: "loose.snxsch".into(),
+        path: path.to_path_buf(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+}
+
+/// Two open projects that number differently: a run on a named sheet follows
+/// the scheme of that sheet's project, whichever project is in view, and
+/// leaves the other project alone.
+#[test]
+fn a_named_run_numbers_by_the_project_of_the_named_sheet() {
+    let cases = [
+        (Continuous, PageHundreds, "R101"),
+        (PageHundreds, Continuous, "R1"),
+    ];
+    for id in [
+        "annotate_schematic_quietly",
+        "force_annotate_all_schematics",
+    ] {
+        for (first_scheme, named_scheme, written) in cases {
+            for in_view in [0, 1] {
+                let (mut app, first) = project(vec![unit("R?", 1, 0.0)], vec![]);
+                let (source, second) = project(vec![unit("R?", 1, 0.0)], vec![]);
+                show_root_tab(&mut app, &first);
+                open_beside(&mut app, &source, &second);
+                let projects = &mut app.document_state.projects;
+                projects[0].data.set_annotate_numbering(first_scheme);
+                projects[1].data.set_annotate_numbering(named_scheme);
+                show(&mut app, in_view);
+
+                let outcome = run_named(&mut app, id, &second.join("a_root.snxsch"));
+
+                let (first_refs, named_refs) = (root_refs(&app, &first), root_refs(&app, &second));
+                std::fs::remove_dir_all(&first).ok();
+                std::fs::remove_dir_all(&second).ok();
+                let case = format!("{id}, {named_scheme:?}, tab {in_view} in view");
+                let change = triple("a_root.snxsch", "R?", written);
+                assert_eq!(changes(&outcome), [change], "{case}");
+                assert_eq!(named_refs, [written], "{case}");
+                assert_eq!(first_refs, ["R?"], "{case}: the other project");
+            }
+        }
+    }
+}
+
+/// #4338: a sheet two open projects list is numbered by its tab's project,
+/// else by the first that lists it; the preview promises the same number.
+#[test]
+fn a_sheet_two_projects_list_is_numbered_by_the_project_of_its_tab() {
+    for (tab_project, written) in [(Some(1), "R101"), (Some(0), "R1"), (None, "R1")] {
+        let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![]);
+        let mut second = app.document_state.projects[0].clone();
+        second.id = app.document_state.mint_project_id();
+        second.path = dir.join("ProjectB.snxprj");
+        second.data.set_annotate_numbering(PageHundreds);
+        app.document_state.projects.push(second);
+        show_root_tab(&mut app, &dir);
+        app.document_state.tabs[0].project_id =
+            tab_project.map(|index: usize| app.document_state.projects[index].id);
+        let promised: Vec<String> = (app.preview_project_annotations().iter())
+            .map(|row| row.proposed.clone())
+            .collect();
+
+        run_named(
+            &mut app,
+            "annotate_schematic_quietly",
+            &dir.join("a_root.snxsch"),
+        );
+
+        let refs = root_refs(&app, &dir);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(refs, [written], "tab of project {tab_project:?}");
+        assert_eq!(promised, [written], "tab of project {tab_project:?}");
+    }
+}
+
+/// A sheet of no project numbers on its own, from 1, while a project that
+/// numbers by page is in view.
+#[test]
+fn a_loose_sheet_is_not_numbered_by_the_project_in_view() {
+    let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![]);
+    let elsewhere = tempfile::TempDir::new().expect("tempdir");
+    let loose = elsewhere.path().join("loose.snxsch");
+    app.document_state.projects[0]
+        .data
+        .set_annotate_numbering(PageHundreds);
+    show_root_tab(&mut app, &dir);
+    open_in_tab(&mut app, &loose, "R?");
+
+    let outcome = run_named(&mut app, "annotate_schematic_quietly", &loose);
+
+    let refs = root_refs(&app, &dir);
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(changes(&outcome), [triple("loose.snxsch", "R?", "R1")]);
+    assert_eq!(refs, ["R?"], "the project in view is left alone");
 }
 
 #[test]

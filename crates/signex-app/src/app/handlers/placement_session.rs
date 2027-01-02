@@ -323,6 +323,9 @@ fn numbered_paste(app: &Signex, session: &PlacementSession) -> PlacementPayload 
 
 fn handle_placement_click(app: &mut Signex, x: f64, y: f64) -> Task<Message> {
     app.cancel_placement_session_if_sheet_gone();
+    if let Some(refused) = crate::app::handlers::paste::refuse_click(app) {
+        return refused;
+    }
     let Some(session) = app.interaction_state.placement.as_ref() else {
         return Task::none();
     };

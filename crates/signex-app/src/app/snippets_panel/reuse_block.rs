@@ -117,7 +117,10 @@ impl Signex {
             self.ui_state.snippets.reuse_block_read = None;
             return Task::none();
         };
-        self.ui_state.snippets.reuse_block_read = Some(epoch);
+        // A read refused at once is over and took its mark back.
+        if self.ui_state.snippets.reuse_block_read.is_some() {
+            self.ui_state.snippets.reuse_block_read = Some(epoch);
+        }
         task
     }
 

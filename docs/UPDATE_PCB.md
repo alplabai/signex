@@ -53,6 +53,10 @@ it works in a short window (#2371).
     list is read for the new board;
   - the list is stale (the board moved past the list's revision, or a sheet
     it read was edited): **Refresh**;
+  - a branch was switched, or a document of the project was read again from
+    disk, after the list was read: Execute is off, and the reason names the
+    document (#4445). The list is not made again by itself, because the ticks
+    are the user's choice; **Refresh** reads again and keeps them;
   - the board's tab closed with unsaved edits (parked): Execute is off,
     **Reopen** gives the board its tab back;
   - the board opened read-only (a newer format): Execute is off, with the
@@ -111,6 +115,12 @@ placed with, else the row's default, through `resolve_part_footprint`) and the
 board is diffed. Ticking a footprint row recomputes the net rows on the worker
 too. Refresh reads again and keeps the user's ticks
 (`EcoChangeList::keep_choices_from`).
+
+The read is of one state of the project (#4445). While a branch switch or a
+reload of an open document runs, the dialog stays on reading, at most 30
+seconds, and then gives the reason and the document. A read that a switch
+passed over is dropped and starts again. Compare Board with Schematic and Back
+Annotate read the same way.
 
 ## Execute
 

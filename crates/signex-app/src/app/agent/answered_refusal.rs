@@ -5,9 +5,11 @@
 use std::path::Path;
 
 use signex_commands::admission::{Decision, RuleId};
+use signex_i18n::RenderTranslatable as _;
 
 use crate::app::Signex;
-use crate::app::command::CommandArgs;
+use crate::app::command::request::admission_reason;
+use crate::app::command::{CommandArgs, read_before_refusal};
 use crate::keymap::AppCommandId;
 
 /// Why an answered request whose document changed project meanwhile is
@@ -23,6 +25,26 @@ pub(super) fn project_moved(app: &mut Signex, args: &CommandArgs, asked: Option<
         Some((_, now)) => now.as_deref() != asked,
         None => false,
     }
+}
+
+/// What the agent reads when `rule` refuses its answered request. A ticket
+/// also goes stale by a branch switch that has its sheets read again: a
+/// request at a point or a pin is then told to read the document again, and one
+/// that carries a choice from an earlier answer to check again (#4445).
+pub(super) fn answered_reason(
+    app: &Signex,
+    ticket: u64,
+    (command, args): (&AppCommandId, &CommandArgs),
+    rule: RuleId,
+) -> String {
+    let asked_at = (app.agent.waiting.get(&ticket))
+        .filter(|_| rule == RuleId::ConsentStale)
+        .map(|waiting| waiting.asked_at);
+    let moved = asked_at.and_then(|asked_at| read_before_refusal(app, (command, args), asked_at));
+    moved.map_or_else(
+        || admission_reason(command, rule),
+        |reason| reason.render_en_us(),
+    )
 }
 
 /// Journal the refusal of an answered request by `rule`, for the subject

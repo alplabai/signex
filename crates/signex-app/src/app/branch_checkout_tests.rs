@@ -1081,7 +1081,7 @@ fn edit_task_results_are_held_and_edit_actions_refused() {
 /// A running power port rename with job `job` on the fixture's sheet, read
 /// at the current documents epoch.
 fn running_rail_rename(fx: &mut Fixture, job: u64) {
-    use crate::app::rail_rename::{RailRename, RunningRename};
+    use crate::app::core::rail_rename::{RailRename, RunningRename};
     let rename = RailRename::new(
         fx.root.join("a.snxsch"),
         uuid::Uuid::nil(),
@@ -1097,6 +1097,14 @@ fn running_rail_rename(fx: &mut Fixture, job: u64) {
     });
 }
 
+/// The state the rename of [`running_rail_rename`] reads its project in.
+fn rename_hold(fx: &Fixture) -> crate::app::command::queries::ReadHold {
+    let docs = &fx.app.document_state;
+    let sheets = crate::app::state::reads::ProjectReads::Sheets;
+    let read = docs.whole_read_of(&fx.root.join("a.snxsch"), sheets);
+    crate::app::command::queries::ReadHold::now(docs, read)
+}
+
 /// #4079: a power port rename's read that lands during the checkout is
 /// held, not dropped: the rename stays running until it lands after the
 /// checkout, then finishes (here refused with its reason), so the next
@@ -1108,6 +1116,7 @@ fn a_power_port_rename_read_is_held_and_finishes_after_the_checkout() {
     running_rail_rename(&mut fx, 7);
     let read = Message::from(RailRenameMsg::Read {
         job: 7,
+        hold: rename_hold(&fx),
         result: Err("the read failed".into()),
     });
     assert_eq!(during_checkout(&read), DuringCheckout::Hold);
@@ -1137,6 +1146,7 @@ fn a_held_power_port_rename_disk_check_reads_again_after_files_moved() {
     running_rail_rename(&mut fx, 7);
     let checked = Message::from(RailRenameMsg::DiskChecked {
         job: 7,
+        hold: rename_hold(&fx),
         result: Ok(Vec::new()),
     });
     assert_eq!(during_checkout(&checked), DuringCheckout::Hold);

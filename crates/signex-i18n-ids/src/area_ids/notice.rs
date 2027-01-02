@@ -178,6 +178,7 @@ define_ids! {
     NOTICE_SYNC_PINS_MATCH = "notice-sync-pins-match";
     NOTICE_IMPORT_GRAPHICS_SKIPPED = "notice-import-graphics-skipped";
     NOTICE_DESIGN_BLOCK_SKIPPED = "notice-design-block-skipped";
+    NOTICE_DESIGN_BLOCK_UNCOUNTED = "notice-design-block-uncounted";
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
     NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";

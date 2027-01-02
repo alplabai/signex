@@ -42,6 +42,10 @@ impl Signex {
                 sheet,
                 seed,
             } => {
+                let block = (path.as_path(), target.as_path(), epoch);
+                if let Some(again) = design_block::read_again(self, block, seed.as_deref()) {
+                    return again;
+                }
                 let armed = self.design_block_read(&path, &target, epoch, sheet, seed.as_deref());
                 // The Reuse Block's read numbers Keep unless taken (#3512),
                 // only when it was the read put on the cursor (#3549 item 6).

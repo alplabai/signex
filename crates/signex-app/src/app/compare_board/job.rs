@@ -96,9 +96,23 @@ impl CompareJobMsg {
     /// Whether it is a step of an Apply, which edits documents. The other
     /// runs only answer a query.
     pub(crate) fn is_of_apply(&self) -> bool {
+        matches!(self.job().mode, JobMode::Apply(_))
+    }
+
+    /// The command whose caller waits for the run.
+    pub(crate) fn waiting(&self) -> &WaitingCommand {
+        &self.job().waiting
+    }
+
+    /// The board the run is for.
+    pub(crate) fn board(&self) -> &Path {
+        &self.job().board
+    }
+
+    fn job(&self) -> &CompareJob {
         let (Self::Read { job, .. } | Self::Reported { job, .. } | Self::DiskChecked { job, .. }) =
             self;
-        matches!(job.0.mode, JobMode::Apply(_))
+        &job.0
     }
 }
 

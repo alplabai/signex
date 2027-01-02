@@ -60,6 +60,15 @@ pub(crate) fn left_out_notice(path: &Path, sheet_symbols: usize) -> Option<Notic
     })
 }
 
+/// What is said of a sheet of the project whose designators a block could not
+/// count, for the reason `why`.
+fn uncounted_notice((path, why): (PathBuf, String)) -> Notice {
+    let line = Translatable::new(ids::NOTICE_DESIGN_BLOCK_UNCOUNTED)
+        .arg("file", path.display().to_string())
+        .arg("why", why);
+    Notice::new(NoticeLevel::Warning, line)
+}
+
 impl DocumentState {
     pub(super) fn plan_place_design_block(
         &self,
@@ -109,21 +118,26 @@ impl DocumentState {
         mut answer: Map<String, Value>,
     ) -> Result<SheetPlan, String> {
         let block = design_block(file, read, call.view_grid_mm, &mut &call.ids)?;
+        // The file is of the branch there is now, so its sheet must be too.
+        self.refuse_sheet_behind(sheet)?;
         let left_out = block.skipped_sheet_symbols;
         answer.insert("placed".into(), block.copied.payload.item_count().into());
         answer.insert("skipped_sheet_symbols".into(), left_out.into());
-        let commands = self
-            .paste_numbering(sheet, call.paste.clone())
+        let (mut numbering, uncounted) =
+            self.block_numbering(sheet, &block.copied.payload, call.paste.clone())?;
+        let commands = numbering
             .apply(&block.copied.payload)
             .place_commands(at, &mut &call.ids)
             .map_err(|error| format!("It could not be placed: {error}"))?;
+        let mut notices: Vec<Notice> = left_out_notice(file, left_out).into_iter().collect();
+        notices.extend(uncounted.into_iter().map(uncounted_notice));
         Ok(SheetPlan {
             sheet: sheet.to_path_buf(),
             commands,
             answer: SheetAnswer::Planned(Value::Object(answer)),
             shown: RunShown::PLACED_BLOCK,
             asked: AskedAs::Operands,
-            notices: left_out_notice(file, left_out).into_iter().collect(),
+            notices,
         })
     }
 

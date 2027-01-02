@@ -88,4 +88,18 @@ define_ids! {
     COMMAND_NEEDS_EXPORT_SHEET_BEHIND_SWITCH = "command-needs-export-sheet-behind-switch";
     COMMAND_NEEDS_EXPORT_PROJECT_CLOSED = "command-needs-export-project-closed";
     COMMAND_NEEDS_EXPORT_AGREED_BEFORE = "command-needs-export-agreed-before";
+    COMMAND_NEEDS_CHANGE_STILL_CHANGING = "command-needs-change-still-changing";
+    COMMAND_NEEDS_CHANGE_BEHIND_FILES = "command-needs-change-behind-files";
+    COMMAND_NEEDS_CHANGE_SHEET_BEHIND_SWITCH = "command-needs-change-sheet-behind-switch";
+    COMMAND_NEEDS_CHANGE_PROJECT_CLOSED = "command-needs-change-project-closed";
+    COMMAND_NEEDS_CHANGE_READ_BEFORE = "command-needs-change-read-before";
+    COMMAND_NEEDS_CHOICE_STILL_CHANGING = "command-needs-choice-still-changing";
+    COMMAND_NEEDS_CHOICE_BEHIND_FILES = "command-needs-choice-behind-files";
+    COMMAND_NEEDS_CHOICE_SHEET_BEHIND_SWITCH = "command-needs-choice-sheet-behind-switch";
+    COMMAND_NEEDS_CHOICE_READ_BEFORE = "command-needs-choice-read-before";
+    COMMAND_NEEDS_CHOICE_SWITCH_RUNNING = "command-needs-choice-switch-running";
+    COMMAND_NEEDS_PASTE_NUMBERS = "command-needs-paste-numbers";
+    COMMAND_NEEDS_PLACE_READ_BEFORE = "command-needs-place-read-before";
+    COMMAND_NEEDS_SAVE_AS_ASKED_BEFORE = "command-needs-save-as-asked-before";
+    COMMAND_NEEDS_SAVE_AS_PICKED_BEFORE = "command-needs-save-as-picked-before";
 }

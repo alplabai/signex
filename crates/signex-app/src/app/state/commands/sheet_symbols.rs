@@ -153,7 +153,7 @@ impl DocumentState {
     ) -> Result<(SymbolFromSheet, Command), String> {
         let reference = self.child_file_reference(call, sheet, file, allow_merge)?;
         let (_, path, _) = self.child_file_target(sheet, file)?;
-        let child = (self.prefetched_sheet(&path)?)
+        let child = (self.prefetched_child(sheet, &path)?)
             .ok_or_else(|| format!("there is no file at {}", path.display()))?;
         let document = self.open_sheet(sheet)?;
         refuse_placed_file(document, &reference)?;

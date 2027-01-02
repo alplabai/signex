@@ -10,13 +10,17 @@ use signex_types::project::{PROJECT_PROFILE_TOKEN, ProjectSetup};
 use signex_types::reuse::{ReuseKind, ReuseScope};
 
 use super::SheetChoice;
+use crate::app::command::queries::change_settled_over;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::design_reuse;
 use crate::app::document_ids::NoProjectNamed;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::handlers::dock::project_navigation::add_schematic;
 use crate::app::state::ProjectId;
 use crate::app::state::document_kinds::refuse_other_kinds_name;
+use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, ProjectMsg, Signex};
+use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -133,8 +137,32 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// profile's sheet values and the frame of a sheet template when one is
 /// named (#1283), as the New Schematic dialog's Create and file dialog make
 /// it. With no `name` it is the first `Sheet<n>` the project does not list
-/// and the folder does not hold, found off the update thread.
+/// and the folder does not hold, found off the update thread. The parts of a
+/// template are numbered on from the project, so that run waits until the
+/// project is of one state (#4445).
 pub(crate) fn new_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
+    const ID: &str = "new_schematic_sheet";
+    if text(args, "template").is_none() {
+        return make_schematic_sheet(app, args);
+    }
+    let project = match project_and_setup(app, args, ID) {
+        Ok((project, _)) => project,
+        Err(why) => return refused(why),
+    };
+    let Some(loaded) = app.document_state.project_by_id(project) else {
+        return refused("`new_schematic_sheet`: the project is no longer open");
+    };
+    let read = WholeRead::of_project(loaded, ProjectReads::Sheets);
+    // A run that waited goes by the project it was asked for.
+    let named = match (args.operand("document"), AppCommandId::new(ID)) {
+        (None, Ok(id)) => args.with_document(&id, &loaded.path),
+        _ => None,
+    };
+    let later = named.as_ref().unwrap_or(args);
+    change_settled_over(app, ID, (args, later), read, make_schematic_sheet)
+}
+
+fn make_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
     let (project, setup) = match project_and_setup(app, args, "new_schematic_sheet") {
         Ok(found) => found,
         Err(why) => return refused(why),
@@ -211,7 +239,7 @@ pub(crate) fn new_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
             "`new_schematic_sheet`: the project already lists {file}"
         ));
     }
-    let task = app.handle_add_new_schematic_picked(project, Some(dir.join(&file)), Some(choice));
+    let task = add_schematic(app, project, Some(dir.join(&file)), Some(choice));
     (CommandOutcome::Ran, task)
 }
 

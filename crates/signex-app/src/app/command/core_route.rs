@@ -415,6 +415,7 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
                     // The sheet takes no edit whatever the project's closed
                     // sheets hold, so they are not read for it.
                     app.document_state.take_project_wanted();
+                    app.document_state.take_unsettled();
                     refused(barred)
                 }
             }
