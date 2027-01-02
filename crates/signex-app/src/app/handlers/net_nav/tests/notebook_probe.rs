@@ -106,6 +106,35 @@ fn a_cross_probe_from_the_notebook_dims_all_but_the_part_until_esc() {
     );
 }
 
+/// #4564: the part's sheet is still being saved, so it does not open. The
+/// notebook stays in front, no visit of it is recorded, and a later open of
+/// the sheet is not dimmed by a probe nobody waits for.
+#[test]
+fn a_cross_probe_to_a_sheet_being_saved_leaves_the_history_and_no_probe() {
+    let mut p = project();
+    let project_id = with_notebook(&mut p);
+    let mid = p.mid.clone();
+    p.save_closed_mid();
+    let back = |p: &Project| {
+        let history = &p.app.document_view.net_nav.history;
+        history.peek(false).map(std::path::Path::to_path_buf)
+    };
+    let before = back(&p);
+    assert!(before.is_some());
+
+    cross_probe(&mut p, "R2");
+
+    assert!(!p.has_tab(&mid));
+    assert_eq!(notebook_in_front(&p), Some(project_id));
+    assert_eq!(back(&p), before);
+    assert!(p.app.ui_state.annotations.probe.is_none());
+
+    p.end_save();
+    cross_probe(&mut p, "R2");
+    assert_eq!(p.active(), Some(mid));
+    assert!(p.app.probe_in_view().is_some());
+}
+
 /// #3470 (row 197): the strip names the section that holds the probed
 /// reference, not the section the cursor is in.
 #[test]

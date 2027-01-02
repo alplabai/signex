@@ -384,16 +384,20 @@ fn notebook_origin_next(app: &mut Signex, id: ProjectId) -> Task<Message> {
 }
 
 fn notebook_origin_back(app: &mut Signex, id: ProjectId) -> Task<Message> {
-    let sheet = app
+    let origin = app
         .ui_state
         .notebook_tabs
         .get_mut(&id)
-        .and_then(|tab| tab.from_schematic.origin.take())
-        .and_then(|origin| origin.sheet);
-    match sheet {
-        Some(sheet) => app.open_sheet(sheet, SheetOpen::plain()),
-        None => Task::none(),
+        .and_then(|tab| tab.from_schematic.origin.take());
+    let Some(sheet) = origin.as_ref().and_then(|origin| origin.sheet.clone()) else {
+        return Task::none();
+    };
+    let (task, refused) = app.open_sheet_outcome(sheet, SheetOpen::plain());
+    if refused && let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        // The notebook stays in front, so the way back stays too.
+        tab.from_schematic.origin = origin;
     }
+    task
 }
 
 fn note_notebook_left(app: &mut Signex, id: ProjectId, reference: &Reference) -> Option<String> {

@@ -235,6 +235,71 @@ fn a_tree_row_of_a_sheet_or_board_is_not_opened_while_it_is_being_saved() {
     assert_eq!(plan, TreeOpen::ByItsKind, "a symbol asks as it did");
 }
 
+/// Nothing is read then, so nothing waits for the save.
+#[test]
+fn a_tree_row_shows_an_unsaved_document_held_without_a_tab_during_its_save() {
+    for path in [SHEET, BOARD] {
+        let path = Path::new(path);
+        let mut docs = state();
+        if path == Path::new(SHEET) {
+            hold_sheet(&mut docs, path);
+            docs.mark_document_dirty(path);
+        } else {
+            let engine = BoardEngine::new(empty_board(), 1);
+            docs.push_pcb_tab("b".into(), path.to_path_buf(), None, engine)
+                .expect("the board tab");
+            docs.mark_document_dirty(path);
+            docs.release_closing_board(0, true);
+            docs.tabs.clear();
+        }
+        let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+
+        assert_eq!(docs.tab_holding(path), None);
+        let plan = docs.plan_tree_open(path, |_| false).unwrap();
+        assert_eq!(plan, TreeOpen::ByItsKind, "{}", path.display());
+    }
+}
+
+/// A History restore writes under a save's claim, and a tab reopened while it
+/// runs takes the restored version (#859). File > Open waits for it, as it
+/// did before the other ways asked (#4564).
+#[test]
+fn a_sheet_or_board_a_restore_still_writes_is_opened_except_by_file_open() {
+    for path in [SHEET, BOARD] {
+        let path = Path::new(path);
+        let mut docs = state();
+        let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+        assert!(docs.pending_restores.begin(path.to_path_buf()).is_some());
+        docs.pending_restores.cancel_retaining(path);
+
+        let plan = docs.plan_tree_open(path, |_| false).unwrap();
+        assert_eq!(plan, TreeOpen::ByItsKind);
+        assert_eq!(docs.plan_sheet_start(path).unwrap(), SheetStart::Read);
+        assert_eq!(docs.plan_file_open(path).unwrap(), FileOpen::BeingSaved);
+    }
+}
+
+/// A link, a jump or a step to a sheet (#4564).
+#[test]
+fn a_sheet_reached_by_a_step_is_read_only_when_nothing_moves_or_writes_it() {
+    let path = Path::new(SHEET);
+    let mut docs = state();
+    assert_eq!(docs.tab_holding(path), None);
+    assert_eq!(docs.plan_sheet_start(path).unwrap(), SheetStart::Read);
+
+    let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+    assert_eq!(docs.plan_sheet_start(path).unwrap(), SheetStart::BeingSaved);
+    let other = docs.plan_sheet_start(Path::new("/w/other.snxsch"));
+    assert_eq!(other.unwrap(), SheetStart::Read);
+    docs.document_saves.finish(path);
+    assert_eq!(docs.plan_sheet_start(path).unwrap(), SheetStart::Read);
+
+    let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+    rename(&mut docs, path);
+    let why = docs.plan_sheet_start(path).unwrap_err().to_string();
+    assert!(why.contains("was not opened"), "the rename first: {why}");
+}
+
 #[test]
 fn a_project_is_read_only_when_it_is_open_nowhere_and_not_being_saved() {
     let mut docs = app_workspace("/w/foo", &[]).document_state;

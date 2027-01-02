@@ -14,7 +14,7 @@ use signex_types::pcb::SymbolLink;
 use signex_types::schematic::{InstancePath, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
-use crate::app::compiled_design::channel_tab_of;
+use crate::app::compiled_design::{channel_tab_of, open_on_channel};
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::project_sheets::{project_pages, project_root_sheet_path};
 use crate::app::state::ProjectId;
@@ -98,13 +98,13 @@ fn reveal_variant_part(
     let path = app.compared_part_sheet(project_id, &placement, unit)?;
     let index =
         channel.and_then(|channel| channel_tab_of(&app.sheet_channels(&path), &channel.name));
-    app.set_shown_channel(path.clone(), index);
     let open = match index {
         Some(_) => SheetOpen::plain(),
         None => SheetOpen::at(Some(placement)),
     };
     let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-    Some(app.open_sheet(path, open.then(AfterOpen::Reveal { item })))
+    let open = open.then(AfterOpen::Reveal { item });
+    Some(open_on_channel(app, path, index, open))
 }
 
 fn compared_part_sheet(

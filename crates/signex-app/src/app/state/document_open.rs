@@ -3,7 +3,8 @@
 //! held without a tab, copy a stock part, read the file, or refuse. The shell
 //! reads, shows the tab and says the refusal; its side is
 //! `handlers/document_files/open.rs`, `open_document.rs` of the project tree,
-//! `dispatch/library/editor.rs` and `block_diagram/io.rs`.
+//! `handlers/canvas/sheet_open.rs`, `dispatch/library/editor.rs` and
+//! `block_diagram/io.rs`.
 //!
 //! Which spelling of a path is meant was settled before these are asked.
 
@@ -58,6 +59,16 @@ pub(crate) enum TreeOpen {
     /// What the kind that claims the name does, else the library browser,
     /// else the refusal of the name.
     ByItsKind,
+}
+
+/// What opening a sheet that no tab shows does first, when it is opened by a
+/// link, a jump or a step to it and not by File > Open.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SheetStart {
+    /// A save of it still runs, so it is not opened, as
+    /// [`FileOpen::BeingSaved`] says.
+    BeingSaved,
+    Read,
 }
 
 /// What becomes of the project beside a sheet or board being opened. The
@@ -196,6 +207,27 @@ impl DocumentState {
         }
     }
 
+    /// Whether a sheet or board at `path`, which no tab shows, waits for a
+    /// running save of it ([`FileOpen::BeingSaved`]) when it is opened by
+    /// another way than File > Open. A History restore writes under a save's
+    /// claim too, but gives the restored version to a tab reopened meanwhile
+    /// without edits (#859), so these ways do not wait for it.
+    fn waits_for_save(&self, path: &Path) -> bool {
+        self.document_saves.is_saving(path) && !self.pending_restores.contains(path)
+    }
+
+    /// What opening the sheet at `path` by a link, a jump or a step to it does
+    /// first, once no tab was found to show it: a rename or delete of the file
+    /// is asked about before a running save of it. A running read is found
+    /// when the shell claims the read.
+    pub(crate) fn plan_sheet_start(&self, path: &Path) -> Result<SheetStart> {
+        self.refuse_start_while_path_op(path, "opened")?;
+        if self.waits_for_save(path) {
+            return Ok(SheetStart::BeingSaved);
+        }
+        Ok(SheetStart::Read)
+    }
+
     /// What File > Open of the sheet or board at `path` does first, asked in
     /// this order: a rename or delete of the file, its tab, a running save of
     /// it, a running read of it.
@@ -222,8 +254,10 @@ impl DocumentState {
     /// then its kind. `is_missing_library` looks at the disk, after the
     /// refusal.
     ///
-    /// A sheet or board is refused during its save as [`Self::plan_file_open`]
-    /// refuses it. A running read is found when the shell claims the read.
+    /// A sheet or board whose file would be read is refused during its save, as
+    /// [`Self::plan_file_open`] refuses it, but not during its History restore.
+    /// One held unsaved gets its tab back, as nothing is read. A running read
+    /// is found when the shell claims the read.
     pub(crate) fn plan_tree_open(
         &self,
         path: &Path,
@@ -236,8 +270,11 @@ impl DocumentState {
         if let Some(tab) = self.tab_holding(path) {
             return Ok(TreeOpen::ShowTab(tab));
         }
-        let is_sheet_or_board = may_read_as_sheet(path).is_ok() || may_read_as_board(path).is_ok();
-        if is_sheet_or_board && self.document_saves.is_saving(path) {
+        let reads_sheet =
+            may_read_as_sheet(path).is_ok() && self.plan_sheet_without_tab(path) == NoTabOpen::Read;
+        let reads_board =
+            may_read_as_board(path).is_ok() && self.plan_board_without_tab(path) == NoTabOpen::Read;
+        if (reads_sheet || reads_board) && self.waits_for_save(path) {
             return Ok(TreeOpen::BeingSaved);
         }
         Ok(TreeOpen::ByItsKind)

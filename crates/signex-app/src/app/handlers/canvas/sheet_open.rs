@@ -16,6 +16,8 @@ use signex_types::schematic::{InstancePath, SelectedItem};
 use uuid::Uuid;
 
 use super::super::super::*;
+use crate::app::handlers::document_files::still_saving;
+use crate::app::state::SheetStart;
 
 /// The placement a sheet's tab shows once opened.
 #[derive(Debug, Clone)]
@@ -144,8 +146,8 @@ impl Signex {
     }
 
     /// [`Self::open_sheet`], also saying whether the open was refused (a
-    /// rename or delete still moving the file), so a caller need not infer it
-    /// from state.
+    /// rename or delete still moving the file, or a save of it still running),
+    /// so a caller need not infer it from state.
     pub(crate) fn open_sheet_outcome(
         &mut self,
         path: PathBuf,
@@ -233,8 +235,21 @@ fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task
     open_sheet_for(app, path, open, asked_by)
 }
 
+/// Why the sheet at `path`, which no tab shows, is not opened now: a rename or
+/// delete still moves the file, or a save of it still runs.
+pub(crate) fn sheet_start_refusal(app: &Signex, path: &Path) -> Option<String> {
+    match app.document_state.plan_sheet_start(path) {
+        Ok(SheetStart::Read) => None,
+        Ok(SheetStart::BeingSaved) => Some(still_saving(path)),
+        Err(refusal) => Some(refusal.to_string()),
+    }
+}
+
 /// An open that did not start: `detail` says why, in Messages and on a card.
 fn refused_open(app: &mut Signex, detail: String) -> (Task<Message>, bool) {
+    // The note a search hit would edit on that sheet is not owed any more: a
+    // later open of the sheet must not bring its editor up.
+    app.ui_state.rich_notes.open_at = None;
     crate::diagnostics::log_warning(detail.clone());
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
         crate::app::state::untranslated(detail),
@@ -262,10 +277,8 @@ fn open_sheet_for(
     if focused {
         return (app.arrive_at_sheet(&path, open), false);
     }
-    // A rename or delete still moving the file would leave the new tab on
-    // a path that is about to vanish.
-    if let Err(refusal) = app.refuse_start_while_path_op(&path, "opened") {
-        return refused_open(app, refusal.to_string());
+    if let Some(why) = sheet_start_refusal(app, &path) {
+        return refused_open(app, why);
     }
     // A file known to be missing is still asked for: the answer offers to
     // create the sheet. The read refuses the name again if it came back.

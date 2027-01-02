@@ -355,6 +355,31 @@ fn back_to_schematic_closes_the_banner() {
     assert!(from_schematic(&app, id).origin.is_none());
 }
 
+/// #4564: the sheet is still being saved, so the notebook stays in front and
+/// the banner keeps the way back.
+#[test]
+fn back_to_a_sheet_being_saved_keeps_the_banner_until_it_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    crate::app::runtime::sheet_tree_tests::write_sheet(dir.path(), "main.snxsch", &[]);
+    let sheet = dir.path().join("main.snxsch");
+    let tab = app.ui_state.notebook_tabs.get_mut(&id).expect("its tab");
+    let origin = tab.from_schematic.origin.as_mut().expect("the banner");
+    origin.sheet = Some(sheet.clone());
+    let origin = origin.clone();
+    let _writing = (app.document_state.document_saves).begin(sheet.clone(), Vec::new());
+
+    send(&mut app, NotebookMsg::OriginBackPressed { project_id: id });
+    assert!(!app.has_tab_for(&sheet));
+    assert_eq!(from_schematic(&app, id).origin.as_ref(), Some(&origin));
+
+    app.document_state.document_saves.finish(&sheet);
+    send(&mut app, NotebookMsg::OriginBackPressed { project_id: id });
+    assert!(app.has_tab_for(&sheet));
+    assert!(from_schematic(&app, id).origin.is_none());
+}
+
 #[test]
 fn a_badge_click_clears_the_hovered_badge_and_no_card_shows_off_a_sheet() {
     let dir = tempfile::tempdir().unwrap();

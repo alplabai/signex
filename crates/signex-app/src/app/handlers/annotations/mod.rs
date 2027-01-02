@@ -15,6 +15,7 @@ mod read;
 mod report;
 mod view;
 
+pub(crate) use jump::open_part_place;
 pub(crate) use read::{read_notebook_files, scan_notebooks};
 pub(crate) use view::build_view;
 

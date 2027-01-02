@@ -24,6 +24,7 @@ pub(crate) mod net_color_click;
 mod sheet_open;
 #[cfg(test)]
 pub(crate) mod sheet_open_tests;
+pub(crate) use sheet_open::sheet_start_refusal;
 pub use sheet_open::{AfterOpen, PendingSheetOpen, SheetOpen};
 mod double_clicked;
 #[cfg(test)]

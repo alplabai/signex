@@ -718,14 +718,18 @@ fn is_open_result_superseded<T, E>(
     true
 }
 
-/// Say that the sheet or board at `path` was not opened because a save of it
-/// still runs.
-pub(crate) fn say_still_saving(path: &std::path::Path) {
-    crate::diagnostics::log_warning(format!(
-        "[open] A save to that file (or a case variant of its name) is still running, \
-             so it was not opened; try again once it finishes: {}",
+/// Why the sheet or board at `path` was not opened while a save of it runs.
+pub(crate) fn still_saving(path: &std::path::Path) -> String {
+    format!(
+        "A save to that file (or a case variant of its name) is still running, \
+         so it was not opened; try again once it finishes: {}",
         super::save::file_label(path)
-    ));
+    )
+}
+
+/// Say [`still_saving`] in Messages.
+pub(crate) fn say_still_saving(path: &std::path::Path) {
+    crate::diagnostics::log_warning(format!("[open] {}", still_saving(path)));
 }
 
 fn finish_open_without_read(app: &mut Signex, path: &std::path::Path) -> Result<bool> {
