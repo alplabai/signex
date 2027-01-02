@@ -469,7 +469,8 @@ fn permission_gate(
     request: &CommandRequest,
     asked: Option<AgentPermissionMode>,
 ) -> Option<(Verdict, Task<Message>)> {
-    let peer = app.agent_peer();
+    let origin = app.agent.origin.clone();
+    let peer = peer_of(&origin);
     let subject = app.agent_subject();
     let what = (&request.command, &request.args);
     // Let in, its right goes unused: the request path asks again for its own
@@ -504,7 +505,7 @@ fn permission_gate(
                 request: request.clone(),
                 document,
                 project,
-                origin: app.agent.origin.clone(),
+                origin,
                 subject,
             };
             Some(app.park_for_approval(pending))

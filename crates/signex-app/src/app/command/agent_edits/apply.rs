@@ -126,7 +126,7 @@ fn edit_id(app: &Signex, spec: &EditSpec) -> Result<AppCommandId, String> {
 /// The right of `subject` to run the edit `id`: each edit is admitted as a
 /// command of its own (ADR-0008 D7, D13), so a session-wide edit needs the
 /// flag in a list too, and again when the list runs as owed work (D9).
-fn admit_edit(app: &Signex, id: &AppCommandId, subject: &Subject) -> Result<RunRight, Decision> {
+fn right_of_edit(app: &Signex, id: &AppCommandId, subject: &Subject) -> Result<RunRight, Decision> {
     let admission = &app.document_state.admission;
     admission.admit_run(subject, app.command_metadata(id), None)
 }
@@ -343,7 +343,7 @@ fn admitted_edits(
     let (mut rights, mut decided) = (Vec::new(), Vec::new());
     let asked = &*app;
     let prepared = prepare(asked, specs, call, |id| {
-        let admitted = admit_edit(asked, id, &subject);
+        let admitted = right_of_edit(asked, id, &subject);
         decided.push((id.clone(), decision_of(&admitted)));
         rights.push(admitted.map_err(|decision| admission_reason(id, decision.rule))?);
         Ok(())

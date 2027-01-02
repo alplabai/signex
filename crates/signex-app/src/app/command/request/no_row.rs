@@ -21,7 +21,7 @@ pub(super) fn answer(
     let (outcome, task) = match surface {
         // With its Command Log row.
         RequestSurface::Gui { window } => app.dispatch_command_reporting(command, args, window),
-        RequestSurface::Headless => app.answer_headless_without_row(command, args),
+        RequestSurface::Headless => app.run_headless_request(command, args, None),
         RequestSurface::Agent(_) => refused(NOT_RUN),
     };
     (
@@ -30,15 +30,12 @@ pub(super) fn answer(
     )
 }
 
-/// The same on a headless run, past the check that it is one.
+/// The same on a headless run, under the origin that run set.
 pub(crate) fn headless_answer(app: &mut Signex, command: &AppCommandId, args: CommandArgs) -> Ran {
     if args.has_operands() {
         return refused(NOT_RUN);
     }
-    let origin = crate::app::agent::Origin::agent(Some(std::process::id()));
-    app.with_origin(origin, |app| {
-        app.dispatch_command_reporting(command, args, None)
-    })
+    app.dispatch_command_reporting(command, args, None)
 }
 
 /// The same for a row of the Command Log run again.

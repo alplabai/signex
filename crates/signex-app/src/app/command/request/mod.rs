@@ -272,7 +272,7 @@ fn run_admitted_request(
             )
         }
         RequestSurface::Headless => {
-            let (outcome, task) = app.run_headless_request(&command, args, right);
+            let (outcome, task) = app.run_headless_request(&command, args, Some(right));
             (
                 RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
                 task,

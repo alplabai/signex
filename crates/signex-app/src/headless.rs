@@ -640,30 +640,15 @@ impl Signex {
     }
 
     /// [`Self::dispatch_command_headless`] on the `right` a headless request
-    /// was given (`run_command_request`).
+    /// was given (`run_command_request`); `None` for a command without a
+    /// catalog row, which runs nothing.
     pub(crate) fn run_headless_request(
         &mut self,
         command: &AppCommandId,
         args: CommandArgs,
-        right: RunRight,
+        right: Option<RunRight>,
     ) -> (CommandOutcome, Task<Message>) {
-        if !booted_headless(self) {
-            return (CommandOutcome::NotHeadless, Task::none());
-        }
-        self.run_headless_command(command, args, right)
-    }
-
-    /// [`Self::dispatch_command_headless`] for a headless request whose
-    /// command has no catalog row: nothing runs.
-    pub(crate) fn answer_headless_without_row(
-        &mut self,
-        command: &AppCommandId,
-        args: CommandArgs,
-    ) -> (CommandOutcome, Task<Message>) {
-        if !booted_headless(self) {
-            return (CommandOutcome::NotHeadless, Task::none());
-        }
-        headless_answer(self, command, args)
+        run_headless_request(self, command, args, right)
     }
 
     /// A test's way past the headless check, for an app made by `Signex::new`
@@ -678,12 +663,13 @@ impl Signex {
     }
 
     /// [`Self::dispatch_command_headless`] past its check that the app was
-    /// booted headless, on the `right` its caller was given.
+    /// booted headless, on the `right` its caller was given: `None` for a
+    /// command without a catalog row.
     fn run_headless_command(
         &mut self,
         command: &AppCommandId,
         args: CommandArgs,
-        right: RunRight,
+        right: Option<RunRight>,
     ) -> (CommandOutcome, Task<Message>) {
         self.extensions.fix();
         // A command whose whole effect is window UI is refused, never `Ran`
@@ -719,6 +705,9 @@ impl Signex {
         // A headless run is an agent's: this process is its pid.
         let origin = crate::app::agent::Origin::agent(Some(std::process::id()));
         let result = self.with_origin(origin, |app| {
+            let Some(right) = right else {
+                return headless_answer(app, command, args);
+            };
             if let Some(answered) = app.run_query_headless(command, &args) {
                 answered
             } else if let Some(name) = missing {
@@ -770,6 +759,18 @@ fn booted_headless(app: &Signex) -> bool {
         && app.confines_every_subject_to_project()
 }
 
+fn run_headless_request(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: CommandArgs,
+    right: Option<RunRight>,
+) -> (CommandOutcome, Task<Message>) {
+    if !booted_headless(app) {
+        return (CommandOutcome::NotHeadless, Task::none());
+    }
+    app.run_headless_command(command, args, right)
+}
+
 /// Run `command` without a request around it: admission is asked here, for
 /// the agent a headless run is, on this process's connection.
 fn ask_and_run_headless(
@@ -779,8 +780,8 @@ fn ask_and_run_headless(
 ) -> (CommandOutcome, Task<Message>) {
     let (peer, _) = app.request_source(RequestSurface::Headless);
     match app.row_right((command, &args), &app.agent_subject(), &peer) {
-        Ok(right) => app.run_headless_command(command, args, right),
-        Err(RuleId::NoCatalogRow) => headless_answer(app, command, args),
+        Ok(right) => app.run_headless_command(command, args, Some(right)),
+        Err(RuleId::NoCatalogRow) => app.run_headless_command(command, args, None),
         Err(rule) => {
             let reason = admission_refusal(command, rule);
             (CommandOutcome::Disabled { reason }, Task::none())
