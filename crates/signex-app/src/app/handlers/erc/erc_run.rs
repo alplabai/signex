@@ -3,6 +3,7 @@
 use iced::Task;
 
 use super::super::super::*;
+use crate::app::handlers::canvas::sheet_start_refusal;
 use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
@@ -630,6 +631,13 @@ fn handle_focus_erc_diagnostic_index(app: &mut Signex, index: usize) -> Task<Mes
     app.ensure_sheet_open_and_active(&target.sheet_path);
 
     app.ui_state.erc_focus_global_index = Some(clamped);
+    // The point is not looked for on whichever sheet is in view instead.
+    let is_shown = app
+        .active_tab_path()
+        .is_some_and(|active| active == app.resolve_held_spelling(target.sheet_path.clone()));
+    if !is_shown {
+        return Task::none();
+    }
     app.focus_erc_entry(&target)
 }
 
@@ -671,6 +679,10 @@ fn ensure_sheet_open_and_active(app: &mut Signex, path: &std::path::Path) -> boo
         app.attach_parked_schematic_tab(path.clone(), title);
         app.sync_active_tab();
         return true;
+    }
+    if let Some(why) = sheet_start_refusal(app, path) {
+        crate::diagnostics::log_warning(why);
+        return false;
     }
 
     let Ok(text) = std::fs::read_to_string(path) else {
