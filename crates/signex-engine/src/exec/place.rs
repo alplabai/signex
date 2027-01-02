@@ -305,6 +305,7 @@ impl Engine {
         if !changed {
             return Ok(CommandResult::unchanged());
         }
+        let notices = self.notices.len();
         // A turn is no drag: its wires bend by the automatic rule.
         let contacts = super::guarded::Contacts {
             tips: tips.unwrap_or_default(),
@@ -315,6 +316,13 @@ impl Engine {
         let patch = self.keep_contacts(&before, &contacts, items, &[], &fold, None);
         if std::mem::take(&mut self.move_refused) {
             return Ok(CommandResult::unchanged());
+        }
+        // The turn's result, wires included, must be one the sheet can save
+        // (#4028). `before` is a full copy: these commands read it.
+        if !crate::move_range::sheet_is_storable(&self.document) {
+            self.document.clone_from(&before);
+            self.notices.truncate(notices);
+            return Err(EngineError::TransformOutOfRange);
         }
         let patch_pair = PatchPair {
             semantic,
