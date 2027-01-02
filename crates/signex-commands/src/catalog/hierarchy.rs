@@ -24,6 +24,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SHEET_SYMBOL,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -35,6 +36,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SHEET_ENTRY,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -67,6 +69,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::SYNC_SHEET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #1276: bottom-up hierarchy. In a window they pick a file or show a
@@ -80,6 +83,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SHEET_SYMBOL_FROM_SHEET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -91,6 +95,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::SYNC_SHEET_ENTRIES,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -233,6 +238,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SHEET_SYMBOL_SIZE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #1300: writes contents.snxsch and adds it to the project.

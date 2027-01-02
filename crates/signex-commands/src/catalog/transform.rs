@@ -76,6 +76,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -87,6 +88,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -98,6 +100,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -109,6 +112,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -120,6 +124,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -131,6 +136,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -142,6 +148,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -153,6 +160,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::TURN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // Flip the selected footprints to the other side of the board (#2240).
@@ -166,6 +174,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::FLIP_FOOTPRINTS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2418: the Properties rows of a placed object. Each runs from its
@@ -179,6 +188,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::OBJECT_POSITION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -190,6 +200,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::OBJECT_ROTATION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2936: a board footprint moved, turned or flipped by id on the board
@@ -204,6 +215,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: footprint_operands::FOOTPRINT_POSITION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -215,6 +227,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: footprint_operands::FOOTPRINT_ROTATION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -226,6 +239,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: footprint_operands::FOOTPRINT_SIDE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
 ];

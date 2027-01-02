@@ -56,6 +56,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -67,6 +68,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -78,6 +80,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -89,6 +92,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -100,6 +104,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ORDER_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -111,6 +116,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ORDER_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -122,6 +128,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ORDER_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -153,6 +160,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -164,6 +172,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -175,6 +184,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -186,6 +196,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -197,6 +208,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -208,6 +220,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -219,6 +232,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -230,6 +244,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -241,6 +256,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::ALIGN_ITEMS_TO_GRID,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -252,6 +268,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::ARRANGE_BOX,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
 ];

@@ -1,6 +1,12 @@
 //! Which documents a run of a command may write (ADR-0008 D10): the class a
 //! catalog row declares, and the whole project for a row that declares none.
-//! The census that fills the rows is slice SS-4.
+//!
+//! A row declares the class its command's code was read to have (the census of
+//! slice SS-4). That a run has confirmed it is another count
+//! (`write_footprint_confirmed.txt` of the app), so declared is not verified.
+//! A row stays undeclared when its class is not settled, when it picks its
+//! project itself, when it writes a file no class covers, and when it writes
+//! no document.
 
 use crate::catalog::CommandMetadata;
 
@@ -95,16 +101,35 @@ mod tests {
         assert_eq!(names, ["named", "named+board", "project"]);
     }
 
-    /// The rows are classed in later steps of slice SS-4. A class there comes
-    /// from reading the command's code; whether a run has confirmed it is
-    /// another count, so a declared class is no verified one.
+    /// No class says "writes no document", so a row that changes none may not
+    /// borrow another one: it stays undeclared.
     #[test]
-    fn no_built_in_row_declares_a_class_yet() {
+    fn only_a_row_that_changes_documents_declares_a_class() {
         let declared: Vec<_> = (all_metadata())
             .filter(|row| row.write_footprint.is_some())
+            .collect();
+        assert!(!declared.is_empty());
+        let changes_none: Vec<_> = (declared.iter())
+            .filter(|row| !row.flags.mutates_doc)
             .map(|row| row.id)
             .collect();
-        assert_eq!(declared, Vec::<&str>::new());
+        assert_eq!(changes_none, Vec::<&str>::new());
+    }
+
+    /// The check holds a run to the document its call names, so a row with a
+    /// class can name one.
+    #[test]
+    fn a_row_that_declares_a_class_can_name_its_document() {
+        let unnamed: Vec<_> = (all_metadata())
+            .filter(|row| row.write_footprint.is_some())
+            .filter(|row| {
+                !row.operands
+                    .iter()
+                    .any(|operand| operand.name == "document")
+            })
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(unnamed, Vec::<&str>::new());
     }
 
     /// The check after a run takes the document in view when a call names

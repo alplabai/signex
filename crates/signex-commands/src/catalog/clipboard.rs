@@ -104,6 +104,7 @@ pub(super) const CLIPBOARD: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

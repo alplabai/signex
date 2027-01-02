@@ -213,6 +213,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         // A CLI or an agent names the board.
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -234,6 +235,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::BOARD_ORIGIN_MOVE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
