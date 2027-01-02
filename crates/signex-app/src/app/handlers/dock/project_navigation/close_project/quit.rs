@@ -116,8 +116,10 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
 }
 
 /// What was agreed to go in an earlier quit, or before a Cancel, no longer
-/// holds: the next prompt lists it again.
+/// holds: the next prompt lists it again, and the next quit names the owed
+/// library updates again.
 fn forget_answers(app: &mut Signex) {
+    app.ui_state.quit_end.forget_named_owed();
     agreed_discards::forget(app, CloseTarget::App);
     profile_quit_wait::start_quit(app);
     app.ui_state.quit_end.forget_agreed_draft();

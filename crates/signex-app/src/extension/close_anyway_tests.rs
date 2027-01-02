@@ -232,6 +232,25 @@ fn at_exit_prompt_with_a_window(
     (driver, app, seen, waiting)
 }
 
+/// The quit has a last wait before and after the extension is told (#4567);
+/// the owed library updates are named once.
+#[test]
+fn a_close_anyway_names_the_owed_library_updates_once() {
+    let _root = IsolatedConfigRoot::new();
+    let name = "teller_4567_owed";
+    let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Drops, Duration::from_secs(30));
+    let owing = std::path::Path::new("/p/Opamp.snxsym");
+    (app.library.owed_cascades).set(owing, &[uuid::Uuid::now_v7()]);
+    let lines = OwnLines::begin();
+
+    close_anyway(&mut driver, &mut app);
+
+    assert!(driver.has_exited(), "the quit went on");
+    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+    let named = lines.count("Quit with rows still awaiting an update from: Opamp");
+    assert_eq!(named, 1);
+}
+
 /// An edit in the quit's last wait (#4567) is asked about before anybody is
 /// told of the Close anyway, and after Cancel there nobody is.
 #[test]

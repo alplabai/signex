@@ -17,6 +17,8 @@ pub(crate) struct QuitEnd {
     /// The kept shortcuts draft as Discard All was answered for it. It stays
     /// on the page until the quit is final.
     agreed_draft: Option<KeymapEditorModel>,
+    /// The line this quit last named the owed library updates with.
+    named_owed: Option<String>,
 }
 
 impl QuitEnd {
@@ -63,6 +65,20 @@ impl QuitEnd {
     /// Whether `draft` is the one agreed to go; an edit to it since is not.
     pub(crate) fn has_agreed_to_drop(&self, draft: &KeymapEditorModel) -> bool {
         self.agreed_draft.as_ref() == Some(draft)
+    }
+
+    /// Whether `line` names other owed updates than this quit named last; it
+    /// is the one named last from here.
+    pub(crate) fn is_new_owed_line(&mut self, line: &str) -> bool {
+        let is_new = self.named_owed.as_deref() != Some(line);
+        if is_new {
+            self.named_owed = Some(line.to_string());
+        }
+        is_new
+    }
+
+    pub(crate) fn forget_named_owed(&mut self) {
+        self.named_owed = None;
     }
 
     pub(crate) fn forget_agreed_draft(&mut self) {

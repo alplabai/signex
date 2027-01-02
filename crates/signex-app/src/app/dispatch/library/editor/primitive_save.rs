@@ -282,8 +282,9 @@ impl Signex {
     }
 
     /// At quit: name the files whose rows still await an update, since the
-    /// record does not survive the process (#2004).
-    pub(crate) fn warn_owed_cascades_at_quit(&self) {
+    /// record does not survive the process (#2004). Files this quit named
+    /// already are not named again.
+    pub(crate) fn warn_owed_cascades_at_quit(&mut self) {
         warn_owed_cascades_at_quit(self)
     }
 
@@ -685,7 +686,7 @@ fn keep_owed_cascade(app: &mut Signex, path: &std::path::Path) {
     crate::diagnostics::log_warning(crate::text_trunc::prefix_within_bytes(&line, 157));
 }
 
-fn warn_owed_cascades_at_quit(app: &Signex) {
+fn warn_owed_cascades_at_quit(app: &mut Signex) {
     let document = &app.document_state;
     let mut files: Vec<&std::path::Path> = app.library.owed_cascades.files().collect();
     files.extend(
@@ -720,7 +721,10 @@ fn warn_owed_cascades_at_quit(app: &Signex) {
         "Quit with rows still awaiting an update from: {}; save those files again to move them",
         names.join(", ")
     );
-    crate::diagnostics::log_warning(crate::text_trunc::prefix_within_bytes(&line, 157));
+    // A quit looks more than once (#4567); the same files are named once.
+    if app.ui_state.quit_end.is_new_owed_line(&line) {
+        crate::diagnostics::log_warning(crate::text_trunc::prefix_within_bytes(&line, 157));
+    }
 }
 
 fn seed_owed_cascade(app: &mut Signex, path: &std::path::Path) {

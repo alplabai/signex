@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
+use super::keymap_kept_draft_tests::make_the_write_fail;
 use crate::app::{
     Message, PreferencesMsg, ProjectCloseChoice, ProjectMsg, Signex, TabInfo, TabKind, WindowMsg,
 };
@@ -17,6 +18,7 @@ use crate::dock::DockMessage;
 use crate::panels::{DrawingFieldId, PanelMsg};
 use crate::preferences::PrefMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{
     FillType, Point, SchDrawing, SchematicSheet, SelectedItem, SelectedKind,
 };
@@ -237,31 +239,69 @@ struct TwoQuits {
     copy: PathBuf,
     /// The first quit's wait, unrun.
     first_wait: Task<Message>,
+    /// The worker of the rule profile write, unrun. Until it reports, its
+    /// write stays the running one of the queue.
+    worker: Task<Message>,
+    /// The result of the shortcuts write, not handled yet.
+    written: Vec<Message>,
     _recovery: tempfile::TempDir,
 }
 
+impl TwoQuits {
+    fn save_the_sheet(&mut self) {
+        let engine = self.app.document_state.engines.get_mut(&self.sheet);
+        engine.expect("fixture: the sheet is open").mark_saved();
+        self.app.document_state.mark_document_clean(&self.sheet);
+    }
+}
+
+/// Why the rule profile write fails in [`two_quits_over_a_failing_write`].
+const DISK_FULL: &str = "the disk was full";
+
+/// The rule profile write the queue runs now fails.
+fn fail_the_profile_write(app: &Signex) {
+    let write = app.running_profile_write().expect("fixture: a write runs");
+    app.profile_write_gate.fail_write(write.seq, DISK_FULL);
+}
+
 fn two_quits(dir: &Path, waits: Waits) -> TwoQuits {
+    two_quits_with(dir, waits, false)
+}
+
+fn two_quits_over_a_failing_write(dir: &Path, waits: Waits) -> TwoQuits {
+    two_quits_with(dir, waits, true)
+}
+
+fn two_quits_with(dir: &Path, waits: Waits, fails: bool) -> TwoQuits {
     let (mut driver, mut app, sheet, save) = saving_with_a_sheet_open(dir);
     let recovery = tempfile::tempdir().unwrap();
     (app.document_state.autosave).set_dir(Some(recovery.path().to_path_buf()));
     app.ui_state.autosave_enabled = true;
+    let mut worker = Task::none();
     let save = match waits {
         Waits::Keymap => Some(save),
         Waits::RuleProfile => {
             driver.settle(&mut app, save).expect("the save settled");
             // The quit's wait runs the queue itself.
-            let _worker = app.persist_machine_rules();
+            worker = app.persist_machine_rules();
+            if fails {
+                fail_the_profile_write(&app);
+            }
             None
         }
     };
+    let mut written = Vec::new();
     let first_wait = discard_all_with_the_write_running(&mut driver, &mut app, &sheet);
     let tick = Message::Autosave(AutosaveMsg::Ticked);
     driver.send(&mut app, tick).expect("the tick settled");
     let copy = sidecar::sidecar_path(recovery.path(), &sheet);
     assert!(copy.exists(), "fixture: the tick wrote a copy");
     if let Some(save) = save {
+        if fails {
+            make_the_write_fail();
+        }
         // Its result is not handled yet; the wait sees the write end.
-        let _written = driver.outputs(save).expect("the write ran");
+        written = driver.outputs(save).expect("the write ran");
     }
     let _ = app.update(quit());
     let confirm = app.ui_state.app_quit_confirm.as_ref();
@@ -273,6 +313,8 @@ fn two_quits(dir: &Path, waits: Waits) -> TwoQuits {
         sheet,
         copy,
         first_wait,
+        worker,
+        written,
         _recovery: recovery,
     }
 }
@@ -286,9 +328,7 @@ fn a_cancel_outlives_the_first_wait(waits: Waits, is_saved_since: bool) {
 
     let _ = t.app.update(choose(ProjectCloseChoice::Cancel));
     if is_saved_since {
-        let engine = t.app.document_state.engines.get_mut(&t.sheet);
-        engine.expect("fixture: the sheet is open").mark_saved();
-        t.app.document_state.mark_document_clean(&t.sheet);
+        t.save_the_sheet();
     }
     (t.driver.settle(&mut t.app, t.first_wait)).expect("the wait settled");
 
@@ -358,8 +398,132 @@ fn an_open_prompt_outlives_an_earlier_rule_profile_wait() {
     an_open_prompt_outlives_the_first_wait(Waits::RuleProfile);
 }
 
+/// The shortcuts write fails after the Cancel: no prompt opens by itself,
+/// Messages names it, and the next quit asks about it.
+#[test]
+fn a_shortcuts_write_failing_after_a_cancel_is_asked_about_by_the_next_quit() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let mut t = two_quits_over_a_failing_write(dir.path(), Waits::Keymap);
+    let _ = t.app.update(choose(ProjectCloseChoice::Cancel));
+    t.save_the_sheet();
+    let lines = OwnLines::begin();
+
+    (t.driver.settle(&mut t.app, t.first_wait)).expect("the wait settled");
+    for message in t.written {
+        (t.driver.send(&mut t.app, message)).expect("the result settled");
+    }
+
+    assert!(!t.driver.has_exited());
+    assert!(t.app.ui_state.app_quit_confirm.is_none(), "nothing asked");
+    assert!(lines.said("Exit: the keyboard shortcuts were not saved"));
+
+    t.driver.send(&mut t.app, quit()).expect("the quit settled");
+    assert!(!t.driver.has_exited(), "the draft is not lost");
+    let confirm = t.app.ui_state.app_quit_confirm.as_ref();
+    assert!(confirm.expect("the next quit asks").keymap_draft);
+}
+
+/// The same for a rule profile write, which the next quit runs again first;
+/// it fails again.
+#[test]
+fn a_profile_write_failing_after_a_cancel_is_asked_about_by_the_next_quit() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let mut t = two_quits_over_a_failing_write(dir.path(), Waits::RuleProfile);
+    let _ = t.app.update(choose(ProjectCloseChoice::Cancel));
+    t.save_the_sheet();
+    let lines = OwnLines::begin();
+
+    (t.driver.settle(&mut t.app, t.first_wait)).expect("the wait settled");
+
+    assert!(!t.driver.has_exited());
+    assert!(t.app.ui_state.app_quit_confirm.is_none(), "nothing asked");
+    assert!(lines.said(DISK_FULL), "Messages names it");
+    (t.driver.settle(&mut t.app, t.worker)).expect("the worker reported");
+    assert!(
+        t.app.document_state.profile_writes_idle(),
+        "fixture: the failed write ended, so the next one is the quit's own"
+    );
+
+    let next = t.app.update(quit());
+    fail_the_profile_write(&t.app);
+    t.driver.settle(&mut t.app, next).expect("the quit settled");
+    assert!(!t.driver.has_exited(), "the change is not lost");
+    assert!(t.app.ui_state.app_quit_confirm.is_some());
+    let writes = t.app.ui_state.quit_profile_writes.as_deref();
+    assert!(writes.is_some_and(|w| w.is_asking()), "it is listed");
+}
+
+/// An app with a shortcuts draft kept from a failed write, and an unsaved
+/// sheet that can be saved. No prompt is up.
+fn with_a_kept_draft_and_an_unsaved_sheet(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
+    let (mut driver, mut app, sheet, save) = saving_with_a_sheet_open(dir);
+    std::fs::write(&sheet, "as it was").expect("the sheet's file");
+    let engine = app.document_state.engines.get_mut(&sheet);
+    let engine = engine.expect("fixture: the sheet is open");
+    engine.set_path(Some(sheet.clone()));
+    crate::test_adapter::saves_to_disk(&mut app);
+    make_the_write_fail();
+    let asked = app.update(quit());
+    let written = driver.outputs(save).expect("the write ran");
+    driver.settle(&mut app, asked).expect("the quit settled");
+    for message in written {
+        driver.send(&mut app, message).expect("the result settled");
+    }
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: the quit asks about the draft");
+    assert!(confirm.keymap_draft);
+    driver
+        .send(&mut app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+    edit_the_sheet(&mut app, &sheet, "25");
+    (driver, app, sheet)
+}
+
+/// Save All, then a second quit answered with Discard All and a third with
+/// Cancel, all before the saves land. Their end asks to close by itself, not
+/// as a new quit: it must still ask about the draft, which Cancel took back
+/// from the Discard All (#4567).
+#[test]
+fn a_save_all_ending_after_a_cancel_asks_about_the_draft_again() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut driver, mut app, sheet) = with_a_kept_draft_and_an_unsaved_sheet(dir.path());
+    let _ = app.update(quit());
+    assert!(app.ui_state.app_quit_confirm.is_some(), "fixture: it asks");
+    let save_all = app.update(choose(ProjectCloseChoice::SaveAll));
+    let _ = app.update(quit());
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: the saves have not landed");
+    assert!(confirm.keymap_draft, "fixture: the draft is listed");
+    // A rule profile write for the quit to wait for.
+    let _worker = app.persist_machine_rules();
+    let wait = app.update(choose(ProjectCloseChoice::DiscardAll));
+    assert!(app.ui_state.app_quit_confirm.is_none(), "fixture: it waits");
+    let _ = app.update(quit());
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: the third quit asks");
+    assert!(!confirm.keymap_draft, "the draft was answered");
+    let _ = app.update(choose(ProjectCloseChoice::Cancel));
+
+    driver.settle(&mut app, save_all).expect("Save All settled");
+    assert!(
+        !app.document_state.is_document_dirty(&sheet),
+        "fixture: the sheet was saved"
+    );
+    driver.settle(&mut app, wait).expect("the wait settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the draft");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm is up");
+    assert!(confirm.keymap_draft, "the draft is listed again");
+    assert!(app.has_kept_keymap_draft());
+}
+
 /// Discard All in the second prompt while the first wait still runs: the
-/// quit goes on with that wait and exits.
+/// quit goes on with that wait and exits. Guards against a quit that gets
+/// stuck behind the wait it joined.
 #[test]
 fn a_second_discard_all_goes_on_with_the_wait_that_runs() {
     for waits in [Waits::Keymap, Waits::RuleProfile] {

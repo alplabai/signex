@@ -211,6 +211,32 @@ fn owed_library_updates_are_named_before_the_window_closes() {
     assert_eq!(lines.count(NAMED), 1, "named once");
 }
 
+/// A file that comes to owe an update in the last wait is named too.
+#[test]
+fn an_update_owed_since_the_last_wait_began_is_named_too() {
+    const NAMED: &str = "Quit with rows still awaiting an update from: ";
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut driver, mut app, _path) = booted_with_a_sheet_open(dir.path());
+    let owe = |app: &mut Signex, file: &str| {
+        let owing = dir.path().join(file);
+        (app.library.owed_cascades).set(&owing, &[uuid::Uuid::now_v7()]);
+    };
+    owe(&mut app, "Opamp.snxsym");
+    let lines = OwnLines::begin();
+
+    let last_wait = app.update(quit());
+    assert_eq!(lines.count(NAMED), 1, "fixture: Opamp is named");
+    owe(&mut app, "Timer.snxsym");
+    driver
+        .settle(&mut app, last_wait)
+        .expect("the quit settled");
+
+    assert!(driver.has_exited());
+    assert!(lines.said(&format!("{NAMED}Opamp, Timer")));
+    assert_eq!(lines.count(NAMED), 2);
+}
+
 /// With another window open the quit closes it with the main window, so no
 /// edit can be made while the last writes end.
 #[test]
