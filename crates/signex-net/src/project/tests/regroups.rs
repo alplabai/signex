@@ -53,7 +53,7 @@ fn a_net_that_only_got_another_name_is_no_change() {
 #[test]
 fn a_name_in_use_joins_the_two_nets() {
     let found = regroups(&page(two_names()), RAIL, OTHER);
-    let [NetJoin { from, into }] = found.joins.as_slice() else {
+    let [NetJoin { from, into, .. }] = found.joins.as_slice() else {
         panic!("one join: {found:?}");
     };
     let mut from = from.clone();
@@ -84,4 +84,36 @@ fn a_bus_member_of_the_old_name_splits_the_net() {
     assert!(found.joins.is_empty(), "{found:?}");
     assert_eq!(found.splits.len(), 1, "{found:?}");
     assert_eq!(found.splits[0].from, GND);
+}
+
+/// #4068: sheet A's only port renamed from VCC to sheet B's GND joins the two
+/// sheets' nets, and the join names both sheets.
+#[test]
+fn a_join_through_another_sheet_names_both_sheets() {
+    use crate::SheetKey;
+    use crate::join_cases::label_port_join::{PWR1, SHEET_A, SHEET_B, one_sheet, port_sheet};
+    let mut a = one_sheet();
+    a.labels.clear();
+    let port = a.symbols.iter_mut().find(|s| s.uuid == PWR1);
+    port.expect("the fixture port").value = "VCC".into();
+    let before = Project::of_pages(vec![(SHEET_A, a.clone()), (SHEET_B, port_sheet())]);
+    let mut after = before.clone();
+    let sheet = after
+        .sheets
+        .get_mut(&SheetKey::new(SHEET_A))
+        .expect("sheet A");
+    let port = sheet.symbols.iter_mut().find(|s| s.uuid == PWR1);
+    port.expect("the fixture port").value = GND.into();
+    let found = project_net_regroups(&before.graph(), &after.graph(), &ChannelNaming::default());
+    let [join] = found.joins.as_slice() else {
+        panic!("one join: {found:?}");
+    };
+    let mut from = join.from.clone();
+    from.sort();
+    assert_eq!(from, [GND, "VCC"]);
+    assert_eq!(
+        join.sheets,
+        [SheetKey::new(SHEET_A), SheetKey::new(SHEET_B)]
+    );
+    assert!(found.splits.is_empty(), "{found:?}");
 }

@@ -16,6 +16,8 @@ mod moved_edit_tests;
 mod moved_text_tests;
 #[cfg(test)]
 mod part_text_tests;
+#[cfg(test)]
+mod project_rename_tests;
 mod sheet_text;
 #[cfg(test)]
 mod sheet_text_tests;

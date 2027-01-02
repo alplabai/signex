@@ -3,7 +3,7 @@
 //! rules play no part, so a bus member, a Compile Mask or a sheet entry counts
 //! exactly as the netlist reads it. A net that only got another name has the
 //! same pins and is no change. Read by the rail rename: `docs/NET_NAMING.md`,
-//! "Renaming a rail".
+//! "Renaming a rail", and by `set_object_text` (#4068): `docs/CLI.md`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -21,6 +21,8 @@ pub struct NetJoin {
     pub from: Vec<String>,
     /// The name of the one net they are now.
     pub into: String,
+    /// The sheets that net sits on, sorted (#4068).
+    pub sheets: Vec<SheetKey>,
 }
 
 /// A net whose pins are on two or more nets after the edit.
@@ -91,9 +93,11 @@ pub fn project_net_regroups(
             parts.entry(old_index).or_default().push(index);
         }
         if from.len() > 1 {
+            let sheets: BTreeSet<&SheetKey> = net.members.iter().map(|m| &m.sheet).collect();
             out.joins.push(NetJoin {
                 from: from.iter().map(|&i| old[i].name.clone()).collect(),
                 into: net.name.clone(),
+                sheets: sheets.into_iter().cloned().collect(),
             });
         }
     }

@@ -14,7 +14,10 @@ use signex_types::schematic::{
 
 use super::edit_sheet::plan_on_edit_sheet;
 use super::properties::{named_object, unless_locked};
-use super::rename_nets::{regroup_json, regroup_refusal, rename_regroup};
+use super::rename_nets::{
+    project_regroup_json, project_regroup_refusal, project_rename_regroup, regroup_json,
+    regroup_refusal, rename_regroup,
+};
 use super::sheet_text_fonts::font_edit;
 use super::{
     AskedAs, CommandCall, CommandPlan, PlanRefusal, ReadObject, RunShown, SheetAnswer, SheetPlan,
@@ -179,20 +182,32 @@ impl DocumentState {
             return Ok(style_edit(target, style));
         }
         let value = text(operands, "value").unwrap_or_default();
-        // A rename that joins or splits nets needs `allow_merge`, as a
-        // placement that does (#4068).
+        // A rename that joins or splits nets, on its sheet or through the
+        // project, needs `allow_merge`, as a placement that does (#4068).
+        let allow_merge = matches!(operands.get("allow_merge"), Some(OperandValue::Bool(true)));
         let regroup = rename_regroup(document, target, value);
         if let Some(regroup) = &regroup
-            && !matches!(operands.get("allow_merge"), Some(OperandValue::Bool(true)))
+            && !allow_merge
         {
             return Err(regroup_refusal(target, value, regroup).into());
+        }
+        let project = if regroup.is_some() {
+            None
+        } else {
+            project_rename_regroup(self, sheet, document, target, value, allow_merge)?
+        };
+        if let Some(project) = &project
+            && !allow_merge
+        {
+            return Err(project_regroup_refusal(target, value, project).into());
         }
         let mut commands = self
             .text_commands(sheet, target, value, shown)
             .map_err(PlanRefusal::Designator)?;
         commands.extend(style.map(|style| Command::SetTextStyle { target, style }));
         let placement = shown.and_then(|shown| shown.placement.clone());
-        let regrouped = regroup.as_ref().map(regroup_json);
+        let regrouped = (regroup.as_ref().map(regroup_json))
+            .or_else(|| project.as_ref().map(project_regroup_json));
         Ok(TextEdit {
             commands,
             names_face: style.is_some(),

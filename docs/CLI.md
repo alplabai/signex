@@ -1351,8 +1351,18 @@ together by name, such as one of two `GND` ports), the edit is refused unless
 {GND}; pass allow_merge=true ...". With `allow_merge=true` it runs and the
 answer adds `"regrouped": {"joined": [[names], ...], "split": [{"net":
 [names], "into": [[names], ...]}]}`. A rename to a name no other net has
-runs without it. The check reads the edited sheet only, not the nets other
-sheets join to it. The Object List's cell edit is a person's: it is applied,
+runs without it. When the renamed net can reach another sheet of the project
+(a power port always can; a label that is global, hierarchical, or on a net
+with a sheet entry, a port or a power port), the rename is also judged on the
+whole project by its component pins, as a rail rename is: a join or a split
+through another sheet is refused the same way, "renaming the power port to
+GND would join the nets {GND} and {VCC} of the project, on the sheets
+a.snxsch, b.snxsch; pass allow_merge=true ...", and with `allow_merge=true`
+the answer's `"regrouped"` names each net by its netlist name and adds
+`"sheets"`, the file names of the sheets those nets sit on. A project that
+cannot be read completely is refused with what is missing, unless
+`allow_merge=true`, as a placement is. The Object List's cell edit is a
+person's: it is applied,
 and Messages warns with the same nets. To rename a whole rail, rename the
 power port in Properties or on the canvas, which renames every member of the
 rail ([NET_NAMING.md](NET_NAMING.md), "Renaming a rail") (#4068).
