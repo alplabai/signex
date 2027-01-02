@@ -141,9 +141,11 @@ group accessors 2
 #   output_job_saves.rs and page_saves.rs (#2326). 57 once
 #   app/state/save_as_landing.rs moves a sheet to its copy (#2326). 55 once
 #   app/state/first_reads.rs holds a block diagram that was read (#2326). 54 once
-#   app/state/row_open.rs gives a component row its tab (#2326).
+#   app/state/row_open.rs gives a component row its tab (#2326). 52 once
+#   app/state/notebook_reads.rs says what a read and a save leave in a notebook
+#   (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 54
+group documents 52
 field documents document_ids
 field documents engines
 field documents boards

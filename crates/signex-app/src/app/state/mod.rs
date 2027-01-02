@@ -93,6 +93,7 @@ pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod new_documents;
 mod new_library_file;
+mod notebook_reads;
 mod omitted_page;
 mod output_job_saves;
 mod output_jobs;
@@ -272,6 +273,9 @@ pub(crate) use new_documents::{
     new_board_path,
 };
 pub(crate) use new_library_file::{NewFileAnswers, NotCreated};
+pub(crate) use notebook_reads::{
+    NotebookChange, NotebookFound, NotebookLanded, NotebookReload, NotebookSaveEnd,
+};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use page_save::PageFile;
 pub(crate) use page_save::{

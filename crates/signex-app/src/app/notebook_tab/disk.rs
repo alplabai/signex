@@ -12,10 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_notebook::NotebookDocument;
 
 use super::{Load, NotebookMsg, NotebookRead};
-use crate::app::state::{DiskCheck, ErrorNotice, ProjectId};
+use crate::app::state::{DiskCheck, ErrorNotice, NotebookChange, NotebookReload, ProjectId};
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 
@@ -149,45 +148,35 @@ fn notebook_disk_polled(
         return Task::none();
     };
     tab.disk.polling = false;
-    let Some(doc) = app.document_state.notebooks.get(&id) else {
-        return Task::none();
-    };
-    let current = doc.load == Load::Open
-        && !doc.saving
-        && (doc.disk_text.as_deref()).is_some_and(|t| ContentHash::of(t.as_bytes()) == expected);
-    if !current || app.document_state.branch_switch.is_some() {
-        return Task::none();
-    }
-    let Some(found) = changed else {
-        tab.disk.reported = None;
-        return Task::none();
-    };
-    let path = doc.path.clone();
-    let saves = &app.document_state.document_saves;
-    if saves.lost_store_write(&path) == Some(found) {
-        // This process's own save, its answer lost: the next save settles it.
-        return Task::none();
-    }
-    if !doc.is_unsaved() {
-        crate::diagnostics::log_info(format!(
-            "[notebook] {} changed on disk; the notebook is read again",
-            file_name(&path)
-        ));
-        return app.reread_clean_notebook(&path).unwrap_or_else(Task::none);
-    }
     // A card already up keeps the slot; a later tick asks once it is free.
-    if tab.disk.reported == Some(found) || app.document_view.error_notice.is_some() {
-        return Task::none();
+    let can_ask = app.document_view.error_notice.is_none();
+    let reported = tab.disk.reported;
+    let change =
+        (app.document_state).notebook_change_found(id, expected, changed, reported, can_ask);
+    match change {
+        NotebookChange::Ignored => Task::none(),
+        NotebookChange::Unchanged => {
+            tab.disk.reported = None;
+            Task::none()
+        }
+        NotebookChange::ReadAgain(path) => {
+            crate::diagnostics::log_info(format!(
+                "[notebook] {} changed on disk; the notebook is read again",
+                file_name(&path)
+            ));
+            app.reread_clean_notebook(&path).unwrap_or_else(Task::none)
+        }
+        NotebookChange::Ask { path, found } => {
+            tab.disk.reported = Some(found);
+            crate::diagnostics::log_warning(format!(
+                "[notebook] {} changed on disk; the unsaved notebook was not changed",
+                file_name(&path)
+            ));
+            let card = ErrorNotice::disk_changed(path, DiskDrift::Changed);
+            app.document_view.error_notice = Some(card);
+            Task::none()
+        }
     }
-    tab.disk.reported = Some(found);
-    // What the card shows is what its Overwrite may replace.
-    app.document_state.note_page_seen(&path, Some(found));
-    crate::diagnostics::log_warning(format!(
-        "[notebook] {} changed on disk; the unsaved notebook was not changed",
-        file_name(&path)
-    ));
-    app.document_view.error_notice = Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
-    Task::none()
 }
 
 fn raise_notebook_disk_conflict(app: &mut Signex, path: PathBuf, drift: DiskDrift) {
@@ -242,41 +231,36 @@ fn notebook_reloaded(
     body: Option<&str>,
     result: Result<Arc<NotebookRead>, String>,
 ) -> Task<Message> {
-    let Some(doc) = app.document_state.notebooks.get(&id) else {
+    let Some(path) = (app.document_state.notebooks.get(&id)).map(|doc| doc.path.clone()) else {
         return Task::none();
     };
-    let path = doc.path.clone();
-    let name = file_name(&path);
-    let kept = |why: String| {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] {name} was not reloaded: {why}; the unsaved text is kept"
-        ));
-        Task::none()
-    };
-    if doc.saving || doc.body.as_deref() != body {
-        return kept("it was edited or saved while the file was read".to_string());
-    }
-    let read = match result {
-        Ok(read) => read,
-        Err(why) => return kept(why),
-    };
-    let Some(text) = read.text.as_deref() else {
-        return kept("the file is no longer on disk".to_string());
-    };
     // The document the check opens is the one that lands: parsed once.
-    let mut opened = NotebookDocument::reading(path.clone());
-    if let Err(error) = super::open::open_notebook_text(&mut opened, text) {
-        return kept(format!("the file does not open as a notebook ({error})"));
-    }
+    let found = super::open::notebook_found(path, &result);
+    let path = match app.document_state.reload_notebook(id, body, found) {
+        NotebookReload::Closed => return Task::none(),
+        NotebookReload::Kept { path, why } => {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] {} was not reloaded: {why}; the unsaved text is kept",
+                file_name(&path)
+            ));
+            return Task::none();
+        }
+        NotebookReload::Replaced { path } => path,
+    };
     crate::diagnostics::log_info(format!(
-        "[notebook] Reloaded {name} from disk as the user chose; the unsaved text was dropped"
+        "[notebook] Reloaded {} from disk as the user chose; the unsaved text was dropped",
+        file_name(&path)
     ));
-    app.mark_notebook_reading(id, path.clone());
-    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
-        tab.disk.reported = None;
+    if let Ok(read) = &result {
+        super::open::log_chapter_problems(read);
     }
-    app.document_state.clear_document_dirty(&path);
-    let landed = app.land_opened_notebook_read(id, read, opened);
+    app.ui_state
+        .notebook_tabs
+        .entry(id)
+        .or_default()
+        .disk
+        .reported = None;
+    let shown = super::open::show_read_notebook(app, id);
     // The dropped text's recovery copy goes with it.
-    Task::batch([landed, app.drop_copy_of_saved(&path)])
+    Task::batch([shown, app.drop_copy_of_saved(&path)])
 }

@@ -22,7 +22,7 @@ use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_notebook::NotebookDocument;
 
 use crate::app::handlers::document_files::{PageRefused, begin_notebook_page};
-use crate::app::state::{DiskCheck, NotebookNotSaved, NotebookSave, ProjectId};
+use crate::app::state::{DiskCheck, NotebookNotSaved, NotebookSave, NotebookSaveEnd, ProjectId};
 use crate::app::{Message, Signex};
 use crate::persist::DiskDrift;
 
@@ -196,28 +196,25 @@ fn notebook_saved(
     result: Result<(), String>,
     drift: Option<DiskDrift>,
 ) -> Task<Message> {
-    let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
-        return Task::none();
-    };
-    doc.saving = false;
-    if let Err(why) = result {
-        crate::diagnostics::log_warning(format!("[notebook] Save failed: {why}"));
-        doc.save_error = Some(why);
-        let path = doc.path.clone();
-        if let Some(drift) = drift {
-            app.raise_notebook_disk_conflict(path, drift);
+    let now = SystemTime::now();
+    match (app.document_state).notebook_save_ended(id, written, result, now) {
+        None => Task::none(),
+        Some(NotebookSaveEnd::NotWritten { path, why }) => {
+            crate::diagnostics::log_warning(format!("[notebook] Save failed: {why}"));
+            if let Some(drift) = drift {
+                app.raise_notebook_disk_conflict(path, drift);
+            }
+            Task::none()
         }
-        return Task::none();
+        Some(NotebookSaveEnd::Written { path, fault }) => {
+            if let Some(error) = fault {
+                crate::diagnostics::log_warning(format!(
+                    "[notebook] the saved file reads back with an error: {error}"
+                ));
+            }
+            app.drop_copy_of_saved(&path)
+        }
     }
-    let path = doc.path.clone();
-    mark_written(doc, written);
-    if doc.is_unsaved() {
-        // Typed while it was written: still dirty, and no change now.
-        app.document_state.hold_document_dirty(&path);
-    } else {
-        app.document_state.clear_saved_document_dirty(&path);
-    }
-    app.drop_copy_of_saved(&path)
 }
 
 fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {
@@ -228,15 +225,5 @@ fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {
     match app.notebook_tab_index(id) {
         Some(idx) => app.close_notebook_tab(idx, false),
         None => Task::none(),
-    }
-}
-
-/// The file now holds `written`: keep it as the file read, so the next
-/// save of an unchanged header writes it back byte for byte.
-fn mark_written(doc: &mut NotebookDocument, written: &str) {
-    if let Err(error) = doc.mark_written(written, SystemTime::now()) {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] the saved file reads back with an error: {error}"
-        ));
     }
 }
