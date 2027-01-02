@@ -36,6 +36,7 @@ mod installed_row_admission;
 mod journal;
 mod layout_plan;
 mod lease;
+mod library_footprint_binding;
 mod library_names;
 mod library_placed_part;
 mod library_scope;
