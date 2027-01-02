@@ -11,6 +11,7 @@ use signex_types::object_id::IdSource;
 use signex_types::schematic::{FillType, Point, SchDrawing};
 
 use crate::dxf_plane::plane_x_sign;
+use crate::dxf_units::{MICROINCH, UnitsRefusal, mm_per_unit};
 
 /// More drawings than this is not a schematic graphic; the import is refused.
 pub const MAX_IMPORTED_DRAWINGS: usize = 50_000;
@@ -22,7 +23,8 @@ pub enum GraphicsImportError {
     Malformed { line: usize },
     #[error("a {entity} entity is missing its {what}")]
     Incomplete { entity: String, what: &'static str },
-    #[error("the drawing units (code {0}) are not supported")]
+    /// Worded as the board DXF import words it (#4024).
+    #[error("the drawing units ({0}) are not supported")]
     UnsupportedUnits(i64),
     /// A stated `$INSUNITS` value that is not a number (or is empty): the
     /// same refusal the board DXF import gives, never read as mm (#4024).
@@ -101,32 +103,22 @@ fn pairs(text: &str) -> Result<Vec<Pair<'_>>, GraphicsImportError> {
     Ok(out)
 }
 
-/// Millimetres per drawing unit, from the header's `$INSUNITS`. Units not
-/// stated (no `$INSUNITS`, or code 0) read as mm; a stated value that is not
-/// a number is refused.
+/// Millimetres per drawing unit, from the header's `$INSUNITS` by the table
+/// the board import reads too. Units not stated (no `$INSUNITS`, or code 0)
+/// read as mm; a stated value that is not a number is refused, and so are
+/// microinches (see [`MICROINCH`]).
 fn unit_scale(pairs: &[Pair<'_>]) -> Result<f64, GraphicsImportError> {
     let stated = pairs
         .windows(2)
         .find(|w| w[0] == (9, "$INSUNITS"))
         .and_then(|w| (w[1].0 == 70).then_some(w[1].1));
-    let units = match stated {
-        None => 0,
-        Some(value) => value
-            .parse::<i64>()
-            .map_err(|_| GraphicsImportError::UnreadableUnits(value.to_string()))?,
-    };
-    match units {
-        // No units given: read as millimetres.
-        0 | 4 => Ok(1.0),
-        1 => Ok(25.4),
-        2 => Ok(304.8),
-        5 => Ok(10.0),
-        6 => Ok(1000.0),
-        9 => Ok(0.0254),
-        13 => Ok(0.001),
-        14 => Ok(100.0),
-        other => Err(GraphicsImportError::UnsupportedUnits(other)),
+    if stated.and_then(|value| value.parse::<i64>().ok()) == Some(MICROINCH) {
+        return Err(GraphicsImportError::UnsupportedUnits(MICROINCH));
     }
+    mm_per_unit(stated).map_err(|refusal| match refusal {
+        UnitsRefusal::Unreadable(value) => GraphicsImportError::UnreadableUnits(value),
+        UnitsRefusal::Unsupported(code) => GraphicsImportError::UnsupportedUnits(code),
+    })
 }
 
 /// The entities of the ENTITIES section, each starting at its code-0 pair.

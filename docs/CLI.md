@@ -1844,8 +1844,9 @@ import_graphics path=<drawing .dxf> at=x,y [document=..]
 - `import_graphics` places the LINE, CIRCLE, ARC, LWPOLYLINE and POLYLINE
   entities of the ASCII DXF file `path` as sheet drawings in the project's
   shape line width, scaled from the file's `$INSUNITS` to mm (no units: mm;
-  a stated value that is not a number, or is empty, is refused as the board
-  DXF import refuses it), Y turned down. It answers `{"placed", "skipped"}`;
+  a stated value that is not a number, or is empty, or a code it does not
+  read, microinches included, is refused in the words the board DXF import
+  uses), Y turned down. It answers `{"placed", "skipped"}`;
   `skipped` counts the entities it does not read (text, blocks, hatches, splines). A polyline's
   bulges are read as straight segments. A circle, arc or polyline whose
   plane faces down Z (extrusion `0,0,-1`) is mirrored back in X. A file over
