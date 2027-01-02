@@ -124,3 +124,15 @@ fn the_own_mirror_is_compared() {
     assert_ne!(by_side, string("BottomSilkscreen", Some(true)));
     assert_eq!(by_side, string("BottomSilkscreen", None));
 }
+
+/// A `mirrored` that is not `true` or `false` is a load error, never read
+/// as following the side.
+#[test]
+fn a_mirror_that_is_not_a_switch_is_refused_on_load() {
+    let text = save(&with(string("BottomSilkscreen", Some(true))));
+    assert_eq!(text.matches("mirrored = true").count(), 1, "{text}");
+    for bad in ["mirrored = \"yes\"", "mirrored = 1"] {
+        let broken = text.replace("mirrored = true", bad);
+        assert!(SnxPcb::parse(&broken).is_err(), "{bad} loaded");
+    }
+}

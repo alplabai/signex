@@ -120,6 +120,26 @@ fn the_undo_step_has_the_name_of_the_field() {
     }
 }
 
+/// #4503 review: a field typed with spaces round it names its step as the
+/// trimmed field does.
+#[test]
+fn a_field_with_spaces_names_its_step_as_the_trimmed_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_string(dir.path());
+    for (steps, (field, value, label)) in [
+        (" mirrored ", "true", "Mirror"),
+        (" inverted ", "true", "Inverted"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        answered(set(&mut app, &path, field, value));
+        let engine = app.document_state.board_engine(&path).expect("board");
+        assert_eq!(engine.undo_len(), steps + 1, "{field}");
+        assert_eq!(engine.undo_label(), Some(label), "{field}");
+    }
+}
+
 /// The refusals in the order they are found: a read-only board before the
 /// operands, the operands before the string they name.
 #[test]

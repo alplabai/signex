@@ -31,6 +31,8 @@ mod layer_names_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
+mod string_mirror_tests;
+#[cfg(test)]
 mod tune_tests;
 #[cfg(test)]
 mod via_limit_tests;

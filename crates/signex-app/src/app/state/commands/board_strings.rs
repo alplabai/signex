@@ -46,7 +46,7 @@ impl DocumentState {
                 string_answer(path, string, engine.revision(), changed)
             })
         });
-        labelled_edit(&path, board, command, field_label(field), answer)
+        labelled_edit(&path, board, command, field_label(field.trim()), answer)
     }
 }
 
@@ -96,9 +96,9 @@ fn string_answer(path: &Path, string: &BoardText, revision: u64, changed: bool) 
     reply_data(&reply).unwrap_or(Value::Null)
 }
 
-/// The Properties name of a field, for the undo label.
+/// The Properties name of a trimmed field, for the undo label.
 fn field_label(field: &str) -> MessageId {
-    match field.trim() {
+    match field {
         "bold" => ids::PCB_PRIM_STRING_BOLD,
         "italic" => ids::PCB_PRIM_STRING_ITALIC,
         "inverted" => ids::PCB_PRIM_STRING_INVERTED,
