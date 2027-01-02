@@ -216,15 +216,15 @@ fn a_sheet_in_a_subfolder_finds_its_projects_fold() {
 
 #[test]
 fn save_as_onto_another_case_of_an_open_sheet_is_refused() {
-    let (mut app, held) = app_holding_lib();
-    // `Other` is the active tab; Save As targets `lib.snxsch`, another
-    // spelling of the open `Lib.snxsch`.
-    app.document_state.active_path = Some(PathBuf::from("/w/proj/Other.snxsch"));
-    assert!(app.save_as_target_is_other_open_document(Path::new("/w/proj/lib.snxsch")));
-    assert!(app.save_as_target_is_other_open_document(&held));
-    app.document_state.active_path = Some(held.clone());
+    let (app, held) = app_holding_lib();
+    let docs = &app.document_state;
+    // `Other` is in view; Save As targets `lib.snxsch`, another spelling of
+    // the open `Lib.snxsch`.
+    let other = Some(Path::new("/w/proj/Other.snxsch"));
+    assert!(docs.is_copy_target_open(Path::new("/w/proj/lib.snxsch"), other));
+    assert!(docs.is_copy_target_open(&held, other));
     assert!(
-        !app.save_as_target_is_other_open_document(Path::new("/w/proj/lib.snxsch")),
+        !docs.is_copy_target_open(Path::new("/w/proj/lib.snxsch"), Some(&held)),
         "re-spelling the active document itself is not another document"
     );
 }

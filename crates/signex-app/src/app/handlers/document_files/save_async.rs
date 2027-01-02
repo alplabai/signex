@@ -525,7 +525,9 @@ fn apply_saved_as_to_active(
         app.document_state.tabs.get(app.document_state.active_tab),
         Some(tab) if matches!(tab.kind, TabKind::Schematic) && tab.path == from
     );
-    if !still_active || app.save_as_target_is_other_open_document(&to) {
+    let docs = &app.document_state;
+    let target_is_open = docs.is_copy_target_open(&to, docs.active_path.as_deref());
+    if !still_active || target_is_open {
         app.report_save_failure(
             "Failed to save active document as",
             &anyhow::anyhow!(
@@ -539,7 +541,7 @@ fn apply_saved_as_to_active(
         // its own short line. An open that read `to` before the write
         // shows the old bytes; saving that tab would overwrite this write.
         // Only when such a tab exists: a plain tab switch leaves none.
-        if app.save_as_target_is_other_open_document(&to) {
+        if target_is_open {
             crate::diagnostics::log_warning(format!(
                 "[save-as] A tab for {} may show its previous content, not what was \
                      just written; do not save it over the Save As result",

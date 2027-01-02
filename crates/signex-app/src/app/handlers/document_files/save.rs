@@ -8,14 +8,13 @@ use signex_commands::admission::Subject;
 use super::super::super::*;
 use super::save_start::may_save_start;
 use super::sheet_save::begin_sheet_save;
-use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
 use crate::app::state::library_entry::is_inside_project;
 use crate::app::state::{
-    DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed, SaveRequest, SaveTurn,
-    TabSaveStep, plan_draft_save, save_order,
+    CopyAsked, DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed, SaveRequest,
+    SaveTurn, TabInView, TabSaveStep, plan_draft_save, save_order,
 };
 
 /// Messages trims an entry to this many bytes.
@@ -180,14 +179,6 @@ impl Signex {
         path: PathBuf,
     ) -> Result<iced::Task<Message>> {
         save_sheet_as(self, from_path, path)
-    }
-
-    /// Whether `path` is hosted by another open tab or parked engine, or
-    /// its open is still in flight: re-keying onto it would replace that
-    /// engine and discard its unsaved edits, or let the late open result
-    /// replace the re-keyed engine (#1089).
-    pub(super) fn save_as_target_is_other_open_document(&self, path: &std::path::Path) -> bool {
-        save_as_target_is_other_open_document(self, path)
     }
 
     /// Resolve `Message::File(FileMsg::SavePrimitiveAs { from_path, to_path })` —
@@ -533,81 +524,32 @@ fn save_sheet_as(
         }
         log_extension_appended(&path);
     }
-    // The target may be a document whose restore is still running (even
-    // one cancelled): the restore would overwrite what this writes.
-    app.refuse_save_while_restoring(&path)?;
-    app.refuse_save_as_target(&path, extension)?;
-    match app.document_state.tabs.get(app.document_state.active_tab) {
-        Some(tab) if DocumentKey::of(tab).as_ref() == Some(&from_key) => {}
-        _ => anyhow::bail!(
-            "save as {}: the active tab is no longer the {} {} (it was \
-                 switched or closed while the dialog was open) — nothing was written",
-            path.display(),
-            kind.noun,
-            from_path.display()
-        ),
-    }
-    // The document's own tab holds its path, which `active_path` may not name.
-    let is_own_tab = !kind.sets_active_path && app.is_save_as_onto_own_file(from_path, &path);
-    if !is_own_tab && app.save_as_target_is_other_open_document(&path) {
-        // Reason first and the bare file name: the Messages panel keeps
-        // ~157 bytes, which a full path alone can use up.
-        anyhow::bail!(
-            "that file is open, still opening, or holds unsaved edits; nothing was \
-                 written: {}",
-            file_label(&path)
-        );
-    }
-    if app.document_state.document_saves.is_saving(&path) {
-        anyhow::bail!(
-            "a write to that file (or a case variant of its name) is still running; try \
-                 again once it finishes: {}",
-            file_label(&path)
-        );
-    }
+    let asked = CopyAsked {
+        from: from_path,
+        to: &path,
+        key: &from_key,
+        noun: kind.noun,
+        extension,
+        is_sheet_in_view: kind.sets_active_path,
+    };
+    let docs = &app.document_state;
+    docs.check_save_as(&asked, tab_in_view(docs))?;
     // Onto its own file, in any spelling (#2677; Caner, 2026-11-29), it
     // is a plain save: no new document, so the id stays (#2172). It is
     // compared with disk like Ctrl+S, so a file another program changed
     // raises the card instead of being replaced; a file deleted or moved
     // away is written, as before; a gone folder raises Folder Missing on
-    // Disk.
+    // Disk. The tab keeps its old path and title until the write succeeds.
     let asked_by = app.command_subject();
-    if app.is_save_as_onto_own_file(from_path, &path) {
-        return app.begin_sheet_save_as(from, path, asked_by);
-    }
-    // A copy embeds its bodies (DECISIONS 2026-11-27, #2212); a sheet
-    // still waiting for its project's has none to embed (#3301). The
-    // bare file name keeps the reason inside the Messages line.
-    let waiting = app
-        .document_state
-        .engines
-        .get(from_path)
-        .is_some_and(|engine| engine.document().unknown.bodies_pending);
-    if waiting {
-        return Err(
-            anyhow::Error::new(signex_types::format::FormatError::BodiesNotLoaded)
-                .context(file_label(from_path)),
-        );
-    }
-    // The tab keeps its old path and title until the write succeeds.
     app.begin_sheet_save_as(from, path, asked_by)
 }
 
-fn save_as_target_is_other_open_document(app: &Signex, path: &std::path::Path) -> bool {
-    let active = app.document_state.active_path.as_deref();
-    // Another spelling of the same file counts (`lib.snxsch` vs the open
-    // `Lib.snxsch` on a case-insensitive volume): re-keying onto it would
-    // leave two documents on one file.
-    if app
-        .held_spelling(path)
-        .is_some_and(|held| Some(held.as_path()) != active)
-    {
-        return true;
+/// The tab in front and the sheet in view now.
+pub(super) fn tab_in_view(docs: &DocumentState) -> TabInView<'_> {
+    TabInView {
+        tab: docs.active_tab,
+        sheet: docs.active_path.as_deref(),
     }
-    active != Some(path)
-        && (app.document_state.engines.contains_key(path)
-            || app.document_state.tabs.iter().any(|tab| tab.path == path)
-            || app.document_state.pending_opens.contains(path))
 }
 
 fn handle_save_primitive_as(
@@ -615,21 +557,13 @@ fn handle_save_primitive_as(
     from_path: &std::path::Path,
     picked_path: &std::path::Path,
 ) -> Result<iced::Task<Message>> {
-    app.refuse_while_path_op(from_path, "saved")?;
-    app.refuse_while_path_op(picked_path, "saved")?;
     // The OS dialog only confirmed overwriting the name the user
     // typed. When we append the extension the target is a different
     // file the user was never asked about, so refuse if it exists.
-    let resolved = super::with_primitive_extension(
-        picked_path.to_path_buf(),
-        super::primitive_extension(from_path),
-    );
+    let extension = super::primitive_extension(from_path);
+    let resolved = super::with_primitive_extension(picked_path.to_path_buf(), extension);
     let to_path = resolved.as_path();
-    // Re-keying onto a file whose restore is still running (even a
-    // cancelled one) would let the restore overwrite this save; say so
-    // before the generic "already open" refusal can.
-    app.refuse_save_while_restoring(to_path)?;
-    app.refuse_save_as_target(to_path, super::primitive_extension(from_path))?;
+    (app.document_state).check_primitive_save_as(from_path, picked_path, to_path, extension)?;
     if to_path != picked_path {
         if to_path.exists() {
             log_appended_extension_refused(to_path);

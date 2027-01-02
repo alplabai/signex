@@ -15,10 +15,8 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::{
-    FileReader, ReadAs, ReadRefusal, claimed_reader, claimed_save_as,
-};
-use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal, claimed_reader};
+use crate::app::state::{CardSaveAs, DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 
@@ -366,18 +364,18 @@ fn take_disk_conflict(app: &mut Signex) -> Option<PathBuf> {
 fn save_as_from_card(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     app.show_parked_conflict(path);
     // Save As writes the active tab, so the card's document must be it.
-    if !app.activate_tab_for_path(path) {
+    let Some(save_as) = app.document_state.plan_card_save_as(path) else {
         crate::diagnostics::log_warning(format!(
             "[save] {} is not open as a tab of the main window, so Save As cannot run \
                  for it; the card stays",
             file_label(path)
         ));
         return None;
-    }
-    // A card offers what File ▸ Save As may not: a board has none there.
-    let task = match claimed_save_as(path) {
-        Some(_) => crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf()),
-        None => app.save_as_dialog_for_active_tab(),
+    };
+    app.activate_tab_for_path(path);
+    let task = match save_as {
+        CardSaveAs::OfPath => crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf()),
+        CardSaveAs::OfTab => app.save_as_dialog_for_active_tab(),
     };
     if task.units() == 0 {
         return None;
