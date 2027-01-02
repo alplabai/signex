@@ -4,6 +4,7 @@ use signex_types::schematic::SelectedKind;
 
 use super::fixture::*;
 use crate::app::NetNavMsg;
+use crate::test_scope::OwnLines;
 
 /// Highlight the VCC net from root's label.
 fn highlighted() -> Project {
@@ -105,10 +106,11 @@ fn clearing_removes_the_highlight_from_the_model_and_every_canvas() {
 #[test]
 fn stepping_with_nothing_highlighted_says_how_to_start() {
     let mut p = project();
+    let caught = OwnLines::begin();
     p.send(NetNavMsg::HighlightStepRequested { forward: true });
-    assert!(logged(&["none is highlighted"]));
+    assert!(logged(&caught, &["none is highlighted"]));
     p.send(NetNavMsg::HighlightClearRequested);
-    assert!(logged(&["Nothing to clear"]));
+    assert!(logged(&caught, &["Nothing to clear"]));
 }
 
 #[test]

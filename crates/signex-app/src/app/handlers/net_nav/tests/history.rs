@@ -4,6 +4,7 @@ use signex_types::schematic::SelectedKind;
 
 use super::fixture::*;
 use crate::app::NetNavMsg;
+use crate::test_scope::OwnLines;
 
 #[test]
 fn back_and_forward_walk_the_sheets_in_the_order_visited() {
@@ -27,10 +28,11 @@ fn back_at_the_oldest_sheet_stays_and_says_there_is_nothing_earlier() {
     }
     assert_eq!(p.active(), Some(p.third.clone()));
 
+    let caught = OwnLines::begin();
     p.send(NetNavMsg::SheetBackRequested);
 
     assert_eq!(p.active(), Some(p.third.clone()));
-    assert!(logged(&["no earlier sheet"]));
+    assert!(logged(&caught, &["no earlier sheet"]));
 }
 
 #[test]
@@ -113,8 +115,9 @@ fn a_second_open_of_a_sheet_being_read_says_it_replaced_the_first() {
     let mut p = project();
     let mid = p.mid.clone();
     start_back_to_deleted_mid(&mut p);
+    let caught = OwnLines::begin();
     let _ = p.app.open_sheet_with_placement(mid, None);
-    assert!(logged(&["asked to open again", "history step"]));
+    assert!(logged(&caught, &["asked to open again", "history step"]));
 }
 
 #[test]

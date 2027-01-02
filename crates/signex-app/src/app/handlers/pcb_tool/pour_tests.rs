@@ -16,6 +16,7 @@ use crate::panels::pcb_primitive_properties::{
     PcbPrimitiveFacts, PourMsg, PrimitiveField, PrimitiveTarget, ZoneFacts, ZoneKind,
 };
 use crate::panels::{PanelMsg, PcbBoardMsg, PcbPrimitiveMsg};
+use crate::test_scope::OwnLines;
 
 /// The pour of `draw_pour` is cut by the net-3 track along y = 0, grown by
 /// the board's 0.2 mm clearance: two pieces of 8 x 3.55 mm at most. The
@@ -178,25 +179,26 @@ fn repour_selected_needs_a_selected_pour_and_reports_it() {
     let before = serde_json::to_string(board_of(&app, &path)).unwrap();
     let refused = "Repour Selected: select a polygon pour first";
     let reported = "areas of copper";
-    let refused_before = crate::diagnostics::logged_count(refused);
+    let caught = OwnLines::begin();
     run(&mut app, "repour_selected");
-    assert!(crate::diagnostics::logged_count(refused) > refused_before);
+    assert!(caught.count(refused) > 0);
 
     click(&mut app, 5.0, 3.0);
-    let reported_before = crate::diagnostics::logged_count(reported);
+    // The job is run and its report said on this thread.
+    let caught = OwnLines::begin();
     run(&mut app, "repour_selected");
     land_board_work(&mut app);
-    assert!(crate::diagnostics::logged_count(reported) > reported_before);
+    assert!(caught.count(reported) > 0);
     let fills = app
         .current_pour_fills(&path)
         .expect("the fills of the board in view");
     assert_eq!(fills.of(0).expect("filled").pieces.len(), 2);
 
     escape(&mut app);
-    let reported_before = crate::diagnostics::logged_count(reported);
+    let caught = OwnLines::begin();
     run(&mut app, "repour_all");
     land_board_work(&mut app);
-    assert!(crate::diagnostics::logged_count(reported) > reported_before);
+    assert!(caught.count(reported) > 0);
     assert_eq!(
         serde_json::to_string(board_of(&app, &path)).unwrap(),
         before,
@@ -258,9 +260,9 @@ fn unfill_selected_is_one_step_and_repour_fills_the_pour_again() {
     let (mut app, path) = app_with_board(dir.path());
     draw_pour(&mut app);
     let refused = "Unfill Selected: select a polygon pour first";
-    let refused_before = crate::diagnostics::logged_count(refused);
+    let caught = OwnLines::begin();
     run(&mut app, "unfill_selected");
-    assert!(crate::diagnostics::logged_count(refused) > refused_before);
+    assert!(caught.count(refused) > 0);
     assert!(!board_of(&app, &path).zones[0].unfilled);
 
     click(&mut app, 5.0, 3.0);

@@ -9,6 +9,7 @@ use super::project_replace::REPLACE_RULES;
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
 use crate::app::state::sheet_group::SheetGroupRun;
+use crate::test_scope::OwnLines;
 
 fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
     SchDrawing::Rect {
@@ -44,6 +45,7 @@ fn a_take_back_that_drops_a_typed_drawing_edit_reports_it_at_once() {
     let (mut app, root_sheet, _child) = placed_twice_on_disk(&dir);
     let run = typing_into_a_placed_drawing(&mut app, &root_sheet);
 
+    let caught = OwnLines::begin();
     app.put_group_back(run, "Replace");
 
     let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
@@ -53,7 +55,8 @@ fn a_take_back_that_drops_a_typed_drawing_edit_reports_it_at_once() {
         "the take-back already showed the dropped typing"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|entry| entry.message.contains("the value you typed was dropped"))
     );
@@ -74,12 +77,12 @@ fn a_take_back_notice_is_worded_in_the_users_language() {
     assert!(!english.contains(&needle), "{worded} | {english}");
     app.ui_state.i18n = std::sync::Arc::new(pseudo);
     let run = typing_into_a_placed_drawing(&mut app, &root_sheet);
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     app.put_group_back(run, "Replace");
 
     assert!(
-        crate::diagnostics::logged_count(&needle) > before,
+        caught.count(&needle) > 0,
         "the Messages line is in en-XA: {worded}"
     );
 }

@@ -4,6 +4,7 @@ use signex_types::schematic::SelectedKind;
 
 use super::fixture::*;
 use crate::app::NetNavMsg;
+use crate::test_scope::OwnLines;
 
 #[test]
 fn a_global_label_jumps_to_its_partner_on_another_sheet() {
@@ -52,10 +53,11 @@ fn a_port_with_no_partner_stays_put_and_says_what_to_do() {
     p.focus(&p.mid.clone());
     p.select(ALONE, SelectedKind::Label);
 
+    let caught = OwnLines::begin();
     p.send_settled(NetNavMsg::PartnerJumpRequested);
 
     assert_eq!(p.active(), Some(p.mid.clone()));
-    assert!(logged(&["has no partner", "ALONE"]));
+    assert!(logged(&caught, &["has no partner", "ALONE"]));
 }
 
 #[test]
@@ -63,8 +65,12 @@ fn a_wire_is_not_a_port_and_the_jump_says_so() {
     let mut p = project();
     p.select(ROOT_VCC_WIRE, SelectedKind::Wire);
 
+    let caught = OwnLines::begin();
     p.send_settled(NetNavMsg::PartnerJumpRequested);
 
     assert_eq!(p.active(), Some(p.root.clone()));
-    assert!(logged(&["Select a label, sheet entry or power port"]));
+    assert!(logged(
+        &caught,
+        &["Select a label, sheet entry or power port"]
+    ));
 }

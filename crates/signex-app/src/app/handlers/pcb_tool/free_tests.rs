@@ -13,6 +13,7 @@ use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::{Message, PcbMsg, PcbViewMsg, Signex};
 use crate::panels::PcbPrimitiveMsg;
 use crate::panels::pcb_primitive_properties::{PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget};
+use crate::test_scope::OwnLines;
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
@@ -176,12 +177,12 @@ fn an_arc_through_three_points_on_one_line_places_nothing_and_says_so() {
     run(&mut app, "cycle_arc_mode");
     let before = live(&app, &path);
     let needle = "Arc: those points make no arc, so nothing was added";
-    let said = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     for x in [1.0, 7.0, 4.0] {
         click(&mut app, x, 5.0);
     }
     assert_eq!(live(&app, &path), before);
-    assert!(crate::diagnostics::logged_count(needle) > said);
+    assert!(caught.count(needle) > 0);
 }
 
 #[test]

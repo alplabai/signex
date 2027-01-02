@@ -183,13 +183,14 @@ fn no_seed_refuses_with_a_logged_warning_and_no_dialog() {
     let both: Vec<SelectedItem> = parts.iter().map(symbol_item).collect();
     let mut app = app_showing(sheet_of(parts, vec![]));
     app.interaction_state.active_canvas_mut().selected = both;
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.update(find_similar_msg(FindSimilarMsg::OpenRequested { at: None }));
 
     assert!(app.ui_state.find_similar.is_none());
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Find Similar: hover one object"))
     );
@@ -404,7 +405,6 @@ fn a_search_from_a_closed_dialog_cannot_answer_the_reopened_one() {
     let parts = vec![part("R1", "10k", 0.0), part("R2", "10k", 10.0)];
     let seed = symbol_item(&parts[0]);
     let mut app = app_in_a_project(sheet_of(parts, vec![]));
-    let _ = crate::diagnostics::init_logging();
 
     // Choosing Whole project starts the count; Select waits for it.
     open_project_dialog(&mut app, seed);
@@ -443,10 +443,11 @@ fn a_search_from_a_closed_dialog_cannot_answer_the_reopened_one() {
     assert_eq!(state.sheet_matches, 2, "2 on this sheet");
 
     // Select N selects this sheet's matches and reports the others.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(find_similar_msg(FindSimilarMsg::ApplyPressed));
     assert!(app.ui_state.find_similar.is_none());
     assert_eq!(selected_ids(&app).len(), 2);
-    assert!(crate::diagnostics::recent_entries().iter().any(|e| {
+    assert!(caught.lines().iter().any(|e| {
         e.message
             .contains("Find Similar: 3 more on 1 other sheet(s)")
     }));
@@ -560,11 +561,12 @@ fn a_project_scope_outside_any_project_says_it_searched_the_sheet() {
     let parts = vec![part("R1", "10k", 0.0)];
     let seed = symbol_item(&parts[0]);
     let mut app = app_showing(sheet_of(parts, vec![]));
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     open_project_dialog(&mut app, seed);
     let _ = app.update(find_similar_msg(FindSimilarMsg::ApplyPressed));
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Find Similar: not in a project"))
     );

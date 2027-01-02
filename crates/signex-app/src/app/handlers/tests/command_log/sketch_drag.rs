@@ -132,13 +132,13 @@ fn a_canvas_drag_tick_admission_denies_changes_nothing_and_logs_no_row() {
     let (mut app, path, point) = app_with_sketch(dir.path());
     app.document_state.admission.forget_membership();
     let rows = app.ui_state.command_log.log.rows().len();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
 
     canvas_tick(&mut app, &path, point, (0.5, 0.0));
 
     assert_eq!(point_at(editor(&app, &path), point), (0.0, 0.0));
     assert_eq!(app.ui_state.command_log.log.rows().len(), rows);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter()
             .any(|entry| entry.message.contains("footprint_sketch_move")),

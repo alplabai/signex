@@ -8,6 +8,7 @@ use crate::app::agent::Origin;
 use crate::app::handlers::canvas::placement_tests::{app_with_tool, doc};
 use crate::app::{EditMsg, Message, PasteIntent, Signex, Tool};
 use crate::paste_prefs::PasteDesignators;
+use crate::test_scope::OwnLines;
 
 /// A windowed app whose sheet has one wire, copied.
 fn app_with_a_copied_wire() -> Signex {
@@ -77,9 +78,10 @@ fn a_paste_on_a_read_only_sheet_says_why_after_a_long_path() {
     app.document_state.engines.insert(path.clone(), engine);
     app.document_state.active_path = Some(path.clone());
 
+    let caught = OwnLines::begin();
     assert!(app.prepared_paste().is_none(), "nothing is pasted");
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &path,
         "was written by a newer Signex and is read-only in this build; nothing was pasted."
     ));

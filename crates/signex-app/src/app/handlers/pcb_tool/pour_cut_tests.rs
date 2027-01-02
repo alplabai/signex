@@ -15,6 +15,7 @@ use super::tests::{
 use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::{PcbPrimitiveFacts, ZoneKind};
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_scope::OwnLines;
 
 /// Draws a pour over (1, -4)..(9, 4) on the top copper and ends the tool.
 /// Its first corner is off the net-3 track, so it has no net.
@@ -385,12 +386,12 @@ fn a_slice_over_a_locked_pour_alone_cuts_nothing_and_says_so() {
     assert!(zone.locked && zone.uuid == pour, "the pour is locked");
     let before = live(&app, &path);
     let needle = "no polygon pour on the active copper layer is cut there";
-    let said = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     run(&mut app, "place_board_slice_pour");
     click(&mut app, 3.0, -6.0);
     click(&mut app, 3.0, 6.0);
     assert_eq!(live(&app, &path), before);
-    assert!(crate::diagnostics::logged_count(needle) > said);
+    assert!(caught.count(needle) > 0);
 }
 
 /// #2871, old -> new: a cutout off every pour used to change nothing and
@@ -403,7 +404,7 @@ fn a_cutout_off_every_pour_is_placed_and_a_slice_off_every_pour_says_so() {
     draw_pour(&mut app);
     let pour = board_of(&app, &path).zones[0].clone();
     let needle = "no polygon pour on the active copper layer is cut there";
-    let said = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
 
     run(&mut app, "place_board_pour_cutout");
     for (x, y) in [(20.0, 20.0), (24.0, 20.0), (24.0, 24.0)] {
@@ -422,5 +423,5 @@ fn a_cutout_off_every_pour_is_placed_and_a_slice_off_every_pour_says_so() {
     click(&mut app, 20.0, -6.0);
     click(&mut app, 20.0, 6.0);
     assert_eq!(live(&app, &path), before);
-    assert!(crate::diagnostics::logged_count(needle) > said);
+    assert!(caught.count(needle) > 0);
 }

@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::tests::{board_of, click, escape, has_ghost, hover, live, run, undo};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, PcbMsg, PcbViewMsg, Signex};
+use crate::test_scope::OwnLines;
 
 const INNER: &str = "Inner1Copper";
 
@@ -406,13 +407,12 @@ fn a_route_ending_on_a_pad_of_no_net_gives_it_the_routes_net() {
     assert_eq!(placed(&app), 5, "the last leg reaches the pad");
     let why = status(&app);
     assert!(why.contains(JOINED), "{why}");
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     escape(&mut app);
-    let said = crate::diagnostics::entries_since(mark)
-        .entries
+    let said = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|m| m.contains(JOINED))
         .count();
     assert!(said >= 1, "the landed route says it in Messages too");

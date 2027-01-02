@@ -16,8 +16,8 @@ use crate::app::handlers::menu::export::tests::current_placement::{
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::runtime::designators_tests::placed_once_with_an_entry;
 use crate::app::{EditMsg, Message, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::find_replace::{FindReplaceMsg, FindScope};
+use crate::test_scope::OwnLines;
 
 const REGEX: MatchOptions = MatchOptions {
     regex: true,
@@ -81,12 +81,6 @@ fn first_symbol(app: &Signex, sheet: &Path) -> Symbol {
 
 fn steps(app: &Signex, sheet: &Path) -> usize {
     app.document_state.engines[sheet].undo_position()
-}
-
-/// Whether Messages took a line holding `fragment` after `mark`.
-fn said(mark: Option<u64>, fragment: &str) -> bool {
-    let lines = entries_since(mark).entries;
-    lines.iter().any(|line| line.message.contains(fragment))
 }
 
 /// Bring the closed sheet `child` in view, its placements known.
@@ -200,7 +194,7 @@ fn a_designator_of_an_unknown_placement_stays_and_the_reason_is_said() {
         app.designator_write_refusal(&child).is_some(),
         "the placement in view is unknown"
     );
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
 
     search(&mut app, REGEX, "R1|CHILD_NET", "X");
     send(&mut app, FindReplaceMsg::ReplaceAll);
@@ -210,10 +204,9 @@ fn a_designator_of_an_unknown_placement_stays_and_the_reason_is_said() {
     assert_eq!(symbol.reference, "R1");
     let b = InstancePath::from_chain(vec![Uuid::from_u128(PLACEMENT_B)]);
     assert_eq!(symbol.designator_in(&b), "R101");
-    assert!(said(
-        mark,
-        "skipped this sheet's designators: the sheet's project is still being read"
-    ));
+    assert!(
+        caught.said("skipped this sheet's designators: the sheet's project is still being read")
+    );
 }
 
 #[test]
@@ -229,15 +222,15 @@ fn a_project_replace_of_only_locked_results_changes_nothing_and_names_them() {
         })
         .expect("the label locks");
     let at = steps(&app, &top);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
 
     replace_in_project(&mut app, MatchOptions::default(), "TOP_NET", "X");
 
     assert_eq!(first_label(&app, &top), "TOP_NET");
     assert_eq!(steps(&app, &top), at, "no undo step");
-    assert!(said(mark, "Skipped 1 locked object(s): label TOP_NET"));
-    assert!(said(mark, "Replaced 0 on 0 sheets"));
-    assert!(!said(mark, "changed since the search"));
+    assert!(caught.said("Skipped 1 locked object(s): label TOP_NET"));
+    assert!(caught.said("Replaced 0 on 0 sheets"));
+    assert!(!caught.said("changed since the search"));
 }
 
 /// #3076: only the sheets with a result are asked for their lease.

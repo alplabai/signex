@@ -23,7 +23,6 @@ use crate::app::handlers::paste::PasteSeed;
 use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
 use crate::app::unions::{UnionPopoverMsg, UnionsMsg};
 use crate::app::{EditMsg, Message, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::PanelMsg;
@@ -142,12 +141,6 @@ fn document(app: &Signex) -> serde_json::Value {
 
 fn steps(app: &Signex) -> usize {
     app.document_state.engines[&path(FILE)].undo_position()
-}
-
-/// The lines Messages took after `mark` that name one of the refusals here.
-fn said_since(mark: Option<u64>) -> Vec<String> {
-    let lines = entries_since(mark).entries;
-    refusals(lines.into_iter().map(|entry| entry.message).collect())
 }
 
 /// The lines `caught` holds that name one of the refusals here.
@@ -546,9 +539,9 @@ fn a_repair_with_nothing_to_do_is_not_refused_on_a_channel_view() {
     let mut app = app_barred_after(bars(true, false, false), |app| {
         assert_eq!(app.repair_pin_junctions_on_target(), Ok(1));
     });
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     assert_eq!(app.repair_pin_junctions_on_target(), Ok(0));
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_by(&caught), Vec::<String>::new());
 }
 
 fn copy_the_wire(app: &mut Signex) {

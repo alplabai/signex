@@ -14,6 +14,7 @@ use crate::extension::{
 };
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The asker's command: it runs headless as well as in a window.
 static ASK: CommandMetadata = CommandMetadata {
@@ -370,6 +371,7 @@ fn after_cancel_a_later_ask_opens_nothing_and_says_where_the_setting_is() {
     );
 
     let said = crate::diagnostics::said_on_this_thread();
+    let caught = OwnLines::begin();
     let task = route(&mut app, Sent::Asked);
     deliver(&mut app, task);
     assert!(!ask_open(&app), "refused");
@@ -380,9 +382,9 @@ fn after_cancel_a_later_ask_opens_nothing_and_says_where_the_setting_is() {
         "one line for the one ask"
     );
     assert!(
-        crate::diagnostics::logged_count(
-            "Preferences ▸ System ▸ General ▸ Allow agent connections"
-        ) >= 1,
+        caught
+            .count("Preferences \u{25b8} System \u{25b8} General \u{25b8} Allow agent connections")
+            >= 1,
         "the line names the page and the setting"
     );
 }

@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::app::handlers::menu::export::tests::app_workspace;
 pub(super) use crate::app::handlers::menu::export::tests::sheet_with_net;
 use crate::app::{Message, NetNavMsg, Signex, UiMsg};
+use crate::test_scope::OwnLines;
 
 pub(super) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -235,9 +236,10 @@ impl Project {
     }
 }
 
-/// Whether the Messages ring holds an entry mentioning every fragment.
-pub(super) fn logged(fragments: &[&str]) -> bool {
-    crate::diagnostics::recent_entries()
+/// Whether `caught` holds a line mentioning every fragment.
+pub(super) fn logged(caught: &OwnLines, fragments: &[&str]) -> bool {
+    caught
+        .lines()
         .iter()
         .any(|e| fragments.iter().all(|f| e.message.contains(f)))
 }

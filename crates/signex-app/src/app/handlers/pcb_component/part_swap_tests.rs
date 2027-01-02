@@ -426,14 +426,13 @@ fn swap_gates_from_the_menu_is_its_operand_handler_on_the_gates_of_the_two_pads(
 /// were, before the handler is asked.
 #[test]
 fn swap_gates_from_the_menu_on_one_gate_is_refused_as_before() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board, _) = app_with_part(dir.path());
     click(&mut app, 7.0, 10.0, ClickMode::Replace);
     click(&mut app, 9.0, 10.0, ClickMode::Add);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
     run(&mut app, "swap_gates");
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|e| e.message.contains("are on one gate")),
         "{said:?}"

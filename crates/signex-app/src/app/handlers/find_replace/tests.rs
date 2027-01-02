@@ -8,6 +8,7 @@ use crate::app::handlers::menu::export::tests::current_placement::{
 };
 use crate::app::state::commands::replace_text::SheetReplace;
 use crate::find_replace::{FindMatch, FindReplaceMsg, FindScope, ProjectScan, ReplacePrep};
+use crate::test_scope::OwnLines;
 use std::path::{Path, PathBuf};
 
 fn send(app: &mut Signex, msg: FindReplaceMsg) {
@@ -131,12 +132,6 @@ fn undo(app: &mut Signex) {
     let _ = app.update(crate::app::Message::Edit(crate::app::EditMsg::Undo));
 }
 
-fn logged(fragment: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(fragment))
-}
-
 /// A project where the replace has run: `top` (open) and `child` (closed
 /// beforehand, now a tabless engine) both carry a `NET` label.
 fn after_replace() -> (Signex, tempfile::TempDir, PathBuf, PathBuf) {
@@ -188,12 +183,13 @@ fn project_replace_leaves_closed_sheets_dirty_and_unwritten() {
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
     let before = std::fs::read(&child).unwrap();
 
+    let caught = OwnLines::begin();
     replace_in_project(&mut app, "child_net", "X");
 
     assert_eq!(first_label(&app, &child), "X");
     assert!(app.document_state.is_document_dirty(&child));
     assert_eq!(std::fs::read(&child).unwrap(), before, "disk is untouched");
-    assert!(logged("Replaced 1 on 1 sheet: child.snxsch"));
+    assert!(caught.said("Replaced 1 on 1 sheet: child.snxsch"));
 }
 
 #[test]
@@ -268,11 +264,12 @@ fn grouped_replace_undo_refused_after_a_later_edit_names_replace() {
         })
         .unwrap();
 
+    let caught = OwnLines::begin();
     undo(&mut app);
 
     assert_eq!(first_label(&app, &top), "TOP_X", "nothing moved");
     assert_eq!(first_label(&app, &child), "CHILD_Y");
-    assert!(logged("Cannot undo the project-wide replace"));
+    assert!(caught.said("Cannot undo the project-wide replace"));
 }
 
 #[test]
@@ -381,6 +378,7 @@ fn a_document_opened_mid_flight_refuses_the_whole_replace() {
         true,
         true,
     ));
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
     assert_eq!(
@@ -392,7 +390,7 @@ fn a_document_opened_mid_flight_refuses_the_whole_replace() {
         app.document_state.undo_groups.is_empty(),
         "no group was made"
     );
-    assert!(logged("Replace cancelled: a document changed"));
+    assert!(caught.said("Replace cancelled: a document changed"));
     assert!(app.ui_state.find_replace.replace_job.is_none());
 }
 
@@ -408,6 +406,7 @@ fn closing_the_project_mid_flight_cancels_the_replace() {
 
     let project_id = app.document_state.projects[0].id;
     let result = app.resolve_sheet_refs_blocking();
+    let caught = OwnLines::begin();
     let _ = app.update(crate::app::Message::Project(
         crate::app::ProjectMsg::CloseRefsResolved { project_id, result },
     ));
@@ -416,7 +415,7 @@ fn closing_the_project_mid_flight_cancels_the_replace() {
         !app.ui_state.find_replace.is_busy(),
         "the job was cancelled"
     );
-    assert!(logged("Replace cancelled: the project was closed"));
+    assert!(caught.said("Replace cancelled: the project was closed"));
 
     deliver(&mut app, generation, prep);
     assert!(!app.document_state.engines.contains_key(&child));
@@ -486,10 +485,11 @@ fn undo_of_a_replace_that_parked_a_closed_sheet_refuses_the_redo() {
 
     // The parked sheet's history went with its engine, so the group cannot be
     // redone whole; nothing moves and the user is told.
+    let caught = OwnLines::begin();
     let _ = app.update(crate::app::Message::Edit(crate::app::EditMsg::Redo));
     assert_eq!(first_label(&app, &top), "TOP_NET");
     assert!(!app.document_state.engines.contains_key(&child));
-    assert!(logged("Cannot redo the project-wide replace"));
+    assert!(caught.said("Cannot redo the project-wide replace"));
 }
 
 #[test]
@@ -535,12 +535,11 @@ fn a_shown_result_that_changed_since_the_search_is_reported_and_left_alone() {
     ));
     set_replacement(&mut app, "X");
     let matches = app.ui_state.find_replace.matches.clone();
+    let caught = OwnLines::begin();
     app.run_project_replace_blocking(matches);
 
     assert_eq!(first_label(&app, &top), "VCC");
-    assert!(logged(
-        "1 result changed since the search and was left alone"
-    ));
+    assert!(caught.said("1 result changed since the search and was left alone"));
 }
 
 #[test]
@@ -584,6 +583,7 @@ fn read_only_and_unreadable_sheets_are_skipped_by_the_scan_and_named() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
     make_newer_minor(&child);
+    let caught = OwnLines::begin();
     project_search(&mut app, "child_net");
     assert!(app.ui_state.find_replace.matches.is_empty());
     assert!(
@@ -593,14 +593,14 @@ fn read_only_and_unreadable_sheets_are_skipped_by_the_scan_and_named() {
             .as_deref()
             .is_some_and(|n| n.contains("child.snxsch") && n.contains("read-only"))
     );
-    assert!(logged("Find: not searched, read-only"));
+    assert!(caught.said("Find: not searched, read-only"));
 
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
     std::fs::write(&child, "not a sheet").unwrap();
     project_search(&mut app, "child_net");
     assert!(app.ui_state.find_replace.matches.is_empty());
-    assert!(logged("Find: not searched, could not be parsed"));
+    assert!(caught.said("Find: not searched, could not be parsed"));
 }
 
 #[test]
@@ -611,12 +611,13 @@ fn read_only_and_unreadable_sheets_are_skipped_by_the_replace_and_named() {
     set_replacement(&mut app, "X");
     let matches = app.ui_state.find_replace.matches.clone();
     make_newer_minor(&child);
+    let caught = OwnLines::begin();
     app.run_project_replace_blocking(matches);
     assert!(
         !app.document_state.engines.contains_key(&child),
         "no engine left behind"
     );
-    assert!(logged("Replace: left unchanged, read-only"));
+    assert!(caught.said("Replace: left unchanged, read-only"));
 
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
@@ -626,7 +627,7 @@ fn read_only_and_unreadable_sheets_are_skipped_by_the_replace_and_named() {
     std::fs::write(&child, "not a sheet").unwrap();
     app.run_project_replace_blocking(matches);
     assert!(!app.document_state.engines.contains_key(&child));
-    assert!(logged("Replace: skipped, could not be parsed"));
+    assert!(caught.said("Replace: skipped, could not be parsed"));
 }
 
 #[test]
@@ -776,9 +777,10 @@ fn open_edit_save_close_mid_flight_refuses_the_replace_and_keeps_the_saved_edit(
     assert!(!app.document_state.engines.contains_key(&child), "closed");
     let saved = std::fs::read(&child).unwrap();
 
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a document changed"));
+    assert!(caught.said("Replace cancelled: a document changed"));
     assert!(
         !app.document_state.engines.contains_key(&child),
         "nothing installed"
@@ -823,9 +825,10 @@ fn an_annotate_that_parks_the_sheet_refuses_a_replace_prepared_before_it() {
     let task = app.handle_annotate(signex_engine::AnnotateMode::Incremental);
     crate::app::path_ops::settle_task(&mut app, task);
     let numbered = child_reference(&app, &child);
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a document changed"));
+    assert!(caught.said("Replace cancelled: a document changed"));
     assert!(!numbered.ends_with('?'), "{numbered}");
     assert_eq!(
         child_reference(&app, &child),
@@ -899,9 +902,10 @@ fn deleting_a_sheet_mid_flight_refuses_the_replace() {
     let _ = app.drop_deleted_documents(&child, fold);
     assert_ne!(app.document_state.documents_epoch, epoch, "the epoch moved");
     assert!(!child.exists(), "the file was deleted");
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a document changed"));
+    assert!(caught.said("Replace cancelled: a document changed"));
     assert!(
         !app.document_state.engines.contains_key(&child),
         "not resurrected"
@@ -940,9 +944,10 @@ fn renaming_a_closed_sheet_mid_flight_refuses_the_replace() {
     }
     let renamed = dir.path().join("power.snxsch");
     assert!(renamed.exists() && !child.exists(), "the file moved");
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a document changed"));
+    assert!(caught.said("Replace cancelled: a document changed"));
     assert!(
         !app.document_state.engines.contains_key(&child),
         "no engine at the old path"
@@ -1041,9 +1046,10 @@ fn a_second_instance_placed_mid_flight_refuses_the_replace() {
         "placing a sheet symbol does not move the epoch"
     );
     let on_disk = std::fs::read(&child).unwrap();
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a sheet symbol was placed"));
+    assert!(caught.said("Replace cancelled: a sheet symbol was placed"));
     assert!(!app.document_state.engines.contains_key(&child));
     assert!(app.document_state.undo_groups.is_empty());
     assert_eq!(std::fs::read(&child).unwrap(), on_disk);
@@ -1065,9 +1071,10 @@ fn renaming_a_sheet_symbol_mid_flight_refuses_the_replace() {
             filename: None,
         })
         .unwrap();
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged("Replace cancelled: a sheet symbol was placed"));
+    assert!(caught.said("Replace cancelled: a sheet symbol was placed"));
     assert!(!app.document_state.engines.contains_key(&child));
     assert!(app.document_state.undo_groups.is_empty());
 }
@@ -1088,9 +1095,10 @@ fn the_sheet_symbol_warning_has_no_runs_of_spaces() {
             filename: None,
         })
         .unwrap();
+    let caught = OwnLines::begin();
     deliver(&mut app, generation, prep);
 
-    assert!(logged(
+    assert!(caught.said(
         "while the sheets were being read, so the designators' instances may differ. Nothing was changed"
     ));
 }
@@ -1162,6 +1170,7 @@ fn project_replace_skips_a_locked_label_and_replaces_the_rest() {
         })
         .unwrap();
 
+    let caught = OwnLines::begin();
     replace_in_project(&mut app, "net", "X");
 
     assert_eq!(
@@ -1174,8 +1183,8 @@ fn project_replace_skips_a_locked_label_and_replaces_the_rest() {
         "CHILD_X",
         "the other sheet changed"
     );
-    assert!(logged("locked object(s): label TOP_NET"));
-    assert!(!logged("Nothing was replaced"));
+    assert!(caught.said("locked object(s): label TOP_NET"));
+    assert!(!caught.said("Nothing was replaced"));
 }
 
 #[test]

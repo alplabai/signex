@@ -63,12 +63,13 @@ fn deleting_the_anchor_never_moves_the_highlight_to_an_unrelated_net() {
 
     // R5's net vanishes; R4's net is renumbered into its auto-name.
     p.select(R5_WIRE, SelectedKind::Wire);
+    let caught = OwnLines::begin();
     delete_selected(&mut p);
     p.app.settle_net_index_blocking();
 
     assert!(p.app.document_view.net_nav.highlight.is_none());
     assert!(p.bright().is_none());
-    assert!(logged(&["was anchored to"]));
+    assert!(logged(&caught, &["was anchored to"]));
 }
 
 #[test]
@@ -204,6 +205,8 @@ fn a_page_that_breaks_after_a_clean_class_run_is_reported_once() {
 
 #[test]
 fn a_command_parked_in_a_closed_project_never_runs_in_another() {
+    // The jump would be applied, and say so, on this thread.
+    let caught = OwnLines::begin();
     let mut p = project();
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send(NetNavMsg::PartnerJumpRequested);
@@ -219,7 +222,7 @@ fn a_command_parked_in_a_closed_project_never_runs_in_another() {
     assert_eq!(p.active(), Some(b_sheet));
     assert!(p.app.document_view.net_nav.pending.is_none());
     assert!(
-        !logged(&["has no partner", ONLY_B]),
+        !logged(&caught, &["has no partner", ONLY_B]),
         "A's jump did not run against B's label"
     );
 }
@@ -405,7 +408,7 @@ fn a_parked_command_does_not_fire_against_a_newer_selection() {
     let mut p = project();
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send(NetNavMsg::PartnerJumpRequested);
-    let before = crate::diagnostics::logged_count(NOT_READY);
+    let caught = OwnLines::begin();
     // The user moved on while the index built.
     p.select(ROOT_VCC_WIRE, SelectedKind::Wire);
 
@@ -417,10 +420,7 @@ fn a_parked_command_does_not_fire_against_a_newer_selection() {
         "no jump from the old selection"
     );
     assert!(p.app.document_view.net_nav.pending.is_none());
-    assert!(
-        crate::diagnostics::logged_count(NOT_READY) > before,
-        "and it says so"
-    );
+    assert!(caught.count(NOT_READY) > 0, "and it says so");
 }
 
 #[test]
@@ -437,7 +437,7 @@ fn a_command_whose_stale_build_finds_no_project_is_dropped_not_parked_again() {
     delete_selected(&mut p);
     let _ = p.app.net_index_lookup(a);
     p.app.document_state.projects.retain(|x| x.id != a);
-    let before = crate::diagnostics::logged_count(NOT_READY);
+    let caught = OwnLines::begin();
 
     let follow_up = p.app.apply_net_index(&empty_outcome(a, old_key));
 
@@ -446,7 +446,7 @@ fn a_command_whose_stale_build_finds_no_project_is_dropped_not_parked_again() {
         p.app.document_view.net_nav.pending.is_none(),
         "dropped, not parked"
     );
-    assert!(crate::diagnostics::logged_count(NOT_READY) > before);
+    assert!(caught.count(NOT_READY) > 0);
 }
 
 #[test]
@@ -469,6 +469,8 @@ fn another_projects_build_leaves_a_command_parked_for_a_project_still_open() {
 #[test]
 fn a_command_whose_project_is_out_of_view_when_its_index_lands_does_not_run() {
     use crate::app::runtime::net_class_styles::plan_projects;
+    // The index is applied, and any jump says so, on this thread.
+    let caught = OwnLines::begin();
     let mut p = project();
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send(NetNavMsg::PartnerJumpRequested);
@@ -476,17 +478,17 @@ fn a_command_whose_project_is_out_of_view_when_its_index_lands_does_not_run() {
     let (a, key) = (planned.project, planned.key);
     let (b_sheet, b_label) = p.add_second_project();
     p.select_uuid(b_label, SelectedKind::Label);
-    let before = crate::diagnostics::logged_count(NOT_READY);
+    let not_ready_before = caught.count(NOT_READY);
 
     let _follow_up = p.app.apply_net_index(&empty_outcome(a, key));
 
     assert_eq!(p.active(), Some(b_sheet));
     assert!(p.app.document_view.net_nav.pending.is_none());
     assert!(
-        !logged(&["has no partner", ONLY_B]),
+        !logged(&caught, &["has no partner", ONLY_B]),
         "A's jump did not run on B's label"
     );
-    assert!(crate::diagnostics::logged_count(NOT_READY) > before);
+    assert!(caught.count(NOT_READY) > not_ready_before);
 }
 
 #[test]
@@ -499,15 +501,12 @@ fn a_command_whose_project_was_closed_under_the_same_sheet_is_dropped_with_a_lin
     let (a, key) = (planned.project, planned.key);
     // The sheet and the selection are unchanged; only the project is gone.
     p.app.document_state.projects.retain(|x| x.id != a);
-    let before = crate::diagnostics::logged_count(NOT_READY);
+    let caught = OwnLines::begin();
 
     let _follow_up = p.app.apply_net_index(&empty_outcome(a, key));
 
     assert!(p.app.document_view.net_nav.pending.is_none());
-    assert!(
-        crate::diagnostics::logged_count(NOT_READY) > before,
-        "dropped with its own line"
-    );
+    assert!(caught.count(NOT_READY) > 0, "dropped with its own line");
 }
 
 #[test]
@@ -522,7 +521,7 @@ fn a_parked_highlight_under_the_cursor_is_dropped_when_the_pointer_moved_on() {
         p.app.document_view.net_nav.pending.is_some(),
         "the highlight was parked on the wire under the pointer"
     );
-    let before = crate::diagnostics::logged_count(NOT_READY);
+    let caught = OwnLines::begin();
     // The pointer moves to the other wire while the index builds.
     p.app.ui_state.cursor_x = 2.5;
     p.app.ui_state.cursor_y = 50.0;
@@ -531,5 +530,5 @@ fn a_parked_highlight_under_the_cursor_is_dropped_when_the_pointer_moved_on() {
 
     assert!(p.app.document_view.net_nav.highlight.is_none());
     assert!(p.app.document_view.net_nav.pending.is_none());
-    assert!(crate::diagnostics::logged_count(NOT_READY) > before);
+    assert!(caught.count(NOT_READY) > 0);
 }

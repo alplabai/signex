@@ -8,6 +8,7 @@ use crate::app::command::CommandArgs;
 use crate::app::command::bridge::{core_to_message, is_dispatchable};
 use crate::app::{Message, NetNavMsg, UiMsg};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn run(p: &mut Project, id: &str) {
     let command = AppCommandId::new(id).expect("a catalog id");
@@ -87,9 +88,10 @@ fn the_up_commands_on_a_top_level_sheet_say_there_is_no_parent() {
     for id in ["leave_sheet", "navigate_up_hierarchy"] {
         let mut p = project();
         p.app.settle_hierarchy();
+        let caught = OwnLines::begin();
         run(&mut p, id);
         assert_eq!(p.active(), Some(p.root.clone()), "{id}");
-        assert!(logged(&["no parent sheet"]), "{id}");
+        assert!(logged(&caught, &["no parent sheet"]), "{id}");
     }
 }
 

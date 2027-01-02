@@ -219,10 +219,10 @@ fn objects_already_in_line_say_nothing_whatever_bars_the_sheet() {
             let mut app = app_barred(barred);
             let before = document(&app);
             select_parts(&mut app, parts);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
             bar(&mut app, action.clone());
             assert_eq!(
-                said_since(mark),
+                said_by(&caught),
                 Vec::<String>::new(),
                 "{barred:?} {action:?}"
             );
@@ -311,20 +311,20 @@ fn a_selected_object_the_sheet_lost_is_passed_over() {
     let gone = Uuid::from_u128(0x2326_00ff);
     let mut app = free();
     select_parts(&mut app, &[PART, TEXT_PART, gone]);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     bar(&mut app, A::AlignLeft);
     assert_at(&app, TEXT_PART, (50.8, 53.34));
     turn_clockwise(&mut app);
     assert_ne!(part(&app, PART).rotation, 0.0);
     bar(&mut app, A::BringToFront);
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_by(&caught), Vec::<String>::new());
     assert_eq!(steps(&app), 3);
 
     let mut app = app_barred(bars(false, false, true));
     select_parts(&mut app, &[gone, Uuid::from_u128(0x2326_00fe)]);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     bar(&mut app, A::AlignLeft);
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_by(&caught), Vec::<String>::new());
 }
 
 /// Send to Back with the selection already at the back has nothing to act on.
@@ -344,10 +344,10 @@ fn send_to_back_of_a_drawing_already_at_the_back_is_not_run() {
 fn the_drawing_order_moves_a_locked_part() {
     let mut app = free();
     select_parts(&mut app, &[LOCKED]);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     bar(&mut app, A::SendToBack);
     let first = &app.document_state.engines[&path(FILE)].document().symbols[0];
     assert_eq!(first.uuid, LOCKED);
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_by(&caught), Vec::<String>::new());
     assert_eq!(steps(&app), 1);
 }
