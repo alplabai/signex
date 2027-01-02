@@ -12,6 +12,7 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::state::TemplateMenu;
 use crate::app::{BomColumnSetMsg, BomPreviewMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 use signex_output::bom::{columns_of_template, template_of_columns};
 
 fn resistor(reference: &str) -> Symbol {
@@ -273,15 +274,14 @@ fn a_file_that_is_not_a_template_changes_nothing_and_is_said() {
 fn a_template_not_loaded_says_why_after_a_long_path() {
     let mut app = app_with_dialog(Some("5V"));
     let path = crate::diagnostics::long_test_dir().join("unread.snxbomt");
+    // The read result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(
         &mut app,
         BomColumnSetMsg::TemplateRead(Some((path.clone(), Err("permission denied zq3489".into())))),
     );
     assert_eq!(preview(&app).column_set.template_name, None);
-    assert!(crate::diagnostics::said_whole(
-        &path,
-        "not loaded: permission denied zq3489"
-    ));
+    assert!(caught.said_whole(&path, "not loaded: permission denied zq3489"));
 }
 
 #[test]

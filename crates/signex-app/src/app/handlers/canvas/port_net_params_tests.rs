@@ -17,6 +17,7 @@ use crate::app::restore_job::RestoreJobDocument;
 use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, ParameterRowView, PortNetParams, PortNetParamsMsg};
+use crate::test_scope::OwnLines;
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -206,11 +207,11 @@ fn an_unnamed_net_offers_no_section_and_refuses_a_parameter() {
     select(&mut app, BARE_WIRE, SelectedKind::Wire);
     assert!(section(&app).is_none(), "{:?}", section(&app));
     let needle = "has no name of its own";
-    let said = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     forced_section(&mut app, "N$1", &[]);
     app.add_net_parameter();
     assert!(doc(&app).net_parameters.is_empty());
-    assert!(crate::diagnostics::logged_count(needle) > said);
+    assert!(caught.count(needle) > 0);
 }
 
 /// Item 1: wiring drawn before both nets and a wire moved shift every net's

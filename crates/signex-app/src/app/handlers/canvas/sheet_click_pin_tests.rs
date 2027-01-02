@@ -7,7 +7,7 @@ use signex_types::schematic::{Point, SchDrawing};
 use super::placement_tests::{app_with_tool, click, doc, grid, sheet_shape};
 use crate::app::{Message, Signex, Tool};
 use crate::canvas::CanvasEvent;
-use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::test_scope::OwnLines;
 
 const OFF_CONNECTOR: &str = "Harness entry not placed: click on a harness connector";
 
@@ -55,16 +55,15 @@ fn a_circle_an_arc_a_polyline_and_a_curve_are_each_one_undo_step() {
 /// Both clicks on one point: no circle, no undo step and no word about it.
 #[test]
 fn a_circle_too_small_to_see_is_not_placed_and_says_nothing() {
-    let _ = crate::diagnostics::init_logging();
     let mut app = app_with_tool(Tool::Circle);
     let empty = sheet_shape(&app);
     at(&mut app, grid(8.0, 8.0));
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     at(&mut app, grid(8.0, 8.0));
 
     assert_eq!(sheet_shape(&app), empty);
     assert!(!app.apply_engine_undo(true), "no undo step");
-    let said = entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().all(|entry| !entry.message.contains("ircle")),
         "{said:?}"
@@ -86,15 +85,14 @@ fn a_table_click_places_three_empty_rows_and_columns_and_ends_the_tool() {
 
 #[test]
 fn a_harness_entry_click_off_every_connector_places_nothing_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
     let mut app = app_with_tool(Tool::HarnessEntry);
     let empty = sheet_shape(&app);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     at(&mut app, grid(8.0, 8.0));
 
     assert_eq!(sheet_shape(&app), empty);
     assert!(!app.apply_engine_undo(true), "no undo step");
-    let said = entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter()
             .any(|entry| entry.message.contains(OFF_CONNECTOR)),

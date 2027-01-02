@@ -9,6 +9,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::write::export_status_line;
 use crate::app::handlers::menu::save_target::Panel;
 use crate::app::{ExportMsg, Message, PrintPreviewMsg, Signex};
+use crate::test_scope::OwnLines;
 
 const DIR: &str = "/w/export_status";
 
@@ -47,27 +48,16 @@ fn status(app: &Signex) -> Option<String> {
         .and_then(|p| p.export_status.clone())
 }
 
-/// The newest Messages entry id, installing the logger first. Entries are
-/// compared by id so parallel tests cannot evict the one being looked for.
-fn mark() -> Option<u64> {
-    let _ = crate::diagnostics::init_logging();
-    crate::diagnostics::recent_entries().last().map(|e| e.id)
-}
-
-fn logged_since(since: Option<u64>, needle: &str) -> bool {
-    level_since(since, needle).is_some()
-}
-
-fn level_since(since: Option<u64>, needle: &str) -> Option<crate::diagnostics::DiagnosticLevel> {
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .find(|e| Some(e.id) > since && e.message.contains(needle))
+/// The level of the first captured line holding `needle`.
+fn level_of(caught: &OwnLines, needle: &str) -> Option<crate::diagnostics::DiagnosticLevel> {
+    (caught.lines().into_iter())
+        .find(|e| e.message.contains(needle))
         .map(|e| e.level)
 }
 
 #[test]
 fn a_written_pdf_is_confirmed_in_the_window_and_its_full_path_logged() {
-    let since = mark();
+    let caught = OwnLines::begin();
     let mut app = open_preview(DIR);
     let src = source(&app);
     let _ = app.handle_export_written(outcome("/work/amp/logged-once-1766.pdf", Some(src), Ok(())));
@@ -77,12 +67,12 @@ fn a_written_pdf_is_confirmed_in_the_window_and_its_full_path_logged() {
         line.contains("/work/amp/logged-once-1766.pdf"),
         "got {line:?}"
     );
-    assert!(logged_since(since, "Wrote /work/amp/logged-once-1766.pdf"));
+    assert!(caught.said("Wrote /work/amp/logged-once-1766.pdf"));
 }
 
 #[test]
 fn a_failed_pdf_write_is_reported_in_the_window_and_logged() {
-    let since = mark();
+    let caught = OwnLines::begin();
     let mut app = open_preview(DIR);
     let src = source(&app);
     let _ = app.handle_export_written(outcome(
@@ -94,21 +84,21 @@ fn a_failed_pdf_write_is_reported_in_the_window_and_logged() {
     let line = status(&app).expect("the Export window shows a status line");
     assert!(line.contains("read-only"), "got {line:?}");
     assert!(
-        logged_since(since, "read-only volume 1766"),
+        caught.said("read-only volume 1766"),
         "the failure reaches Messages"
     );
 }
 
 #[test]
 fn a_failed_non_pdf_write_is_logged_too() {
-    let since = mark();
+    let caught = OwnLines::begin();
     let mut app = open_preview(DIR);
     let _ = app.handle_export_written(outcome(
         "/ro/amp.net",
         None,
         Err("Could not write netlist: disk full 1766".to_string()),
     ));
-    assert!(logged_since(since, "disk full 1766"));
+    assert!(caught.said("disk full 1766"));
     assert_eq!(status(&app), None);
 }
 
@@ -183,7 +173,7 @@ fn the_status_line_is_one_short_line() {
 
 #[test]
 fn a_finished_pdf_through_the_real_message_is_written_confirmed_and_logged() {
-    let since = mark();
+    let caught = OwnLines::begin();
     let mut app = open_preview(DIR);
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("amp.pdf");
@@ -205,7 +195,7 @@ fn a_finished_pdf_through_the_real_message_is_written_confirmed_and_logged() {
     assert!(out.exists(), "the PDF was written");
     let line = status(&app).expect("status line");
     assert!(line.contains("amp.pdf"), "got {line:?}");
-    assert!(logged_since(since, &format!("Wrote {}", out.display())));
+    assert!(caught.said(&format!("Wrote {}", out.display())));
 }
 
 #[test]
@@ -248,7 +238,7 @@ fn the_save_target_follows_the_source_documents_project_among_several() {
 #[test]
 fn a_refusal_logs_a_warning_and_a_real_failure_logs_an_error_without_a_prefix() {
     use crate::diagnostics::DiagnosticLevel;
-    let since = mark();
+    let caught = OwnLines::begin();
     let mut app = open_preview(DIR);
     app.refuse_export(crate::app::state::verbatim("Select something 1766-refusal"));
     app.report_export_failure(crate::app::state::verbatim(
@@ -256,12 +246,12 @@ fn a_refusal_logs_a_warning_and_a_real_failure_logs_an_error_without_a_prefix() 
     ));
 
     assert_eq!(
-        level_since(since, "1766-refusal"),
+        level_of(&caught, "1766-refusal"),
         Some(DiagnosticLevel::Warning)
     );
     assert_eq!(
-        level_since(since, "1766-failure"),
+        level_of(&caught, "1766-failure"),
         Some(DiagnosticLevel::Error)
     );
-    assert!(!logged_since(since, "Export failed: BOM export failed"));
+    assert!(!caught.said("Export failed: BOM export failed"));
 }

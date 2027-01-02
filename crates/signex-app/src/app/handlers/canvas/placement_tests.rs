@@ -11,6 +11,7 @@ use super::super::super::*;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
 use crate::panels::{PrePlacementData, PrePlacementKind};
+use crate::test_scope::OwnLines;
 
 /// An off-grid click; it snaps to grid point (8, 16).
 const OFF_GRID: (f64, f64) = (10.3, 20.2);
@@ -686,7 +687,7 @@ fn a_placed_part_in_a_missing_font_is_said_at_once() {
         &path,
         crate::app::state::PlacementKind::Part { prefix: "U".into() },
     );
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     click(&mut app, OFF_GRID);
     assert_eq!(part_fonts(&app), [None, None], "no form or field font");
     let placed = doc(&app);
@@ -694,8 +695,5 @@ fn a_placed_part_in_a_missing_font_is_said_at_once() {
         placed.body_of(&placed.symbols[0]).is_some(),
         "placed with its body"
     );
-    let said = (crate::diagnostics::entries_since(mark).entries.into_iter())
-        .filter(|entry| entry.message.contains(GHOST))
-        .count();
-    assert_eq!(said, 1);
+    assert_eq!(caught.count(GHOST), 1);
 }

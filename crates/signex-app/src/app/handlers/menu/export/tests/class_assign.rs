@@ -8,6 +8,7 @@ use super::class_picker::{assign, child_label_selected};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// A platform-absolute project directory for fixture `name`.
 fn dir(name: &str) -> String {
@@ -237,21 +238,10 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The Messages lines logged after `mark` that `keep` accepts.
-fn lines_since(mark: Option<u64>, keep: impl Fn(&str) -> bool) -> Vec<String> {
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|message| keep(message.as_str()))
-        .collect()
-}
-
 /// Only the missing-operand refusal is written to the Messages panel by
 /// `dispatch_command`; every other command is exactly as on trunk.
 #[test]
 fn only_the_operand_refusal_is_logged_by_a_key_or_palette_dispatch() {
-    let _ = crate::diagnostics::init_logging();
     let _turn = serial();
     let (mut app, ..) = child_label_selected(&dir("assign-log"));
     let id = |name| AppCommandId::new(name).expect("catalog id");
@@ -265,15 +255,15 @@ fn only_the_operand_refusal_is_logged_by_a_key_or_palette_dispatch() {
     let refusal = format!("Command: assign_net_class did nothing: {reason}");
 
     // The command is dispatched on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
+    let caught = OwnLines::begin();
     let _ = app.dispatch_command(&assign, CommandArgs::none(), None);
     let mut said = caught.messages();
     said.retain(|line| line.contains("assign_net_class did nothing"));
     assert_eq!(said, [refusal], "the refusal says why, once");
 
-    // A line another test logs names its own command; these three log none.
+    // These three log none.
     let others = ["undo", "redo", "leave_sheet"];
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     for name in others {
         let _ = app.dispatch_command(&id(name), CommandArgs::none(), None);
     }
@@ -283,11 +273,9 @@ fn only_the_operand_refusal_is_logged_by_a_key_or_palette_dispatch() {
                 .iter()
                 .any(|name| line.contains(&format!("{name} did nothing")))
     };
-    assert_eq!(
-        lines_since(mark, named),
-        Vec::<String>::new(),
-        "nothing new for other commands"
-    );
+    let mut said = caught.messages();
+    said.retain(|line| named(line));
+    assert_eq!(said, Vec::<String>::new(), "nothing new for other commands");
 }
 
 /// a pick on a background sheet, undone and redone by

@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::state::{DocumentState, LoadedProject};
+use crate::test_scope::OwnLines;
 use signex_types::project::{ProjectData, SheetEntry};
 
 fn child_ref(filename: &str) -> ChildSheet {
@@ -642,8 +643,8 @@ fn a_stale_persisted_dir_does_not_desync_ownership_from_the_sheet_paths() {
 
 /// Whether the Messages panel holds a warning from an "Export anyway" write
 /// that also names `marker`.
-fn export_anyway_warning_reached_the_panel(marker: &str) -> bool {
-    crate::diagnostics::recent_entries().iter().any(|e| {
+fn export_anyway_warning_reached_the_panel(caught: &OwnLines, marker: &str) -> bool {
+    caught.lines().iter().any(|e| {
         e.level == crate::diagnostics::DiagnosticLevel::Warning
             && e.message.contains("Export: INCOMPLETE")
             && e.message.contains(marker)
@@ -717,6 +718,7 @@ fn export_anyway_writes_a_clean_netlist_and_warns_in_the_messages_panel() {
     // .net is written as a clean, valid `.NET` netlist (the format has no
     // comment syntax, so no header), and the omission reaches the user through
     // the Messages panel, not only the dismissed dialog.
+    let caught = OwnLines::begin();
     let mut app = app_with_missing_child("gone-anyway.snxsch");
     let out = std::env::temp_dir().join(format!("signex-anyway-{}.net", Uuid::now_v7()));
 
@@ -751,7 +753,7 @@ fn export_anyway_writes_a_clean_netlist_and_warns_in_the_messages_panel() {
         "the .NET format has no comment syntax: {bytes}"
     );
     assert!(
-        export_anyway_warning_reached_the_panel("gone-anyway.snxsch"),
+        export_anyway_warning_reached_the_panel(&caught, "gone-anyway.snxsch"),
         "the omission must be reported to the Messages panel naming the page"
     );
     std::fs::remove_file(&out).ok();
@@ -770,6 +772,7 @@ fn export_anyway_writes_from_the_prompt_snapshot_not_a_fresh_re_derivation() {
     // after the prompt is raised. With the snapshot, Export anyway still writes
     // the partial .net and its warning; a re-derivation would find no active
     // schematic and write nothing.
+    let caught = OwnLines::begin();
     let mut app = app_with_missing_child("gone-snapshot.snxsch");
     let out = std::env::temp_dir().join(format!("signex-snapshot-{}.net", Uuid::now_v7()));
 
@@ -802,7 +805,7 @@ fn export_anyway_writes_from_the_prompt_snapshot_not_a_fresh_re_derivation() {
         "the snapshot writes a clean netlist: {bytes}"
     );
     assert!(
-        export_anyway_warning_reached_the_panel("gone-snapshot.snxsch"),
+        export_anyway_warning_reached_the_panel(&caught, "gone-snapshot.snxsch"),
         "the warning names the page omitted at prompt time"
     );
     assert!(

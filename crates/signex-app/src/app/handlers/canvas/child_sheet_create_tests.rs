@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::super::dock::project_navigation::add_io;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Signex, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 /// An app with `top.snxsch` open (and written) in a project, holding one sheet
 /// symbol `sheet1` -> `sheet1.snxsch` with two entries.
@@ -248,7 +249,7 @@ fn an_existing_file_is_never_overwritten_and_can_be_opened_instead() {
 
 #[test]
 fn later_keeps_the_symbol_and_writes_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, id) = parent_with_symbol(dir.path());
     app.open_create_child_sheet_dialog(id, false);
@@ -256,11 +257,7 @@ fn later_keeps_the_symbol_and_writes_nothing() {
     assert!(app.ui_state.create_child_sheet_confirm.is_none());
     assert!(!dir.path().join("sheet1.snxsch").exists());
     assert_eq!(file_field(&app, &top), "sheet1.snxsch");
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("was left without a file"))
-    );
+    assert!(caught.said("was left without a file"));
 }
 
 #[test]
@@ -279,7 +276,7 @@ fn a_tab_switch_while_the_dialog_is_open_still_targets_the_original_parent() {
 
 #[test]
 fn a_symbol_that_is_gone_is_logged_not_ignored() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _top, id) = parent_with_symbol(dir.path());
     dialog_with(&mut app, id, "kid.snxsch");
@@ -289,11 +286,7 @@ fn a_symbol_that_is_gone_is_logged_not_ignored() {
         .expect("dialog")
         .symbol = Uuid::now_v7();
     assert!(app.plan_child_sheet_from_dialog().is_none());
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("is no longer in"))
-    );
+    assert!(caught.said("is no longer in"));
 }
 
 #[test]
@@ -320,7 +313,7 @@ fn committing_the_place_sheet_tool_opens_the_dialog_with_the_default_name() {
 
 #[test]
 fn descending_through_a_symbol_without_a_file_opens_the_dialog() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _top, id) = parent_with_symbol(dir.path());
     let task = app.descend_through_sheet_symbol(id, "sheet1.snxsch");
@@ -330,11 +323,7 @@ fn descending_through_a_symbol_without_a_file_opens_the_dialog() {
         app.has_locking_confirm_modal(),
         "a confirm locks the native menu"
     );
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("Sheet 'sheet1' has no file yet"))
-    );
+    assert!(caught.said("Sheet 'sheet1' has no file yet"));
     assert!(!dir.path().join("sheet1.snxsch").exists());
 }
 
@@ -357,7 +346,7 @@ fn an_unsaved_parent_says_so_and_offers_nothing() {
 
 #[test]
 fn a_project_closed_during_the_write_is_logged() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, id) = parent_with_symbol(dir.path());
     dialog_with(&mut app, id, "kid.snxsch");
@@ -365,11 +354,7 @@ fn a_project_closed_during_the_write_is_logged() {
     add_io::write_new_schematic(&plan.path, plan.document).expect("written");
     app.document_state.projects.clear();
     let _ = app.handle_child_sheet_created(plan.project_id, &top, id, plan.path, Ok(()));
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("its project was closed first"))
-    );
+    assert!(caught.said("its project was closed first"));
 }
 
 #[test]
@@ -666,7 +651,6 @@ fn the_second_corner_lists_the_folder_on_a_worker_not_in_update() {
 
 #[test]
 fn a_sheet_is_not_placed_when_the_active_sheet_changed_meanwhile() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _id) = parent_with_symbol(dir.path());
     let message = commit_second_corner(&mut app);
@@ -674,7 +658,7 @@ fn a_sheet_is_not_placed_when_the_active_sheet_changed_meanwhile() {
     let sheet = app.document_state.engines[&top].document().clone();
     let replacement = signex_engine::Engine::new(sheet).expect("engine");
     app.document_state.engines.insert(top.clone(), replacement);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.update(message);
     crate::app::path_ops::settle_task(&mut app, task);
@@ -687,28 +671,19 @@ fn a_sheet_is_not_placed_when_the_active_sheet_changed_meanwhile() {
         1
     );
     assert!(app.ui_state.create_child_sheet_confirm.is_none());
-    assert!(crate::diagnostics::recent_entries().iter().any(|e| {
-        Some(e.id) > since
-            && e.message
-                .contains("Sheet not placed: the sheet it was drawn on")
-    }));
+    assert!(caught.said("Sheet not placed: the sheet it was drawn on"));
 }
 
 #[test]
 fn a_second_commit_while_the_listing_runs_is_refused() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _id) = parent_with_symbol(dir.path());
     let first = commit_second_corner(&mut app);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let _ = app.place_sheet_click(60.0, 60.0);
     let second = app.place_sheet_click(90.0, 90.0);
     crate::app::path_ops::settle_task(&mut app, second);
-    assert!(crate::diagnostics::recent_entries().iter().any(|e| {
-        Some(e.id) > since
-            && e.message
-                .contains("the previous sheet is still being placed")
-    }));
+    assert!(caught.said("the previous sheet is still being placed"));
 
     let task = app.update(first);
     crate::app::path_ops::settle_task(&mut app, task);
@@ -725,12 +700,11 @@ fn a_second_commit_while_the_listing_runs_is_refused() {
 
 #[test]
 fn a_dead_listing_worker_places_nothing_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _id) = parent_with_symbol(dir.path());
     let _unrun = commit_second_corner(&mut app);
     let ticket = 1;
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.update(crate::app::Message::Project(
         crate::app::ProjectMsg::SheetFilesListed {
@@ -747,11 +721,7 @@ fn a_dead_listing_worker_places_nothing_and_says_so() {
             .len(),
         1
     );
-    assert!(crate::diagnostics::recent_entries().iter().any(|e| {
-        Some(e.id) > since
-            && e.message
-                .contains("Sheet not placed: the folder could not be listed")
-    }));
+    assert!(caught.said("Sheet not placed: the folder could not be listed"));
 }
 
 // ---- #859: a canvas descent reads the child sheet on a worker.
@@ -902,21 +872,18 @@ fn a_rename_holding_the_child_refuses_the_descent_with_a_notice() {
 
 #[test]
 fn an_unreadable_child_is_reported_and_opens_nothing() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _parent, id) = parent_with_symbol(dir.path());
     std::fs::write(dir.path().join("sheet1.snxsch"), b"not a schematic").expect("garbage");
     let child = dir.path().join("sheet1.snxsch");
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.descend_through_sheet_symbol(id, "sheet1.snxsch");
     crate::app::path_ops::settle_task(&mut app, task);
 
     assert!(!app.has_tab_for(&child));
     assert!(app.ui_state.pending_sheet_opens.is_empty());
-    assert!(crate::diagnostics::recent_entries().iter().any(|e| {
-        Some(e.id) > since && e.message.contains("Failed to open project tree document")
-    }));
+    assert!(caught.said("Failed to open project tree document"));
 }
 
 #[test]
@@ -973,7 +940,6 @@ fn closing_the_project_drops_its_pending_sheet_opens() {
 
 #[test]
 fn a_missing_child_is_not_offered_against_another_sheet_after_a_tab_switch() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, parent, id) = parent_with_symbol(dir.path());
     let task = app.descend_through_sheet_symbol(id, "sheet1.snxsch");
@@ -987,16 +953,12 @@ fn a_missing_child_is_not_offered_against_another_sheet_after_a_tab_switch() {
     });
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     app.document_state.active_path = Some(other);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     crate::app::path_ops::settle_task(&mut app, task);
 
     assert!(app.ui_state.create_child_sheet_confirm.is_none());
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| { Some(e.id) > since && e.message.contains("Create Sheet was not offered") })
-    );
+    assert!(caught.said("Create Sheet was not offered"));
     assert!(app.ui_state.pending_sheet_opens.is_empty());
     drop(parent);
 }

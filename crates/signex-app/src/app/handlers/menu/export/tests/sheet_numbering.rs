@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::net_text_hierarchy::placed_app;
 use super::{open_with, pdf_request_all_sheets, sheet_with_net};
 use crate::app::handlers::menu::export::{build_export_scope, isolate_undeclared_current};
+use crate::test_scope::OwnLines;
 
 /// `(page name, sheet number, sheet count)` for every printed page.
 fn printed(app: &crate::app::Signex) -> Vec<(String, usize, usize)> {
@@ -190,7 +191,7 @@ fn a_numbering_issue_is_not_an_export_issue() {
 /// The PDF export logs each numbering line once, as-is.
 #[test]
 fn the_pdf_export_logs_the_numbering_lines() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let marker = format!("Num{}", Uuid::now_v7().simple());
     let dir = std::env::temp_dir().join(format!("signex-numbering-{marker}"));
     let dir_str = dir.to_string_lossy().to_string();
@@ -198,11 +199,9 @@ fn the_pdf_export_logs_the_numbering_lines() {
     with_top_entry(&mut app, &dir_str, 1, root_entry("7"));
     let expected = format!("Sheet numbering: page {marker} is numbered 7, above the page count 3");
     let logged = || {
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|entry| entry.message.contains(&marker) && entry.message.contains("numbering"))
-            .map(|entry| entry.message.clone())
-            .collect::<Vec<_>>()
+        let mut said = caught.messages();
+        said.retain(|line| line.contains(&marker) && line.contains("numbering"));
+        said
     };
     assert!(logged().is_empty());
 
@@ -210,16 +209,13 @@ fn the_pdf_export_logs_the_numbering_lines() {
     let request = Box::new(pdf_request_all_sheets(&app, &source));
     let out = std::env::temp_dir().join(format!("signex-{marker}.pdf"));
     // The PDF request is handled on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
     let task = app.handle_export_pdf_finished(
         request,
         Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
-    let mut said = caught.messages();
-    said.retain(|line| line.contains(&marker) && line.contains("numbering"));
-    assert_eq!(said, [expected]);
+    assert_eq!(logged(), [expected]);
     std::fs::remove_file(&out).ok();
 }
 

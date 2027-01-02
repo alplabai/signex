@@ -10,6 +10,7 @@ use super::sheet_open::{AfterOpen, SheetOpen};
 use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
 use crate::app::path_ops::settle_task;
 use crate::app::*;
+use crate::test_scope::OwnLines;
 
 /// Run the sheet read `task` and hand its result to the open's completion
 /// handler, as the runtime would, but without `update`'s own bookkeeping and
@@ -121,11 +122,10 @@ fn a_sheet_read_in_flight_does_not_open_after_every_document_closed() {
 
 #[test]
 fn a_missing_sheet_opens_nothing_and_leaves_no_pending_open() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("gone.snxsch");
     let (mut app, _task) = Signex::new();
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.open_sheet(path.clone(), SheetOpen::plain());
     settle_task(&mut app, task);
@@ -133,9 +133,7 @@ fn a_missing_sheet_opens_nothing_and_leaves_no_pending_open() {
     assert!(!has_tab(&app, &path));
     assert!(app.ui_state.pending_sheet_opens.is_empty());
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains("Child-sheet file not found")),
+        caught.said("Child-sheet file not found"),
         "said in Messages"
     );
 }
@@ -198,7 +196,6 @@ fn a_history_step_to_an_unopened_sheet_keeps_the_forward_list() {
 
 #[test]
 fn a_history_step_to_a_sheet_that_cannot_be_read_drops_the_entry() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let gone = dir.path().join("gone.snxsch");
     let b = write_sheet(dir.path(), "b.snxsch", "NET_B");
@@ -208,19 +205,14 @@ fn a_history_step_to_a_sheet_that_cannot_be_read_drops_the_entry() {
     let history = &mut app.document_view.net_nav.history;
     history.visit(&gone);
     history.visit(&b);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.step_sheet_history(false);
     settle_task(&mut app, task);
 
     assert_eq!(app.document_view.net_nav.history.peek(false), None);
     assert_eq!(app.document_state.active_path.as_deref(), Some(b.as_path()));
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains("history skipped")),
-        "said in Messages"
-    );
+    assert!(caught.said("history skipped"), "said in Messages");
 }
 
 #[test]

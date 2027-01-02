@@ -8,6 +8,7 @@ use super::super::super::*;
 use crate::active_bar::{ActiveBarAction, ActiveBarMenu, ActiveBarMsg};
 use crate::app::handlers::menu::export::tests as fx;
 use crate::app::state::WindowKind;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 struct Fixture {
@@ -418,24 +419,14 @@ fn a_paste_follow_up_for_a_window_without_a_canvas_is_cancelled_not_applied() {
         dialog: 0,
         from_agent: false,
     };
-    {
-        use crate::ignore::IgnoreResult;
-        crate::diagnostics::init_logging()
-            .ignore("another test in this binary already installed the same logger");
-    }
-    // Only entries newer than this one count, so older lines cannot satisfy it.
-    let newest = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let _ = f.app.update(Message::Edit(EditMsg::PasteTextRead {
         request,
         text: None,
     }));
     assert_eq!(wire_ends(&f.app, &f.a), a_before);
     assert_eq!(wire_ends(&f.app, &f.b), b_before);
-    let said = crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| e.id > newest.unwrap_or(0) && e.message.contains("Paste cancelled"))
-        .count();
-    // `>=`: other tests log the same text when threads share the ring.
+    let said = caught.count("Paste cancelled");
     assert!(said >= 1, "the cancel never reached the Messages panel");
 }
 

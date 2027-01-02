@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::tests::{add_project, app_workspace, open_with, pdf_request_all_sheets, sheet_with_net};
 use crate::app::Signex;
+use crate::test_scope::OwnLines;
 
 /// Count `/Type /Page` objects (not `/Pages`) in the PDF.
 fn page_objects(bytes: &[u8]) -> usize {
@@ -70,7 +71,7 @@ fn switching_tabs_while_the_pdf_dialog_is_open_exports_the_original_document() {
 #[test]
 fn a_closed_source_document_refuses_the_pdf_export_and_says_so() {
     let (mut app, a, _b) = two_projects();
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let out = std::env::temp_dir().join(format!("signex-833-gone-{}.pdf", Uuid::now_v7()));
 
     // The source tab was closed while the dialog was up.
@@ -88,16 +89,15 @@ fn a_closed_source_document_refuses_the_pdf_export_and_says_so() {
         "the refusal must be visible to the user"
     );
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("a.snxsch") && e.message.contains("PDF export refused")),
+        (caught.messages().iter())
+            .any(|m| m.contains("a.snxsch") && m.contains("PDF export refused")),
         "the refusal must reach the Messages panel"
     );
 }
 
 #[test]
 fn the_no_netlist_warning_names_the_exported_document_not_the_current_tab() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let source = Path::new("/w/exported-852/source.snxsch");
     let ctx = signex_output::ExportContext {
         sheets: Vec::new(),
@@ -111,9 +111,8 @@ fn the_no_netlist_warning_names_the_exported_document_not_the_current_tab() {
     super::log_stitch_issues(source, &ctx, &super::ExportIssues::default());
 
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|e| {
-            e.message.contains("no netlist derived") && e.message.contains("exported-852")
-        }),
+        (caught.messages().iter())
+            .any(|m| m.contains("no netlist derived") && m.contains("exported-852")),
         "the warning must name the exported document"
     );
 }
@@ -137,7 +136,7 @@ fn netlist_finished_exports_the_document_it_started_from() {
 #[test]
 fn a_closed_netlist_source_writes_nothing_and_says_so() {
     let (mut app, a, _b) = two_projects();
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let out = std::env::temp_dir().join(format!("signex-852-gone-{}.net", Uuid::now_v7()));
 
     app.document_state.engines.remove(&a);
@@ -147,9 +146,8 @@ fn a_closed_netlist_source_writes_nothing_and_says_so() {
 
     assert!(!out.exists());
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("Netlist export refused") && e.message.contains("a.snxsch")),
+        (caught.messages().iter())
+            .any(|m| m.contains("Netlist export refused") && m.contains("a.snxsch")),
         "the refusal must reach the Messages panel"
     );
 }

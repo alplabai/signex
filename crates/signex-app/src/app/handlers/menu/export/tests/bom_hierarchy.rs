@@ -13,6 +13,7 @@ use signex_output::{BomOptions, BomTable, bom};
 
 use super::{app_workspace, open_with, sheet_with_net};
 use crate::app::handlers::menu::export::build_bom_export_context;
+use crate::test_scope::OwnLines;
 
 /// Every designator the BOM lists, one entry per part, sorted.
 fn listed(table: &BomTable) -> Vec<String> {
@@ -164,7 +165,7 @@ fn a_project_whose_hierarchy_cannot_be_derived_says_so_in_bom_terms() {
     // The declared root sheet is neither open nor on disk, so no hierarchy is
     // derived and the BOM falls back to the printed pages. A BOM user must be
     // told child-sheet parts are missing, in BOM terms.
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = std::env::temp_dir().join(format!("signex-bom-noroot-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
     app.document_state.projects[0].data.schematic_root = Some("gone-root.snxsch".to_string());
@@ -184,7 +185,7 @@ fn a_project_whose_hierarchy_cannot_be_derived_says_so_in_bom_terms() {
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
-    let warned = crate::diagnostics::recent_entries().iter().any(|e| {
+    let warned = caught.lines().iter().any(|e| {
         e.level == crate::diagnostics::DiagnosticLevel::Warning
             && e.message
                 .contains("BOM: project hierarchy could not be derived")

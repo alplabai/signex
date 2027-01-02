@@ -39,13 +39,13 @@ fn break_wire_click(app: &mut Signex, world_x: f64, world_y: f64) {
 mod tests {
     use super::*;
     use crate::app::handlers::editing_commands::net_color_driver::paint;
+    use crate::test_scope::OwnLines;
     use signex_types::schematic::{SchematicSheet, Wire};
 
     fn app_with_wire() -> (Signex, uuid::Uuid) {
         app_with_wire_at(4321.0)
     }
 
-    /// `y` keeps each test's log lines distinct: the diagnostics ring is shared.
     fn app_with_wire_at(y: f64) -> (Signex, uuid::Uuid) {
         let _ = crate::diagnostics::init_logging();
         let id = uuid::Uuid::now_v7();
@@ -84,13 +84,6 @@ mod tests {
             .document()
             .wires
             .len()
-    }
-
-    fn logged(needle: &str) -> usize {
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|entry| entry.message.contains(needle))
-            .count()
     }
 
     #[test]
@@ -204,13 +197,11 @@ mod tests {
             })
             .expect("lock");
         let needle = "cannot be broken";
-        let before = logged(needle);
+        let caught = OwnLines::begin();
 
         app.break_wire_click(8.0, 4321.0);
 
         assert_eq!(wire_count(&app), 1);
-        // At least one: a parallel test refusing its own locked wire logs the
-        // same line into the shared ring.
-        assert!(logged(needle) > before);
+        assert!(caught.count(needle) > 0);
     }
 }
