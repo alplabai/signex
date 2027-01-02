@@ -109,6 +109,7 @@ impl DocumentState {
             self.rekey_undo_sheets(from, to);
             self.rekey_preview(from, to);
             self.forget_parked_mark(to);
+            self.leaves_file(from);
         }
         Some(MovedSheet {
             was_dirty,
@@ -131,15 +132,17 @@ impl DocumentState {
         }
     }
 
-    /// Whether the sheet of `from` went on in its copy at `to`. A failure
-    /// recorded for `from` (a save refused over a changed file) is not its
-    /// own then. When it did not, the document stays as it was.
-    pub(crate) fn sheet_left_for_copy(&mut self, from: &Path, to: &Path) -> bool {
-        let has_left = self.engines.contains_key(to) && !self.engines.contains_key(from);
-        if has_left {
-            self.document_saves.clear_failure(from);
-        }
-        has_left
+    /// The document at `from` goes on in a copy: what is recorded of its old
+    /// file, a refused save included, goes. Only then: a document that stays
+    /// is still compared with the version it knows (#4572).
+    fn leaves_file(&mut self, from: &Path) {
+        self.document_saves.forget_disk_records(from);
+        self.document_saves.clear_failure(from);
+    }
+
+    /// Whether the sheet of `from` went on in its copy at `to`.
+    pub(crate) fn sheet_left_for_copy(&self, from: &Path, to: &Path) -> bool {
+        self.engines.contains_key(to) && !self.engines.contains_key(from)
     }
 
     /// The copy of the board at `from`, as it was at `revision`, is written
@@ -159,7 +162,7 @@ impl DocumentState {
         let holds_all = self.board_holds_content_of(from, revision);
         // The records of the old file go before the board moves, so that they
         // do not replace those the write just made for the new one.
-        self.board_leaves_file(from);
+        self.leaves_file(from);
         Some(BoardCopied { holds_all })
     }
 }

@@ -383,7 +383,6 @@ fn follow_copy(
 /// The copy of a sheet landed: the open sheet follows it, in its project too.
 pub(crate) fn apply_sheet_saved_as(app: &mut Signex, copy: LandedSaveAs<'_>) -> Task<Message> {
     let LandedSaveAs { from, to, .. } = copy;
-    app.document_state.document_saves.forget_disk_records(from);
     let owner = app.waiver_owner_of(from);
     let asker = copy.asked_by.unwrap_or_else(|| app.window_subject());
     let project_write = app.apply_saved_as(from, to.to_path_buf(), copy.revision, asker);

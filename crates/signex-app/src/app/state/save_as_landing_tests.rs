@@ -159,18 +159,28 @@ fn nothing_moves_without_the_tab_or_the_sheet() {
     }
 }
 
-/// A sheet that stayed keeps the reason its own file was not written.
+/// A sheet that stayed keeps the version its own file is compared with, and
+/// the reason it was not written (#4572).
 #[test]
-fn the_failure_of_the_old_file_goes_only_with_the_sheet() {
+fn the_records_of_the_old_file_go_only_with_the_sheet() {
     let mut docs = scene();
+    let (old, copy) = (ContentHash::of(b"old"), ContentHash::of(b"copy"));
+    docs.document_saves.set_baseline(A.into(), old);
+    docs.document_saves.set_baseline(COPY.into(), copy);
     (docs.document_saves).record_failure(A.into(), "changed on disk".into());
-    assert!(!docs.sheet_left_for_copy(p(A), p(COPY)));
-    assert!(docs.document_saves.failure(p(A)).is_some());
 
     let at = revision(&docs);
+    let no_tab = docs.tabs.len();
+    assert!((docs.move_sheet(p(A), no_tab, p(COPY), |_| false)).is_none());
+    assert!(!docs.sheet_left_for_copy(p(A), p(COPY)));
+    assert_eq!(docs.document_saves.baseline(p(A)), Some(old));
+    assert!(docs.document_saves.failure(p(A)).is_some());
+
     land(&mut docs, COPY, at);
     assert!(docs.sheet_left_for_copy(p(A), p(COPY)));
+    assert_eq!(docs.document_saves.baseline(p(A)), None);
     assert_eq!(docs.document_saves.failure(p(A)), None);
+    assert_eq!(docs.document_saves.baseline(p(COPY)), Some(copy));
 }
 
 /// The records of the old file go before the board moves onto those the
