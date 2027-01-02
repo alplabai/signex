@@ -34,6 +34,8 @@ pub(crate) struct SwapDone {
     pub(crate) unmatched: Vec<UnmatchedPad>,
     /// The linked parts that kept their footprint, with why.
     pub(crate) not_updated: Vec<(String, NotUpdated)>,
+    /// Each part whose free texts lost their own look, and how many.
+    pub(crate) lost_looks: Vec<(String, usize)>,
 }
 
 /// Why a footprint swap changed nothing.
@@ -331,6 +333,16 @@ fn report_swap_leftovers(app: &Signex, done: &SwapDone) {
     for (designator, why) in &done.not_updated {
         app.report_part_not_updated(designator, why);
     }
+    // #4582: an Undo gets the looks back.
+    for (designator, count) in &done.lost_looks {
+        let line = t!(
+            app.ui_state.i18n,
+            ids::PCB_COMPONENT_SWAP_TEXT_LOOKS_LOST,
+            "designator" => designator.as_str(),
+            "count" => *count
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
 }
 
 fn run_footprint_swap(
@@ -394,6 +406,7 @@ fn run_footprint_swap(
     Ok(Some(SwapDone {
         unmatched: swap.unmatched,
         not_updated: plan.not_updated,
+        lost_looks: swap.lost_looks,
     }))
 }
 

@@ -488,26 +488,81 @@ fn merge_properties(old: &[PcbProperty], template: Vec<PcbProperty>) -> Vec<PcbP
 }
 
 /// The user's look of a replaced footprint's free texts (#4582): each text
-/// drawing of the template takes the face and own mirror of the first old
-/// text drawing not matched yet with the same text and layer, as a
-/// designator keeps its face ([`merge_properties`]). The template still
-/// brings the place, size and turn. The glyphs are dropped; the glyph pass
-/// draws them again. Runs on the board-side template, after any flip.
+/// drawing of the template takes the face and own mirror of the old text
+/// drawing [`free_text_matches`] pairs it with, as a designator keeps its
+/// face ([`merge_properties`]). The template still brings the place, size
+/// and turn. The glyphs are dropped; the glyph pass draws them again. Runs
+/// on the board-side template, after any flip.
 fn carry_free_text_styles(old: &[FpGraphic], template: &mut [FpGraphic]) {
-    let is_text = |graphic: &FpGraphic| graphic.graphic_type == "text";
-    let mut unmatched: Vec<Option<&FpGraphic>> =
-        old.iter().filter(|g| is_text(g)).map(Some).collect();
-    for graphic in template.iter_mut().filter(|g| is_text(g)) {
-        let previous = (unmatched.iter_mut())
-            .find(|slot| slot.is_some_and(|p| p.text == graphic.text && p.layer == graphic.layer))
-            .and_then(Option::take);
-        if let Some(previous) = previous {
-            graphic.text_style = FreeTextStyle {
-                drawn_glyphs: None,
-                ..previous.text_style.clone()
-            };
-        }
+    for (new, previous) in free_text_matches(old, template) {
+        template[new].text_style = FreeTextStyle {
+            drawn_glyphs: None,
+            ..old[previous].text_style.clone()
+        };
     }
+}
+
+/// The (template, old) drawing indices of the free texts that keep a look:
+/// only texts of the same words on the same layer pair, nearest place in
+/// the footprint first, then the template's order and the old order, so a
+/// library that reorders or inserts a duplicate text does not swap the
+/// looks of the ones the board had. Both sides are board-side.
+fn free_text_matches(old: &[FpGraphic], template: &[FpGraphic]) -> Vec<(usize, usize)> {
+    let mut pairs: Vec<(f64, usize, usize)> = text_drawings(template)
+        .flat_map(|(n, new)| {
+            text_drawings(old)
+                .filter(move |(_, p)| p.text == new.text && p.layer == new.layer)
+                .map(move |(o, p)| (local_distance(p, new), n, o))
+        })
+        .collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let (mut new_taken, mut old_taken) = (HashSet::new(), HashSet::new());
+    pairs
+        .into_iter()
+        .filter(|&(_, n, o)| {
+            let free = !new_taken.contains(&n) && !old_taken.contains(&o);
+            if free {
+                new_taken.insert(n);
+                old_taken.insert(o);
+            }
+            free
+        })
+        .map(|(_, n, o)| (n, o))
+        .collect()
+}
+
+fn text_drawings(graphics: &[FpGraphic]) -> impl Iterator<Item = (usize, &FpGraphic)> {
+    (graphics.iter().enumerate()).filter(|(_, g)| g.graphic_type == "text")
+}
+
+/// How far apart two drawings sit in the footprint's frame; a drawing
+/// without a place is farthest.
+fn local_distance(a: &FpGraphic, b: &FpGraphic) -> f64 {
+    match (a.position, b.position) {
+        (Some(p), Some(q)) => (p.x - q.x).hypot(p.y - q.y),
+        _ => f64::INFINITY,
+    }
+}
+
+/// How many free texts of `old` with a look of their own `template` would
+/// drop in a replace (#4582 review): the library changed their words or
+/// layer, or has fewer of them. `template` is the top-side library form;
+/// it is flipped as the replace flips it.
+pub(super) fn lost_free_text_looks(
+    old: &Footprint,
+    template: &Footprint,
+    pairs: &signex_types::pcb_mechanical_pairs::MechanicalPairs,
+) -> usize {
+    let mut placed = template.clone();
+    if pcb_geom::Side::of_layer(&old.layer) == pcb_geom::Side::Bottom {
+        pcb_geom::flip_footprint(&mut placed, pairs);
+    }
+    let kept: HashSet<usize> = (free_text_matches(&old.graphics, &placed.graphics).into_iter())
+        .map(|(_, o)| o)
+        .collect();
+    text_drawings(&old.graphics)
+        .filter(|(o, g)| !kept.contains(o) && !g.text_style.is_default())
+        .count()
 }
 
 /// Write the designator and value into the Reference and Value property texts.

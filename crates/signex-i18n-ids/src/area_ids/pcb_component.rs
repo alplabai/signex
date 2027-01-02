@@ -74,6 +74,7 @@ define_ids! {
     PCB_COMPONENT_FOOTPRINT_SWAP = "pcb-component-footprint-swap";
     PCB_COMPONENT_SWAP_PAD_NET_DROPPED = "pcb-component-swap-pad-net-dropped";
     PCB_COMPONENT_SWAP_PAD_DROPPED = "pcb-component-swap-pad-dropped";
+    PCB_COMPONENT_SWAP_TEXT_LOOKS_LOST = "pcb-component-swap-text-looks-lost";
     PCB_COMPONENT_SWAP_SHEET_NOT_OPEN = "pcb-component-swap-sheet-not-open";
     PCB_COMPONENT_SWAP_SHEET_READ_ONLY = "pcb-component-swap-sheet-read-only";
     PCB_COMPONENT_SWAP_SHEET_HELD = "pcb-component-swap-sheet-held";

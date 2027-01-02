@@ -17,7 +17,9 @@ use uuid::Uuid;
 use super::command::BoardCommand;
 use super::component::ComponentRefusal;
 use super::eco::remint_pads_and_cutouts;
-use super::footprint_content::{carry_owned_keepouts, carry_would_lose, unmatched_pads};
+use super::footprint_content::{
+    carry_owned_keepouts, carry_would_lose, lost_free_text_looks, unmatched_pads,
+};
 use super::placement;
 
 /// An old pad the new footprint has no pad of its number for.
@@ -36,6 +38,10 @@ pub struct FootprintSwap {
     pub commands: Vec<BoardCommand>,
     /// The old pads that go with no new pad of their number, in board order.
     pub unmatched: Vec<UnmatchedPad>,
+    /// Each footprint whose free texts lose a look of their own (#4582),
+    /// as its designator and how many: the new footprint has no text of
+    /// the same words on the same layer for them.
+    pub lost_looks: Vec<(String, usize)>,
 }
 
 /// Swap every footprint of `ids` for `template`, a library footprint in its
@@ -62,6 +68,7 @@ pub fn swap_commands(
     let mut swap = FootprintSwap {
         commands: Vec::with_capacity(footprints.len()),
         unmatched: Vec::new(),
+        lost_looks: Vec::new(),
     };
     for old in footprints {
         let mut with = template.clone();
@@ -81,6 +88,10 @@ pub fn swap_commands(
                     net: pad.net.as_ref().map(|net| net.name.clone()),
                 }),
         );
+        let lost = lost_free_text_looks(old, &with, &board.options.mechanical_pairs);
+        if lost > 0 {
+            swap.lost_looks.push((old.reference.clone(), lost));
+        }
         swap.commands.push(BoardCommand::ReplaceFootprint {
             footprint: old.uuid,
             with: Box::new(with),

@@ -120,6 +120,12 @@ pcb-component-picker-own-footprints = This component's footprints ({ $count })
 # component, $pad the pad number, $net the net the pad was on.
 pcb-component-swap-pad-net-dropped = { $designator }: pad { $pad } has no match on the new footprint and was removed with its net { $net }
 pcb-component-swap-pad-dropped = { $designator }: pad { $pad } has no match on the new footprint and was removed
+# A swap dropped the own face and mirror of $count free texts of the
+# component $designator (#4582).
+pcb-component-swap-text-looks-lost = { $designator }: { $count ->
+    [one] 1 free text look could not be kept: the new footprint has no text of the same words on the same layer. Undo brings it back.
+   *[other] { $count } free text looks could not be kept: the new footprint has no text of the same words on the same layer. Undo brings them back.
+}
 
 # Placeholders of the fields of a parameter to add.
 pcb-component-parameter-name = Name

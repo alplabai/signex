@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::pcb_sketch::PcbKeepout;
+use signex_types::pcb_text_face::{BoardTextFace, FreeTextStyle};
 use uuid::Uuid;
 
 use super::*;
@@ -206,28 +207,85 @@ fn free_text(
     .unwrap()
 }
 
-/// #4582: a swapped part keeps the look its free texts were given. Each
-/// template text takes the style of the first old text not matched yet
-/// with the same text and layer, on either side; the template brings the
-/// place; a text with no match keeps the template's own look.
-#[test]
-fn a_swap_keeps_the_look_of_each_matching_free_text() {
-    use signex_types::pcb_text_face::FreeTextStyle;
-    let styled = |font: &str, mirrored| FreeTextStyle {
-        face: signex_types::pcb_text_face::BoardTextFace {
+/// An inverted look in `font` with the own mirror `mirrored`.
+fn styled(font: &str, mirrored: Option<bool>) -> FreeTextStyle {
+    FreeTextStyle {
+        face: BoardTextFace {
             font: Some(font.into()),
             inverted: true,
             ..Default::default()
         },
         mirrored,
         drawn_glyphs: None,
-    };
+    }
+}
+
+/// Swap R1 alone for `library` and hand back its free texts' looks.
+fn swapped_looks(b: &mut PcbBoard, library: &Footprint) -> (usize, Vec<FreeTextStyle>) {
+    let swap = swap_commands(b, &ids(&[U1]), library).unwrap();
+    let lost = swap.lost_looks.iter().map(|(_, n)| n).sum();
+    for command in swap.commands {
+        command.apply(b).unwrap();
+    }
+    let looks = fp(b, U1).graphics.iter().map(|g| g.text_style.clone());
+    (lost, looks.collect())
+}
+
+/// r8: two texts of the same words on one layer keep their own looks when
+/// the library lists them the other way round: each goes to the text
+/// nearest its place, not to the first in the list.
+#[test]
+fn reordered_duplicate_free_texts_keep_their_own_looks() {
+    let mut b = board();
+    b.footprints[0].graphics = vec![
+        free_text("J5", "TopSilkscreen", 1.0, styled("Roboto", Some(true))),
+        free_text("J5", "TopSilkscreen", 9.0, styled("Arial", None)),
+    ];
+    let mut library = template();
+    library.graphics = vec![
+        free_text("J5", "TopSilkscreen", 9.2, FreeTextStyle::default()),
+        free_text("J5", "TopSilkscreen", 1.1, FreeTextStyle::default()),
+    ];
+    let (lost, looks) = swapped_looks(&mut b, &library);
+    assert_eq!(looks, [styled("Arial", None), styled("Roboto", Some(true))]);
+    assert_eq!(lost, 0);
+}
+
+/// r8: a library that inserts a third text of the same words before the
+/// two the board had leaves the new one plain and the old two their looks.
+#[test]
+fn an_inserted_duplicate_free_text_takes_no_old_look() {
+    let mut b = board();
+    b.footprints[0].graphics = vec![
+        free_text("J5", "TopSilkscreen", 1.0, styled("Roboto", Some(true))),
+        free_text("J5", "TopSilkscreen", 9.0, styled("Arial", None)),
+    ];
+    let mut library = template();
+    library.graphics = vec![
+        free_text("J5", "TopSilkscreen", 5.0, FreeTextStyle::default()),
+        free_text("J5", "TopSilkscreen", 1.0, FreeTextStyle::default()),
+        free_text("J5", "TopSilkscreen", 9.0, FreeTextStyle::default()),
+    ];
+    let (lost, looks) = swapped_looks(&mut b, &library);
+    assert!(looks[0].is_default(), "the inserted text");
+    assert_eq!(looks[1], styled("Roboto", Some(true)));
+    assert_eq!(looks[2], styled("Arial", None));
+    assert_eq!(lost, 0);
+}
+
+/// #4582: a swapped part keeps the look its free texts were given. Each
+/// template text takes the style of an old text of the same words and
+/// layer, the nearest in the footprint's frame, on either side; the
+/// template brings the place; a text with no match keeps the template's
+/// own look, and the old look it drops is counted.
+#[test]
+fn a_swap_keeps_the_look_of_each_matching_free_text() {
     let mut b = board();
     for (fp, layer) in [(0, "TopSilkscreen"), (1, "BottomSilkscreen")] {
         b.footprints[fp].graphics = vec![
-            free_text("J5", layer, -3.0, styled("Roboto", Some(false))),
-            free_text("J5", layer, -2.0, styled("Arial", None)),
-            free_text("Q", layer, -1.0, styled("Arial", Some(true))),
+            free_text("J5", layer, 4.0, styled("Roboto", Some(false))),
+            free_text("J5", layer, 5.0, styled("Arial", None)),
+            free_text("Q", layer, 6.0, styled("Arial", Some(true))),
         ];
     }
     let mut library = template();
@@ -237,6 +295,8 @@ fn a_swap_keeps_the_look_of_each_matching_free_text() {
         free_text("R", "TopSilkscreen", 6.0, FreeTextStyle::default()),
     ];
     let swap = swap_commands(&b, &ids(&[U1, U2]), &library).unwrap();
+    let lost = vec![("R1".to_string(), 1), ("R2".to_string(), 1)];
+    assert_eq!(swap.lost_looks, lost, "the Q of each part has no match");
     for command in swap.commands {
         command.apply(&mut b).unwrap();
     }
