@@ -168,6 +168,7 @@ fn no_copy_is_written_while_autosave_is_off() {
     let (mut app, id) = bench.run();
     app.ui_state.autosave_enabled = false;
     type_x(&mut app, id);
+    assert!(is_dirty(&app, id), "a tick has text to write");
     tick(&mut app);
     assert!(!bench.copy().exists());
 }
@@ -256,6 +257,7 @@ fn a_save_removes_the_copy_with_autosave_off_too() {
     let (mut app, id) = bench.run();
     type_x(&mut app, id);
     tick(&mut app);
+    assert!(bench.copy().is_file(), "the tick kept a copy");
     app.ui_state.autosave_enabled = false;
     save(&mut app, id);
     assert!(!bench.copy().exists());
