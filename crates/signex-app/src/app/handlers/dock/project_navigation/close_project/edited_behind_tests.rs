@@ -1,6 +1,7 @@
 //! Close Project's Discard All and the work it drops: an edit an agent made
 //! behind the prompt, also to a sheet the prompt already lists, is asked
-//! about before anything goes (#4561). Real files and the real recovery
+//! about before anything goes (#4561), and a close that is refused discards
+//! nothing (#4516). Real files and the real recovery
 //! store; the edits run as an agent's `apply_edits`.
 
 use std::path::PathBuf;
@@ -9,6 +10,8 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::path_ops::PathOpKind;
+use crate::app::state::CaseFold;
 use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex};
 use crate::autosave::{AutosaveMsg, sidecar};
 use crate::keymap::AppCommandId;
@@ -143,6 +146,35 @@ fn an_edit_behind_the_close_project_prompt_is_asked_about_before_it_is_discarded
     assert_eq!(fx.copy(), copy, "and so is their recovery copy");
     fx.assert_asks();
 
+    fx.discard_all();
+    fx.assert_closed();
+}
+
+/// A delete in the project that started behind the prompt refuses the close,
+/// and it does so before Discard All dropped anything (#4516).
+#[test]
+fn a_close_refused_for_a_running_delete_discards_nothing() {
+    let mut fx = opened();
+    fx.agent_edits(20);
+    fx.close();
+    let deleted = fx.sheet().with_file_name("b.snxsch");
+    let delete = fx.app.document_state.pending_path_ops.begin(
+        PathOpKind::Delete,
+        vec![deleted],
+        CaseFold::PRESERVE,
+    );
+    let copy = fx.copy();
+
+    fx.discard_all();
+
+    assert_eq!(fx.app.document_state.projects.len(), 1, "still open");
+    assert_eq!(fx.junctions(), Some(1), "the edit is there");
+    assert!(fx.is_unsaved());
+    assert_eq!(fx.copy(), copy, "and so is its recovery copy");
+    assert!(fx.app.document_view.error_notice.is_some(), "it says why");
+
+    assert!(fx.app.document_state.pending_path_ops.finish(delete));
+    fx.close();
     fx.discard_all();
     fx.assert_closed();
 }

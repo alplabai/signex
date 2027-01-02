@@ -365,6 +365,21 @@ fn current_close_scan_with(
     (app.document_state).project_close_scan(project_idx, sheet_refs, reach, &library_answers(app))
 }
 
+/// The last check that can refuse the close of `project_id`: a delete of one
+/// of its files still runs. The reason is logged and shown. A discard asks
+/// this before it drops anything (#4516).
+fn is_close_refused(app: &mut Signex, project_id: ProjectId) -> bool {
+    let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") else {
+        return false;
+    };
+    crate::diagnostics::log_warning(refusal.to_string());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+        crate::app::state::untranslated(refusal.to_string()),
+    ));
+    app.refresh_panel_ctx();
+    true
+}
+
 fn execute_close_project(
     app: &mut Signex,
     project_id: ProjectId,
@@ -382,12 +397,7 @@ fn execute_close_project(
         return Task::none();
     };
     let target_id = project_id;
-    if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
-        crate::diagnostics::log_warning(refusal.to_string());
-        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-            crate::app::state::untranslated(refusal.to_string()),
-        ));
-        app.refresh_panel_ctx();
+    if is_close_refused(app, project_id) {
         return Task::none();
     }
     // Nothing holds the close any more: the discards agreed on happen now.

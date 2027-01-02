@@ -146,6 +146,11 @@ fn handle_project_close_confirm(
             )
         }
         CloseAnswer::Discards => {
+            // A close refused after the discard would leave the project
+            // open without its edits (#4516).
+            if is_close_refused(app, state.project_id) {
+                return Task::none();
+            }
             // Drop dirty engines + clear the dirty flags. The
             // engines map is also swept by
             // `execute_close_project` afterwards,
