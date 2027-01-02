@@ -9,6 +9,7 @@ mod net_tie;
 mod netlist_agreement;
 mod no_erc_directives;
 mod output_order;
+mod pin_pad_list;
 mod pin_type_conflict;
 mod project_multiple_names;
 mod units_not_placed;

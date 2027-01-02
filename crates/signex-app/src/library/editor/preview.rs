@@ -130,7 +130,9 @@ pub(super) struct PinLine {
 }
 
 /// Table lines for `pins`: a pin's pad is its override, else its own number.
-/// The footprint's pad numbers go into one set, so each line is a lookup.
+/// A pin that lists several pads (`1,10`, #4424) is a line per pad, as the
+/// netlist makes a terminal per pad. The footprint's pad numbers go into one
+/// set, so each line is a lookup.
 fn pin_lines(
     pins: &[signex_library::SymbolPin],
     overrides: &[signex_library::PinPadOverride],
@@ -139,17 +141,18 @@ fn pin_lines(
     let pads: Option<std::collections::HashSet<&str>> =
         footprint.map(|f| f.pads.iter().map(|p| p.number.as_str()).collect());
     pins.iter()
-        .map(|pin| {
-            let (pad, is_override) =
-                signex_library::PinPadOverride::pad_for_pin(overrides, &pin.number);
-            PinLine {
-                number: pin.number.clone(),
-                name: pin.name.clone(),
-                pad: pad.to_string(),
-                is_override,
-                electrical: pin.electrical,
-                has_pad: pads.as_ref().map(|set| set.contains(pad)),
-            }
+        .flat_map(|pin| {
+            let pads = &pads;
+            signex_library::PinPadOverride::pads_for_pin(overrides, &pin.number).map(
+                move |(number, pad, is_override)| PinLine {
+                    number: number.to_string(),
+                    name: pin.name.clone(),
+                    pad: pad.to_string(),
+                    is_override,
+                    electrical: pin.electrical,
+                    has_pad: pads.as_ref().map(|set| set.contains(pad)),
+                },
+            )
         })
         .collect()
 }
@@ -512,6 +515,31 @@ mod tests {
         assert_eq!(has(Some(&fp)), vec![Some(true), Some(false), Some(true)]);
         let lines = pin_lines(&symbol_pins, &overrides, Some(&fp));
         assert_eq!(mapped_count(&lines), (2, 3));
+    }
+
+    /// #4424: a pin that lists several pads is a line per pad, each with its
+    /// own override and its own pad match.
+    #[test]
+    fn a_pin_listing_several_pads_is_a_line_per_pad() {
+        use signex_library::PinDirection::PowerInput;
+        let overrides = [signex_library::PinPadOverride::new("10", "EP")];
+        let fp = footprint(&["1", "EP"]);
+        let lines = pin_lines(
+            &pins(&[("1, 10", "GND", PowerInput)]),
+            &overrides,
+            Some(&fp),
+        );
+        let found: Vec<(&str, &str, bool, Option<bool>)> = (lines.iter())
+            .map(|l| (l.number.as_str(), l.pad.as_str(), l.is_override, l.has_pad))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("1", "1", false, Some(true)),
+                ("10", "EP", true, Some(true))
+            ]
+        );
+        assert!(lines.iter().all(|l| l.name == "GND"));
     }
 
     #[test]

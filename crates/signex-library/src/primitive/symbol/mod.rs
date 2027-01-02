@@ -654,7 +654,7 @@ impl SymbolGraphicKind {
 /// `.snxsym` version policy. `current` is the newest token; a save writes
 /// the lowest one the content needs (see `to_toml_string`).
 pub const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SYMBOL_FILE_FORMAT_TOKEN_V7,
+    current: pad_list::SYMBOL_FILE_FORMAT_TOKEN_V8,
     readable: &[
         SYMBOL_FILE_FORMAT_TOKEN,
         SYMBOL_FILE_FORMAT_TOKEN_V2,
@@ -663,6 +663,7 @@ pub const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
         SYMBOL_FILE_FORMAT_TOKEN_V5,
         image::SYMBOL_FILE_FORMAT_TOKEN_V6,
         SYMBOL_FILE_FORMAT_TOKEN_V7,
+        pad_list::SYMBOL_FILE_FORMAT_TOKEN_V8,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -1009,7 +1010,9 @@ impl SymbolFile {
         let has_text_family = (self.symbols.iter())
             .flat_map(|s| &s.graphics)
             .any(|g| g.kind.text_font_family().is_some());
-        let format = if has_text_family {
+        let format = if pad_list::file_has_pad_lists(self) {
+            pad_list::SYMBOL_FILE_FORMAT_TOKEN_V8.to_string()
+        } else if has_text_family {
             SYMBOL_FILE_FORMAT_TOKEN_V7.to_string()
         } else if image::file_has_images(self) {
             image::SYMBOL_FILE_FORMAT_TOKEN_V6.to_string()
@@ -1109,6 +1112,9 @@ mod load_repair;
 mod load_repair_tests;
 #[cfg(test)]
 mod no_fill_tests;
+mod pad_list;
+#[cfg(test)]
+mod pad_list_tests;
 mod pin_numbers;
 #[cfg(test)]
 mod pin_numbers_tests;

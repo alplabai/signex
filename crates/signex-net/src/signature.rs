@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::PointMap;
 use crate::build::{
-    SegmentIndex, anchor_point, best_net_name_of, collect_net_labels, collect_terminals,
+    SegmentIndex, anchor_point, best_net_name_of, collect_net_labels, collect_pin_terminals_at,
     logical_connectivity, power_name_carriers, pt_key,
 };
 use crate::uf::{Key, find as uf_find};
@@ -22,7 +22,8 @@ use crate::uf::{Key, find as uf_find};
 /// What one net contains.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NetSignature {
-    /// `(symbol uuid, pin id)` of every component pin landing on the net.
+    /// `(symbol uuid, pin id)` of every component pin landing on the net; a
+    /// pin listing several pads is one entry, its first pad (#4424).
     pub terminals: BTreeSet<(Uuid, String)>,
     /// Labels on the net.
     pub labels: BTreeSet<Uuid>,
@@ -84,7 +85,7 @@ fn derive(sheet: &SchematicSheet) -> Derived {
     for pin in sheet.child_sheets.iter().flat_map(|c| c.pins.iter()) {
         anchor_point(&mut parent, pt_key(&pin.position), &index);
     }
-    let terminals = collect_terminals(sheet, &InstancePath::root(), &mut parent);
+    let terminals = collect_pin_terminals_at(sheet, &InstancePath::root(), &mut parent);
     let labels = collect_net_labels(sheet, &mut parent);
     let power = power_name_carriers(sheet, &mut parent);
 
@@ -97,7 +98,7 @@ fn derive(sheet: &SchematicSheet) -> Derived {
     for (root, list) in terminals {
         let net = nets.entry(root).or_insert_with(empty_net);
         net.terminals
-            .extend(list.into_iter().map(|t| (t.symbol, t.pin)));
+            .extend(list.into_iter().map(|(t, _)| (t.symbol, t.pin)));
     }
     for pin in sheet.child_sheets.iter().flat_map(|c| c.pins.iter()) {
         let root = uf_find(&mut parent, pt_key(&pin.position));

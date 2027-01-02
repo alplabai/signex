@@ -86,11 +86,19 @@ pub const SNXPRJ_FORMAT_SYMBOL_IMAGES: &str = "snxprj/1.9";
 /// is set at merge.
 pub const SNXPRJ_FORMAT_BODY_TEXT_FAMILY: &str = "snxprj/1.10";
 
+/// Written when a body of the project's table has a pin that lists several
+/// pads (`number` like `1,10`, #4424), whatever else the project holds (1.11
+/// is 1.10 plus pad lists). A build that reads up to 1.10 would read the
+/// list as one pad no footprint has and leave every listed pad off the net;
+/// it opens 1.11 read-only instead. A project without one keeps its lower
+/// token, byte for byte. 1.11, the next free number after #4401 took 1.10.
+pub const SNXPRJ_FORMAT_PIN_PAD_LISTS: &str = "snxprj/1.11";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_BODY_TEXT_FAMILY,
+    current: SNXPRJ_FORMAT_PIN_PAD_LISTS,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
@@ -103,12 +111,15 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_BOM_PICKS,
         SNXPRJ_FORMAT_SYMBOL_IMAGES,
         SNXPRJ_FORMAT_BODY_TEXT_FAMILY,
+        SNXPRJ_FORMAT_PIN_PAD_LISTS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_BODY_TEXT_FAMILY`]
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_PIN_PAD_LISTS`] when a
+/// table body has a pin that lists several pads, else
+/// [`SNXPRJ_FORMAT_BODY_TEXT_FAMILY`]
 /// when a table body has a text with a family, else
 /// [`SNXPRJ_FORMAT_SYMBOL_IMAGES`] when a table body holds a picture, else
 /// [`SNXPRJ_FORMAT_BOM_PICKS`] when a
@@ -127,7 +138,9 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.lib_symbols.has_text_family() {
+    if data.lib_symbols.has_pin_pad_lists() {
+        SNXPRJ_FORMAT_PIN_PAD_LISTS
+    } else if data.lib_symbols.has_text_family() {
         SNXPRJ_FORMAT_BODY_TEXT_FAMILY
     } else if data.lib_symbols.has_symbol_images() {
         SNXPRJ_FORMAT_SYMBOL_IMAGES

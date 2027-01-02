@@ -25,7 +25,7 @@ pub use on_sheet::{
 };
 
 use signex_net::{point_on_segment, pt_key};
-use signex_types::schematic::{LibSymbol, Point, SchematicSheet, pin_tips};
+use signex_types::schematic::{LibSymbol, Point, SchematicSheet, designator_pads, pin_tips};
 use uuid::Uuid;
 
 /// Why the schematic half of a swap cannot be made.
@@ -83,6 +83,36 @@ pub enum SheetSwapRefusal {
     },
     #[error("select one or two units of one part on the sheet")]
     NotOnePart,
+    #[error("pins {a} and {b} of {designator} list a different number of pads")]
+    PadCountsDiffer {
+        designator: String,
+        a: String,
+        b: String,
+    },
+}
+
+/// The board pads a swap of the pin pairs `pins` trades: each pin's pad, or
+/// for a pin listing several pads (`1,10`, #4424) each pad with the pad at
+/// the same place in the other pin's list. Refused when the two lists differ
+/// in length.
+pub fn pad_pairs(
+    designator: &str,
+    pins: &[(String, String)],
+) -> Result<Vec<(String, String)>, SheetSwapRefusal> {
+    let mut pads = Vec::with_capacity(pins.len());
+    for (a, b) in pins {
+        let (pads_a, pads_b) = (designator_pads(a), designator_pads(b));
+        if pads_a.len() != pads_b.len() {
+            return Err(SheetSwapRefusal::PadCountsDiffer {
+                designator: designator.to_string(),
+                a: a.clone(),
+                b: b.clone(),
+            });
+        }
+        let zipped = pads_a.into_iter().zip(pads_b);
+        pads.extend(zipped.map(|(a, b)| (a.to_string(), b.to_string())));
+    }
+    Ok(pads)
 }
 
 /// One pin of a placed unit: the unit's symbol and the pin's number.

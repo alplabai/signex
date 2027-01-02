@@ -186,3 +186,26 @@ fn a_pin_every_unit_carries_wired_on_both_units_is_one_pin() {
     assert_eq!(pins(u1), [("1", "SIG"), ("8", "GND"), ("8", "VCC")]);
     assert_eq!(u1.pin_count(), 3);
 }
+
+/// #4424: a pin that lists several pads is on its net with each pad, and an
+/// unwired one leaves each pad on no net; each pad counts as a pin.
+#[test]
+fn a_pin_listing_several_pads_reports_each_pad() {
+    let mut s = empty_sheet();
+    add_lib(&mut s, "Q");
+    if let Some(lib) = s.lib_symbols.get_mut("Q") {
+        lib.pins = vec![
+            lib_pin("1, 10", pt(0.0, 0.0)),
+            lib_pin("A6,B6", pt(0.0, 10.0)),
+        ];
+    }
+    s.wires.push(wire(pt(0.0, 0.0), pt(5.0, 0.0)));
+    s.labels.push(label("GND", pt(5.0, 0.0), LabelType::Global));
+    part(&mut s, "Q1", "Q", pt(0.0, 0.0), 21);
+    let parts = indexed(&s).components();
+    let q1 = parts.iter().find(|p| p.designator == "Q1").expect("Q1");
+    assert_eq!(pins(q1), [("1", "GND"), ("10", "GND")]);
+    let open: Vec<&str> = q1.unconnected.iter().map(|p| p.pin.as_str()).collect();
+    assert_eq!(open, ["A6", "B6"]);
+    assert_eq!(q1.pin_count(), 4);
+}

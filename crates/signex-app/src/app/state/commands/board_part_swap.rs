@@ -255,7 +255,9 @@ impl LinkedPart<'_> {
     fn pins(self, a: &str, b: &str) -> Result<PartSwapPlan, String> {
         part_swap::check_pin_group(self.first, &self.designator, a, b)
             .map_err(|refusal| refusal.to_string())?;
-        let swap = self.pads(&[(a.to_string(), b.to_string())], SwapKind::Pins)?;
+        let pairs = part_swap::pad_pairs(&self.designator, &[(a.to_string(), b.to_string())])
+            .map_err(|refusal| refusal.to_string())?;
+        let swap = self.pads(&pairs, SwapKind::Pins)?;
         let (pin_a, pin_b) = (self.placed(a)?, self.placed(b)?);
         let sheet = part_swap::rewire_pins(self.doc, pin_a, pin_b)
             .map_err(|refusal| refusal.to_string())?;
@@ -266,6 +268,7 @@ impl LinkedPart<'_> {
         part_swap::check_gate_group(self.first, &self.designator, a, b)
             .map_err(|refusal| refusal.to_string())?;
         let pairs = part_swap::gate_pin_pairs(&self.lib, &self.designator, a, b)
+            .and_then(|pins| part_swap::pad_pairs(&self.designator, &pins))
             .map_err(|refusal| refusal.to_string())?;
         let swap = self.pads(&pairs, SwapKind::Gates)?;
         let is_here = |unit: &Uuid| self.doc.symbols.iter().any(|s| s.uuid == *unit);

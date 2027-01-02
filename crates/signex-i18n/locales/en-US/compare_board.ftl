@@ -86,6 +86,7 @@ compare-board-take-part-not-read = The part could not be read back from its shee
 compare-board-take-locked = A part, wire or label this would delete is locked.
 compare-board-take-pin-not-found = No pin of the part lands on this pad.
 compare-board-take-several-pins = Several pins of the part land on this pad.
+compare-board-take-pads-on-several-nets = The pin lists several pads, and the board puts them on different nets.
 compare-board-take-pin-hidden = The pin is hidden, so no label can go on it.
 compare-board-take-pin-wired = The pin's wire or label also connects other pins. Rewire it on its sheet.
 # $net: the board's net, which the schematic has elsewhere.

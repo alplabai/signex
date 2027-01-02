@@ -719,12 +719,14 @@ pub(crate) fn collect_terminals<S: BuildHasher>(
 }
 
 /// How a terminal names its pin: the pin number when present, else its name.
-pub(crate) fn terminal_pin_id(lp: &signex_types::schematic::LibPin) -> String {
-    if lp.pin.number.is_empty() {
-        lp.pin.name.clone()
-    } else {
-        lp.pin.number.clone()
-    }
+/// A pin that lists several pads (`1,10`, #4424) is one terminal per pad, so
+/// each pad lands on the net.
+pub(crate) fn terminal_pin_ids(lp: &signex_types::schematic::LibPin) -> Vec<String> {
+    lp.pin
+        .terminal_ids()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 /// [`collect_terminals`] with the world position of each pin's tip beside it.
@@ -732,6 +734,28 @@ pub(crate) fn collect_terminals_at<S: BuildHasher>(
     sheet: &SchematicSheet,
     path: &InstancePath,
     parent: &mut HashMap<Key, Key, S>,
+) -> HashMap<Key, Vec<(Terminal, Point)>> {
+    collect_terminals_by(sheet, path, parent, terminal_pin_ids)
+}
+
+/// [`collect_terminals_at`] with one terminal per pin: a pin listing several
+/// pads (#4424) is its first pad, the id a moved pin goes by. For the net
+/// signatures, which ask what a net contains, not which pads it reaches.
+pub(crate) fn collect_pin_terminals_at<S: BuildHasher>(
+    sheet: &SchematicSheet,
+    path: &InstancePath,
+    parent: &mut HashMap<Key, Key, S>,
+) -> HashMap<Key, Vec<(Terminal, Point)>> {
+    collect_terminals_by(sheet, path, parent, |lp| {
+        vec![lp.pin.terminal_id().to_string()]
+    })
+}
+
+fn collect_terminals_by<S: BuildHasher>(
+    sheet: &SchematicSheet,
+    path: &InstancePath,
+    parent: &mut HashMap<Key, Key, S>,
+    pin_ids: impl Fn(&signex_types::schematic::LibPin) -> Vec<String>,
 ) -> HashMap<Key, Vec<(Terminal, Point)>> {
     let gate = connected_points(sheet);
     let mut net_terms: HashMap<Key, Vec<(Terminal, Point)>> = HashMap::new();
@@ -743,18 +767,17 @@ pub(crate) fn collect_terminals_at<S: BuildHasher>(
             if !gate.contains(&world_pos) {
                 continue;
             }
-            let pin = terminal_pin_id(lp);
             let root = uf_find(parent, pt_key(&world_pos));
-            let terminal = Terminal {
-                symbol: sym.uuid,
-                reference: sym.designator_in(path).to_string(),
-                pin,
-                occurrence: path.clone(),
-            };
-            net_terms
-                .entry(root)
-                .or_default()
-                .push((terminal, world_pos));
+            let terms = net_terms.entry(root).or_default();
+            for pin in pin_ids(lp) {
+                let terminal = Terminal {
+                    symbol: sym.uuid,
+                    reference: sym.designator_in(path).to_string(),
+                    pin,
+                    occurrence: path.clone(),
+                };
+                terms.push((terminal, world_pos));
+            }
         }
     }
     net_terms

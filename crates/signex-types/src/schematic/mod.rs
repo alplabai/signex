@@ -653,6 +653,8 @@ pub struct Pin {
     pub length: f64,
     #[serde(default)]
     pub name: String,
+    /// The pin's designator as written: one pad, or several separated by
+    /// commas (`1,10`, #4424); [`Pin::pads`] reads them.
     #[serde(default)]
     pub number: String,
     #[serde(default = "default_true")]
@@ -980,7 +982,11 @@ mod pin_inside_mark;
 pub use pin_inside_mark::PinInsideMark;
 #[cfg(test)]
 mod pin_inside_mark_tests;
+mod pin_pads;
+pub use pin_pads::{designator_pads, pad_list};
 mod pin_marks;
+#[cfg(test)]
+mod pin_pads_tests;
 pub use pin_marks::{
     PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM,
     PIN_HYSTERESIS_HALF_HEIGHT_MM, PinMark,

@@ -115,6 +115,19 @@ fn renumbered_pins_are_found_by_their_old_numbers() {
     assert_eq!(sym.pins[0].name, "OUTA");
 }
 
+/// #4424: the command sets a pin's pad list as its number, kept as written,
+/// and the next row finds the pin by that list.
+#[test]
+fn a_row_sets_a_pad_list_as_written() {
+    let mut sym = opamp();
+    apply_rows(&mut sym, &rows(r#"{"3": {"number": "3, 8"}}"#)).expect("a list");
+    assert_eq!(numbers(&sym), ["1", "2", "3, 8"]);
+    let pins = sym.to_lib_symbol("lib:opa").pins;
+    assert_eq!(pins[2].pin.pads(), ["3", "8"]);
+    apply_rows(&mut sym, &rows(r#"{"3, 8": {"number": "3"}}"#)).expect("back to one pad");
+    assert_eq!(numbers(&sym), ["1", "2", "3"]);
+}
+
 #[test]
 fn removed_pins_go_and_are_named_by_their_old_index() {
     let mut sym = opamp();

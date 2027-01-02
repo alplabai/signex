@@ -125,7 +125,8 @@ fn pin_rows(sheet: &SchematicSheet, designator: &str, sort: PinSort) -> Option<V
                 number: pin.number.clone(),
                 name: pin.name.clone(),
                 net: net_of
-                    .get(&(symbol.uuid, pin.number.as_str()))
+                    // A pin listing several pads reads its first (#4424).
+                    .get(&(symbol.uuid, pin.terminal_id()))
                     .map_or_else(String::new, |n| (*n).to_string()),
                 kind: pin.direction.label().to_string(),
                 unit: unit_letter(lib_pin.unit, unit_count),

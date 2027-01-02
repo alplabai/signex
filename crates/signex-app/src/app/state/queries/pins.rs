@@ -83,7 +83,7 @@ pub(crate) fn pins_of(
                 "unit": sym.unit,
                 "shared": lp.unit == 0 && lib.unit_count() > 1,
                 "position": [tip.x, tip.y],
-                "net": net_of_pin(&netlist, sym.uuid, pin_id(&lp.pin)),
+                "net": net_of_pin(&netlist, sym.uuid, lp.pin.terminal_id()),
             }));
         }
     }

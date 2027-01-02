@@ -8,14 +8,17 @@
 //! - [`PinKey::Name`]: the pin's name exactly, or its first `/`-separated
 //!   alternate (`PA5/ADC1_IN5` is `PA5`), or that alternate's part before a
 //!   `-` (`PC14-OSC32_IN` is `PC14`);
-//! - [`PinKey::Number`]: the pin's number, in any case;
+//! - [`PinKey::Number`]: the pin's number, in any case, or one of the pads
+//!   a pin like `1,10` lists (`Pin::pads`, #4424), the row naming that pad;
 //! - [`PinKey::Either`]: the number; the name only when no pin has that
 //!   number.
 //!
 //! One assignment gives a row to every pin it matches (a repeated sheet, or
-//! several ground pins). The row's state compares the net with what the pin's
-//! tip already carries: a label sitting exactly on the tip, else the name of
-//! the net the tip is on (`signex_net::net_signatures_at`, which also counts
+//! several ground pins); the pads of one pin share its tip, so it takes one
+//! label (`one_label_per_pin`). The row's state compares the net with what
+//! the pin's tip already carries: a label sitting exactly on the tip, else
+//! the name of the net the tip is on (`signex_net::net_signatures_at`, which
+//! also counts
 //! wires, junctions and power ports). Nothing here edits a sheet; a differing
 //! name is reported as a [`PinRowState::Conflict`], and the labels on the tip
 //! that applying it would replace are listed in [`PinPlanRow::replaces`].
@@ -51,6 +54,8 @@ pub struct PinPlanRow {
     pub sheet: usize,
     pub symbol_uuid: Uuid,
     pub unit: u32,
+    /// The pad the row names: the one a number matched, or the pin's number
+    /// as written when its name matched.
     pub pin_number: String,
     pub pin_name: String,
     /// The pin's connection point, world mm.
@@ -154,22 +159,28 @@ pub fn plan(
     let mut plan = PinPlan::default();
     // The row's pin, and the net it is planned for, in row order.
     let mut matched: Vec<(&PartPin<'_>, &PinAssignment)> = Vec::new();
+    let mut row_pads: Vec<&str> = Vec::new();
     for assignment in &file.assignments {
         let hits = matching_pins(&pins, &assignment.key);
         if hits.is_empty() {
             plan.unmatched.push(assignment.clone());
         }
-        matched.extend(hits.into_iter().map(|pin| (pin, assignment)));
+        for (pin, pad) in hits {
+            matched.push((pin, assignment));
+            row_pads.push(pad);
+        }
     }
-    let states = states(project_sheets, &matched);
+    let mut states = states(project_sheets, &matched);
+    one_label_per_pin(&matched, &row_pads, &mut states);
     plan.rows = matched
         .into_iter()
+        .zip(row_pads)
         .zip(states)
-        .map(|((pin, assignment), (state, replaces))| PinPlanRow {
+        .map(|(((pin, assignment), pad), (state, replaces))| PinPlanRow {
             sheet: pin.sheet,
             symbol_uuid: pin.symbol.uuid,
             unit: pin.symbol.unit,
-            pin_number: pin.pin.pin.number.clone(),
+            pin_number: pad.to_string(),
             pin_name: pin.pin.pin.name.clone(),
             tip: pin.tip,
             outward: pin_outward(pin.pin, pin.symbol),
@@ -181,16 +192,59 @@ pub fn plan(
     Ok(plan)
 }
 
-/// The pins `key` names.
-fn matching_pins<'p, 'a>(pins: &'p [PartPin<'a>], key: &PinKey) -> Vec<&'p PartPin<'a>> {
-    let by_number = |text: &str| -> Vec<&'p PartPin<'a>> {
+/// The pads of one pin share its tip (#4424), so the pin takes one label:
+/// of the rows naming different pads of one placed pin, the first keeps its
+/// state; a later one is [`PinRowState::Same`] when it names the same net
+/// (the first row labels it), else a [`PinRowState::Conflict`] with the
+/// first row's net, which replaces nothing. Rows naming the same pad, and
+/// stacked pins of their own, keep their states, as before.
+fn one_label_per_pin(
+    matched: &[(&PartPin<'_>, &PinAssignment)],
+    row_pads: &[&str],
+    states: &mut [(PinRowState, Vec<Uuid>)],
+) {
+    for later in 1..matched.len() {
+        let (pin, assignment) = matched[later];
+        let first = (0..later).find(|&at| {
+            let earlier = matched[at].0;
+            earlier.sheet == pin.sheet
+                && earlier.symbol.uuid == pin.symbol.uuid
+                && std::ptr::eq(earlier.pin, pin.pin)
+                && row_pads[at] != row_pads[later]
+        });
+        let Some(first) = first else {
+            continue;
+        };
+        let first_net = &matched[first].1.net;
+        states[later] = if same_net_name(first_net, &assignment.net) {
+            (PinRowState::Same, Vec::new())
+        } else {
+            let existing = first_net.clone();
+            (PinRowState::Conflict { existing }, Vec::new())
+        };
+    }
+}
+
+/// The pins `key` names, each with the pad its row names: the listed pad a
+/// number matches (#4424), or the pin's number as written for a name.
+fn matching_pins<'p, 'a>(pins: &'p [PartPin<'a>], key: &PinKey) -> Vec<(&'p PartPin<'a>, &'a str)> {
+    let by_number = |text: &str| -> Vec<(&'p PartPin<'a>, &'a str)> {
         (pins.iter())
-            .filter(|p| p.pin.pin.number.eq_ignore_ascii_case(text))
+            .filter_map(|p| {
+                let pad = p
+                    .pin
+                    .pin
+                    .pads()
+                    .into_iter()
+                    .find(|pad| pad.eq_ignore_ascii_case(text));
+                pad.map(|pad| (p, pad))
+            })
             .collect()
     };
-    let by_name = |text: &str| -> Vec<&'p PartPin<'a>> {
+    let by_name = |text: &str| -> Vec<(&'p PartPin<'a>, &'a str)> {
         (pins.iter())
             .filter(|p| name_matches(text, &p.pin.pin.name))
+            .map(|p| (p, p.pin.pin.number.as_str()))
             .collect()
     };
     match key {

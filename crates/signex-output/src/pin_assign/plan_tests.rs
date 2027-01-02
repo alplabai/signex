@@ -268,6 +268,63 @@ fn a_number_matches_in_any_case_and_either_tries_the_number_first() {
     assert_eq!(plan.unmatched[0].net, "NONE");
 }
 
+/// #4424: the sheet with a unit-1 pin VDD that lists pads 1 and 20.
+fn sheet_with_pad_list() -> SchematicSheet {
+    let mut doc = sheet();
+    let mcu = doc.lib_symbols.get_mut("MCU").expect("body");
+    mcu.pins.push(lib_pin(1, "VDD", "1, 20", 10.16));
+    doc
+}
+
+#[test]
+fn a_pin_listing_pads_takes_each_pad_and_one_label() {
+    let doc = sheet_with_pad_list();
+    let vdd = tip(&doc, 1, "1, 20");
+    let plan = plan_one(&doc, &[(number("1"), "VDD"), (number("20"), "VDD")]);
+    assert!(plan.unmatched.is_empty(), "each listed pad is matched");
+    let rows: Vec<_> = (plan.rows.iter())
+        .map(|r| (r.pin_number.as_str(), r.net.as_str(), r.state.clone()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("1", "VDD", PinRowState::New),
+            ("20", "VDD", PinRowState::Same),
+        ],
+        "the second pad's row is labelled by the first"
+    );
+    assert!(
+        plan.rows
+            .iter()
+            .all(|r| r.tip == vdd && r.symbol_uuid == Uuid::from_u128(1))
+    );
+
+    // Two nets for the pads of one pin: the later one is not ticked.
+    let split = plan_one(&doc, &[(number("1"), "A"), (number("20"), "B")]);
+    assert_eq!(split.rows[0].state, PinRowState::New);
+    assert_eq!(
+        split.rows[1].state,
+        PinRowState::Conflict {
+            existing: "A".to_string()
+        }
+    );
+    assert!(split.rows[1].replaces.is_empty(), "it replaces nothing");
+
+    // A name names the pin, its number as written; no pad of the list is a
+    // pin of its own, and the list as written is no pad.
+    let by_name = plan_one(
+        &doc,
+        &[
+            (name("VDD"), "VDD"),
+            (number("2"), "X"),
+            (number("1, 20"), "Y"),
+        ],
+    );
+    assert_eq!(by_name.rows.len(), 1);
+    assert_eq!(by_name.rows[0].pin_number, "1, 20");
+    assert_eq!(by_name.unmatched.len(), 2);
+}
+
 #[test]
 fn a_part_on_two_sheets_gets_a_row_on_each() {
     let (first, second) = (sheet(), sheet());
