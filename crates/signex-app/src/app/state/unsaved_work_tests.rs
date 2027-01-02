@@ -139,11 +139,15 @@ fn save_all_writes_every_file_and_row_once_all_settled() {
     assert_eq!(docs.save_all_work(true, Vec::new()), None);
 }
 
+/// A case-sensitive volume with the host's separator rule: the fixture's
+/// project path is joined, so it carries the host separator.
+const CASE_SENSITIVE: CaseFold = CaseFold::from_probe(false);
+
 /// Exclude: what lies under the target, never the project's own file.
 #[test]
 fn an_exclude_counts_the_files_under_its_target_without_the_project_file() {
     let docs = docs();
-    let under = |target| docs.unsaved_under(no_typed(), &p(target), CaseFold::PRESERVE);
+    let under = |target| docs.unsaved_under(no_typed(), &p(target), CASE_SENSITIVE);
     assert_eq!(under("/w/p"), [p(SHEET), p(SYMBOL)]);
     assert_eq!(under(SHEET), [p(SHEET)]);
     assert_eq!(under(CLEAN_SHEET), Vec::<PathBuf>::new());
@@ -175,7 +179,7 @@ fn each_kind_of_typed_value_makes_its_sheet_unsaved_for_an_exclude() {
         },
     ];
     for (kind, typed) in of_each_kind.into_iter().enumerate() {
-        let found = docs.unsaved_under(typed, Path::new("/w/p"), CaseFold::PRESERVE);
+        let found = docs.unsaved_under(typed, Path::new("/w/p"), CASE_SENSITIVE);
         assert_eq!(found, [p(SHEET), p(CLEAN_SHEET), p(SYMBOL)], "{kind}");
     }
     let save_all = docs.save_all_work(true, Vec::new()).expect("work");
