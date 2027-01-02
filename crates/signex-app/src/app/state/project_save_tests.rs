@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use super::{
     LibraryEnd, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers, ProjectSaveRequest,
-    ProjectSaveWrite,
+    ProjectSaveWrite, ended_before_libraries,
 };
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -158,6 +158,40 @@ fn a_project_that_is_written_carries_its_plan_and_what_it_compares_with() {
     // Only planned: the token is taken after this.
     let saves = &s.app.document_state.document_saves;
     assert!(!saves.is_store_writing(&s.file));
+}
+
+/// A library made for a project whose own write is then refused would be
+/// listed nowhere.
+#[test]
+fn a_changed_project_file_ends_the_save_before_a_library_is_created() {
+    let mut s = scene();
+    let SaveStep::Write(write) = s.step(true) else {
+        panic!("it is written now");
+    };
+    let unread = || panic!("a save that creates no library does not look");
+    assert!(ended_before_libraries(&write.plan, unread).is_none());
+
+    s.pending("Made", Ok(()));
+    let SaveStep::Write(write) = s.step(true) else {
+        panic!("it is written now");
+    };
+    let plan = &write.plan;
+    assert_eq!(plan.pending.len(), 1);
+    assert!(
+        ended_before_libraries(plan, || Ok(None)).is_none(),
+        "as known"
+    );
+
+    let theirs = Some(ContentHash::of(b"theirs"));
+    let changed = || Ok(Some((DiskDrift::Changed, theirs)));
+    let ended = ended_before_libraries(plan, changed).expect("ended");
+    let drift = SaveOutcome::DiskChanged(DiskDrift::Changed);
+    assert_eq!(ended.result, Ok(drift));
+    assert_eq!(ended.seen, Some(theirs), "the card offers what was found");
+
+    let failed = ended_before_libraries(plan, || Err("not read".into())).expect("ended");
+    assert_eq!(failed.result, Err("not read".into()));
+    assert_eq!(failed.seen, None);
 }
 
 /// What is typed after a save is its own undo step, but only after one that

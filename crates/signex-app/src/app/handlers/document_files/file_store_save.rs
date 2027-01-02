@@ -17,18 +17,16 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
-    written_by_the_store,
+    PortSaveMsg, StoreSave, land_and_run_queued, no_store, written_by_the_store,
 };
 use super::save_step::carry_out;
 use super::store_write::{SaveExpect, StoreWrite};
-use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::state::{
-    AdmittedSave, CaseFold, FileSaveAnswers, FileWriteLanding, FileWritePlan, SaveStep,
-    StoreAnswers,
+    AdmittedSave, CaseFold, FileSaveAnswers, FileWriteLanding, FileWritePlan, PlannedFileEdit,
+    SaveStep, StoreAnswers, plan_file_edit,
 };
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
@@ -217,26 +215,14 @@ fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
 }
 
 fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<FileRead> {
+    let binds = &app.agent.journal_binds_running;
+    let store = StoreAnswers {
+        has_store: app.effect_ports.is_some(),
+        is_binding: &|project| binds.contains(&project),
+    };
+    let save = (app.document_state).admit_file_read(path, asked_by, store)?;
     let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    let place = app.document_state.save_place(path, None);
-    let is_binding =
-        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
-    // The admission answers first: its own refusal stands, bind or no bind.
-    let admitted = admit_save(
-        app,
-        ports,
-        path,
-        &place,
-        asked_by.clone(),
-        EffectTarget::Exact,
-    );
-    match admitted {
-        Err(refused) if !is_binding || UnboundSave::find(&refused).is_none() => Err(refused),
-        _ if is_binding => Err(anyhow::anyhow!(
-            "the opening of its project has not finished; run the command again"
-        )),
-        admitted => admitted.map(FileRead),
-    }
+    Ok(FileRead(StoreSave::new(ports, save)))
 }
 
 /// How a write goes, as the core plans it ([`FileWritePlan`]).
@@ -360,20 +346,16 @@ fn edit_file(
     job: DocumentSaveJob,
     edit: FileEdit,
 ) -> Result<FileWriteEnd, String> {
-    let found = store
-        .read_now()?
-        .ok_or_else(|| format!("{} is not there", store.path.display()))?;
-    let before = ContentHash::of(&found);
-    let edited = edit(found)?;
-    let after = ContentHash::of(&edited);
-    let store = StoreWrite {
-        expect: SaveExpect::Seen(Some(before)),
-        ..store
-    };
-    let end = store.run(ReencodedWrite::new(job.with_bytes(edited), None));
+    let PlannedFileEdit {
+        bytes,
+        expect,
+        versions,
+    } = plan_file_edit(&store.path, store.read_now()?, edit)?;
+    let store = StoreWrite { expect, ..store };
+    let end = store.run(ReencodedWrite::new(job.with_bytes(bytes), None));
     Ok(FileWriteEnd {
         result: end.result,
-        versions: Some((before, after)),
+        versions: Some(versions),
         is_open_in_tab: false,
     })
 }

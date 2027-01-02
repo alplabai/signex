@@ -12,7 +12,7 @@ use signex_types::object_id::SequentialIds;
 use signex_types::schematic::{LibSymbol, Point, SchDrawing, SchImage, SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::{PlannedSheetSave, SaveAnswers, SheetSaveWrite};
+use super::{PlannedSheetSave, SaveAnswers, SheetSaveWrite, copies_then_write};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::case_probe::CaseProbeOutcome;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
@@ -258,6 +258,36 @@ fn a_save_that_is_written_carries_its_bytes_and_its_pictures() {
     // Only planned: the copy runs, and the token is taken, after this.
     assert_eq!(s.docs.image_copies.len(), 1, "it waits until it landed");
     assert!(!s.docs.document_saves.is_store_writing(&s.sheet));
+}
+
+/// A copy may be renamed when it lands, and the sheet then names it. The
+/// write's token is taken before a copy runs, and the sheet lands last.
+#[test]
+fn a_sheet_with_pictures_is_encoded_again_and_written_after_them() {
+    let mut s = scene();
+    let request = s.plain(SaveTurn::Direct);
+    let first = write(&mut s.docs, request, &Answers::default());
+    assert!(first.encodes_again());
+    s.docs.image_copies.clear();
+    let request = s.plain(SaveTurn::Direct);
+    let next = write(&mut s.docs, request, &Answers::default());
+    assert!(!next.encodes_again(), "nothing to copy");
+
+    let mut begun = Vec::new();
+    let run = copies_then_write(
+        &mut begun,
+        |begun| {
+            begun.push("copies");
+            vec!["copies run"]
+        },
+        |begun| {
+            begun.push("token taken");
+            vec!["sheet written"]
+        },
+        |copies, write| [copies, write].concat(),
+    );
+    assert_eq!(begun, ["copies", "token taken"]);
+    assert_eq!(run, ["copies run", "sheet written"]);
 }
 
 #[test]

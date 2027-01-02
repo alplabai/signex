@@ -101,6 +101,7 @@ mod owed_sketch;
 pub(crate) mod ownership_index;
 mod page_save;
 mod page_saves;
+mod page_writes;
 mod pane_canvases;
 mod parameter_table;
 pub(crate) mod parent_references;
@@ -278,6 +279,8 @@ pub(crate) use page_save::{
 };
 pub use page_saves::PageExpect;
 pub(crate) use page_saves::{HeldPage, ReportTabSave};
+pub use page_writes::PageRefused;
+pub(crate) use page_writes::{PageEnd, PagesEnded, is_next_page_begun};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 pub(crate) use paste_numbering::numbers_in;
@@ -318,7 +321,7 @@ pub(crate) use project_files::register_sheet_entry;
 pub(crate) use project_files::{FileListHold, FileListing, MadeSheetPlan, project_entry_name};
 pub(crate) use project_save::{
     LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
-    ProjectSaveRequest, ProjectSaveWrite,
+    ProjectSaveRequest, ProjectSaveWrite, ended_before_libraries,
 };
 pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
@@ -351,7 +354,7 @@ pub(crate) use save_step::{
 };
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
-pub(crate) use sheet_save::{PlannedSheetSave, SaveAnswers, SheetSaveWrite};
+pub(crate) use sheet_save::{PlannedSheetSave, SaveAnswers, SheetSaveWrite, copies_then_write};
 pub(crate) use sheet_steps::typed_value_was_the_step;
 pub use signex_types::path_key::CaseFold;
 pub(crate) use spelling_save::{WaitedSave, names_own_file, waited_save};
@@ -367,7 +370,8 @@ pub(crate) use window_commands::{
     AskingWindow, NotInWindow, WindowClose, WindowCommand, WindowRun,
 };
 pub(crate) use write_start::{
-    FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
+    FileWritePlan, NotLetIn, PathOpWrite, PlannedFileEdit, PrimitiveAsk, PrimitiveStart, is_below,
+    key_in_project, no_store, plan_file_edit,
 };
 
 pub struct Signex {

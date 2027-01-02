@@ -5,18 +5,18 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use signex_commands::admission::Subject;
 use signex_io::{Listed, OperationOutcome, RemoveEntry, RetargetEntry};
 
-use super::save_port::{SavePlace, UnboundSave, admit_save, no_store};
+use super::save_port::{StoreSave, UnboundSave, no_store};
 use super::store_create::{OTHER_ANSWER, StoreFiles, key_of, words};
-use crate::app::Signex;
-use crate::app::core::ports::admission::{Admitted, EffectTarget};
-use crate::app::core::ports::effect::{Effect, EffectResult, SAVE_OVERDUE_AFTER};
-use crate::app::root_binding::folder_key;
-use crate::app::state::ProjectId;
+use crate::app::core::ports::admission::Admitted;
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER};
+use crate::app::state::{PathOpWrite, ProjectId, StoreAnswers, is_below};
+use crate::app::{DocumentState, Signex};
 use crate::io_ports::TimeLimit;
 use crate::persist::ContentHash;
 
@@ -98,11 +98,11 @@ fn open_project_files(
     done: &str,
     asked_by: Subject,
 ) -> Result<StoreFiles, String> {
-    (app.document_state.project_by_id(project))
-        .map(|open| open.dir().to_path_buf())
-        .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))
-        .and_then(|folder| path_op_files(app, project, folder, file, asked_by))
-        .map_err(|refused| refusal_text(file, done, &refused))
+    planned(app, |docs, store| {
+        docs.plan_path_op(project, file, asked_by, store)
+    })
+    .map(|(planned, ports)| stamped_files(planned, ports))
+    .map_err(|refused| refusal_text(file, done, &refused))
 }
 
 fn undo_files(
@@ -112,8 +112,11 @@ fn undo_files(
     file: &Path,
     asked_by: Subject,
 ) -> Result<StoreFiles, String> {
-    path_op_files(app, project, folder, file, asked_by)
-        .map_err(|refused| refusal_text(file, "renamed back", &refused))
+    planned(app, |docs, store| {
+        docs.plan_path_op_in(project, folder, file, asked_by, store)
+    })
+    .map(|(planned, ports)| stamped_files(planned, ports))
+    .map_err(|refused| refusal_text(file, "renamed back", &refused))
 }
 
 fn delete_files(
@@ -122,16 +125,33 @@ fn delete_files(
     target: &Path,
     asked_by: &Subject,
 ) -> Result<DeleteFiles, String> {
-    let open = (app.document_state.project_by_id(project))
-        .ok_or_else(|| anyhow::anyhow!("its project is not open any more"));
-    open.and_then(|open| {
-        let folder = open.dir().to_path_buf();
-        let files = path_op_files(app, project, folder, &open.path, asked_by.clone())?;
-        let grant = (app.document_state.admit_delete(asked_by, project))
-            .map_err(|refused| anyhow::anyhow!("it was not admitted: {refused}"))?;
-        Ok(DeleteFiles { files, grant })
+    planned(app, |docs, store| {
+        docs.plan_path_delete(project, asked_by, store)
+    })
+    .map(|((folder, grant), ports)| DeleteFiles {
+        files: stamped_files(folder, ports),
+        grant,
     })
     .map_err(|refused| refusal_text(target, "deleted", &refused))
+}
+
+/// What the core plans for an operation through the store, and the ports the
+/// operation runs through.
+fn planned<T>(
+    app: &Signex,
+    plan: impl FnOnce(&DocumentState, StoreAnswers<'_>) -> anyhow::Result<T>,
+) -> anyhow::Result<(T, Arc<InstalledPorts>)> {
+    let binds = &app.agent.journal_binds_running;
+    let store = StoreAnswers {
+        has_store: app.effect_ports.is_some(),
+        is_binding: &|project| binds.contains(&project),
+    };
+    let planned = plan(&app.document_state, store)?;
+    Ok((planned, app.effect_ports.clone().ok_or_else(no_store)?))
+}
+
+fn stamped_files(planned: PathOpWrite, ports: Arc<InstalledPorts>) -> StoreFiles {
+    StoreFiles::under(StoreSave::new(ports, planned.save), planned.folder)
 }
 
 fn known_on_disk<'a>(
@@ -146,41 +166,6 @@ fn known_on_disk<'a>(
 
 fn path_op_deadline() -> Instant {
     TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at()
-}
-
-fn path_op_files(
-    app: &Signex,
-    project: ProjectId,
-    folder: PathBuf,
-    file: &Path,
-    asked_by: Subject,
-) -> anyhow::Result<StoreFiles> {
-    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    anyhow::ensure!(
-        !app.agent.journal_binds_running.contains(&project),
-        "its project folder is still being bound; try again in a moment"
-    );
-    let place = SavePlace {
-        project: Some(project),
-        folder: folder.clone(),
-        sheet: file.to_path_buf(),
-        is_save_as: false,
-    };
-    let save = admit_save(app, ports, &folder, &place, asked_by, EffectTarget::Under)?;
-    anyhow::ensure!(
-        is_below(file, &folder),
-        "it lies outside the project folder {}",
-        folder.display()
-    );
-    Ok(StoreFiles::under(save, folder))
-}
-
-/// Whether `file` is named below `folder`, by the names alone.
-fn is_below(file: &Path, folder: &Path) -> bool {
-    match (folder_key(file), folder_key(folder)) {
-        (Some(file), Some(folder)) => file != folder && file.starts_with(&folder),
-        _ => false,
-    }
 }
 
 /// What a delete works with: the project's files as any save reads them, and
