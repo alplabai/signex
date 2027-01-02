@@ -220,6 +220,9 @@ Re-prefix while a run is going. A Reset & Renumber that would skip a sheet
 (read-only, unreadable, or owned by a save, restore or read) refuses the whole
 run. Reset All and Reset Duplicates refuse for an unreadable or owned sheet, and
 leave a read-only one unchanged and named. Incremental still skips such a sheet.
+A run that goes on without a sheet it did not read, a missing one or one outside
+the folder names it in a notice, with why (`erc/annotate_unread.rs`). Reset
+Duplicates says there that duplicates on such a sheet are not found and not reset.
 One run at a time: a second request is refused with a notice rather than queued,
 because a queued run would number the project as it was when the first started.
 

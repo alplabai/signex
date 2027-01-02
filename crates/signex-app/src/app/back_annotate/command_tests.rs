@@ -232,6 +232,42 @@ fn a_dry_run_lists_the_rows_and_changes_nothing() {
     assert!(!f.app.document_state.is_document_dirty(&f.root));
 }
 
+/// The rows are only of the sheets that were read, so the answer names the
+/// others; with every sheet read the list is there and empty.
+#[test]
+fn the_answer_names_the_sheets_it_did_not_read() {
+    let mut f = rig();
+    let document = format!("document={}", f.board.display());
+    let unread = |outcome: CommandOutcome| match outcome {
+        CommandOutcome::Answered(answer) => answer["unread_sheets"].clone(),
+        other => panic!("Back Annotate answers: {other:?}"),
+    };
+    let whole = unread(run(&mut f.app, &[&document, "dry_run=true"]));
+    assert_eq!(whole, serde_json::json!([]));
+
+    let folder = f.root.parent().expect("a folder").to_path_buf();
+    std::fs::write(folder.join("bad.snxsch"), "not a sheet").expect("a file");
+    let pages = &mut f.app.document_state.projects[0].data.sheets;
+    for name in ["bad.snxsch", "gone.snxsch"] {
+        let mut page = pages[0].clone();
+        page.name = name.to_string();
+        page.filename = name.to_string();
+        pages.push(page);
+    }
+
+    let listed = unread(run(&mut f.app, &[&document, "dry_run=true"]));
+
+    let row = |name: &str, reason: &str| {
+        let path = folder.join(name).display().to_string();
+        serde_json::json!({ "path": path, "reason": reason })
+    };
+    let rows = [
+        row("bad.snxsch", "not_a_sheet"),
+        row("gone.snxsch", "missing"),
+    ];
+    assert_eq!(listed, serde_json::json!(rows));
+}
+
 /// A footprint row never applies here and keeps the id it answered with
 /// before footprints went to Assign Footprints (decision of 2026-11-29).
 #[test]
@@ -258,6 +294,7 @@ fn a_footprint_row_answers_blocked_footprint_from_board() {
         loaded: Default::default(),
         stamps: Default::default(),
         library_errors: Vec::new(),
+        unread: Vec::new(),
     };
     let answer = super::command::row_answer(&row, &read);
     assert_eq!(answer["kind"], "footprint");

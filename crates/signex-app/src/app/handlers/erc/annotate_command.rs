@@ -15,11 +15,13 @@ use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
 use super::annotate_job::PassKind;
+use super::annotate_outcome::SkippedSheet;
 use super::annotate_settled::{RunBasis, sheets_read};
 use crate::app::command::queries::change_settled_over;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::project_sheets::ProjectSheetSet;
+use crate::app::unread_sheets::UnreadSheet;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -237,8 +239,14 @@ fn mode_name(mode: AnnotateMode) -> &'static str {
     }
 }
 
-/// The answer: the run's mode, each change and how many sheets changed.
-pub(super) fn answer(mode: Option<AnnotateMode>, changes: &[DesignatorChange]) -> Value {
+/// The answer: the run's mode, each change, how many sheets changed, and the
+/// sheets it did not read or left as they were, each list empty when none.
+pub(super) fn answer(
+    mode: AnnotateMode,
+    changes: &[DesignatorChange],
+    unread: &[UnreadSheet],
+    skipped: &[SkippedSheet],
+) -> Value {
     let sheets: BTreeSet<&PathBuf> = changes.iter().map(|change| &change.sheet).collect();
     let rows: Vec<Value> = changes
         .iter()
@@ -252,9 +260,11 @@ pub(super) fn answer(mode: Option<AnnotateMode>, changes: &[DesignatorChange]) -
         })
         .collect();
     json!({
-        "mode": mode.map(mode_name),
+        "mode": mode_name(mode),
         "changes": rows,
         "sheets_changed": sheets.len(),
+        "unread_sheets": unread.iter().map(UnreadSheet::to_json).collect::<Vec<_>>(),
+        "skipped_sheets": skipped.iter().map(SkippedSheet::to_json).collect::<Vec<_>>(),
     })
 }
 
@@ -290,7 +300,7 @@ mod tests {
                 (PathBuf::from("b.snxsch"), "U?", "U1"),
             ]
         );
-        let value = answer(Some(AnnotateMode::Incremental), &changes);
+        let value = answer(AnnotateMode::Incremental, &changes, &[], &[]);
         assert_eq!(value["mode"], "incremental");
         assert_eq!(value["sheets_changed"], 2);
         assert_eq!(

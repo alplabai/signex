@@ -14,13 +14,17 @@ use std::sync::Arc;
 use iced::Task;
 
 use super::super::super::*;
+use super::annotate_command::annotate_refused;
+use super::annotate_outcome::{RunOutcome, SkippedSheet};
 use super::annotate_settled::{self, RunBasis};
+use super::annotate_unread;
 use super::annotated_project::{NumberedSheets, NumberingPlan};
 use super::reprefix_confirm::ReprefixConfirm;
 use crate::app::agent::WaitingCommand;
 use crate::app::path_ops::{PathOpId, PathOpKind};
 use crate::app::project_sheets::{self, ProjectSheetSet};
 use crate::app::state::scope::CaseFold;
+use crate::app::unread_sheets::{UnreadSheet, unread_sheets_with_reasons};
 use crate::find_replace::ChildSheetSignature;
 
 /// What a project-wide run does.
@@ -190,22 +194,19 @@ impl Signex {
     }
 
     /// Number the sheets of `result` as `job` asks, or change nothing and
-    /// say why. Also returns the designators the sheets had before, when
-    /// the numbering ran (`None`: it was refused).
+    /// say why.
     fn number_read_sheets(
         &mut self,
         job: PassJob,
         result: &Result<SheetsRead, String>,
-    ) -> (
-        Option<super::annotate_command::SheetDesignators>,
-        Task<Message>,
-    ) {
+    ) -> Task<Message> {
         number_read_sheets(self, job, result)
     }
 
     /// [`Self::number_read_sheets`] for the operand form (#2470): what its
-    /// caller is answered with, each designator the run changed. A run that
-    /// changed nothing and raised a notice is refused with it.
+    /// caller is answered with, each designator the run changed and each
+    /// sheet it did not read or left as it was. Refused only when the run
+    /// was refused or taken back.
     fn annotate_and_answer(
         &mut self,
         job: PassJob,
@@ -363,9 +364,9 @@ fn handle_annotate_sheets_read(
                 annotate_settled::refuse_shown(app, pass.kind, &why);
                 Task::none()
             }
-            None => app.number_read_sheets(pass, result).1,
+            None => app.number_read_sheets(pass, result),
         },
-        RunBasis::Read(_) => app.number_read_sheets(pass, result).1,
+        RunBasis::Read(_) => app.number_read_sheets(pass, result),
     }
 }
 
@@ -386,36 +387,100 @@ fn number_for_caller(
     Task::batch([answered, follow])
 }
 
+/// The sheets the run may number, or `None` with its notice raised.
+fn sheets_to_number(
+    app: &mut Signex,
+    kind: PassKind,
+    read: &ReadStage,
+    result: &Result<SheetsRead, String>,
+) -> Option<NumberedSheets> {
+    match app.accept_read(kind, read, result) {
+        Ok(sheets) => Some(sheets),
+        Err(Refused::Reported) => None,
+        Err(Refused::Because(why)) => {
+            let why = format!("{why}. Nothing was changed; run it again.");
+            app.refuse_run(kind.label(), &why);
+            None
+        }
+    }
+}
+
 fn number_read_sheets(
     app: &mut Signex,
-    mut job: PassJob,
+    job: PassJob,
     result: &Result<SheetsRead, String>,
-) -> (
-    Option<super::annotate_command::SheetDesignators>,
-    Task<Message>,
-) {
-    let label = job.kind.label();
-    let sheets = match app.accept_read(job.kind, &job.read, result) {
-        Ok(sheets) => sheets,
-        Err(Refused::Reported) => return (None, Task::none()),
-        Err(Refused::Because(why)) => {
-            app.refuse_run(label, &format!("{why}. Nothing was changed; run it again."));
-            return (None, Task::none());
+) -> Task<Message> {
+    let PassJob {
+        kind,
+        read,
+        reprefix,
+    } = job;
+    let task = match kind {
+        PassKind::Annotate(mode) => return annotate_read_sheets(app, mode, &read, result).1,
+        PassKind::ResetDuplicates => {
+            let Some(sheets) = sheets_to_number(app, kind, &read, result) else {
+                return Task::none();
+            };
+            app.apply_reset_duplicates(sheets)
         }
-    };
-    let before = app.designators_before(&sheets.set, job.read.anchor.as_deref());
-    let task = match job.kind {
-        PassKind::Annotate(mode) => app.apply_annotate(mode, sheets, job.read.anchor.as_deref()),
-        PassKind::ResetDuplicates => app.apply_reset_duplicates(sheets),
         PassKind::Reprefix => {
-            let Some(confirm) = job.reprefix.take() else {
-                return (None, Task::none());
+            let sheets = sheets_to_number(app, kind, &read, result);
+            let (Some(sheets), Some(confirm)) = (sheets, reprefix) else {
+                return Task::none();
             };
             app.apply_reprefix(confirm, sheets)
         }
     };
     let refresh = app.finish_run_view();
-    (Some(before), Task::batch([task, refresh]))
+    Task::batch([task, refresh])
+}
+
+/// An Annotate run that went through.
+struct Annotated {
+    /// The designators the sheets had before it.
+    before: super::annotate_command::SheetDesignators,
+    unread: Vec<UnreadSheet>,
+    skipped: Vec<SkippedSheet>,
+    /// What the notice says apart from the unread sheets: the sheets it
+    /// cannot edit, or another notice the run raised.
+    notice: Option<String>,
+}
+
+/// Annotate the sheets of `result`; `Err` is why nothing was numbered.
+fn annotate_read_sheets(
+    app: &mut Signex,
+    mode: signex_engine::AnnotateMode,
+    read: &ReadStage,
+    result: &Result<SheetsRead, String>,
+) -> (Result<Annotated, String>, Task<Message>) {
+    let kind = PassKind::Annotate(mode);
+    let Some(sheets) = sheets_to_number(app, kind, read, result) else {
+        return (Err(app.notice_line(kind.label())), Task::none());
+    };
+    let anchor = read.anchor.as_deref();
+    let before = app.designators_before(&sheets.set, anchor);
+    let unread = unread_sheets_with_reasons(&sheets.set, &sheets.declared);
+    let without = annotate_unread::named_with_why(app, &sheets.set, &unread);
+    let shown = app.document_view.error_notice.clone();
+    let (outcome, task) = app.apply_annotate(mode, sheets, anchor);
+    let refresh = app.finish_run_view();
+    let ran = match outcome {
+        RunOutcome::Refused(why) | RunOutcome::RolledBack(why) => Err(why),
+        RunOutcome::Ran { skipped, notice } => {
+            let raised = notice.is_some() || app.document_view.error_notice != shown;
+            let notice = notice.or_else(|| raised.then(|| app.notice_line(kind.label())));
+            let earlier = (app.document_view.error_notice.clone()).filter(|_| raised);
+            let gaps = (signex_i18n::ids::NOTICE_RUN_UNREAD_SHEETS, &without[..]);
+            annotate_unread::tell_unread_sheets(app, kind.label(), gaps, earlier);
+            Ok(Annotated {
+                before,
+                unread,
+                skipped,
+                notice,
+            })
+        }
+    };
+    (ran, Task::batch([task, refresh]))
 }
 
 fn annotate_and_answer(
@@ -426,24 +491,23 @@ fn annotate_and_answer(
     use crate::app::command::CommandOutcome;
     let label = job.kind.label();
     let mode = match job.kind {
-        PassKind::Annotate(mode) => Some(mode),
-        PassKind::ResetDuplicates | PassKind::Reprefix => None,
+        PassKind::Annotate(mode) => mode,
+        // No operand form starts these, so nothing runs for a caller.
+        PassKind::ResetDuplicates | PassKind::Reprefix => {
+            let why = format!("{label}: it answers no caller. Nothing was changed.");
+            return (annotate_refused(why), Task::none());
+        }
     };
-    let notice = app.document_view.error_notice.clone();
-    let (before, task) = app.number_read_sheets(job, result);
-    let raised = app.document_view.error_notice != notice;
-    let refused = |line: String| super::annotate_command::annotate_refused(line);
-    let Some(before) = before else {
-        return (refused(app.notice_line(label)), task);
+    let (ran, task) = annotate_read_sheets(app, mode, &job.read, result);
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(why) => return (annotate_refused(why), task),
     };
-    let after = app.designators_now(&before);
-    let changes = super::annotate_command::designator_changes(&before, &after);
-    if changes.is_empty() && raised {
-        return (refused(app.notice_line(label)), task);
-    }
-    let mut answer = super::annotate_command::answer(mode, &changes);
-    if raised {
-        answer["notice"] = serde_json::json!(app.notice_line(label));
+    let after = app.designators_now(&ran.before);
+    let changes = super::annotate_command::designator_changes(&ran.before, &after);
+    let mut answer = super::annotate_command::answer(mode, &changes, &ran.unread, &ran.skipped);
+    if let Some(notice) = ran.notice {
+        answer["notice"] = serde_json::json!(notice);
     }
     (CommandOutcome::Answered(answer), task)
 }
@@ -466,6 +530,7 @@ fn accept_read(
     let NumberedSheets {
         project,
         set: sheets,
+        declared,
     } = match read_sheets {
         Ok(sheets) => sheets,
         Err(why) => return Err(Refused::Because(why.clone())),
@@ -497,7 +562,11 @@ fn accept_read(
     {
         return Err(Refused::Reported);
     }
-    Ok(NumberedSheets { project, set })
+    Ok(NumberedSheets {
+        project,
+        set,
+        declared: declared.clone(),
+    })
 }
 
 fn check_unchanged(app: &Signex, read: &ReadStage) -> Result<(), Refused> {

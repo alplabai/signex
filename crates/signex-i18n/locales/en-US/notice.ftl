@@ -10,6 +10,8 @@ notice-version-control-failed = Version Control Setup Failed
 notice-version-control-paused = Version Control Paused
 notice-link-failed = Could Not Open Link
 notice-annotate-refused = Annotate Refused
+# The run went through, but not over every sheet of the project.
+notice-annotate-incomplete = Annotate Left Out Sheets
 notice-delete-refused = Delete Refused
 notice-exclude-refused = Exclude Refused
 # A quit was held because a rename or delete is still running.
@@ -285,6 +287,16 @@ notice-run-refused = { $label } was not run: { $reason }
 notice-run-would-skip = { $label } was not run: it would skip { $sheets }, and renumbering around a sheet can repeat its designators. Nothing was changed; try again once the sheet is free.
 # $summary lists the skipped sheets.
 notice-run-skipped-read-only = { $label } skipped read-only sheets. { $summary }
+# The same when an extension holds one of them; $summary lists the sheets and why.
+notice-run-skipped-held = { $label } left sheets as they are. { $summary }
+# $sheets lists the sheets the run went on without, each with why, in English.
+notice-run-unread-sheets = { $label } did not read { $sheets }. The designators on a sheet it did not read are unknown, so new ones may repeat them.
+# The same for a reset of duplicate designators.
+notice-run-unread-duplicates = { $label } did not read { $sheets }. Duplicates on a sheet it did not read are not found and not reset.
+# $earlier is another notice of the same run, $unread one of the two sentences
+# above it (notice-run-unread-sheets, notice-run-unread-duplicates). After a
+# refusal $earlier is why, and $unread the notice over the skipped sheets.
+notice-run-unread-and-more = { $earlier } { $unread }
 # $path is a sheet in the project being renamed.
 notice-run-project-moving = { $label } was not run: { $path } is in a project whose folder is being renamed. Try again once the rename has finished.
 # $path is a sheet in the project being renamed.

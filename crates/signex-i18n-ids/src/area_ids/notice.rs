@@ -8,6 +8,7 @@ define_ids! {
     NOTICE_VERSION_CONTROL_PAUSED = "notice-version-control-paused";
     NOTICE_LINK_FAILED = "notice-link-failed";
     NOTICE_ANNOTATE_REFUSED = "notice-annotate-refused";
+    NOTICE_ANNOTATE_INCOMPLETE = "notice-annotate-incomplete";
     NOTICE_DELETE_REFUSED = "notice-delete-refused";
     NOTICE_EXCLUDE_REFUSED = "notice-exclude-refused";
     NOTICE_QUIT_HELD = "notice-quit-held";
@@ -115,6 +116,10 @@ define_ids! {
     NOTICE_RUN_REFUSED = "notice-run-refused";
     NOTICE_RUN_WOULD_SKIP = "notice-run-would-skip";
     NOTICE_RUN_SKIPPED_READ_ONLY = "notice-run-skipped-read-only";
+    NOTICE_RUN_SKIPPED_HELD = "notice-run-skipped-held";
+    NOTICE_RUN_UNREAD_SHEETS = "notice-run-unread-sheets";
+    NOTICE_RUN_UNREAD_DUPLICATES = "notice-run-unread-duplicates";
+    NOTICE_RUN_UNREAD_AND_MORE = "notice-run-unread-and-more";
     NOTICE_RUN_PROJECT_MOVING = "notice-run-project-moving";
     NOTICE_REPLACE_PROJECT_MOVING = "notice-replace-project-moving";
     NOTICE_REPLACE_REFUSED_WHY = "notice-replace-refused-why";

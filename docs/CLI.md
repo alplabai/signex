@@ -3800,7 +3800,9 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
 - `annotate_schematic_quietly` numbers the parts whose designator ends in `?`,
   `force_annotate_all_schematics` resets and renumbers every part, across the
   whole project of the sheet named, by that project's numbering scheme,
-  whatever tab is active. A sheet of no project numbers on its own. One in an
+  whatever tab is active. Without `document` a headless run is on the sheet in
+  view and answers the same way (`answered`, with the lists below; before, it
+  said only `ran`). A sheet of no project numbers on its own. One in an
   open project's folder that the project does not list is numbered with the
   project when a sheet of the project places it, also a closed one, and is
   refused when a sheet of that project cannot be read. The run is the menu's:
@@ -3808,9 +3810,20 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   project's Annotate undo setting asks for that) and the same refusals. It
   answers `mode` (`incremental` or `reset_and_renumber`), `changes` (each
   `{sheet, symbol, old, new}`: the sheet file, the symbol's uuid, the
-  designators before and after) and `sheets_changed`. A run that changed
-  nothing because it was refused is refused with the reason; one that changed
-  some sheets and skipped others also carries the skip as `notice`.
+  designators before and after), `sheets_changed`, and two lists that are
+  always there and empty when nothing was left out. `unread_sheets` names
+  each sheet of the project the run did not read (`{path, reason}`, with the
+  reasons `list_diff_pairs` gives), also a listed page with no file: its
+  designators are unknown, so a new one may repeat one of them.
+  `skipped_sheets` names each sheet it read and left as it was
+  (`{path, reason}`): `read_only` (written by a newer Signex), `leased` (an
+  extension holds it), `busy` (a History restore, a read or a save of it
+  still runs) or `failed` (it could not be numbered; Messages has the
+  error). `notice` says the first two in words. A sheet unticked in the open
+  Annotate dialog is left out of a named run too, and is in neither list.
+  Nothing to number is an answer with no changes. A refused run, and a
+  `force_annotate_all_schematics` run that was taken back because a sheet
+  failed, are refused with the reason and the sheet.
 - `reannotate_board` is Positional Re-Annotate on the board named: one labelled
   board undo step. It answers `board`, `applied`, `renames` (each
   `{footprint, old, new}` in numbering order), `kept` (each
@@ -3826,9 +3839,10 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   blocked}`: `kind` is `designator`, `value` or `footprint`, `placement` the
   part's place in the hierarchy, `sheet` its sheet file, `blocked` why a row
   cannot apply, or `null`; a `footprint` row is always
-  `footprint_from_board`: take it with `assign_footprint`), `applied` and
-  `sheets_changed`. `dry_run=true`
-  lists the rows and changes nothing. A sheet that changed on disk since the
+  `footprint_from_board`: take it with `assign_footprint`), `unread_sheets`
+  (`{path, reason}` of each sheet of the project that was not read, whose
+  parts are in no row; `[]` when all were), `applied` and `sheets_changed`.
+  `dry_run=true` lists the rows and changes nothing. A sheet that changed on disk since the
   read, or a board or sheet edited meanwhile, refuses the whole write.
 - `reannotate_board` and `back_annotate_schematics` are on the agent channel
   (over it, `document=` names the board or a sheet: the project file is refused

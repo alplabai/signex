@@ -1482,6 +1482,11 @@ annotate (section 5).
 - **Reset & Renumber** in the dialog, or **Force Annotate All Schematics**
   (`Shift+Alt+A`), renumbers everything from scratch.
 
+When a run went on without a sheet of the project (its file is missing, could
+not be read, or is outside the folder of the sheet that places it), a notice
+names the sheet and says why. New designators may then repeat the ones on that
+sheet: put the sheet right and check for duplicates before you update the board.
+
 By default a placed part takes its reference letters from the library symbol
 (`U?`, `R?`). A project can instead follow a designator standard: right-click
 the project in the Projects panel and choose **Project Options...** (or press

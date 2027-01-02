@@ -8,6 +8,7 @@ use signex_engine::AnnotateMode::{self, Incremental, ResetAndRenumber, ResetOnly
 use super::annotate_tests::{child_path, child_refs, notice_detail, project};
 use super::annotate_tests::{root_refs, unit};
 use crate::annotate_undo::AnnotateUndo;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::path_ops::settle_task;
 use crate::app::{AnnotateMsg, EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::test_scope::OwnLines;
@@ -125,14 +126,17 @@ fn the_force_annotate_command_leaves_the_sheet_unsaved_for_a_headless_run() {
     let on_disk = std::fs::read(&child).expect("child");
     let id = crate::keymap::AppCommandId::new("force_annotate_all_schematics").unwrap();
 
-    let (_outcome, task) =
-        app.run_headless_command_in_test(&id, crate::app::command::CommandArgs::none());
+    let (outcome, task) = app.run_headless_command_in_test(&id, CommandArgs::none());
     settle_task(&mut app, task);
 
     let unsaved = app.document_state.dirty_document_paths().contains(&child);
     let parked = parked_refs(&app, &child);
     let unchanged = std::fs::read(&child).expect("child") == on_disk;
     std::fs::remove_dir_all(&dir).ok();
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("the run answers what it changed: {outcome:?}");
+    };
+    assert_eq!(answer["unread_sheets"], serde_json::json!([]), "{answer}");
     assert!(unsaved, "the run's end names the sheet as unsaved");
     assert_eq!(parked, Some(vec!["R2".to_string()]));
     assert!(unchanged, "`edit` never writes a file");

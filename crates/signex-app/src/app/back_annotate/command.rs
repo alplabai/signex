@@ -19,6 +19,7 @@ use crate::app::command::queries::change_settled;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
 use crate::app::state::reads::ProjectReads;
+use crate::app::unread_sheets::UnreadSheet;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -211,9 +212,11 @@ fn blocked_id(row: &BackRow) -> Option<&'static str> {
 
 fn list_answer(board: &std::path::Path, list: &BackChangeList, read: &BackRead) -> Value {
     let rows: Vec<Value> = list.rows.iter().map(|row| row_answer(row, read)).collect();
+    let unread: Vec<Value> = read.unread.iter().map(UnreadSheet::to_json).collect();
     json!({
         "board": board.display().to_string(),
         "rows": rows,
+        "unread_sheets": unread,
     })
 }
 

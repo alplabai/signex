@@ -55,6 +55,14 @@ pub(super) struct NumberedSheets {
     /// `None` for a loose sheet.
     pub project: Option<ProjectId>,
     pub set: ProjectSheetSet,
+    /// The pages and the root sheet `set` was read from.
+    pub declared: Vec<PathBuf>,
+}
+
+/// The pages of `plan` and its root sheet, the root last.
+fn declared_in(plan: &ProjectSheetPlan) -> Vec<PathBuf> {
+    let root = std::iter::once(plan.root().to_path_buf());
+    plan.pages().iter().cloned().chain(root).collect()
 }
 
 /// The project known to hold `sheet`, and those that may, asked in order.
@@ -115,12 +123,7 @@ impl NumberingPlan {
     /// Every sheet the read starts from, [`Self::root`] last.
     pub(super) fn known_sheets(&self) -> Vec<PathBuf> {
         let folder = self.may_hold.iter().map(|project| &project.plan);
-        (folder.chain([&self.own]))
-            .flat_map(|plan| {
-                let root = std::iter::once(plan.root().to_path_buf());
-                plan.pages().iter().cloned().chain(root)
-            })
-            .collect()
+        (folder.chain([&self.own])).flat_map(declared_in).collect()
     }
 
     pub(super) fn fold(&self) -> CaseFold {
@@ -134,8 +137,11 @@ impl NumberingPlan {
         for folder in &self.may_hold {
             let set = folder.plan.assemble();
             if holds(&set, &self.sheet) {
-                let project = Some(folder.id);
-                return Ok(NumberedSheets { project, set });
+                return Ok(NumberedSheets {
+                    project: Some(folder.id),
+                    set,
+                    declared: declared_in(&folder.plan),
+                });
             }
             if let Some((page, why)) = set.unreadable.first() {
                 return Err(format!(
@@ -150,6 +156,7 @@ impl NumberingPlan {
         Ok(NumberedSheets {
             project: self.known,
             set: self.own.assemble(),
+            declared: declared_in(&self.own),
         })
     }
 }

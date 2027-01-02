@@ -161,6 +161,10 @@ fn the_heading_decides_the_severity() {
         ),
         (ErrorNotice::import_advisory(detail()), NoticeSeverity::Warn),
         (ErrorNotice::export_advisory(detail()), NoticeSeverity::Warn),
+        (
+            ErrorNotice::annotate_incomplete(detail()),
+            NoticeSeverity::Warn,
+        ),
     ] {
         assert_eq!(
             notice.severity(),

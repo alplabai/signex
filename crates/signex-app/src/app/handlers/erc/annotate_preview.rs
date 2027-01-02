@@ -195,10 +195,11 @@ fn sheet_display_title(tab_titles: &[(PathBuf, String)], path: &Path) -> String 
 /// sheets from disk, so it only ever runs on a blocking thread.
 fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
     let read = inputs.plan.as_ref().map(NumberingPlan::read).transpose();
-    let NumberedSheets { project, set } = match read {
+    let NumberedSheets { project, set, .. } = match read {
         Ok(read) => read.unwrap_or_else(|| NumberedSheets {
             project: inputs.in_view,
             set: project_sheets::ProjectSheetSet::empty(),
+            declared: Vec::new(),
         }),
         // The run refuses for the same reason.
         Err(why) => {

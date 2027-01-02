@@ -447,7 +447,9 @@ pub(crate) fn with_built_in_routes(catalog: InstalledCatalog) -> AppCommandsBuil
 /// too, so a headless flip answers with the preference it left.
 /// `update_pcb_from_schematic` (#2470) goes there so a bare headless run is
 /// refused for `apply=true` or `dry_run=true` rather than opening a dialog
-/// nobody sees.
+/// nobody sees. The two numbering commands (#2470) go there so a bare run
+/// answers with what it changed and the sheets it did not read: the menu
+/// reports `Ran` at once, and the notice it raises later would read as failed.
 pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
     matches!(
         command.as_str(),
@@ -465,6 +467,8 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
             | "new_block_diagram"
             | "toggle_live_erc"
             | "update_pcb_from_schematic"
+            | "annotate_schematic_quietly"
+            | "force_annotate_all_schematics"
     )
 }
 

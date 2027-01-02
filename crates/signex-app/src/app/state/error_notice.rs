@@ -41,7 +41,7 @@ pub enum NoticeSeverity {
 }
 
 /// The headings whose card is a warning; every other heading is an error.
-const WARNING_TITLES: [MessageId; 8] = [
+const WARNING_TITLES: [MessageId; 9] = [
     ids::TIMING_DRAFT_HELD_TITLE,
     ids::NOTICE_LIBRARY_REMOVE_TITLE,
     ids::NOTICE_TRUST_SERVER_TITLE,
@@ -50,6 +50,7 @@ const WARNING_TITLES: [MessageId; 8] = [
     ids::NOTICE_DISK_FOLDER_MISSING_TITLE,
     ids::NOTICE_IMPORTED_WITH_APPROXIMATIONS,
     ids::NOTICE_BOM_EXPORTED_WITH_ISSUES,
+    ids::NOTICE_ANNOTATE_INCOMPLETE,
 ];
 
 /// The choices of a File Changed on Disk card with what each does, as
@@ -351,6 +352,12 @@ impl ErrorNotice {
     /// Annotate or Reset Duplicate Designators was refused up front.
     pub fn annotate(detail: impl Into<Translatable>) -> Self {
         Self::new(ids::NOTICE_ANNOTATE_REFUSED, detail)
+    }
+
+    /// An Annotate run went through without a sheet of the project.
+    /// Advisory: the sheets it read are numbered.
+    pub fn annotate_incomplete(detail: impl Into<Translatable>) -> Self {
+        Self::new(ids::NOTICE_ANNOTATE_INCOMPLETE, detail)
     }
 
     /// A delete was refused because it would have removed a file the

@@ -244,7 +244,8 @@ fn apply_reprefix(
         return app.handle_detach_modal(super::super::super::state::ModalId::ReprefixConfirm);
     }
     let groups_before = app.document_state.next_undo_group;
-    let task = app.number_project(
+    // No caller waits for it: Messages and the notice say how it ended.
+    let (_outcome, task) = app.number_project(
         AnnotatePass {
             mode: signex_engine::AnnotateMode::Incremental,
             reprefix: Some(&targets),

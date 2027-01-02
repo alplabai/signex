@@ -5,7 +5,8 @@
 use iced::Task;
 
 use super::super::super::*;
-use super::annotate::{PassFailed, annotate_unopened_in_memory, read_only_sheets};
+use super::annotate::{PassFailed, annotate_unopened_in_memory};
+use super::annotate_outcome::{HeldSheets, RunOutcome, SkipReason, SkippedSheet};
 use super::annotated_project::NumberedSheets;
 
 /// What one project-wide pass does: the engine mode, and (#1315) an optional
@@ -35,19 +36,25 @@ impl Signex {
         mode: signex_engine::AnnotateMode,
         sheets: NumberedSheets,
         anchor: Option<&std::path::Path>,
-    ) -> Task<Message> {
+    ) -> (RunOutcome, Task<Message>) {
         apply_annotate(self, mode, sheets, anchor)
     }
 
-    /// Number `sheets` under `pass`, by the project they were read of. Shared
-    /// by Annotate and Re-prefix: each reaches it with sheets a worker read.
+    /// Number `sheets` under `pass`, by the project they were read of, and
+    /// say how it ended. Shared by Annotate and Re-prefix: each reaches it
+    /// with sheets a worker read.
     pub(super) fn number_project(
         &mut self,
         pass: AnnotatePass<'_>,
         sheets: NumberedSheets,
-    ) -> Task<Message> {
+    ) -> (RunOutcome, Task<Message>) {
         number_project(self, pass, sheets)
     }
+}
+
+/// The run was refused before any sheet changed; its notice says why.
+fn refused(app: &Signex, label: &str) -> (RunOutcome, Task<Message>) {
+    (RunOutcome::Refused(app.notice_line(label)), Task::none())
 }
 
 fn apply_annotate(
@@ -55,7 +62,7 @@ fn apply_annotate(
     mode: signex_engine::AnnotateMode,
     sheets: NumberedSheets,
     anchor: Option<&std::path::Path>,
-) -> Task<Message> {
+) -> (RunOutcome, Task<Message>) {
     app.number_project(
         AnnotatePass {
             mode,
@@ -71,7 +78,7 @@ fn number_project(
     app: &mut Signex,
     pass: AnnotatePass<'_>,
     sheets: NumberedSheets,
-) -> Task<Message> {
+) -> (RunOutcome, Task<Message>) {
     let AnnotatePass {
         mode,
         reprefix,
@@ -81,6 +88,7 @@ fn number_project(
     let NumberedSheets {
         project,
         set: project_set,
+        ..
     } = sheets;
     // Designators before the pass, to tell afterwards which symbols it
     // renumbered.
@@ -129,8 +137,7 @@ fn number_project(
         .filter(|path| !unticked.contains(*path))
         .cloned()
         .collect();
-    let mut read_only = read_only_sheets(&app.document_state, &project_set);
-    read_only.extend(app.leased_sheets(project_set.sheets.keys()));
+    let held = HeldSheets::of(app, &project_set);
     let resets = reprefix.is_none()
         && matches!(
             mode,
@@ -140,9 +147,9 @@ fn number_project(
     // designators that sheet keeps and could collide with them (#1753).
     if reprefix.is_none()
         && matches!(mode, signex_engine::AnnotateMode::ResetAndRenumber)
-        && app.refuse_reset_that_skips(label, &project_set, &in_run, &read_only)
+        && app.refuse_reset_that_skips(label, &project_set, &in_run, &held)
     {
-        return Task::none();
+        return refused(app, label);
     }
     // Reset All numbers nothing, but one undo must still cover the whole
     // project, so a sheet it cannot reach refuses it too (#2760). A
@@ -151,13 +158,13 @@ fn number_project(
         && matches!(mode, signex_engine::AnnotateMode::ResetOnly)
         && app.refuse_reset_all_that_skips(label, &project_set, &in_run)
     {
-        return Task::none();
+        return refused(app, label);
     }
     // A re-prefix or reset that left one sheet out would split a prefix
     // or a part; Incremental still skips a sheet it cannot change.
     let all_or_nothing = reprefix.is_some() || resets;
     let numbered: Vec<std::path::PathBuf> = (in_run.iter())
-        .filter(|path| !read_only.contains(*path))
+        .filter(|path| !held.contains(path))
         .cloned()
         .collect();
     let super::annotate_placements::Walked {
@@ -181,7 +188,7 @@ fn number_project(
         Ok(blocks) => blocks,
         Err(why) => {
             app.refuse_run(label, &format!("{why}. Nothing was changed"));
-            return Task::none();
+            return refused(app, label);
         }
     };
     let mut assigned: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
@@ -206,8 +213,10 @@ fn number_project(
         crate::diagnostics::log_info(format!("Annotate: sheet '{}' {why}", path.display()));
     }
     // Re-prefix and Reset are all or nothing: a sheet that fails undoes
-    // the rest, so no project is left half done. What they put back:
-    let mut failed = false;
+    // the rest, so no project is left half done. That sheet with why, the
+    // sheets any other run leaves as they are, and what a failure puts back:
+    let mut failed: Option<String> = None;
+    let mut skipped: Vec<SkippedSheet> = Vec::new();
     let mut parked_here: std::collections::HashSet<std::path::PathBuf> = Default::default();
     let mut newly_dirty: Vec<std::path::PathBuf> = Vec::new();
     let active_was_clean =
@@ -223,7 +232,12 @@ fn number_project(
             blocks: blocks.as_ref(),
             sheet_prefixes: sheet_prefixes.as_ref(),
         };
-        if read_only.contains(path) || unticked.contains(path) {
+        // Left out by the person, so not a sheet the run skipped.
+        if unticked.contains(path) {
+            continue;
+        }
+        if let Some(reason) = held.reason(path) {
+            skipped.push(SkippedSheet::new(path, reason));
             continue;
         }
         if active_path.as_deref() == Some(path.as_path()) {
@@ -243,9 +257,10 @@ fn number_project(
                     let error = anyhow::Error::new(error);
                     crate::diagnostics::log_error("Annotate failed on the active sheet", &error);
                     if all_or_nothing {
-                        failed = true;
+                        failed = Some(format!("{}: {error}", path.display()));
                         break;
                     }
+                    skipped.push(SkippedSheet::new(path, SkipReason::Failed));
                 }
                 Some(Ok(false)) | None => {}
             }
@@ -276,9 +291,10 @@ fn number_project(
                         &error,
                     );
                     if all_or_nothing {
-                        failed = true;
+                        failed = Some(format!("{}: {error}", path.display()));
                         break;
                     }
+                    skipped.push(SkippedSheet::new(path, SkipReason::Failed));
                 }
                 Some(Ok(false)) | None => {}
             }
@@ -291,11 +307,12 @@ fn number_project(
         let Some(mut document) = project_set.sheets.get(path).cloned() else {
             continue;
         };
-        if app.unopened_write_blocked("Annotate", path) {
+        if let Some(why) = app.unopened_write_blocked("Annotate", path) {
             if all_or_nothing {
-                failed = true;
+                failed = Some(format!("{}: {why}", path.display()));
                 break;
             }
+            skipped.push(SkippedSheet::new(path, SkipReason::Busy));
             continue;
         }
         let read_hash = document.take_source_hash();
@@ -317,22 +334,25 @@ fn number_project(
                 touched_sheets.live.push(path.clone());
             }
             Ok(None) => {}
-            Err(PassFailed) => {
+            Err(PassFailed(why)) => {
                 if all_or_nothing {
-                    failed = true;
+                    failed = Some(format!("{}: {why}", path.display()));
                     break;
                 }
+                skipped.push(SkippedSheet::new(path, SkipReason::Failed));
             }
         }
     }
-    if failed {
-        return app.roll_back_run(
+    if let Some(why) = failed {
+        let taken_back = app.roll_back_run(
             undo_group,
             &touched_sheets.live,
             &parked_here,
             &newly_dirty,
             label,
         );
+        let line = format!("{taken_back} The sheet that failed is {why}");
+        return (RunOutcome::RolledBack(line), Task::none());
     }
     app.warn_mixed_after_renumbering(&before);
     // Windows and tile panes on the other annotated sheets follow; the
@@ -385,15 +405,18 @@ fn number_project(
                  written until you save",
         ));
     }
-    app.report_read_only_skipped(label, &read_only);
-    Task::none()
+    let left = held.without(&unticked);
+    app.report_held_skipped(label, &left);
+    let notice = (!left.is_empty()).then(|| app.notice_line(label));
+    (RunOutcome::Ran { skipped, notice }, Task::none())
 }
 
 impl Signex {
     /// A sheet of an all-or-nothing run failed: undo every sheet already
     /// changed (the pass's own entry is on top of each history) and forget the
     /// sheets it parked, so the project is exactly as it was. `group` is `None`
-    /// for a run under the per-sheet Annotate undo setting.
+    /// for a run under the per-sheet Annotate undo setting. The line for
+    /// Messages comes back too.
     pub(super) fn roll_back_run(
         &mut self,
         group: Option<signex_engine::UndoGroupId>,
@@ -401,7 +424,7 @@ impl Signex {
         parked: &std::collections::HashSet<std::path::PathBuf>,
         newly_dirty: &[std::path::PathBuf],
         label: &str,
-    ) -> Task<Message> {
+    ) -> String {
         roll_back_run(self, group, touched, parked, newly_dirty, label)
     }
 }
@@ -413,7 +436,7 @@ fn roll_back_run(
     parked: &std::collections::HashSet<std::path::PathBuf>,
     newly_dirty: &[std::path::PathBuf],
     label: &str,
-) -> Task<Message> {
+) -> String {
     let mut not_rolled_back = std::collections::HashSet::new();
     for path in touched {
         if parked.contains(path) {
@@ -459,24 +482,25 @@ fn roll_back_run(
             app.document_state.mark_document_dirty(path);
         }
     }
-    if not_rolled_back.is_empty() {
-        crate::diagnostics::log_warning(format!(
+    let line = if not_rolled_back.is_empty() {
+        format!(
             "{label}: a sheet could not be changed, so the whole run was undone and \
                  nothing was changed. Any redo history the touched sheets had before the run \
                  is gone."
-        ));
+        )
     } else {
         let mut names: Vec<String> = not_rolled_back
             .iter()
             .map(|path| path.display().to_string())
             .collect();
         names.sort();
-        crate::diagnostics::log_warning(format!(
+        format!(
             "{label}: a sheet could not be changed and the run could not be undone on: \
                  {}. Those sheets keep the run's changes and stay unsaved; undo them by hand.",
             names.join(", ")
-        ));
-    }
+        )
+    };
+    crate::diagnostics::log_warning(line.clone());
     // The active sheet may have been rolled back or never touched; only
     // a whole redraw is right for both.
     app.interaction_state
@@ -485,5 +509,5 @@ fn roll_back_run(
     app.sync_canvas_from_visible_schematic(crate::schematic_runtime::RenderInvalidation::FULL);
     app.update_selection_info();
     app.refresh_panel_ctx();
-    Task::none()
+    line
 }

@@ -2,6 +2,8 @@
 
 mod annotate;
 #[cfg(test)]
+mod annotate_answer_tests;
+#[cfg(test)]
 mod annotate_colour_tests;
 mod annotate_command;
 #[cfg(test)]
@@ -15,6 +17,7 @@ mod annotate_job_tests;
 mod annotate_lease_tests;
 #[cfg(test)]
 mod annotate_mixed_versions_tests;
+mod annotate_outcome;
 #[cfg(test)]
 mod annotate_parked_tests;
 mod annotate_pass;
@@ -30,6 +33,9 @@ mod annotate_sheet_prefix;
 mod annotate_sheet_prefix_tests;
 #[cfg(test)]
 mod annotate_tests;
+mod annotate_unread;
+#[cfg(test)]
+mod annotate_unread_tests;
 mod annotated_project;
 #[cfg(test)]
 mod annotated_project_tests;

@@ -58,6 +58,7 @@ fn a_library_that_did_not_open_says_why_after_a_long_path() {
         loaded: Default::default(),
         stamps: Default::default(),
         library_errors: vec![(library.clone(), "not a library zq3491".into())],
+        unread: Vec::new(),
     };
 
     let _ = app.update(crate::app::Message::from(BackAnnotateMsg::Read {

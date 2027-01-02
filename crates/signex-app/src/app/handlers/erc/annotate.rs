@@ -5,7 +5,9 @@ use signex_i18n::RenderTranslatable;
 
 use super::super::super::*;
 use super::annotate_job::PassKind;
+use super::annotate_outcome::HeldSheets;
 use super::annotated_project::dialog_project;
+use crate::app::unread_sheets::UnreadReason;
 
 /// Annotate a sheet that exists only on disk, in memory, WITHOUT writing it.
 /// Returns the engine (path set) when the pass changed it, so the caller can
@@ -25,8 +27,9 @@ pub(super) fn annotate_unopened_in_memory(
     let mut engine = match signex_engine::Engine::new(sheet) {
         Ok(engine) => crate::app::engine_ids::with_app_ids(engine),
         Err(error) => {
+            let failed = PassFailed(error.to_string());
             crate::diagnostics::log_error(&context, &anyhow::Error::new(error));
-            return Err(PassFailed);
+            return Err(failed);
         }
     };
     engine.set_path(Some(path.to_path_buf()));
@@ -37,21 +40,38 @@ pub(super) fn annotate_unopened_in_memory(
         }
         Ok(false) => Ok(None),
         Err(error) => {
+            let failed = PassFailed(error.to_string());
             crate::diagnostics::log_error(&context, &anyhow::Error::new(error));
-            Err(PassFailed)
+            Err(failed)
         }
     }
 }
 
-fn sheet_name(path: &std::path::Path) -> String {
+pub(super) fn sheet_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
 }
 
-/// A sheet of the pass failed (already logged with its path).
-pub(super) struct PassFailed;
+/// Why the sheet at `path` could not be read: the reader's text for a person,
+/// for a command client or a headless run the word `unread_sheets` gives it.
+pub(super) fn not_read_because(
+    app: &Signex,
+    set: &crate::app::project_sheets::ProjectSheetSet,
+    path: &std::path::Path,
+) -> String {
+    let word = || UnreadReason::of_cause(set.unreadable_causes.get(path).copied()).as_str();
+    let text = (set.unreadable.iter()).find(|(unread, _)| unread == path);
+    let why = match text {
+        Some((_, text)) if !app.agent.origin.is_agent() => text.as_str(),
+        Some(_) | None => word(),
+    };
+    format!("it could not be read: {why}")
+}
+
+/// A sheet of the pass failed, with why (already logged with its path).
+pub(super) struct PassFailed(pub String);
 
 /// Sheets in the project written by a newer minor format version. This build
 /// holds them read-only (every save is refused), so the bulk passes leave them
@@ -76,31 +96,43 @@ pub(super) fn read_only_sheets(
         .collect()
 }
 
-/// The sentence appended to a bulk pass's result when sheets were skipped.
-fn skipped_summary(skipped: &std::collections::BTreeSet<std::path::PathBuf>) -> String {
-    let names: Vec<String> = skipped
-        .iter()
-        .map(|p| {
-            p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        })
-        .collect();
-    format!(
-        "{} sheet(s) were written by a newer Signex and are read-only in this build, so \
-         they were left unchanged: {}. Open the project in the newer version to number them.",
-        names.len(),
+/// The sentences appended to a bulk pass's result when sheets were skipped,
+/// one for each reason.
+fn skipped_summary(held: &HeldSheets) -> String {
+    let names = |sheets: &std::collections::BTreeSet<std::path::PathBuf>| {
+        let names: Vec<String> = sheets.iter().map(|path| sheet_name(path)).collect();
         names.join(", ")
-    )
+    };
+    let mut sentences = Vec::new();
+    if !held.read_only.is_empty() {
+        sentences.push(format!(
+            "{} sheet(s) were written by a newer Signex and are read-only in this build, so \
+             they were left unchanged: {}. Open the project in the newer version to number them.",
+            held.read_only.len(),
+            names(&held.read_only)
+        ));
+    }
+    if !held.leased.is_empty() {
+        sentences.push(format!(
+            "{} sheet(s) are held by an extension, so they were left unchanged: {}. Run it \
+             again once they are free.",
+            held.leased.len(),
+            names(&held.leased)
+        ));
+    }
+    sentences.join(" ")
 }
 
 impl Signex {
-    /// Whether a bulk pass must leave the tab-less sheet at `path` alone
-    /// because a History restore of it is still running (even a cancelled
-    /// one), a read of it is in flight or a save holds it: an engine parked
-    /// now would race that worker's result. The reason leads the Messages line.
-    pub(super) fn unopened_write_blocked(&self, pass: &str, path: &std::path::Path) -> bool {
+    /// Why a bulk pass must leave the tab-less sheet at `path` alone: a
+    /// History restore of it is still running (even a cancelled one), a read
+    /// of it is in flight or a save holds it, and an engine parked now would
+    /// race that worker's result. Messages names the sheet and the reason.
+    pub(super) fn unopened_write_blocked(
+        &self,
+        pass: &str,
+        path: &std::path::Path,
+    ) -> Option<&'static str> {
         unopened_write_blocked(self, pass, path)
     }
 
@@ -118,9 +150,9 @@ impl Signex {
         label: &str,
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
-        read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+        held: &HeldSheets,
     ) -> bool {
-        refuse_reset_that_skips(self, label, project_set, ordered_paths, read_only)
+        refuse_reset_that_skips(self, label, project_set, ordered_paths, held)
     }
 
     /// Refuse a Reset All that could not reach a sheet (#2760): one undo
@@ -134,24 +166,22 @@ impl Signex {
         refuse_reset_all_that_skips(self, label, project_set, ordered_paths)
     }
 
-    /// The sheets a reset would leave out, each with why.
+    /// The sheets a reset would leave out, each with why. A sheet that could
+    /// not be read has the reader's text for a person, and for a command
+    /// client or a headless run the word `unread_sheets` gives it.
     fn sheets_a_reset_would_skip(
         &self,
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
-        read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+        held: &HeldSheets,
     ) -> Vec<String> {
-        sheets_a_reset_would_skip(self, project_set, ordered_paths, read_only)
+        sheets_a_reset_would_skip(self, project_set, ordered_paths, held)
     }
 
     /// Tell the user which sheets a bulk pass skipped: Messages panel plus a
     /// dialog, because a quiet log line would read as "everything was done".
-    pub(super) fn report_read_only_skipped(
-        &mut self,
-        pass: &str,
-        skipped: &std::collections::BTreeSet<std::path::PathBuf>,
-    ) {
-        report_read_only_skipped(self, pass, skipped)
+    pub(super) fn report_held_skipped(&mut self, pass: &str, held: &HeldSheets) {
+        report_held_skipped(self, pass, held)
     }
 
     /// Refuse a project-wide rewrite up front, with a notice, when any of
@@ -252,13 +282,15 @@ impl Signex {
     }
 }
 
-fn unopened_write_blocked(app: &Signex, pass: &str, path: &std::path::Path) -> bool {
-    let Some(reason) = app.unopened_block_reason(path) else {
-        return false;
-    };
+fn unopened_write_blocked(
+    app: &Signex,
+    pass: &str,
+    path: &std::path::Path,
+) -> Option<&'static str> {
+    let reason = app.unopened_block_reason(path)?;
     let name = sheet_name(path);
     crate::diagnostics::log_warning(format!("{pass}: {name} was left unchanged, {reason}"));
-    true
+    Some(reason)
 }
 
 fn unopened_block_reason(app: &Signex, path: &std::path::Path) -> Option<&'static str> {
@@ -278,9 +310,9 @@ fn refuse_reset_that_skips(
     label: &str,
     project_set: &crate::app::project_sheets::ProjectSheetSet,
     ordered_paths: &[std::path::PathBuf],
-    read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+    held: &HeldSheets,
 ) -> bool {
-    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, read_only);
+    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, held);
     if skipped.is_empty() {
         return false;
     }
@@ -317,10 +349,9 @@ fn sheets_a_reset_would_skip(
     app: &Signex,
     project_set: &crate::app::project_sheets::ProjectSheetSet,
     ordered_paths: &[std::path::PathBuf],
-    read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+    held: &HeldSheets,
 ) -> Vec<String> {
-    let mut skipped: Vec<String> = read_only
-        .iter()
+    let mut skipped: Vec<String> = (held.read_only.iter())
         .map(|path| {
             format!(
                 "{} (written by a newer Signex, read-only here)",
@@ -328,18 +359,19 @@ fn sheets_a_reset_would_skip(
             )
         })
         .collect();
+    skipped.extend(
+        (held.leased.iter()).map(|path| format!("{} (an extension holds it)", sheet_name(path))),
+    );
     // A sheet that could not be read is skipped too, and its designators
     // are missing from the counter's view of the project.
-    skipped.extend(
-        project_set
-            .unreadable
-            .iter()
-            .map(|(path, why)| format!("{} (it could not be read: {why})", sheet_name(path))),
-    );
+    skipped.extend((project_set.unreadable.iter()).map(|(path, _)| {
+        let why = not_read_because(app, project_set, path);
+        format!("{} ({why})", sheet_name(path))
+    }));
     for path in ordered_paths {
         if app.document_state.engines.contains_key(path)
             || !project_set.sheets.contains_key(path)
-            || read_only.contains(path)
+            || held.contains(path)
         {
             continue;
         }
@@ -350,18 +382,19 @@ fn sheets_a_reset_would_skip(
     skipped
 }
 
-fn report_read_only_skipped(
-    app: &mut Signex,
-    pass: &str,
-    skipped: &std::collections::BTreeSet<std::path::PathBuf>,
-) {
-    if skipped.is_empty() {
+fn report_held_skipped(app: &mut Signex, pass: &str, held: &HeldSheets) {
+    if held.is_empty() {
         return;
     }
-    let summary = skipped_summary(skipped);
+    let summary = skipped_summary(held);
     crate::diagnostics::log_warning(format!("{pass}: {summary}"));
+    let id = if held.leased.is_empty() {
+        signex_i18n::ids::NOTICE_RUN_SKIPPED_READ_ONLY
+    } else {
+        signex_i18n::ids::NOTICE_RUN_SKIPPED_HELD
+    };
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::sheet_edit(
-        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_SKIPPED_READ_ONLY)
+        signex_i18n::Translatable::new(id)
             .arg("label", pass)
             .arg("summary", summary),
     ));
