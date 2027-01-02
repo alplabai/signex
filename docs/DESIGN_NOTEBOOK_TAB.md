@@ -368,6 +368,44 @@ later tick asks. A running branch switch is not polled: the switch reads
 a clean notebook again itself. Save All lists a notebook it could not
 write under the notebook's own reason.
 
+## Recovery copies
+
+With autosave on, a tick keeps the unsaved text of each held notebook, its
+tab open or closed, in a recovery copy (#2326), through the recovery store
+the other documents with a copy use; the notebook file is never written.
+The copy holds the file a Save would write. Text back to what the file
+holds, a Save, a Discard and a Reload from disk each remove it; a Save that
+was refused keeps it.
+
+An earlier run's copy is looked for when the read that opens the notebook
+lands. One that differs from the file is offered as for a sheet, and so is
+the copy of a notebook that was never saved, which has no file to differ
+from and is filed by its project too. The copy of a notebook with a file is
+matched by its full path and kind. When such a notebook gets its file
+from elsewhere, the copy of the file is looked for then. A notebook that
+takes no edit (a newer Signex wrote it, or it cannot be read) is not offered
+its copy, and the copy stays. A copy a newer Signex wrote is refused with
+that reason, and stays too. "Decide later" keeps the copy until the tab is
+closed and opened again. Text typed before the answer stays: the restore is
+refused, and the copy is on offer again.
+
+**Restoring runs no cell and allows none.** Restore puts the copy's text in
+the editor as unsaved text, and its cells start as in a notebook just
+opened: a run going on is stopped, a question waiting before a run is
+dropped, and Allow once and Don't run given this session no longer count.
+The answers kept in Preferences are neither changed nor read by a restore;
+each is held against the restored cells when the person runs them. The cells
+show as not run, but for one whose result an earlier run stored in the
+project: it shows that result and its date. A copy whose text is the file's
+changes nothing and is removed.
+
+Renaming the project's folder moves the notebook's path and its copy with
+it, also while the tab is closed.
+
+Code: `NotebookKind`'s `RecoveryCopies` in
+`state/document_kinds/project_pages.rs`; the decisions are in
+`state/recovery_landing.rs` and `state/recovery_install.rs`.
+
 ## Commands
 
 Each names the project with `document` (the `.snxprj`, or any document of

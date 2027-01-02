@@ -37,7 +37,6 @@ use signex_vcs::repository::RepoFacts;
 
 use self::missing_folders::MissingFolders;
 pub(in crate::app) use self::missing_folders::{folder_reached, tell_folder_missing};
-pub(in crate::app) use self::switch::drop_parked_sheet;
 use crate::app::state::ProjectId;
 use crate::app::state::sheet_refs::SheetRefs;
 

@@ -60,7 +60,10 @@ pub(crate) mod new_project;
 #[cfg(test)]
 mod new_project_selection_tests;
 mod open;
-pub(crate) use open::{open_pcb_file, open_primitive_file, open_project_file, open_schematic_file};
+pub(crate) use open::{
+    open_pcb_file, open_primitive_file, open_project_file, open_schematic_file, say_still_saving,
+    still_saving,
+};
 #[cfg(test)]
 mod open_asker_tests;
 mod open_behind;
@@ -119,13 +122,13 @@ mod restore_pending_commit_tests;
 #[cfg(test)]
 mod restore_project_tests;
 mod restore_store;
+pub(crate) use restore_store::VersionSource;
 #[cfg(test)]
 mod restore_store_tests;
 mod save;
 mod save_as_retarget;
 mod save_as_settled;
 pub(crate) use save_as_settled::sheets_followed;
-mod save_as_target;
 #[cfg(test)]
 mod save_as_target_tests;
 #[cfg(test)]
@@ -148,7 +151,8 @@ pub(crate) use store_write::{SaveExpect, version_of};
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::{
-    begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_sheet_and_project,
+    begin_sheet_path_save, follow_moved_primitive, log_foreign_column_offenders, refuse_tab_save,
+    save_on_tab,
 };
 #[cfg(test)]
 mod save_all_store_tests;

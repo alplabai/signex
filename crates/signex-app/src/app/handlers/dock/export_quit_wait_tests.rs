@@ -93,6 +93,30 @@ fn an_edit_while_a_quit_waits_for_an_export_asks_before_exit() {
     assert_eq!(std::fs::read(&path).expect("the file"), WHOLE);
 }
 
+/// An export started once the quit no longer waits for one, in its last wait
+/// before the window closes (#4567), is finished before the app exits.
+#[test]
+fn an_export_started_in_the_last_wait_is_finished_too() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("report.txt");
+    let mut app = window_app();
+    let mut driver = TaskDriver::new();
+
+    let last_wait = app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(
+        !app.ui_state.running_exports.is_quit_waiting(),
+        "fixture: no export runs"
+    );
+    let export = export(&app, &path, Ok(WHOLE.to_vec()));
+    driver
+        .settle(&mut app, Task::batch([last_wait, export]))
+        .expect("the quit settled");
+
+    assert!(driver.has_exited(), "the quit exits");
+    assert!(app.ui_state.app_quit_confirm.is_none(), "nothing asked");
+    assert_eq!(std::fs::read(&path).expect("the file"), WHOLE);
+}
+
 #[test]
 fn a_headless_end_and_a_closed_window_wait_for_the_file_too() {
     for is_headless in [true, false] {

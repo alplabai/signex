@@ -750,3 +750,64 @@ fn the_copies_of_a_diagram_and_a_job_follow_the_renamed_folder() {
         }
     }
 }
+
+/// #2326: a notebook belongs to its project, so its recovery copy goes with
+/// the renamed folder, whether its tab is open or closed; the next copy of a
+/// notebook that was clean goes there too.
+#[test]
+fn the_copy_of_a_held_notebook_follows_the_renamed_folder() {
+    use crate::app::Message;
+    use crate::app::notebook_tab::NotebookMsg;
+    use crate::autosave::AutosaveMsg;
+    use iced::widget::text_editor::{Action, Edit};
+    const TEXT: &str = "+++\nformat = \"snxnbk/1\"\n+++\n= Power stage\n";
+
+    for (tab_closed, typed_first) in [(false, true), (true, true), (true, false)] {
+        let case = format!("closed {tab_closed}, typed first {typed_first}");
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut fx = fixture(root.path(), "Foo", false);
+        let recovery = root.path().join("recovery");
+        let app = &mut fx.app;
+        app.document_state.autosave.set_dir(Some(recovery.clone()));
+        app.ui_state.autosave_enabled = true;
+        let old = fx.folder.join("notebook/design.snxnbk");
+        let new = root.path().join("Bar/notebook/design.snxnbk");
+        std::fs::create_dir(old.parent().expect("a folder")).expect("folder");
+        std::fs::write(&old, TEXT).expect("notebook");
+        let id = app.document_state.projects[0].id;
+        let task = app.open_notebook_tab(id);
+        run_task(app, task);
+        let type_and_tick = |app: &mut crate::app::Signex| {
+            let typed = NotebookMsg::TextActed {
+                project_id: id,
+                action: Action::Edit(Edit::Insert('x')),
+            };
+            for message in [Message::from(typed), Message::Autosave(AutosaveMsg::Ticked)] {
+                let task = app.update(message);
+                run_task(app, task);
+            }
+        };
+        if typed_first {
+            type_and_tick(app);
+            assert!(sidecar::sidecar_path(&recovery, &old).is_file(), "{case}");
+        }
+        if tab_closed {
+            let idx = app.notebook_tab_index(id).expect("the tab");
+            let task = app.close_tab_now(idx);
+            run_task(app, task);
+        }
+
+        let task = submit_rename(app, &fx.folder.join("Foo.snxprj"), "Bar");
+        run_task(app, task);
+        assert!(new.is_file(), "{case}: the folder moved");
+        if !typed_first {
+            type_and_tick(app);
+        }
+
+        assert_eq!(app.document_state.notebooks[&id].path, new, "{case}");
+        assert!(app.document_state.is_document_dirty(&new), "{case}");
+        assert!(!sidecar::sidecar_path(&recovery, &old).exists(), "{case}");
+        drop(fx);
+        assert!(offered_after_restart(&recovery, &new), "{case}");
+    }
+}

@@ -569,6 +569,10 @@ library-delete-row-intro = Delete row { $pn } from { $table }? This cannot be un
 # Caption under the intro text.
 library-delete-row-caption = Placed parts keep their embedded copy.
 
+## Component row opened without its stored row (#4573)
+# Messages line; $part is the row's part number, $why the error of the read.
+library-row-unread-draft-shown = The stored row of { $part } could not be read: { $why }. Its unsaved edits are shown.
+
 ## Place Component picker (mockup row 129)
 # Dialog title of the picker when it places a part.
 library-picker-title-place = Place Component

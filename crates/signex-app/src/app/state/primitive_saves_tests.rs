@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
+use signex_library::{Footprint, FootprintFile, FpGrid, Symbol, SymbolFile};
 use uuid::Uuid;
 
 use super::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
@@ -114,6 +114,24 @@ fn a_save_with_no_edit_stamps_nothing_and_one_with_no_editor_is_refused() {
     assert!(matches!(taken, Ok(PrimitiveSnapshot::Footprint { .. })));
     let taken = docs.take_primitive_snapshot(Path::new("/w/b.snxsym"), long_ago(), 3, &[]);
     assert!(taken.is_err());
+}
+
+/// #4576: the grids belong to the file, so its time moves and no footprint's.
+#[test]
+fn a_save_of_changed_grids_alone_stamps_the_file() {
+    let mut docs = with_drafts();
+    let path = Path::new(FOOTPRINT);
+    let editor = docs.footprint_editors.get_mut(path).expect("open");
+    assert!(!editor.is_dirty(), "as its file");
+    editor.draft.file.grids = vec![FpGrid::base(), FpGrid::base()];
+    editor.mark_dirty();
+
+    let taken = docs.take_primitive_snapshot(path, long_ago(), 1, &[]);
+    let Ok(PrimitiveSnapshot::Footprint { file, .. }) = taken else {
+        panic!("a footprint is written");
+    };
+    assert_eq!(file.updated, long_ago());
+    assert_ne!(file.footprints[0].updated, long_ago());
 }
 
 #[test]

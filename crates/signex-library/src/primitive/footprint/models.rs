@@ -114,6 +114,19 @@ impl EmbeddedModel {
         }
     }
 
+    /// Whether two entries under `hash` hold the same model: the same data,
+    /// however it is broken into lines, or two encodings of those bytes.
+    fn is_same_model(&self, other: &Self, hash: &str) -> bool {
+        let text = |model: &Self| -> Vec<u8> {
+            (model.data.bytes())
+                .filter(|b| !b.is_ascii_whitespace())
+                .collect()
+        };
+        self.size == other.size
+            && (text(self) == text(other)
+                || (self.decode(hash).is_ok() && other.decode(hash).is_ok()))
+    }
+
     /// The raw STEP bytes, checked against `size` and `hash`.
     fn decode(&self, hash: &str) -> Result<Vec<u8>, ModelFault> {
         let text: Vec<u8> = self
@@ -388,6 +401,27 @@ impl FootprintFile {
             .filter_map(|f| f.step_attachment.as_ref())
             .map(|a| a.content_hash.as_str())
             .collect()
+    }
+
+    /// Whether both files embed the same models for what this one's
+    /// footprints attach. An entry nothing attaches is not compared: a save
+    /// drops it.
+    pub(crate) fn embeds_models_of(&self, other: &Self) -> bool {
+        self.referenced_model_hashes().iter().all(|hash| {
+            match (self.models.get(hash), other.models.get(hash)) {
+                (Some(ours), Some(theirs)) => ours.is_same_model(theirs, hash),
+                (None, None) => true,
+                _ => false,
+            }
+        })
+    }
+
+    /// Whether this file embeds a model it attaches that none of `others` does.
+    pub(crate) fn embeds_more_than(&self, others: &[&Self]) -> bool {
+        self.referenced_model_hashes().iter().any(|hash| {
+            self.models.get(hash).is_some()
+                && others.iter().all(|other| other.models.get(hash).is_none())
+        })
     }
 
     /// True when a save writes a `[[models]]` entry.

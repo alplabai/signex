@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::format::SnxSchematic;
-use signex_types::schematic::InstancePath;
+use signex_types::schematic::{InstancePath, SelectedItem, SelectedKind};
 
 use super::sheet_open::{AfterOpen, SheetOpen};
 use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
@@ -104,6 +104,99 @@ fn an_unopened_sheet_is_read_on_a_worker_not_in_update() {
         Some(path.as_path())
     );
     assert!(app.ui_state.pending_sheet_opens.is_empty());
+}
+
+/// A read now would show the old content as a clean tab, and its next save
+/// would overwrite what the running one writes (#4564).
+#[test]
+fn a_sheet_being_saved_is_not_opened_and_the_sheet_in_view_stays_as_it_was() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let shown = write_sheet(dir.path(), "shown.snxsch", "NET_A");
+    let saved = write_sheet(dir.path(), "saved.snxsch", "NET_B");
+    let (mut app, _task) = Signex::new();
+    assert!(app.open_or_focus_sheet_path(shown.clone()));
+    let part = app.document_state.engines[&shown].document().symbols[0].uuid;
+    let picked = vec![SelectedItem::new(part, SelectedKind::Symbol)];
+    app.interaction_state.active_canvas_mut().selected = picked.clone();
+    let _writing = (app.document_state.document_saves).begin(saved.clone(), Vec::new());
+    let caught = crate::test_scope::OwnLines::begin();
+    let jump = || {
+        SheetOpen::plain().then(AfterOpen::FocusAt {
+            x: 12.0,
+            y: 34.0,
+            item: None,
+        })
+    };
+
+    let (task, refused) = app.open_sheet_outcome(saved.clone(), jump());
+
+    assert!(refused);
+    assert_eq!(task.units(), 0, "nothing is read");
+    assert!(!has_tab(&app, &saved));
+    assert!(app.ui_state.pending_sheet_opens.is_empty());
+    assert!(!app.document_state.pending_opens.contains(&saved));
+    let active = app.document_state.active_path.as_deref();
+    assert_eq!(active, Some(shown.as_path()));
+    assert_eq!(app.interaction_state.active_canvas().selected, picked);
+    let why = "is still running, so it was not opened";
+    assert!(caught.said(why));
+    let card = app.document_view.error_notice.as_ref().expect("a card");
+    assert!(card.detail_text(&app.ui_state.i18n).contains(why));
+
+    app.document_state.document_saves.finish(&saved);
+    let (task, refused) = app.open_sheet_outcome(saved.clone(), jump());
+    assert!(!refused);
+    settle_task(&mut app, task);
+    assert!(has_tab(&app, &saved), "it opens once the save ended");
+}
+
+/// A search hit in a rich note opens the note's editor once its sheet shows:
+/// not at a later open of a sheet whose open was refused.
+#[test]
+fn a_refused_open_owes_no_note_editor() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let saved = write_sheet(dir.path(), "saved.snxsch", "NET_A");
+    let (mut app, _task) = Signex::new();
+    let _writing = (app.document_state.document_saves).begin(saved.clone(), Vec::new());
+    app.open_rich_note_at_search_hit(uuid::Uuid::from_u128(7), 3);
+    assert!(app.ui_state.rich_notes.open_at.is_some());
+
+    let (_task, refused) = app.open_sheet_outcome(saved, SheetOpen::plain());
+
+    assert!(refused);
+    assert!(app.ui_state.rich_notes.open_at.is_none());
+}
+
+/// A refused open overtakes nothing: the sheet still being read comes to the
+/// front, its jump is made and the note its search hit owes stays owed.
+#[test]
+fn a_refused_open_leaves_the_sheet_being_read_its_place_in_front() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let read = write_sheet(dir.path(), "read.snxsch", "NET_X");
+    let saved = write_sheet(dir.path(), "saved.snxsch", "NET_Y");
+    let (mut app, _task) = Signex::new();
+    let note = uuid::Uuid::from_u128(7);
+    app.open_rich_note_at_search_hit(note, 3);
+    let jump = AfterOpen::FocusAt {
+        x: 12.0,
+        y: 34.0,
+        item: Some(SelectedItem::new(note, SelectedKind::TextNote)),
+    };
+    let reading = app.open_sheet(read.clone(), SheetOpen::plain().then(jump));
+    assert!(app.ui_state.pending_sheet_opens.contains_key(&read));
+    let _writing = (app.document_state.document_saves).begin(saved.clone(), Vec::new());
+
+    let (_task, refused) = app.open_sheet_outcome(saved.clone(), SheetOpen::plain());
+    assert!(refused);
+    assert_eq!(app.ui_state.rich_notes.open_at, Some((note, 3)));
+    settle_task(&mut app, reading);
+
+    assert_eq!(
+        app.document_state.active_path.as_deref(),
+        Some(read.as_path())
+    );
+    assert!(app.interaction_state.canvas.pending_fit.get().is_some());
+    assert!(!has_tab(&app, &saved));
 }
 
 #[test]

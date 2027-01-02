@@ -59,6 +59,23 @@ fn hash_of(token: &VersionToken) -> Option<ContentHash> {
     token.as_bytes().try_into().ok().map(ContentHash::from_raw)
 }
 
+/// The bytes of the version `read` names, read under `admitted`; else why not.
+pub(super) fn read_version(
+    ports: &InstalledPorts,
+    admitted: &Admitted,
+    read: VersionRead,
+) -> Result<Vec<u8>, String> {
+    let issued = (Effect::ReadVersion(read).issue(admitted))
+        .map_err(|refused| format!("it was not read: {refused}"))?;
+    match perform_here(ports, issued) {
+        Ok(EffectResult::VersionRead(Ok(bytes))) => Ok(bytes),
+        Ok(EffectResult::VersionRead(Err(failure))) => Err(no_version(&failure)),
+        Ok(EffectResult::Unsupported(_)) => Err("no version history is installed".into()),
+        Ok(_) => Err("the version history answered something else".into()),
+        Err(no_answer) => Err(no_answer.to_string()),
+    }
+}
+
 impl StoreWrite {
     /// Write `job`, blocking: chosen under the file's order slot, so a write
     /// of this process that landed first is no change.
@@ -179,15 +196,7 @@ impl StoreWrite {
             revision: revision.to_owned(),
             deadline: self.deadline,
         };
-        let issued = (Effect::ReadVersion(read).issue(&self.admitted))
-            .map_err(|refused| format!("it was not read: {refused}"))?;
-        match perform_here(&self.ports, issued) {
-            Ok(EffectResult::VersionRead(Ok(bytes))) => Ok(bytes),
-            Ok(EffectResult::VersionRead(Err(failure))) => Err(no_version(&failure)),
-            Ok(EffectResult::Unsupported(_)) => Err("no version history is installed".into()),
-            Ok(_) => Err("the version history answered something else".into()),
-            Err(no_answer) => Err(no_answer.to_string()),
-        }
+        read_version(&self.ports, &self.admitted, read)
     }
 
     /// What the store's `answer` comes to.

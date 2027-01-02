@@ -12,7 +12,7 @@ use signex_notebook::{
 };
 
 use super::{Load, NotebookMsg};
-use crate::app::state::ProjectId;
+use crate::app::state::{NotebookFound, NotebookLanded, ProjectId};
 use crate::app::{Message, Signex, TabInfo, TabKind};
 
 /// The notebook file's path inside the notebook folder.
@@ -108,16 +108,6 @@ impl Signex {
         start_notebook_read(self, id, path)
     }
 
-    /// `id`'s notebook at `path` is being read: a fresh document marked as
-    /// reading, the tab's text dropped until the read lands. Text it held is
-    /// dropped now and replaced by the file's when the read lands (a reload,
-    /// or a read again after another program or a branch switch wrote the
-    /// file): two changes (ADR-0008 D7); a first read is an open, and moves
-    /// nothing.
-    pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
-        mark_notebook_reading(self, id, path)
-    }
-
     /// The read of `id`'s notebook landed. An Import .typ… asked for during
     /// the read is answered now, as if asked after it: the picker on an
     /// empty state, otherwise the Messages line saying why it did not run.
@@ -138,25 +128,13 @@ impl Signex {
         land_notebook_read(self, id, result)
     }
 
-    /// [`Self::land_notebook_read`] of a read whose text the caller already
-    /// opened into `opened` (a document of the same path), so it is not
-    /// parsed again.
-    pub(super) fn land_opened_notebook_read(
-        &mut self,
-        id: ProjectId,
-        read: Arc<NotebookRead>,
-        opened: NotebookDocument,
-    ) -> Task<Message> {
-        land_opened_notebook_read(self, id, read, opened)
-    }
-
-    fn land_read(
-        &mut self,
-        id: ProjectId,
-        result: Result<Arc<NotebookRead>, String>,
-        opened: Option<NotebookDocument>,
-    ) -> Task<Message> {
-        land_read(self, id, result, opened)
+    /// A recovery copy replaced the text of `id`'s notebook: show it. Its
+    /// cells start as in a notebook just opened: a run going on is stopped,
+    /// none is started, and a waiting question and the answers given this
+    /// session go with the text they were about (#2326). The kept answers
+    /// are neither changed nor read here; the next run asks them.
+    pub(in crate::app) fn show_restored_notebook(&mut self, id: ProjectId) -> Task<Message> {
+        show_restored_notebook(self, id)
     }
 
     /// Read `id`'s notebook files and design for its references, badges and
@@ -228,6 +206,9 @@ fn open_notebook_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
         app.document_state.active_tab = idx;
         app.sync_active_tab();
     }
+    if existing.is_none() {
+        app.document_state.notebook_tab_opened(id, &path);
+    }
     // The references, badges and design index the tab shows come from
     // the project's notebook read (mockup rows 196 and 197).
     let scan = app.read_notebook_references_of(id);
@@ -249,7 +230,8 @@ fn reread_clean_notebook(app: &mut Signex, path: &Path) -> Option<Task<Message>>
 }
 
 fn start_notebook_read(app: &mut Signex, id: ProjectId, path: PathBuf) -> Task<Message> {
-    app.mark_notebook_reading(id, path.clone());
+    app.document_state.begin_notebook_read(id, &path);
+    app.ui_state.notebook_tabs.entry(id).or_default().text = None;
     let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     Task::perform(
         async move {
@@ -266,16 +248,6 @@ fn start_notebook_read(app: &mut Signex, id: ProjectId, path: PathBuf) -> Task<M
             })
         },
     )
-}
-
-fn mark_notebook_reading(app: &mut Signex, id: ProjectId, path: PathBuf) {
-    let held = (app.document_state.notebooks.get(&id)).and_then(|doc| doc.body.as_ref());
-    let over_held = held.is_some();
-    app.document_state.note_read_started(&path, over_held);
-    app.document_state
-        .notebooks
-        .insert(id, NotebookDocument::reading(path));
-    app.ui_state.notebook_tabs.entry(id).or_default().text = None;
 }
 
 fn notebook_read(
@@ -300,77 +272,71 @@ fn land_notebook_read(
     id: ProjectId,
     result: Result<Arc<NotebookRead>, String>,
 ) -> Task<Message> {
-    app.land_read(id, result, None)
-}
-
-fn land_opened_notebook_read(
-    app: &mut Signex,
-    id: ProjectId,
-    read: Arc<NotebookRead>,
-    opened: NotebookDocument,
-) -> Task<Message> {
-    app.land_read(id, Ok(read), Some(opened))
-}
-
-fn land_read(
-    app: &mut Signex,
-    id: ProjectId,
-    result: Result<Arc<NotebookRead>, String>,
-    opened: Option<NotebookDocument>,
-) -> Task<Message> {
-    let reading = (app.document_state.notebooks.get(&id)).filter(|doc| doc.load == Load::Reading);
-    if let Some(path) = reading.map(|doc| doc.path.clone()) {
-        app.document_state.note_read_landed(&path);
-    }
-    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+    // A read nothing waits for is not parsed.
+    let Some(path) = app.document_state.notebook_being_read(id) else {
         return Task::none();
     };
-    // An edit or a template since the read started wins over it.
-    if doc.load != Load::Reading {
-        return Task::none();
+    let found = notebook_found(path, &result);
+    if let Ok(read) = &result {
+        log_chapter_problems(read);
     }
+    match app.document_state.land_notebook_read(id, found) {
+        NotebookLanded::Dropped | NotebookLanded::Missing => Task::none(),
+        NotebookLanded::Unread(why) => {
+            crate::diagnostics::log_warning(format!("[notebook] {why}"));
+            Task::none()
+        }
+        NotebookLanded::Shown => show_read_notebook(app, id),
+    }
+}
+
+/// What the read of the notebook at `path` found, its text opened.
+pub(super) fn notebook_found(
+    path: PathBuf,
+    result: &Result<Arc<NotebookRead>, String>,
+) -> NotebookFound {
     let read = match result {
         Ok(read) => read,
-        Err(why) => {
-            crate::diagnostics::log_warning(format!("[notebook] {why}"));
-            doc.load = Load::Failed(why);
-            return Task::none();
-        }
+        Err(why) => return NotebookFound::Unreadable(why.clone()),
     };
+    let Some(text) = read.text.as_deref() else {
+        return NotebookFound::NoFile(read.sources.clone());
+    };
+    let mut notebook = Box::new(NotebookDocument::reading(path));
+    let fault = open_notebook_text(&mut notebook, text).err();
+    notebook.sources = read.sources.clone();
+    NotebookFound::File { notebook, fault }
+}
+
+/// Say which chapters of the notebook `read` could not be read.
+pub(super) fn log_chapter_problems(read: &NotebookRead) {
     for problem in &read.problems {
         crate::diagnostics::log_warning(format!(
             "[notebook] {} line {}: {} could not be read",
             problem.file, problem.line, problem.path
         ));
     }
-    let Some(text) = read.text.as_deref() else {
-        doc.sources = read.sources.clone();
-        doc.load = Load::Missing;
+}
+
+/// `id`'s notebook holds the text of its file now: show it.
+pub(super) fn show_read_notebook(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
         return Task::none();
     };
-    let landed = match opened {
-        Some(opened) => {
-            *doc = opened;
-            Ok(())
-        }
-        None => open_notebook_text(doc, text),
+    tab.show_body(doc);
+    let compile = app.request_notebook_compile(id);
+    // A badge click or Open in notebook waiting for this read lands now
+    // (#3090), not on line 1.
+    Task::batch([compile, app.land_pending_block(id)])
+}
+
+fn show_restored_notebook(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
     };
-    doc.sources = read.sources.clone();
-    match landed {
-        Ok(()) => {
-            tab.show_body(doc);
-            let compile = app.request_notebook_compile(id);
-            // A badge click or Open in notebook waiting for this read
-            // lands now (#3090), not on line 1.
-            Task::batch([compile, app.land_pending_block(id)])
-        }
-        Err(error) => {
-            let why = format!("{}: {error}", doc.path.display());
-            crate::diagnostics::log_warning(format!("[notebook] {why}"));
-            doc.load = Load::Failed(why);
-            Task::none()
-        }
-    }
+    tab.cells.start_over();
+    tab.show_body(doc);
+    app.request_notebook_compile(id)
 }
 
 fn read_notebook_references_of(app: &mut Signex, id: ProjectId) -> Task<Message> {

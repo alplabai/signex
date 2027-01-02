@@ -259,7 +259,11 @@ fn refuse_replace_while_path_op(
     let detail = match sheets.iter().find(|p| app.path_is_in_moving_project(p)) {
         Some(path) => Translatable::new(ids::NOTICE_REPLACE_PROJECT_MOVING)
             .arg("path", path.display().to_string()),
-        None => match app.refuse_project_wide_while_path_op(sheets, "read") {
+        None => match (app.document_state).refuse_project_wide_while_path_op(
+            project_of_sheet_in_view(app),
+            sheets,
+            "read",
+        ) {
             Ok(()) => return false,
             Err(e) => {
                 Translatable::new(ids::NOTICE_REPLACE_REFUSED_WHY).arg("reason", e.to_string())

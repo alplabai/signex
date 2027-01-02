@@ -1,8 +1,9 @@
 //! May a write that is no plain save begin now (ADR-0006), as core operations
 //! of [`DocumentState`]: a file written with no document open for it, a
-//! restore's replacement, a command's write, a library's file, and a symbol's
-//! or footprint's save over one still running. Each refuses or waits as its
-//! own kind does. Plain saves are `save_plan.rs`; the shell runs the writes.
+//! restore's replacement, a command's write, a library's file, a rename or a
+//! delete in a project's folder, and a symbol's or footprint's save over one
+//! still running. Each refuses or waits as its own kind does. Plain saves are
+//! `save_plan.rs`; the shell runs the writes.
 
 use std::path::{Path, PathBuf};
 
@@ -10,13 +11,16 @@ use anyhow::Result;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::StoreKey;
 
-use super::save_plan::{SAVE_DOCUMENT, is_within_write_roots};
+use super::save_plan::{SAVE_DOCUMENT, SaveExpect, is_within_write_roots};
 use super::scope::{CaseFold, rebase_under};
-use super::{AdmittedSave, DocumentState, FileSaveAnswers, ProjectId, SaveCause, SavePlace};
+use super::{
+    AdmittedSave, DocumentState, FileSaveAnswers, LoadedProject, ProjectId, SaveCause, SavePlace,
+    StoreAnswers,
+};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::unbound_save::UnboundSave;
 use crate::app::root_binding::folder_key;
-use crate::persist::FileWriteTicket;
+use crate::persist::{ContentHash, FileWriteTicket};
 
 /// Why a shell that installed no ports saves nothing.
 pub(crate) fn no_store() -> anyhow::Error {
@@ -75,6 +79,49 @@ impl NotLetIn {
             }
         }
     }
+}
+
+/// Whether `file` is named below `folder`, by the names alone.
+pub(crate) fn is_below(file: &Path, folder: &Path) -> bool {
+    match (folder_key(file), folder_key(folder)) {
+        (Some(file), Some(folder)) => file != folder && file.starts_with(&folder),
+        _ => false,
+    }
+}
+
+/// The stamp of a rename, a delete or a Save As's re-point, and the project
+/// folder it works in.
+pub(crate) struct PathOpWrite {
+    pub(crate) save: AdmittedSave,
+    pub(crate) folder: PathBuf,
+}
+
+/// What an edit puts in its file.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PlannedFileEdit {
+    pub(crate) bytes: Vec<u8>,
+    /// Exactly the version the edit was made from.
+    pub(crate) expect: SaveExpect,
+    /// That version, and the one it writes.
+    pub(crate) versions: (ContentHash, ContentHash),
+}
+
+/// The write of the file at `path`, which held `found` a moment ago, changed
+/// by `edit`. It never makes a file, and never replaces another writer's
+/// change: only the version it read may be there.
+pub(crate) fn plan_file_edit(
+    path: &Path,
+    found: Option<Vec<u8>>,
+    edit: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, String>,
+) -> Result<PlannedFileEdit, String> {
+    let found = found.ok_or_else(|| format!("{} is not there", path.display()))?;
+    let before = ContentHash::of(&found);
+    let bytes = edit(found)?;
+    Ok(PlannedFileEdit {
+        expect: SaveExpect::Seen(Some(before)),
+        versions: (before, ContentHash::of(&bytes)),
+        bytes,
+    })
 }
 
 /// A save of a symbol or footprint, as it was asked.
@@ -246,6 +293,101 @@ impl DocumentState {
             );
         }
         self.admit_save(path, &place, asked_by.clone(), EffectTarget::Exact)
+    }
+
+    /// The stamp under which a run asked by `asked_by` reads the file at
+    /// `path` that it will write. The admission answers first: its own
+    /// refusal stands, bind or no bind. An unbound folder whose bind still
+    /// runs is told to try again, as an admitted read is. So is a folder
+    /// already bound whose opening still runs: that read is refused too.
+    pub(crate) fn admit_file_read(
+        &self,
+        path: &Path,
+        asked_by: &Subject,
+        store: StoreAnswers<'_>,
+    ) -> Result<AdmittedSave> {
+        if !store.has_store {
+            return Err(no_store());
+        }
+        let place = self.save_place(path, None);
+        let is_binding = place.is_binding(store.is_binding);
+        let admitted = self.admit_save(path, &place, asked_by.clone(), EffectTarget::Exact);
+        match admitted {
+            Err(refused) if !is_binding || UnboundSave::find(&refused).is_none() => Err(refused),
+            _ if is_binding => Err(anyhow::anyhow!(
+                "the opening of its project has not finished; run the command again"
+            )),
+            admitted => admitted,
+        }
+    }
+
+    /// The stamp of an operation on `file`, a rename or a Save As's re-point,
+    /// in the folder of the open `project`. In this order: the project, the
+    /// store, its bind, the admission, and last a file outside the folder.
+    pub(crate) fn plan_path_op(
+        &self,
+        project: ProjectId,
+        file: &Path,
+        asked_by: Subject,
+        store: StoreAnswers<'_>,
+    ) -> Result<PathOpWrite> {
+        let folder = self.path_op_project(project)?.dir().to_path_buf();
+        self.plan_path_op_in(project, folder, file, asked_by, store)
+    }
+
+    /// [`Self::plan_path_op`] in the `folder` the operation began in: what
+    /// undoes it runs also when its project is closed by now.
+    pub(crate) fn plan_path_op_in(
+        &self,
+        project: ProjectId,
+        folder: PathBuf,
+        file: &Path,
+        asked_by: Subject,
+        store: StoreAnswers<'_>,
+    ) -> Result<PathOpWrite> {
+        if !store.has_store {
+            return Err(no_store());
+        }
+        anyhow::ensure!(
+            !(store.is_binding)(project),
+            "its project folder is still being bound; try again in a moment"
+        );
+        let place = SavePlace {
+            project: Some(project),
+            folder,
+            sheet: file.to_path_buf(),
+            is_save_as: false,
+        };
+        let save = self.admit_save(&place.folder, &place, asked_by, EffectTarget::Under)?;
+        let folder = place.folder;
+        anyhow::ensure!(
+            is_below(file, &folder),
+            "it lies outside the project folder {}",
+            folder.display()
+        );
+        Ok(PathOpWrite { save, folder })
+    }
+
+    /// The stamps of a delete in the open `project`: its folder's, as
+    /// [`Self::plan_path_op`] of the project file, then the delete's own.
+    /// What is deleted is not asked about: the delete itself refuses a file
+    /// outside the folder.
+    pub(crate) fn plan_path_delete(
+        &self,
+        project: ProjectId,
+        asked_by: &Subject,
+        store: StoreAnswers<'_>,
+    ) -> Result<(PathOpWrite, Admitted)> {
+        let file = self.path_op_project(project)?.path.clone();
+        let folder = self.plan_path_op(project, &file, asked_by.clone(), store)?;
+        let grant = (self.admit_delete(asked_by, project))
+            .map_err(|refused| anyhow::anyhow!("it was not admitted: {refused}"))?;
+        Ok((folder, grant))
+    }
+
+    fn path_op_project(&self, project: ProjectId) -> Result<&LoadedProject> {
+        (self.project_by_id(project))
+            .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))
     }
 
     /// Whether `asked_by` may write the file `path` of a library: the stamp

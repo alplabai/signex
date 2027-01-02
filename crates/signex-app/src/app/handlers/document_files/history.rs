@@ -1,7 +1,8 @@
 //! History restore + reload-from-disk handlers. Split from `handlers/document_files.rs`.
 //!
-//! The restore itself (git rewrite plus re-reading the file) runs on a worker
-//! (#859, `restore_job`); this file starts it and applies its result.
+//! The restore itself (reading the version and writing the file) runs on a
+//! worker (#859, `restore_job`, `restore_store`); this file starts it and
+//! applies its result.
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -12,9 +13,10 @@ use super::restore_store::{self, RestoreRoute};
 use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
+    UnreadableRestore,
 };
 use crate::app::state::document_kinds::{ReadAs, ReadTarget, document_kind_shown, install_read};
-use crate::app::state::{EndedRestore, RestoreEnd};
+use crate::app::state::{EndedRestore, ErrorNotice, RestoreEnd};
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -35,13 +37,11 @@ impl Signex {
     /// v0.22 Phase 8.5 — Resolve the active tab's path and project, then
     /// restore the user-picked SHA on a worker. Per kind: a schematic ends
     /// dirty, so the next Ctrl+S captures the restored content; a PCB ends
-    /// clean and commits "Restore X"; so does a footprint or symbol. A
-    /// restore whose file cannot be re-read drops the stale copy so a save
-    /// cannot undo it.
+    /// clean and commits "Restore X"; so does a footprint or symbol.
     ///
-    /// Best-effort: failures log a warning and surface as an error card;
-    /// nothing destructive runs (the working tree changes only on a
-    /// successful blob read + atomic write). The result is applied by
+    /// A version that cannot be read or parsed, and a file that does not hold
+    /// what the app last read or saved, change nothing: the failure is logged
+    /// and raises a card. The result is applied by
     /// [`Self::handle_history_restore_finished`].
     pub(crate) fn handle_history_restore_clicked(&mut self, sha: &str) -> Task<Message> {
         // Inside an undocked window's swap this is the window's tab, never
@@ -92,9 +92,11 @@ impl Signex {
 
         // Restoring replaces the in-memory document and its undo stack, so
         // unsaved edits would be gone for good: ask first (#110). The first
-        // click arms the row's confirmation, the second one restores.
+        // click arms the row's confirmation, the second one restores. One
+        // confirmed before its file could not be read is not asked about again.
         if self.document_state.is_document_dirty(&full_path)
             && self.document_view.history.pending_restore.as_deref() != Some(sha)
+            && !is_asked_over_unreadable(self, &full_path, sha)
         {
             self.document_view.history.pending_restore = Some(sha.to_owned());
             self.document_view.panel_ctx.history = self.document_view.history.clone();
@@ -109,22 +111,15 @@ impl Signex {
             return Task::none();
         }
 
-        // The repo the file's commits go to: the same project the commit queue
-        // and the commit guard resolve, so a non-git project holding the file
-        // further out never gets a repository started in it. A file no
-        // git-enabled project holds falls back to the project that contains it
-        // (a repository that exists with auto-commit off).
-        let Some((project_root, rel_path)) = self
+        // Named under the project the file's commits go to, the one the commit
+        // queue and the commit guard resolve. A file no git-enabled project
+        // holds falls back to the project that contains it (a repository that
+        // exists with auto-commit off). The path inside the folder is matched
+        // under the project's own case folding, like the commit queue does.
+        let Some(rel_path) = self
             .git_project_for(&full_path)
             .or_else(|| self.document_state.project_owning(&full_path))
-            .and_then(|project| {
-                // The path inside the folder is matched under the project's
-                // own case folding, like the commit queue does.
-                Some((
-                    std::path::PathBuf::from(&project.data.dir),
-                    Self::path_in_project(project, &full_path)?,
-                ))
-            })
+            .and_then(|project| Self::path_in_project(project, &full_path))
         else {
             self.report_restore_failure(format!(
                 "{} does not belong to an open project, so it has no history to restore.",
@@ -164,7 +159,6 @@ impl Signex {
             return Task::none();
         };
         let revision = Revision {
-            project_root,
             rel_path,
             full_path,
             sha: sha.to_owned(),
@@ -330,9 +324,12 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
         return still_running(&path);
     };
     let edit_stamp = app.document_state.edit_stamp(&path);
+    let asked_over = (app.document_view.unreadable_restore.take())
+        .filter(|refused| refused.is_asked_again(&path, &revision.sha, edit_stamp))
+        .map(|refused| refused.held);
     let request = ReadRequest { path, generation };
-    let (asked_by, claim) = match route {
-        RestoreRoute::Library(asked_by, claim) => (asked_by, claim),
+    let (asked_by, claim, version) = match route {
+        RestoreRoute::Library(asked_by, claim, version) => (asked_by, claim, version),
         RestoreRoute::Store(save) => {
             let asked = restore_store::AskedRestore {
                 request,
@@ -343,7 +340,12 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
         }
     };
     let sha = revision.sha.clone();
-    let job = RestoreJob { revision, claim };
+    let job = RestoreJob {
+        replaceable: restore_store::replaceable(app, &revision, asked_over),
+        revision,
+        version,
+        claim,
+    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job.run())
@@ -364,6 +366,15 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
             })
         },
     )
+}
+
+/// Whether the restore of `path` to `sha` was refused because its file could
+/// not be read, and the open document is as it was then.
+fn is_asked_over_unreadable(app: &Signex, path: &std::path::Path, sha: &str) -> bool {
+    let refused = app.document_view.unreadable_restore.as_ref();
+    refused.is_some_and(|refused| {
+        refused.is_asked_again(path, sha, app.document_state.edit_stamp(path))
+    })
 }
 
 fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::Result<()> {
@@ -418,6 +429,16 @@ pub(super) fn restore_finished(
             restore_found_disk_drift(app, path, drift);
             return Task::none();
         }
+        RestoreEnd::Unreadable { held, why } => {
+            let refused = UnreadableRestore {
+                path,
+                sha: sha.to_owned(),
+                held,
+                edit_stamp,
+            };
+            report_restore_over_unreadable(app, refused, &why);
+            return Task::none();
+        }
         RestoreEnd::NotRestored(message) => {
             app.report_restore_failure(message);
             return Task::none();
@@ -468,19 +489,53 @@ pub(super) fn restore_finished(
 }
 
 /// The file is not the version the open document was read from or saved as:
-/// nothing was restored, and the card asks as it does for a save.
+/// nothing was restored, and the card asks as it does for a save. A library
+/// is no document to overwrite or reload: its tab follows the file by itself,
+/// so its card only says what happened.
 fn restore_found_disk_drift(
     app: &mut Signex,
     path: std::path::PathBuf,
     drift: crate::persist::DiskDrift,
 ) {
+    if app.library.library_at(&path).is_some() {
+        app.report_restore_failure(format!(
+            "{} {}, so it was not restored. Restore again once its tab shows what the file \
+             holds now.",
+            file_label(&path),
+            drift.describe()
+        ));
+        return;
+    }
     crate::diagnostics::log_warning(format!(
         "[git] restore: {} {}; not restored, the open document is kept",
         file_label(&path),
         drift.describe()
     ));
-    let card = crate::app::state::ErrorNotice::disk_changed(path, drift);
+    let docs = &app.document_state;
+    let is_merged_by_its_save =
+        docs.symbol_editors.contains_key(&path) || docs.footprint_editors.contains_key(&path);
+    let card = if is_merged_by_its_save {
+        ErrorNotice::not_restored_over_change(path)
+    } else {
+        ErrorNotice::disk_changed(path, drift)
+    };
     app.document_view.raise_or_queue_notice(card);
+}
+
+/// The file cannot be read, so nothing was restored: the same restore asked
+/// again goes ahead while the file holds the same bytes (#4566).
+fn report_restore_over_unreadable(app: &mut Signex, refused: UnreadableRestore, why: &str) {
+    let name = file_label(&refused.path);
+    crate::diagnostics::log_warning(format!(
+        "[git] restore: {name} on disk {why}; not restored, restoring again replaces it"
+    ));
+    let message = format!(
+        "{name} could not be read as it is on disk, so it was not restored. Restoring this \
+         version again replaces the file, and what it holds now is lost."
+    );
+    let card = ErrorNotice::restore(crate::app::state::untranslated(message));
+    app.document_view.error_notice = Some(card.with_system(why));
+    app.document_view.unreadable_restore = Some(refused);
 }
 
 /// Whether the file was restored is not known: the open document is kept as
@@ -524,7 +579,7 @@ fn report_restore_without_tab(
     let name = file_label(path);
     let text = match result {
         Err(RestoreFailure::NotRestored(message)) => message.clone(),
-        Err(failure @ RestoreFailure::DiskChanged(_)) => {
+        Err(failure @ (RestoreFailure::DiskChanged(_) | RestoreFailure::Unreadable { .. })) => {
             format!("{name} {}; it was not restored", failure.reason())
         }
         Err(RestoreFailure::Unanswered(why)) => {
@@ -570,8 +625,10 @@ fn install_reload_outcome(
             return (Task::none(), false, false);
         }
     };
-    // A library is no document: its tab reads it again.
+    // A library is no document: its tab reads it again, and holds no edits
+    // that the restore's unsaved mark could stand for.
     if matches!(document, RestoreJobDocument::Library) {
+        app.document_state.clear_saved_document_dirty(&path);
         return (app.reload_library_tab(&kind), true, false);
     }
     let (restored, disk) = match read.source {

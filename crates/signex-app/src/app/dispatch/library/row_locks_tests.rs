@@ -15,7 +15,7 @@ use signex_library::adapters::database::{DatabaseAdapter, LockTarget};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use crate::app::core::origin::Origin;
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::layout_probe::lay_out_texts;
 use crate::library::access::asker_of;
 use crate::library::edit_locks::{Block, RowLockMsg, TickOutcome, tick};
@@ -27,6 +27,7 @@ use crate::library::writes::lock_server_tests::{
 use crate::library::writes::test_support::run_task;
 use crate::library::writes::{WriteDone, WriteKind, WritePermit, write_task};
 use crate::persist::run_task::outputs;
+use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
 struct Fixture {
@@ -398,6 +399,127 @@ fn closing_the_editor_releases_the_lock() {
     assert!(!f.tab_is_open(&address));
     assert!(!f.app.library.database.locks.is_held(&address));
     assert!(!f.holds(&address));
+    let traffic = f.log.lock_traffic();
+    assert!(
+        traffic.iter().any(|l| deletes_lock(l)),
+        "the lock is given up: {traffic:?}"
+    );
+}
+
+/// Open a row, type an MPN when `edited`, close its tab, and open it again
+/// once the server no longer answers a read of it.
+fn reopen_with_the_row_unread(f: &mut Fixture, edited: bool) -> EditorAddress {
+    let address = f.address();
+    f.open(&address);
+    if edited {
+        let task = f.app.update(Message::Library(LibraryMessage::EditorEvent {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row_id: address.row_id,
+            msg: EditorMsg::SupplyPrimarySetMpn("EDITED-MPN".into()),
+        }));
+        run_task(&mut f.app, task);
+    }
+    assert_eq!(f.app.row_has_unsaved_edits(&address), edited);
+    f.close(&address);
+    assert!(!f.tab_is_open(&address));
+    f.log.lose_rows();
+    f.open(&address);
+    address
+}
+
+/// #4573: the edits kept from the closed tab open under the row's lock.
+#[test]
+fn unsaved_edits_of_an_unreadable_row_open_and_keep_the_lock() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy::default());
+
+    let address = reopen_with_the_row_unread(&mut f, true);
+
+    assert!(f.tab_is_open(&address), "the edits can be reached");
+    assert!(f.app.row_has_unsaved_edits(&address));
+    assert_eq!(caught.count("Its unsaved edits are shown."), 1);
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.holds(&address), "the lock taken for the open is kept");
+
+    f.close(&address);
+    assert!(!f.holds(&address), "and given up with the tab");
+}
+
+/// #4573: the server knows no lock of a row that was deleted, so the edits
+/// open without one and there is none to give up.
+#[test]
+fn unsaved_edits_of_a_deleted_row_open_without_a_lock() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy {
+        lock_not_found: true,
+        ..Policy::default()
+    });
+
+    let address = reopen_with_the_row_unread(&mut f, true);
+
+    assert!(f.tab_is_open(&address), "the edits can be reached");
+    assert!(f.app.row_has_unsaved_edits(&address));
+    assert_eq!(caught.count("Its unsaved edits are shown."), 1);
+    assert!(!f.app.library.database.locks.is_held(&address));
+    assert!(!f.holds(&address));
+
+    f.close(&address);
+    let traffic = f.log.lock_traffic();
+    assert!(
+        !traffic.iter().any(|l| deletes_lock(l)),
+        "no release is sent: {traffic:?}"
+    );
+}
+
+#[test]
+fn an_unreadable_row_without_unsaved_edits_opens_nothing() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy::default());
+
+    let address = reopen_with_the_row_unread(&mut f, false);
+
+    assert!(!f.tab_is_open(&address));
+    assert!(caught.said("Could not open a row of R"));
+    assert!(!f.app.library.database.locks.is_held(&address));
+    assert!(!f.holds(&address), "the lock is given up");
+}
+
+/// A quit called off in its last wait (#4567) leaves the row's lock held, as
+/// its editor is still open; the quit that goes through gives it up.
+#[test]
+fn a_quit_called_off_in_its_last_wait_keeps_the_rows_lock() {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    f.open(&address);
+    f.app.ui_state.main_window_opened = true;
+    f.app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let mut driver = TaskDriver::new();
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    let last_wait = f.app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(f.app.ui_state.app_quit_confirm.is_none(), "fixture");
+    let edited = f.file.with_extension("snxsch");
+    f.app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut f.app, last_wait)
+        .expect("the quit settled");
+    assert!(f.app.ui_state.app_quit_confirm.is_some(), "the quit asks");
+    driver
+        .send(&mut f.app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+
+    assert!(!driver.has_exited());
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.holds(&address), "the adapter sends the lock with writes");
+
+    for message in [
+        Message::Window(WindowMsg::QuitRequested),
+        choose(ProjectCloseChoice::DiscardAll),
+    ] {
+        driver.send(&mut f.app, message).expect("the quit settled");
+    }
+    assert!(driver.has_exited(), "Discard All exits");
     let traffic = f.log.lock_traffic();
     assert!(
         traffic.iter().any(|l| deletes_lock(l)),

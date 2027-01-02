@@ -906,6 +906,9 @@ mod library_tabs_tests;
 #[path = "close_primitives_tests.rs"]
 mod close_primitives_tests;
 
+#[path = "close_edited_behind_tests.rs"]
+mod close_edited_behind_tests;
+
 #[path = "close_ownership_tests.rs"]
 mod close_ownership_tests;
 

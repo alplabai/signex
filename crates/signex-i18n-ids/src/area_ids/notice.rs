@@ -39,6 +39,7 @@ define_ids! {
     NOTICE_LIBRARY_READ_ONLY_DETAIL = "notice-library-read-only-detail";
     NOTICE_LIBRARY_HISTORY_MISSING_DETAIL = "notice-library-history-missing-detail";
     NOTICE_DISK_CHANGED = "notice-disk-changed";
+    NOTICE_DISK_CHANGED_NOT_RESTORED = "notice-disk-changed-not-restored";
     NOTICE_DISK_CHANGED_PROJECT = "notice-disk-changed-project";
     NOTICE_DISK_CHANGED_SAVE_AS = "notice-disk-changed-save-as";
     NOTICE_DISK_CHANGED_OVERWRITE = "notice-disk-changed-overwrite";
@@ -92,6 +93,9 @@ define_ids! {
     NOTICE_QUIT_HELD_REWRITE = "notice-quit-held-rewrite";
     NOTICE_QUIT_HELD_PATH_OP = "notice-quit-held-path-op";
     NOTICE_QUIT_HELD_EXPORT = "notice-quit-held-export";
+    NOTICE_TYPED_TEXT_HELD_TITLE = "notice-typed-text-held-title";
+    NOTICE_TYPED_TEXT_REFUSED = "notice-typed-text-refused";
+    NOTICE_TYPED_TEXT_WAITS = "notice-typed-text-waits";
     NOTICE_RENAME_FAILED_WHY = "notice-rename-failed-why";
     NOTICE_RENAME_READ_ONLY_PARENTS = "notice-rename-read-only-parents";
     NOTICE_RENAME_REFS_FAILED = "notice-rename-refs-failed";

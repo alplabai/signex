@@ -30,11 +30,6 @@ pub(crate) struct UnsavedDocuments {
 }
 
 impl UnsavedDocuments {
-    /// The files' paths, sorted: the order the quit prompt lists them in.
-    pub(crate) fn paths(&self) -> Vec<PathBuf> {
-        self.files.clone()
-    }
-
     /// Does Save All have anything to write?
     pub(crate) fn is_empty(&self) -> bool {
         self.files.is_empty() && self.rows.is_empty()

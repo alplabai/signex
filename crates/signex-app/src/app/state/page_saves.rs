@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use signex_notebook::generate::GeneratedNotebook;
 use signex_notebook::{
     DesignIndex, NotebookFileError, NotebookLoad, references, resolve_references,
 };
@@ -276,10 +277,42 @@ impl DocumentState {
         self.document_saves.note_seen_version(path, seen);
     }
 
-    /// `id`'s report was not saved to `path`: Save All names `why`.
-    pub(crate) fn note_report_not_saved(&mut self, path: &Path, why: &str) {
-        self.document_saves
-            .record_failure(path.to_path_buf(), why.to_string());
+    /// Hold `report` for the project at `project`, unsaved: its path joins
+    /// the dirty set. The project it is held for, if it is open.
+    pub(crate) fn hold_generated_report(
+        &mut self,
+        project: &Path,
+        report: GeneratedNotebook,
+    ) -> Option<ProjectId> {
+        let open = self.projects.iter().find(|open| open.path == project);
+        let id = open?.id;
+        self.generated_reports.insert(id, report);
+        if let Some(path) = self.generated_report_path(id) {
+            self.mark_document_dirty(&path);
+        }
+        Some(id)
+    }
+
+    /// `id`'s report was not saved: Save All names `why`. Nothing once the
+    /// report is no longer held.
+    pub(crate) fn note_report_not_saved(&mut self, id: ProjectId, why: &str) {
+        if let Some(path) = self.generated_report_path(id) {
+            self.document_saves.record_failure(path, why.to_string());
+        }
+    }
+
+    /// `id`'s report was written as `text`: it is no longer held, unless a
+    /// newer run replaced it meanwhile.
+    pub(crate) fn report_written(&mut self, id: ProjectId, text: &str) {
+        let Some(path) = self.generated_report_path(id) else {
+            return;
+        };
+        let held = self.generated_reports.get(&id);
+        if held.is_some_and(|held| held.text == text) {
+            self.generated_reports.remove(&id);
+            // A save that landed: no change (ADR-0008 D7).
+            self.clear_saved_document_dirty(&path);
+        }
     }
 
     /// A save of `id`'s notebook runs from now on.

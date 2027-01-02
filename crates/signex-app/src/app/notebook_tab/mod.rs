@@ -63,6 +63,8 @@ mod tests_page_focus;
 #[cfg(test)]
 mod tests_preview;
 #[cfg(test)]
+mod tests_recovery;
+#[cfg(test)]
 mod tests_replace;
 #[cfg(test)]
 mod tests_revision;

@@ -32,12 +32,10 @@ impl Signex {
         self.active_pcb()
     }
 
-    /// Move the active schematic to `to` once a Save As wrote it there.
-    /// `finish` settles the engine where it is and returns whether the
-    /// document is still dirty; only then is the engine moved, with no other
-    /// code between its removal and its reinsertion, so a panic in `finish`
-    /// leaves it at its old path. `false`, with nothing changed, when there
-    /// is no active schematic tab.
+    /// Move the active schematic to `to` once a Save As wrote it there
+    /// ([`DocumentState::move_sheet`], which `finish` is for); the views of
+    /// it follow before it is marked. `false`, with nothing changed, when
+    /// there is no active schematic tab.
     pub(crate) fn rekey_active_schematic(
         &mut self,
         to: PathBuf,
@@ -46,69 +44,30 @@ impl Signex {
         let Some(old_path) = self.document_state.active_path.clone() else {
             return false;
         };
-        if self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .is_none()
-        {
-            return false;
-        }
-        let was_dirty = self.document_state.is_document_dirty(&old_path);
-        let Some(engine) = self.document_state.engines.get_mut(&old_path) else {
+        let tab = self.document_state.active_tab;
+        let Some(moved) = (self.document_state).move_sheet(&old_path, tab, &to, finish) else {
             return false;
         };
-        let dirty = finish(engine);
-        let Some(mut engine) = self.document_state.engines.remove(&old_path) else {
-            return false;
-        };
-        engine.set_path(Some(to.clone()));
-        self.document_state.insert_engine(to.clone(), engine);
-
-        if let Some(tab) = self
-            .document_state
-            .tabs
-            .get_mut(self.document_state.active_tab)
-        {
-            tab.title = to
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().to_string())
-                .unwrap_or_else(|| "Schematic".to_string());
-            tab.path = to.clone();
-        }
-        if to != old_path {
-            // The old key no longer has an engine, so a lingering dirty
-            // marker would make every later Save All fail on it.
-            self.document_state.clear_document_dirty(&old_path);
-            self.document_state.rekey_undo_sheets(&old_path, &to);
-            self.document_state.rekey_preview(&old_path, &to);
-            self.document_state.forget_parked_mark(&to);
+        if moved.left_old_path {
             self.rekey_page_setup(&old_path, &to);
             // The new file is not what any sheet symbol places.
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
             self.rekey_message_links(&old_path, &to);
             self.rekey_canvas_marks(&old_path, &to);
+            self.interaction_state.rekey_text_edit(&old_path, &to);
+            self.document_state.rekey_rail_renames(&old_path, &to);
         }
-        // Write back only a change `finish` made: a dirty mark re-written
-        // here would count as one from outside the history and keep undo
-        // from ever clearing it.
-        if to != old_path || dirty != was_dirty {
-            if dirty {
-                self.document_state.mark_document_dirty(&to);
-            } else {
-                self.document_state.mark_document_clean(&to);
-            }
-        }
+        self.document_state.mark_moved_sheet(&to, moved);
         self.document_state.active_path = Some(to);
         true
     }
 
+    /// Run by every caller about to change `active_tab`, once nothing refuses
+    /// the change: text typed in place goes to the sheet still in view
+    /// (#4571). The engines stay where they are, keyed by path.
     pub(crate) fn park_active_schematic_session(&mut self) {
-        // HashMap storage means engines never move — every schematic
-        // tab's engine lives keyed by its on-disk path regardless of
-        // which tab is active. Kept as an API seam so callers about to
-        // swap `active_tab` don't need to know the storage changed.
+        self.leave_text_edit();
     }
 
     pub(crate) fn active_tab_path(&self) -> Option<PathBuf> {
@@ -274,24 +233,14 @@ impl Signex {
         if front {
             self.park_active_schematic_session();
         }
-        let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
-        let engine = self.document_state.new_board_engine(&path, board);
         // A board already open at `path` is kept and no second tab aliases
-        // it; the copy just read is dropped (no path reaches it, #2971).
-        if self
-            .document_state
-            .push_pcb_tab(title, path.clone(), project_id, engine)
-            .is_err()
-        {
+        // it (no path reaches it, #2971).
+        if !self.document_state.hold_read_board(&path, title, board) {
             return;
         }
         // A board just opened may warn about its oversize text again, as a
         // sheet does (#2728).
         crate::oversize_text::rearm_warning();
-        // An earlier run's recovery copy of this board (#1185): hold
-        // autosave back and let `update` start the check, as for a sheet.
-        self.document_state.autosave.begin_check(&path);
-        self.document_state.recovery_check_due.push(path.clone());
         let awaiting_fit = &mut self.interaction_state.boards_awaiting_fit;
         if front {
             awaiting_fit.remove(&path);
@@ -299,21 +248,17 @@ impl Signex {
             // It fits when its tab first shows (#3474).
             awaiting_fit.insert(path.clone());
         }
-        let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
             self.follow_active_tab_project();
             self.apply_loaded_pcb_document(true, true);
         }
-        if repaired {
-            // The file on disk still holds what was repaired (#1886).
-            self.document_state.mark_document_dirty(&dirty_path);
-        }
+        self.document_state.settle_opened_board(&path, repaired);
         self.reconcile_document_ids();
     }
 
     pub(crate) fn sync_visible_document_from_active_tab(&mut self) {
-        self.interaction_state.editing_text = None;
+        self.end_untyped_text_edit();
 
         // Schematic tabs store their engine in `document_state.engines`,
         // keyed by the tab's path. A PCB tab's board is read through the
@@ -747,9 +692,8 @@ fn report_opened_sheet(app: &Signex, path: &std::path::Path, sheet: &mut Schemat
     super::reserved_variables::report(unnamed);
     // A frame value this build cannot use is kept and said once (#4304).
     super::sheet_frame_notes::report(path, sheet, &app.ui_state.i18n);
-    // A read-only sheet cannot be saved, so a repair to it stays a report.
-    super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs())
-        && !sheet.is_read_only()
+    let has_repairs = super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs());
+    super::state::repair_is_unsaved(has_repairs, sheet.is_read_only())
 }
 
 /// A document written by a newer Signex loads for viewing only: saving it

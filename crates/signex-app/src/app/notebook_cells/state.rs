@@ -196,4 +196,17 @@ impl CellsTab {
     pub fn is_running(&self) -> bool {
         self.running.is_some()
     }
+
+    /// Other text replaced the notebook's: its cells are as in a tab just
+    /// opened. A run going on is stopped, and dropped when it lands.
+    pub(in crate::app) fn start_over(&mut self) {
+        if let Some(running) = &self.running {
+            running.stop.stop();
+        }
+        // Counts on, so a run of the old text is never taken for a new one.
+        *self = Self {
+            generation: self.generation,
+            ..Self::default()
+        };
+    }
 }

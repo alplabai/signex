@@ -2,12 +2,20 @@
 //! through the document store and move the baseline their saves compare with;
 //! a symbol, a footprint and a library keep the library's own writer, which
 //! is admitted, claimed and committed for the subject that asked and records
-//! no baseline (write-ledger.md, B8).
+//! no baseline (write-ledger.md, B8). Every kind parses the version first and
+//! replaces only what the app knows the file to hold.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use super::restore_commit_tests::{commit_revision, finish_restore, footprint_text, symbol_text};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
+use signex_library::{
+    FORMAT_TOKEN, FootprintFile, FpGrid, LibraryFile, LibrarySection, SnxlibManifest,
+};
+
+use super::restore_commit_tests::{
+    commit_revision, finish_restore, footprint_text, open_editor, symbol_text,
+};
 use super::save_async_tests::empty_board;
 use super::save_port_tests::{Scene, open_sheet, scene, with_tab};
 use super::save_unbound_tests::refused_scene;
@@ -15,6 +23,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::state::NoticeAction;
 use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{Message, OverlayMsg, Signex, TabInfo, TabKind};
+use crate::library::messages::LibraryMessage;
 use crate::persist::ContentHash;
 
 const DCDC: &str =
@@ -163,18 +172,11 @@ fn a_lost_restore_keeps_the_open_diagram_as_unsaved() {
     assert!(!s.app.document_state.has_dirty_documents());
 }
 
-/// A symbol file of the scene's project, its second version in a tab: the sha
-/// of the first, the file, and what the first held.
+/// A symbol file of the scene's project, its second version open in a tab:
+/// the sha of the first, the file, and what the first held.
 fn with_symbol(s: &mut Scene) -> (String, PathBuf, String) {
     let first = symbol_text("old");
-    let (sha, path) = two_versions(s, "part.snxsym", &first, &symbol_text("new"));
-    s.app.document_state.tabs.push(TabInfo {
-        title: "part".into(),
-        path: path.clone(),
-        project_id: None,
-        kind: TabKind::SymbolEditor(path.clone()),
-    });
-    s.app.document_state.active_tab = s.app.document_state.tabs.len() - 1;
+    let (sha, path) = library_file(s, "part.snxsym", &first, &symbol_text("new"));
     (sha, path, first)
 }
 
@@ -205,39 +207,88 @@ fn baseline(app: &Signex, path: &Path) -> Option<ContentHash> {
     app.document_state.document_saves.baseline(path)
 }
 
-/// The file `name`, which the library's own writer restores, with `first`
-/// and `second` committed and its tab in view: the sha of `first`, and the
-/// file.
-fn library_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
-    let (sha, path) = two_versions(s, name, first, second);
+/// A version of the file `name`, one of [`LIBRARY`], that says `version`.
+fn library_text(name: &str, version: &str) -> String {
+    match name {
+        "part.snxsym" => symbol_text(version),
+        "part.snxfpt" => footprint_text(version),
+        _ => {
+            let library = LibrarySection {
+                name: "parts".into(),
+                description: Some(version.into()),
+                ..Default::default()
+            };
+            let manifest = SnxlibManifest {
+                format: FORMAT_TOKEN.into(),
+                library_id: uuid::Uuid::from_u128(0x11B),
+                library,
+                mode: LibraryMode::default(),
+                workflow: WorkflowConfig::default(),
+                users: UsersConfig::default(),
+                classes: Vec::new(),
+            };
+            let file = LibraryFile {
+                manifest,
+                tables: Default::default(),
+                layout: Default::default(),
+            };
+            file.write().expect("encode")
+        }
+    }
+}
+
+/// The file `name`, which the library's own writer restores, opened in a tab
+/// in view: the app has read what it holds.
+fn open_library_file(s: &mut Scene, name: &str, path: &Path) {
     let kind = match name {
-        "part.snxsym" => TabKind::SymbolEditor(path.clone()),
-        "part.snxfpt" => TabKind::FootprintEditor(path.clone()),
-        _ => TabKind::LibraryBrowser(path.clone()),
+        "part.snxsym" => TabKind::SymbolEditor(path.to_path_buf()),
+        "part.snxfpt" => TabKind::FootprintEditor(path.to_path_buf()),
+        _ => TabKind::LibraryBrowser(path.to_path_buf()),
     };
+    open_editor(&mut s.app, path, &kind);
+    if matches!(kind, TabKind::LibraryBrowser(_)) {
+        let opened = s.app.library.open_library(path.to_path_buf());
+        opened.expect("the library opens");
+        let library = s.app.library.library_at(path).expect("it is open");
+        assert!(library.observed_stamp.is_some(), "its tables were read");
+    }
     s.app.document_state.tabs.push(TabInfo {
         title: name.into(),
-        path: path.clone(),
+        path: path.to_path_buf(),
         project_id: None,
         kind,
     });
     s.app.document_state.active_tab = s.app.document_state.tabs.len() - 1;
+}
+
+/// The file `name`, with `first` and `second` committed and the second open:
+/// the sha of `first`, and the file.
+fn library_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
+    let (sha, path) = two_versions(s, name, first, second);
+    open_library_file(s, name, &path);
     (sha, path)
+}
+
+/// Restore `sha` of the file in view, up to its end.
+fn restore_shown(s: &mut Scene, sha: &str) {
+    let task = s.app.click_restore_on_listed_history(sha);
+    settle(&mut s.app, task);
+}
+
+/// What the card in view says.
+fn said(app: &Signex) -> String {
+    let card = app.document_view.error_notice.as_ref().expect("a card");
+    card.detail_line_en_us()
 }
 
 /// Claimed while it runs, not written through the document store, and no
 /// baseline is recorded: a save of these files merges with what is on disk.
 #[test]
 fn a_library_files_restore_is_claimed_and_records_no_baseline() {
-    let first = |name: &str| match name {
-        "part.snxsym" => symbol_text("old"),
-        "part.snxfpt" => footprint_text("old"),
-        _ => "an older library\n".to_owned(),
-    };
-    for name in ["part.snxsym", "part.snxfpt", "parts.snxlib"] {
+    for name in LIBRARY {
         let mut s = scene();
-        let first = first(name);
-        let (sha, path) = library_file(&mut s, name, &first, "newer\n");
+        let first = library_text(name, "old");
+        let (sha, path) = library_file(&mut s, name, &first, &library_text(name, "new"));
         let task = s.app.click_restore_on_listed_history(&sha);
         let is_saving = |app: &Signex| app.document_state.document_saves.is_saving(&path);
         assert!(is_saving(&s.app), "{name}: a folder rename sees it");
@@ -250,23 +301,381 @@ fn a_library_files_restore_is_claimed_and_records_no_baseline() {
     }
 }
 
-/// The library's own writer writes before anything is parsed, so a version
-/// that is no library file is on disk; the card says it could not be read,
-/// and no baseline is recorded.
+/// The version is parsed before anything is written (#4566).
 #[test]
-fn a_library_draft_version_that_does_not_parse_is_written_and_said() {
-    for name in ["part.snxsym", "part.snxfpt"] {
+fn a_library_files_version_that_does_not_parse_is_not_restored() {
+    for name in LIBRARY {
         let mut s = scene();
-        let first = "not a library file\n";
-        let (sha, path) = library_file(&mut s, name, first, "newer\n");
-        let task = s.app.click_restore_on_listed_history(&sha);
-        finish_restore(&mut s.app, crate::persist::run_task::outputs(task));
+        let second = library_text(name, "new");
+        let (sha, path) = library_file(&mut s, name, "not a library file\n", &second);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), second, "{name}");
+        assert_eq!(baseline(&s.app, &path), None, "{name}");
+        let said = said(&s.app);
+        assert!(said.contains("could not be parsed"), "{name}: {said}");
+        assert!(said.contains("left as it is"), "{name}: {said}");
+    }
+}
+
+/// A file another program changed since the app read it is not the version
+/// the app knows: nothing is written, and the person is told as for a sheet
+/// (#4566).
+#[test]
+fn a_library_files_restore_over_an_outside_change_is_refused() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        let theirs = library_text(name, "theirs");
+        std::fs::write(&path, &theirs).expect("an outside change");
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), theirs, "{name}");
+        let said = said(&s.app);
+        let why = "changed on disk since it was opened or last saved";
+        assert!(said.contains(why), "{name}: {said}");
+        let card = s.app.document_view.error_notice.as_ref().expect("a card");
+        let asks =
+            matches!(&card.action, Some(NoticeAction::DiskChanged { path: p, .. }) if *p == path);
+        // A library is no document, so there is nothing to overwrite with.
+        let is_document = name != "parts.snxlib";
+        assert_eq!(asks, is_document, "{name}: {card:?}");
+        let way_on = if is_document {
+            "It was not restored. Reload, then restore again."
+        } else {
+            "so it was not restored. Restore again once its tab shows"
+        };
+        assert!(said.contains(way_on), "{name}: {said}");
+        let is_saving = s.app.document_state.document_saves.is_saving(&path);
+        assert!(!is_saving, "{name}: nothing is held");
+    }
+}
+
+/// The file holds content no commit holds, and the app knows it: it was
+/// saved with automatic commits off. It is restored over, as a sheet is.
+#[test]
+fn a_library_file_saved_with_no_commit_is_restored_over() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = two_versions(&mut s, name, &first, &second);
+        std::fs::write(&path, library_text(name, "not committed")).expect("a save");
+        open_library_file(&mut s, name, &path);
+        restore_shown(&mut s, &sha);
 
         assert_eq!(on_disk(&path), first, "{name}");
-        assert_eq!(baseline(&s.app, &path), None, "{name}");
-        let card = s.app.document_view.error_notice.as_ref().expect("a card");
-        let said = card.detail_line_en_us();
-        assert!(said.contains("could not be parsed"), "{name}: {said}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+/// What the first restore wrote is known to the app: the next one is not
+/// taken for an outside change, and asks about no unsaved edits.
+#[test]
+fn a_library_file_is_restored_twice_in_a_row() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "newer"));
+        let (sha, path) = two_versions(&mut s, name, &first, "in between\n");
+        let newer = commit_revision(s.dir.path(), &path, &second);
+        open_library_file(&mut s, name, &path);
+
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), first, "{name}");
+        let is_unsaved = s.app.document_state.is_document_dirty(&path);
+        assert!(!is_unsaved, "{name}: the restored version is in the file");
+        restore_shown(&mut s, &newer);
+        assert_eq!(on_disk(&path), second, "{name}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+#[test]
+fn a_library_file_that_is_gone_is_written_again() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        std::fs::remove_file(&path).expect("an outside delete");
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), first, "{name}");
+    }
+}
+
+/// With no open editor, or a library whose file gave no stamp when it was
+/// read, the app does not know what the file holds: it does not write over it.
+#[test]
+fn a_library_file_the_app_has_not_read_is_not_restored() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        s.app.document_state.symbol_editors.remove(&path);
+        s.app.document_state.footprint_editors.remove(&path);
+        if let Some(library) = s.app.library.library_at_mut(&path) {
+            library.observed_stamp = None;
+        }
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), second, "{name}");
+        let said = said(&s.app);
+        assert!(said.contains("was not read"), "{name}: {said}");
+    }
+}
+
+/// What a merge by another program leaves in a file: no kind reads it.
+const MARKERS: &str = "<<<<<<< ours\n=======\n>>>>>>> theirs\n";
+
+/// The restore was refused because the file cannot be read, and the card
+/// names the way on.
+fn assert_asks_over_unreadable(s: &Scene, name: &str) {
+    let said = said(&s.app);
+    for part in [
+        "could not be read as it is on disk, so it was not restored",
+        "Restoring this version again replaces the file",
+    ] {
+        assert!(said.contains(part), "{name}: {said}");
+    }
+}
+
+/// A file that cannot be read is replaced by the same restore asked again
+/// (#4566).
+#[test]
+fn a_library_file_broken_on_disk_is_restored_by_the_second_click() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = library_file(&mut s, name, &first, &second);
+        std::fs::write(&path, MARKERS).expect("another program's merge");
+
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), MARKERS, "{name}");
+        assert_asks_over_unreadable(&s, name);
+
+        s.app.document_view.close_error_notice();
+        restore_shown(&mut s, &sha);
+        assert_eq!(on_disk(&path), first, "{name}");
+        assert!(s.app.document_view.error_notice.is_none(), "{name}");
+    }
+}
+
+/// The second click answers for the bytes the first one met, and for the
+/// version it picked.
+#[test]
+fn a_library_file_broken_another_way_asks_again() {
+    for name in LIBRARY {
+        let mut s = scene();
+        let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+        let (sha, path) = two_versions(&mut s, name, &first, &library_text(name, "other"));
+        let other = commit_revision(s.dir.path(), &path, &library_text(name, "newest"));
+        std::fs::write(&path, &second).expect("a save");
+        open_library_file(&mut s, name, &path);
+        std::fs::write(&path, MARKERS).expect("another program's merge");
+        restore_shown(&mut s, &sha);
+        assert_asks_over_unreadable(&s, name);
+
+        let again = format!("{MARKERS}{MARKERS}");
+        std::fs::write(&path, &again).expect("another program's merge");
+        for picked in [&sha, &other] {
+            s.app.document_view.close_error_notice();
+            restore_shown(&mut s, picked);
+            assert_eq!(on_disk(&path), again, "{name}");
+            assert_asks_over_unreadable(&s, name);
+        }
+    }
+}
+
+/// Over unsaved edits the restore is confirmed once: the click that answers
+/// for the broken file is not taken for a new question.
+#[test]
+fn a_dirty_symbols_restore_over_a_broken_file_asks_each_question_once() {
+    let mut s = scene();
+    let (sha, path, first) = with_symbol(&mut s);
+    let editor = s.app.document_state.symbol_editors.get_mut(&path);
+    editor.expect("it is open").mark_dirty();
+    s.app.document_state.mark_document_dirty(&path);
+    std::fs::write(&path, MARKERS).expect("another program's merge");
+
+    restore_shown(&mut s, &sha);
+    assert!(s.app.document_view.error_notice.is_none(), "the row asks");
+    restore_shown(&mut s, &sha);
+    assert_asks_over_unreadable(&s, "part.snxsym");
+    assert!(s.app.document_state.is_document_dirty(&path), "it is kept");
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// What the poll of the open libraries finds, up to its end.
+fn poll_libraries(s: &mut Scene) {
+    use crate::library::external_poll::{PollOutcome, libraries_changed};
+    let changed = libraries_changed(&s.app.library.watched_libraries());
+    assert!(!changed.is_empty(), "the poll sees the outside change");
+    let polled = LibraryMessage::ExternalEditsPolled(PollOutcome::Changed(changed));
+    let task = s.app.update(Message::Library(polled));
+    settle(&mut s.app, task);
+}
+
+/// The poll takes note of a library file it cannot read and keeps the older
+/// tables: what the file holds is still not known, so the restore asks.
+#[test]
+fn a_broken_library_the_poll_has_passed_is_not_taken_as_known() {
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    let opened_as = s
+        .app
+        .library
+        .library_at(&path)
+        .expect("open")
+        .observed_stamp;
+    std::fs::write(&path, MARKERS).expect("another program's merge");
+    poll_libraries(&mut s);
+    let seen = s
+        .app
+        .library
+        .library_at(&path)
+        .expect("open")
+        .observed_stamp;
+    assert_ne!(seen, opened_as, "the poll is done with it");
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), MARKERS);
+    assert_asks_over_unreadable(&s, name);
+    s.app.document_view.close_error_notice();
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// An outside change the poll read is known, as the tab shows it.
+#[test]
+fn a_changed_library_the_poll_has_read_is_restored_over() {
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    std::fs::write(&path, library_text(name, "theirs")).expect("an outside change");
+    poll_libraries(&mut s);
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), first);
+}
+
+/// A library whose file moved on and is being read again, as after a write of
+/// the app itself, is not told to have changed on disk.
+#[test]
+fn a_library_being_read_again_says_to_try_in_a_moment() {
+    use crate::library::refresh::RefreshFollowUp;
+    let name = "parts.snxlib";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    let written = library_text(name, "just written");
+    std::fs::write(&path, &written).expect("a write");
+    let started = s.app.library.begin_refresh(&path, RefreshFollowUp::Nothing);
+    started.expect("it is read again");
+
+    restore_shown(&mut s, &sha);
+    assert_eq!(on_disk(&path), written);
+    let said = said(&s.app);
+    assert!(said.contains("is being read again"), "{said}");
+    assert!(said.contains("Try again in a moment"), "{said}");
+    assert!(!said.contains("changed on disk"), "{said}");
+}
+
+/// The footprint file `second`, open with its first version committed, and
+/// `theirs` written over it by another program: the restore is refused.
+fn refuse_over_footprint_change(second: &str, theirs: &str) {
+    let name = "part.snxfpt";
+    let mut s = scene();
+    let (sha, path) = library_file(&mut s, name, &library_text(name, "old"), second);
+    std::fs::write(&path, theirs).expect("an outside change");
+    restore_shown(&mut s, &sha);
+
+    assert_eq!(on_disk(&path), theirs);
+    let said = said(&s.app);
+    assert!(said.contains("It was not restored"), "{said}");
+}
+
+/// Another program changed only the snap grids, or only an embedded model.
+#[test]
+fn a_footprint_restore_over_changed_grids_or_models_is_refused() {
+    let read = |text: &str| FootprintFile::from_bytes(text.as_bytes()).expect("a footprint file");
+    let text = |file: &FootprintFile| file.to_toml_string().expect("encode");
+    let plain = read(&library_text("part.snxfpt", "new"));
+    let mut with_grid = plain.clone();
+    with_grid.grids = vec![FpGrid::base(), FpGrid::base()];
+    refuse_over_footprint_change(&text(&plain), &text(&with_grid));
+
+    let mut with_model = plain;
+    let uuid = with_model.footprints[0].uuid;
+    (with_model.attach_step_model(uuid, "part.step", b"ISO-10303-21;")).expect("attached");
+    let mut without = with_model.clone();
+    without.models = Default::default();
+    refuse_over_footprint_change(&text(&with_model), &text(&without));
+}
+
+/// The footprint file at `path` rewritten with `grids`, by another program.
+fn write_grids(path: &Path, grids: Vec<FpGrid>) {
+    let bytes = std::fs::read(path).expect("the file");
+    let mut file = FootprintFile::from_bytes(&bytes).expect("a footprint file");
+    file.grids = grids;
+    std::fs::write(path, file.to_toml_string().expect("encode")).expect("an outside change");
+}
+
+/// A footprint file open with its first version committed, given `theirs` as
+/// its snap grids by another window, then saved here with `description`: the
+/// save kept those grids. Also gives the text of that first version.
+fn footprint_saved_here(theirs: &[FpGrid], description: &str) -> (Scene, String, PathBuf, String) {
+    let name = "part.snxfpt";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    // Version control is off, so no commit of the save is waited for.
+    s.app.document_state.projects[0].data.enable_git = false;
+    write_grids(&path, theirs.to_vec());
+    let editor = s.app.document_state.footprint_editors.get_mut(&path);
+    let editor = editor.expect("open");
+    assert!(editor.draft.baseline.grids.is_empty(), "it read none");
+    editor.draft.file.footprints[0].description = description.into();
+    editor.mark_dirty();
+    s.app.save_primitive_tab_blocking(&path).expect("saved");
+
+    let saved = FootprintFile::from_bytes(on_disk(&path).as_bytes()).expect("it reads");
+    assert_eq!(saved.grids, theirs);
+    assert_eq!(saved.footprints[0].description, description);
+    assert!(!s.app.document_state.is_document_dirty(&path));
+    (s, sha, path, first)
+}
+
+/// Another program changed only the snap grids after a save here (#4566): to
+/// some of its own, or back to those the editor here shows.
+#[test]
+fn a_footprint_restore_over_grids_changed_after_a_save_is_refused() {
+    let two = vec![FpGrid::base(), FpGrid::base()];
+    for (kept, changed) in [(Vec::new(), two.clone()), (two, Vec::new())] {
+        let (mut s, sha, path, _) = footprint_saved_here(&kept, "edited here");
+        write_grids(&path, changed);
+        let theirs = on_disk(&path);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), theirs);
+        let said = said(&s.app);
+        assert!(said.contains("It was not restored"), "{said}");
+    }
+}
+
+/// The grids of another window that a save here kept are known, also when
+/// that save had nothing to write.
+#[test]
+fn a_footprint_restore_over_grids_a_save_kept_goes_ahead() {
+    let theirs = [FpGrid::base(), FpGrid::base()];
+    for description in ["edited here", ""] {
+        let (mut s, sha, path, first) = footprint_saved_here(&theirs, description);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), first);
     }
 }
 
@@ -401,12 +810,15 @@ const LIBRARY: [&str; 3] = ["part.snxsym", "part.snxfpt", "parts.snxlib"];
 /// A restore of `name` in `s` is refused: the file and its record stay, and
 /// a card says so.
 fn refuse_restore(s: &mut Scene, name: &str) {
-    let first = stored_text(s, name);
-    let second = format!("{first}\n");
-    let (sha, path) = if STORED.contains(&name) {
-        stored_file(s, name, &first, &second)
+    let (sha, path, second) = if STORED.contains(&name) {
+        let first = stored_text(s, name);
+        let second = format!("{first}\n");
+        let (sha, path) = stored_file(s, name, &first, &second);
+        (sha, path, second)
     } else {
-        library_file(s, name, &first, &second)
+        let second = library_text(name, "new");
+        let (sha, path) = library_file(s, name, &library_text(name, "old"), &second);
+        (sha, path, second)
     };
     let recorded = baseline(&s.app, &path);
     let task = s.app.click_restore_on_listed_history(&sha);
@@ -449,9 +861,18 @@ fn no_kind_is_restored_while_the_folder_is_being_bound() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn every_restore_answers_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 6] = [
+    let checks: [fn(); 15] = [
+        a_library_file_broken_on_disk_is_restored_by_the_second_click,
+        a_library_file_broken_another_way_asks_again,
+        a_broken_library_the_poll_has_passed_is_not_taken_as_known,
+        a_footprint_restore_over_changed_grids_or_models_is_refused,
         a_library_files_restore_is_claimed_and_records_no_baseline,
-        a_library_draft_version_that_does_not_parse_is_written_and_said,
+        a_library_files_version_that_does_not_parse_is_not_restored,
+        a_library_files_restore_over_an_outside_change_is_refused,
+        a_library_file_saved_with_no_commit_is_restored_over,
+        a_library_file_is_restored_twice_in_a_row,
+        a_library_file_that_is_gone_is_written_again,
+        a_library_file_the_app_has_not_read_is_not_restored,
         a_restore_through_the_store_records_what_it_wrote,
         a_store_restore_that_fails_leaves_the_baseline_and_is_said,
         no_kind_is_restored_in_an_unbound_folder,

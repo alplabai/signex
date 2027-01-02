@@ -115,6 +115,29 @@ fn named_late(caught: &OwnLines, name: &str) -> usize {
     caught.count(&format!("Extension '{name}' did not say within"))
 }
 
+/// Press Close anyway and run the quit until the extension is told: the task
+/// left is the quit's wait for its reply.
+fn close_anyway_until_told(
+    driver: &mut TaskDriver,
+    app: &mut Signex,
+    seen: &Arc<Mutex<Seen>>,
+) -> Task<Message> {
+    /// More steps than the quit takes before it tells anybody.
+    const STEPS: usize = 20;
+    let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
+    let mut waiting = app.update(choice);
+    for _ in 0..STEPS {
+        if seen.lock().expect("seen").told > 0 {
+            break;
+        }
+        let messages = driver.outputs(waiting).expect("the quit goes on");
+        waiting = Task::batch(messages.into_iter().map(|message| app.update(message)));
+    }
+    assert!(!driver.has_exited(), "fixture: the quit waits");
+    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+    waiting
+}
+
 /// An answer 50 ms after the notice: the window closes after it, and
 /// Messages names nobody.
 #[test]
@@ -171,14 +194,11 @@ fn a_second_quit_during_the_wait_opens_no_prompt() {
     let _root = IsolatedConfigRoot::new();
     let name = "teller_4206_second_quit";
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
-    let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
-    let waiting = app.update(choice);
+    let waiting = close_anyway_until_told(&mut driver, &mut app, &seen);
     assert!(
         app.ui_state.app_quit_confirm.is_none(),
         "fixture: no prompt"
     );
-    assert!(!driver.has_exited(), "fixture: the quit waits");
-    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
 
     let again = app.update(Message::Window(WindowMsg::QuitRequested));
     driver
@@ -205,14 +225,61 @@ fn a_second_quit_during_the_wait_opens_no_prompt() {
 fn at_exit_prompt_with_a_window(
     name: &'static str,
 ) -> (TaskDriver, Signex, Arc<Mutex<Seen>>, Task<Message>) {
-    let (driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
+    let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
     app.ui_state.main_window_opened = true;
     app.ui_state.main_window_id = Some(iced::window::Id::unique());
-    let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
-    let waiting = app.update(choice);
-    assert!(!driver.has_exited(), "fixture: the quit waits");
-    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+    let waiting = close_anyway_until_told(&mut driver, &mut app, &seen);
     (driver, app, seen, waiting)
+}
+
+/// The quit has a last wait before and after the extension is told (#4567);
+/// the owed library updates are named once.
+#[test]
+fn a_close_anyway_names_the_owed_library_updates_once() {
+    let _root = IsolatedConfigRoot::new();
+    let name = "teller_4567_owed";
+    let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Drops, Duration::from_secs(30));
+    let owing = std::path::Path::new("/p/Opamp.snxsym");
+    (app.library.owed_cascades).set(owing, &[uuid::Uuid::now_v7()]);
+    let lines = OwnLines::begin();
+
+    close_anyway(&mut driver, &mut app);
+
+    assert!(driver.has_exited(), "the quit went on");
+    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+    let named = lines.count("Quit with rows still awaiting an update from: Opamp");
+    assert_eq!(named, 1);
+}
+
+/// An edit in the quit's last wait (#4567) is asked about before anybody is
+/// told of the Close anyway, and after Cancel there nobody is.
+#[test]
+fn a_quit_called_off_in_its_last_wait_tells_nobody() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let name = "teller_4567_called_off";
+    let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Drops, Duration::from_secs(30));
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    let last_wait = app.update(choose(ProjectCloseChoice::CloseAnyway));
+    let edited = dir.path().join("edited-4567.snxsch");
+    app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut app, last_wait)
+        .expect("the quit settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    assert_eq!(confirm.expect("the Exit confirm").dirty_paths, [edited]);
+    driver
+        .send(&mut app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+    assert!(!driver.has_exited());
+    assert_eq!(
+        seen.lock().expect("seen").told,
+        0,
+        "the quit was called off"
+    );
 }
 
 fn answer(seen: &Arc<Mutex<Seen>>) {

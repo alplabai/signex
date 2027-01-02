@@ -99,11 +99,13 @@ pub(super) fn open_close_prompt(
     scan: CloseScan,
     sheet_refs: SheetRefs,
 ) -> Task<Message> {
+    let shown_work = app.listed_work(&scan.mine, &scan.mine_rows);
     app.ui_state.project_close_confirm = Some(Box::new(crate::app::ProjectCloseConfirmState {
         project_id,
         project_name,
         dirty_paths: scan.mine,
         dirty_rows: scan.mine_rows,
+        shown_work,
         kept_paths: scan.kept,
         sheet_refs,
     }));

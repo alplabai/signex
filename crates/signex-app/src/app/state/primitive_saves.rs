@@ -151,12 +151,14 @@ impl DocumentState {
         // Only the changed footprints are merged into the file on
         // disk, as for symbols (#902).
         let changed = editor.draft.file.changed_since(&editor.draft.baseline);
+        // The file's own time moves for a change of its snap grids too.
+        let is_changed = (editor.draft.file).is_changed_since(&editor.draft.baseline);
         for footprint in &mut editor.draft.file.footprints {
             if changed.contains(&footprint.uuid) {
                 footprint.updated = now;
             }
         }
-        if !changed.is_empty() {
+        if is_changed {
             editor.draft.file.updated = now;
         }
         editor.mark_saved();

@@ -259,7 +259,6 @@ fn check_recent_projects(app: &Signex) -> iced::Task<Message> {
 }
 
 fn open_pinned_project(app: &mut Signex, path: PathBuf) -> iced::Task<Message> {
-    app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
     match app.open_document_path(path.clone()) {
         Ok(task) => {

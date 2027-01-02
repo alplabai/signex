@@ -66,6 +66,25 @@ fn a_timeout_does_not_list_a_write_twice() {
     );
 }
 
+/// Discard All takes the listed rows only (#4567): a late result changes an
+/// agreed row without listing it again, and the next quit lists what is left.
+#[test]
+fn an_agreed_row_is_listed_again_by_the_next_quit_only() {
+    let mut writes = QuitProfileWrites::default();
+    writes.record_timed_out(&[machine_rules(1), machine_rules(2)]);
+    writes.agree_to_discard();
+    assert_eq!(seqs(&writes).len(), 2, "not listed, so not agreed to go");
+    writes.asking = true;
+    writes.agree_to_discard();
+    assert!(seqs(&writes).is_empty());
+
+    writes.record_run(&[machine_rules(1), machine_rules(2)], &[2]);
+    assert!(seqs(&writes).is_empty(), "answered in this quit");
+
+    writes.start_quit();
+    assert_eq!(seqs(&writes), vec![(2, NotSavedAtQuit::Failed)]);
+}
+
 #[test]
 fn only_failed_writes_are_taken_to_run_again() {
     let mut writes = QuitProfileWrites::default();

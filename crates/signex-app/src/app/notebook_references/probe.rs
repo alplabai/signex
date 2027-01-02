@@ -13,6 +13,7 @@ use std::sync::Arc;
 use iced::Task;
 use signex_notebook::Reference;
 
+use crate::app::handlers::annotations::open_part_place;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, TabKind};
 
@@ -52,18 +53,31 @@ impl Signex {
         let part = reference.component()?;
         let scan = self.ui_state.annotations.scan.clone()?;
         let place = scan.parts.as_ref()?.get(part)?.clone();
+        let tab = self.ui_state.notebook_tabs.get(&project);
+        let left_before = tab.and_then(|tab| tab.from_schematic.left_at);
         let section = self.note_notebook_left(project, reference);
         // Decision Q9: the notebook goes on the sheet back history.
+        let history_before = self.document_view.net_nav.history.clone();
         self.document_view.net_nav.history.visit(&notebook);
-        self.ui_state.annotations.probe = Some(NotebookProbe {
+        let probe_before = self.ui_state.annotations.probe.replace(NotebookProbe {
             project,
             notebook,
-            sheet: place.sheet,
+            sheet: place.sheet.clone(),
             bright: Some(Arc::new(HashSet::from([place.symbol]))),
             section,
             arrived: false,
         });
-        Some(self.jump_to_reference(reference))
+        let (task, refused) = open_part_place(self, &place);
+        if refused {
+            // The notebook stays in front: it was not left, nothing was
+            // visited, and a later open of the sheet must not dim it.
+            self.document_view.net_nav.history = history_before;
+            self.ui_state.annotations.probe = probe_before;
+            if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&project) {
+                tab.from_schematic.left_at = left_before;
+            }
+        }
+        Some(task)
     }
 
     /// The tab in front changed: the badge card goes (#3091), the probe

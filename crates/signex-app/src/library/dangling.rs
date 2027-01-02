@@ -41,6 +41,10 @@ pub struct DanglingSweep {
     /// The table list itself could not be read at the last load, so no
     /// table was read at all (#1845). Cleared by the next successful load.
     pub tables_not_listed: bool,
+    /// The stamp of the file the last load really read. `observed_stamp` is
+    /// newer when the file could not be read and the older copy was kept
+    /// (#4566).
+    pub read_stamp: Option<signex_library::DiskStamp>,
 }
 
 impl DanglingSweep {

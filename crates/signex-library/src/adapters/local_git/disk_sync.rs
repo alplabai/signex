@@ -169,6 +169,12 @@ impl LocalGitAdapter {
             .unwrap_or(false)
     }
 
+    /// The stamp of the file the copy in memory was read from or written as.
+    pub(super) fn known_stamp(&self) -> Option<DiskStamp> {
+        let known = self.disk_stamp.lock().ok()?;
+        known.as_ref().map(|known| known.stamp)
+    }
+
     /// Bring the read view up to date before serving a read. Never fails the
     /// read: a file that cannot be re-read keeps the last good copy, and the
     /// reason is logged once per distinct on-disk state for the Messages

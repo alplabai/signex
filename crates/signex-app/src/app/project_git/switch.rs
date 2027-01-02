@@ -14,11 +14,10 @@ use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::repository_port::{OverBranch, RepositoryWrite, write_to};
 use crate::app::state::document_kinds::{
-    SettleScope, document_kinds, follows_disk, settle_open_documents, settle_typed_drafts,
-    shows_disk_follower,
+    SettleScope, document_kinds, settle_open_documents, settle_typed_drafts, shows_disk_follower,
 };
 use crate::app::state::sheet_refs::file_label;
-use crate::app::state::{ErrorNotice, ProjectId, SwitchHold};
+use crate::app::state::{ErrorNotice, ProjectId, SwitchHold, SwitchReread};
 use crate::app::{Message, Signex, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
 
@@ -711,38 +710,17 @@ fn refresh_after_switch(app: &mut Signex, done: &SwitchDone) -> Task<Message> {
 }
 
 fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) -> Task<Message> {
-    let d = &app.document_state;
-    // Dirty by identity, not by spelling: a document reached through
-    // another spelling of the folder is not reloaded over its edits.
-    let dirty: std::collections::HashSet<String> = (d.dirty_document_paths().iter())
-        .map(|path| d.document_path_key(path))
-        .collect();
-    let stale: Vec<PathBuf> = changed
-        .iter()
-        .map(|rel| root.join(rel))
-        .filter(|path| !dirty.contains(&d.document_path_key(path)))
-        .collect();
     let mut reloads = Vec::new();
-    for path in stale {
-        let has_tab =
-            (app.document_state.tabs.iter()).any(|tab| tab.path == path && follows_disk(&tab.kind));
-        if has_tab {
-            reloads.push(app.start_disk_reload(path));
-        } else {
-            let mut kinds = document_kinds().into_iter();
-            reloads.extend(kinds.find_map(|kind| kind.reread_after_switch(app, &path)));
+    for reread in app.document_state.plan_switch_rereads(root, changed) {
+        match reread {
+            SwitchReread::Tab(path) => {
+                reloads.push(app.start_disk_reload(path));
+            }
+            SwitchReread::Untabbed(path) => {
+                let mut kinds = document_kinds().into_iter();
+                reloads.extend(kinds.find_map(|kind| kind.reread_after_switch(app, &path)));
+            }
         }
     }
     Task::batch(reloads)
-}
-
-/// Drop the sheet held at `path`, which no tab shows, with its disk records.
-/// False when none is held.
-pub(in crate::app) fn drop_parked_sheet(app: &mut Signex, path: &Path) -> bool {
-    let is_held = app.document_state.engines.contains_key(path);
-    if is_held {
-        app.document_state.remove_engine(path);
-        app.document_state.document_saves.forget_disk_records(path);
-    }
-    is_held
 }

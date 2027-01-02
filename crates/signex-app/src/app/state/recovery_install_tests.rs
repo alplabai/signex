@@ -6,7 +6,9 @@ use std::time::SystemTime;
 
 use signex_engine::pcb::BoardEngine;
 use signex_engine::{NetClassCommand, ProjectGeneralCommand};
-use signex_library::{Footprint, RowId, Symbol};
+use signex_i18n::RenderTranslatable as _;
+use signex_library::{Footprint, FpGrid, RowId, Symbol};
+use signex_notebook::NotebookDocument;
 use signex_types::net_class::NetClass;
 
 use super::*;
@@ -94,6 +96,57 @@ fn a_holder_is_named_before_a_missing_tab_and_the_copy_stays() {
     assert_eq!(docs.autosave.current_offer(), Some(&offer));
 }
 
+/// A copy of the right kind that no engine started on is not said to hold
+/// something else. Either way it is on offer again.
+#[test]
+fn a_copy_that_did_not_go_in_says_which_reason_it_was() {
+    for (why, said) in [
+        (CopyNotTaken::OfAnotherKind, "holds no symbol"),
+        (CopyNotTaken::NotLoaded, "could not be loaded"),
+    ] {
+        let (mut docs, path) = with_symbol();
+        let offer = answered(&mut docs, &path);
+        let text = docs.copy_not_taken(&path, offer.clone(), why);
+        let text = text.render_en_us();
+        assert!(text.contains(said), "{why:?}: {text}");
+        let names_another = text.contains("holds no");
+        assert_eq!(names_another, why == CopyNotTaken::OfAnotherKind, "{text}");
+        assert_eq!(docs.autosave.current_offer(), Some(&offer), "{why:?}");
+    }
+}
+
+/// A newer Signex's notebook is not said to hold no notebook. Either way the
+/// copy is on offer again.
+#[test]
+fn a_copy_that_did_not_go_in_says_why() {
+    let text = |token: &str| format!("+++\nformat = \"{token}\"\n+++\n= B\n");
+    for token in ["snxnbk/1.99", "snxnbk/2"] {
+        let newer = RestoredDocument::Notebook(text(token));
+        assert_eq!(
+            CopyNotTaken::of(&newer),
+            CopyNotTaken::NewerFormat,
+            "{token}"
+        );
+    }
+    let another = RestoredDocument::Symbol(Box::new(symbol_file(&["A"])));
+    assert_eq!(CopyNotTaken::of(&another), CopyNotTaken::OfAnotherKind);
+
+    let path = Path::new("/w/notebook/design.snxnbk");
+    for (why, said) in [
+        (CopyNotTaken::NewerFormat, "written by a newer Signex"),
+        (CopyNotTaken::OfAnotherKind, "holds no notebook"),
+    ] {
+        let mut docs = state();
+        let offer = answered(&mut docs, path);
+        let line = docs.copy_not_taken(path, offer.clone(), why);
+        let line = line.render_en_us();
+        assert!(line.contains(said), "{why:?}: {line}");
+        let names_another = line.contains("holds no");
+        assert_eq!(names_another, why == CopyNotTaken::OfAnotherKind, "{line}");
+        assert_eq!(docs.autosave.current_offer(), Some(&offer), "{why:?}");
+    }
+}
+
 #[test]
 fn a_project_copy_needs_no_tab_and_drops_the_steps_of_the_old_data() {
     let mut docs = app_workspace("/w/foo", &[]).document_state;
@@ -167,6 +220,26 @@ fn a_footprint_copy_follows_the_snap_switch() {
     }
 }
 
+/// The file holds the grids of another window, which a save here kept: a
+/// restore after the copy went in compares with them (#4566).
+#[test]
+fn a_footprint_copy_keeps_the_file_it_is_compared_with() {
+    let path = Path::new("/w/f.snxfpt");
+    let mut docs = state();
+    let file = FootprintFile::from_footprint(Footprint::empty("F"));
+    let mut editor = FootprintDocument::new(path.to_path_buf(), file);
+    let theirs = vec![FpGrid::base(), FpGrid::base()];
+    editor.draft.disk_grids.clone_from(&theirs);
+    docs.footprint_editors.insert(path.to_path_buf(), editor);
+
+    let copy = FootprintFile::from_footprint(Footprint::empty("Copied"));
+    assert!(docs.take_footprint_copy(path, copy, true));
+    let draft = &docs.footprint_editors[path].draft;
+    assert_eq!(draft.file.footprints[0].name, "Copied");
+    assert_eq!(draft.baseline.footprints[0].name, "F", "the file's");
+    assert_eq!(draft.disk_grids, theirs);
+}
+
 #[test]
 fn a_row_copy_is_one_undo_step() {
     let row = crate::library::component_preview::test_row();
@@ -185,6 +258,33 @@ fn a_row_copy_is_one_undo_step() {
     assert_eq!(draft.row.class, copy.class);
     assert_eq!(draft.steps(false), (true, false));
     assert!(docs.is_row_unsaved(&path));
+}
+
+#[test]
+fn a_notebook_copy_goes_in_as_unsaved_text_only_where_text_is_taken() {
+    let path = Path::new("/w/notebook/design.snxnbk");
+    let mut docs = state();
+    let id = docs.mint_project_id();
+    let mut notebook = NotebookDocument::reading(path.to_path_buf());
+    docs.notebooks.insert(id, notebook.clone());
+    assert_eq!(docs.take_notebook_copy(path, "= B\n"), None, "being read");
+
+    notebook.open_text("= A\n").expect("a notebook");
+    docs.notebooks.insert(id, notebook);
+    let elsewhere = Path::new("/w/no/design.snxnbk");
+    assert_eq!(docs.take_notebook_copy(elsewhere, "= B\n"), None);
+    let newer = "+++\nformat = \"snxnbk/1.99\"\n+++\n= B\n";
+    assert_eq!(docs.take_notebook_copy(path, newer), None, "a newer copy");
+    let same = docs.take_notebook_copy(path, "= A\n");
+    assert_eq!(same, Some(NotebookCopy::SameText));
+    assert!(!docs.is_document_dirty(path) && !docs.notebooks[&id].is_unsaved());
+
+    let taken = docs.take_notebook_copy(path, "= B\n");
+    assert_eq!(taken, Some(NotebookCopy::Replaced(id)));
+    let held = &docs.notebooks[&id];
+    assert_eq!(held.body.as_deref(), Some("= B\n"));
+    assert_eq!(held.disk_text.as_deref(), Some("= A\n"), "the file's");
+    assert!(held.is_unsaved() && docs.is_document_dirty(path));
 }
 
 #[test]

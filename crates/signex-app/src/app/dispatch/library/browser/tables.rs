@@ -174,10 +174,10 @@ impl Signex {
         say_refusal(self, reason)
     }
 
-    /// The rows in `moved` changed table (#3260): what is keyed by a row's
-    /// tab path moves to its new one. That is the tab (its path and its
-    /// address), the active path, a stored dirty mark, an undocked window
-    /// and the row's recovery copy, so a crash after the rename restores the
+    /// The rows in `moved` changed table (#3260), their drafts and tabs with
+    /// them: what else is keyed by a row's tab path moves to its new one.
+    /// That is the active path, a stored dirty mark, an undocked window and
+    /// the row's recovery copy, so a crash after the rename restores the
     /// edit under the new name instead of where nothing looks for it.
     fn retable_row_documents(
         &mut self,
@@ -570,18 +570,10 @@ fn retable_row_documents(
 ) {
     for (from, to) in moved {
         let (old_path, new_path) = (from.synthetic_tab_path(), to.synthetic_tab_path());
-        for tab in app.document_state.tabs.iter_mut() {
-            if tab.path != old_path {
-                continue;
-            }
-            tab.path = new_path.clone();
-            if let crate::app::TabKind::ComponentEditor(editor) = &mut tab.kind {
-                editor.table = to.table.clone();
-            }
-        }
-        // The tab moved above keeps its row title; `rekey_document` finds
-        // no tab left at the old path and moves the active path, the
-        // dirty mark, an undocked window and the recovery copy.
+        // The tab moved with its draft and keeps its row title;
+        // `rekey_document` finds no tab left at the old path and moves the
+        // active path, the dirty mark, an undocked window and the recovery
+        // copy.
         app.rekey_document(&old_path, &new_path);
     }
 }

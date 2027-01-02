@@ -14,6 +14,7 @@ use super::library_entry::{entry_resolves_to, is_library_listed, library_entry_l
 use super::{CaseFold, DocumentState, LoadedProject, ProjectId};
 use crate::app::core::project::paths::relative_within;
 use crate::app::project_entry_disk::{EntryPatch, register_entry};
+use crate::app::read_only_project::ReadOnlyProjectSave;
 
 /// What listing a file in a project came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +47,34 @@ pub(crate) enum MadeSheetPlan {
     GoesIn,
 }
 
+/// Why a project's file list may not change now.
+#[derive(Debug)]
+pub(crate) enum FileListHold {
+    /// An extension holds the project file (#3076); its line says which.
+    Leased(String),
+    /// The project was read from a newer format (#2904).
+    ReadOnly(ReadOnlyProjectSave),
+}
+
 impl DocumentState {
+    /// What keeps the file list of project `id` as it is, asked before any
+    /// file on disk changes. `leased`: the extension lease's refusal, said
+    /// first.
+    pub(crate) fn file_list_hold(
+        &self,
+        id: ProjectId,
+        leased: Option<String>,
+    ) -> Option<FileListHold> {
+        leased
+            .map(FileListHold::Leased)
+            .or_else(|| self.read_only_project_save(id).map(FileListHold::ReadOnly))
+    }
+
+    /// The project of row `row` of the Projects tree.
+    pub(crate) fn project_at_row(&self, row: usize) -> Option<ProjectId> {
+        self.projects.get(row).map(|project| project.id)
+    }
+
     /// List `file` in project `id` by its extension. Says nothing about the
     /// project being unsaved: the callers below decide that.
     pub(crate) fn list_file(&mut self, id: ProjectId, file: &Path) -> FileListing {
@@ -297,6 +325,26 @@ mod tests {
     fn sheets(docs: &DocumentState) -> Vec<&str> {
         let sheets = &docs.projects[0].data.sheets;
         sheets.iter().map(|s| s.filename.as_str()).collect()
+    }
+
+    /// The lease is said before the format, and a closed project holds none.
+    #[test]
+    fn a_leased_or_newer_project_keeps_its_file_list() {
+        let (mut docs, id, file) = project();
+        assert!(docs.file_list_hold(id, None).is_none());
+        docs.projects[0].data.unknown.newer_minor_source = Some("snxprj/1.99".into());
+        assert!(matches!(
+            docs.file_list_hold(id, None),
+            Some(FileListHold::ReadOnly(refusal)) if refusal.path == file
+        ));
+        assert!(matches!(
+            docs.file_list_hold(id, Some("held by x".into())),
+            Some(FileListHold::Leased(line)) if line == "held by x"
+        ));
+        assert_eq!(docs.project_at_row(0), Some(id));
+        docs.projects.clear();
+        assert!(docs.file_list_hold(id, None).is_none());
+        assert_eq!(docs.project_at_row(0), None);
     }
 
     #[test]

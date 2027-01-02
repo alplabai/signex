@@ -18,6 +18,8 @@ use signex_i18n::RenderTranslatable;
 mod confirm;
 #[cfg(test)]
 mod deferred_tests;
+#[cfg(test)]
+mod edited_behind_tests;
 mod quit;
 mod save;
 mod unreviewed;
@@ -102,7 +104,8 @@ impl Signex {
     /// Every dirty document of the project ends up in exactly one place: the
     /// modal's save / discard list, or the kept list (another open project
     /// claims it) which the modal and the Messages panel name and which stays
-    /// open when the project closes.
+    /// open when the project closes. A board sketch that cannot be applied
+    /// keeps the project open, with no modal.
     pub(crate) fn handle_close_refs_resolved(
         &mut self,
         project_id: ProjectId,
@@ -254,6 +257,12 @@ fn handle_close_refs_resolved(
     // The gate below reads the dirty marks: a draft typed while the read
     // ran is an edit of its sheet like any other.
     settle_typed_drafts(app, SettleScope::Project(project_id));
+    // So is a board sketch drawn since the close began (#4563); a refused
+    // bake ends the close.
+    if !settle_open_modes(app, SettleScope::Project(project_id)) {
+        crate::extension::close_anyway::forget_notices(app, CloseTarget::Project(project_id));
+        return Task::none();
+    }
     // A timing source refused while the read ran asks again (#3579);
     // its Export Jobs already ran.
     if app.ask_before_closing_project(project_id, true) {
@@ -329,11 +338,13 @@ fn handle_close_refs_resolved(
             crate::diagnostics::log_warning(format!("Close Project '{project_name}': {reason}"));
             app.refresh_panel_ctx();
         }
+        let shown_work = app.listed_work(&scan.mine, &scan.mine_rows);
         app.ui_state.project_close_confirm = Some(Box::new(crate::app::ProjectCloseConfirmState {
             project_id,
             project_name,
             dirty_paths: scan.mine,
             dirty_rows: scan.mine_rows,
+            shown_work,
             kept_paths: scan.kept,
             sheet_refs,
         }));
@@ -361,6 +372,21 @@ fn current_close_scan_with(
     (app.document_state).project_close_scan(project_idx, sheet_refs, reach, &library_answers(app))
 }
 
+/// The last check that can refuse the close of `project_id`: a delete of one
+/// of its files still runs. The reason is logged and shown. A discard asks
+/// this before it drops anything (#4516).
+fn is_close_refused(app: &mut Signex, project_id: ProjectId) -> bool {
+    let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") else {
+        return false;
+    };
+    crate::diagnostics::log_warning(refusal.to_string());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+        crate::app::state::untranslated(refusal.to_string()),
+    ));
+    app.refresh_panel_ctx();
+    true
+}
+
 fn execute_close_project(
     app: &mut Signex,
     project_id: ProjectId,
@@ -378,12 +404,7 @@ fn execute_close_project(
         return Task::none();
     };
     let target_id = project_id;
-    if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
-        crate::diagnostics::log_warning(refusal.to_string());
-        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-            crate::app::state::untranslated(refusal.to_string()),
-        ));
-        app.refresh_panel_ctx();
+    if is_close_refused(app, project_id) {
         return Task::none();
     }
     // Nothing holds the close any more: the discards agreed on happen now.

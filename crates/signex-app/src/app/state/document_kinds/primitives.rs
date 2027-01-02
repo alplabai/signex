@@ -27,7 +27,7 @@ use crate::app::handlers::document_files::{
     install_symbol, open_primitive_file, overwrite_primitive_at, refuse_tab_save,
     spawn_save_as_for_primitive,
 };
-use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, KnownContent, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveCause, StepLease, draft_saved_on};
 use crate::app::{Message, Signex, TabKind};
@@ -420,6 +420,11 @@ impl FileReader for SymbolKind {
         let draft = &docs.symbol_editors.get(path)?.draft;
         Some(stamp_of(&draft.file, draft.history.undo_len()))
     }
+
+    fn known_content(&self, docs: &DocumentState, path: &Path) -> Option<KnownContent> {
+        let baseline = docs.symbol_editors.get(path)?.draft.baseline.clone();
+        Some(KnownContent::Symbol(Box::new(baseline)))
+    }
 }
 
 impl FileReader for FootprintKind {
@@ -465,6 +470,14 @@ impl FileReader for FootprintKind {
     fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
         let draft = &docs.footprint_editors.get(path)?.draft;
         Some(stamp_of(&draft.file, draft.history.undo_len()))
+    }
+
+    fn known_content(&self, docs: &DocumentState, path: &Path) -> Option<KnownContent> {
+        let draft = &docs.footprint_editors.get(path)?.draft;
+        Some(KnownContent::Footprint(Box::new(FootprintFile {
+            grids: draft.disk_grids.clone(),
+            ..draft.baseline.clone()
+        })))
     }
 }
 
@@ -1105,7 +1118,7 @@ fn begin_draft_tab_save(
 ) -> anyhow::Result<Task<Message>> {
     refuse_tab_save(app, tab_path)?;
     let path = draft_saved_on(tab, tab_path).to_path_buf();
-    Ok(app.save_primitive_document(path, asked_by))
+    app.save_primitive_document(path, asked_by)
 }
 
 /// The dialog of the draft's own editor tab, or of a Pin table's symbol.

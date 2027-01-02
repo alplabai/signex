@@ -19,6 +19,8 @@ mod panes;
 #[cfg(test)]
 mod panes_tests;
 mod probe;
+#[cfg(test)]
+mod probe_tests;
 mod surfaces;
 
 impl Signex {

@@ -11,8 +11,8 @@ use signex_types::schematic::SchematicSheet;
 use super::SheetInstall;
 use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::restore_job::EditStamp;
-use crate::app::state::DocumentState;
 use crate::app::state::sheet_refs::file_label;
+use crate::app::state::{DocumentState, repair_is_unsaved};
 use crate::persist::ContentHash;
 
 /// What is known about a sheet read again, besides its content.
@@ -65,8 +65,7 @@ impl DocumentState {
             };
         }
         let repairs = sheet.take_load_repairs();
-        // A read-only sheet cannot be saved, so a repair to it stays a report.
-        let is_repaired = !repairs.is_empty() && !sheet.is_read_only();
+        let is_repaired = repair_is_unsaved(!repairs.is_empty(), sheet.is_read_only());
         if read.in_view
             && let Some(active) = self.active_path.clone()
         {

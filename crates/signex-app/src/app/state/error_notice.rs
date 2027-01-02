@@ -274,6 +274,20 @@ impl ErrorNotice {
         }
     }
 
+    /// A History restore of the symbol or footprint file at `path` found it
+    /// changed outside Signex, so nothing was restored (#4566). The card and
+    /// its choices are those of its save.
+    pub(crate) fn not_restored_over_change(path: std::path::PathBuf) -> Self {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        Self {
+            detail: Translatable::new(ids::NOTICE_DISK_CHANGED_NOT_RESTORED).arg("name", name),
+            ..Self::disk_changed(path, crate::persist::DiskDrift::Changed)
+        }
+    }
+
     /// A save would overwrite a change made outside Signex (or re-create a
     /// deleted file); the user chooses (#1826).
     pub fn disk_changed(path: std::path::PathBuf, drift: crate::persist::DiskDrift) -> Self {

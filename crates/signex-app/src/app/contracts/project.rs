@@ -492,12 +492,16 @@ pub enum CommitWaitMsg {
     QuitCommitsTimedOut,
     /// A quit that waits for the running exports looks at them again.
     QuitLooksAtExports,
+    /// The last writes a quit waits for before the main window closes ended.
+    QuitWritesEnded,
     /// The journal lines of the closing project were written.
     CloseFlushed(crate::app::state::ProjectId),
     /// The close's time for the bind of the closing project ran out.
     CloseTimedOut(crate::app::state::ProjectId),
     /// The quit's time for the journal and these commits ended.
     QuitOver,
+    /// The quit's flush ended and what it said was handled: the process exits.
+    QuitExits,
 }
 
 /// Why a project-git commit did not happen.

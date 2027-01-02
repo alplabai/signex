@@ -49,6 +49,29 @@ pub(crate) struct SheetSaveWrite {
     pub(crate) copies: Vec<PendingImageCopy>,
 }
 
+impl SheetSaveWrite {
+    /// Whether the write encodes the sheet again: a copy may land under
+    /// another name, which the sheet must then say (#3275).
+    pub(crate) fn encodes_again(&self) -> bool {
+        !self.copies.is_empty()
+    }
+}
+
+/// Begin a sheet's picture `copies` and its `write`, and run them one after
+/// the other by `then`. The write is begun, its token taken, before a copy
+/// runs: a quit waits for both, and the sheet stays unsaved while a copy is
+/// still owed (#3249).
+pub(crate) fn copies_then_write<H, T>(
+    host: &mut H,
+    copies: impl FnOnce(&mut H) -> T,
+    write: impl FnOnce(&mut H) -> T,
+    then: impl FnOnce(T, T) -> T,
+) -> T {
+    let copies = copies(host);
+    let write = write(host);
+    then(copies, write)
+}
+
 /// What [`DocumentState::plan_sheet_save`] came to.
 pub(crate) struct PlannedSheetSave {
     /// Its project's table holds another body under a ref of the sheet, so

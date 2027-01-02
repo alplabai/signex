@@ -931,6 +931,13 @@ pub trait LibraryAdapter: Send + Sync {
         Ok(CommitOutcome::NothingToCommit)
     }
 
+    /// The stamp of the `.snxlib` file as it was last read or written here.
+    /// A file that cannot be read keeps the older copy, and this with it
+    /// (#4566). `None` for a library that keeps no such file.
+    fn held_file_stamp(&self) -> Option<crate::DiskStamp> {
+        None
+    }
+
     /// Pending files the commits since the last call had to leave out
     /// because they could not be read (#1729), once per commit they held
     /// back. They stay in [`Self::uncommitted_changes`]; the app reports
@@ -1133,7 +1140,7 @@ pub(crate) fn rewrite_file_within(
     }
     Err(LibraryError::Backend(format!(
         "{} was changed by another program each time it was about to be written, so nothing \
-         was written; save again",
+         was written; try again",
         abs_path.display()
     )))
 }
@@ -1241,7 +1248,7 @@ mod tests {
             Ok(Some(b"ours".to_vec()))
         });
 
-        assert!(result.unwrap_err().to_string().contains("save again"));
+        assert!(result.unwrap_err().to_string().contains("try again"));
         assert_eq!(std::fs::read(&file).unwrap(), theirs);
     }
 

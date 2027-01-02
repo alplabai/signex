@@ -21,7 +21,7 @@ use super::{ChecklistMsg, ChecklistNotice, message as message_for};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_read::OpenFailure;
-use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
+use crate::app::handlers::canvas::{AfterOpen, SheetOpen, sheet_start_refusal};
 use crate::app::notebook_project::because;
 use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::state::queries::project_reads::{board_path, sheet_paths};
@@ -323,10 +323,9 @@ fn open_checklist_link(app: &mut Signex, project_id: ProjectId, item: &str) -> L
             answer["document"] = json!(path.display().to_string());
             answer["object"] = json!(item.map(|item| item.uuid.to_string()));
             let open = SheetOpen::plain().then(AfterOpen::Reveal { item });
-            let blocked = app.refuse_start_while_path_op(&path, "opened").err();
+            let why = sheet_start_refusal(app, &path);
             let claimed = app.read_claimed(&path);
             let (task, refused) = app.open_sheet_outcome(path.clone(), open);
-            let why = blocked.map(|error| format!("{error:#}"));
             return app.document_opening(answer, task, &path, claimed, refused, why);
         }
         Destination::Board(path) => {

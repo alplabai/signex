@@ -196,7 +196,14 @@ through `handle_app_quit_requested`, which opens the confirm or, when it is
 already open, raises its window instead of stacking another; the main
 window never exits behind it. Save All settles against the live dirty set
 (`SaveAllNext::Quit`), Discard All closes the main window, Cancel leaves
-everything open, and closing the confirm's own window is Cancel. The main
+everything open, and closing the confirm's own window is Cancel. Before the
+main window closes the quit waits for the document, preference and library
+writes and then looks for unsaved work once more (#4567,
+`handlers/dock/last_quit_wait.rs`): an edit made in that wait opens the
+confirm again. What Discard All was answered for is only noted until that
+look has passed; the recovery copies, the shortcuts draft and the rule
+profile changes are dropped after it, and every window closes. The journals,
+agent connections, locks and import preview end after that. The main
 window's own close event (`SecondaryWindowClosed(main)`) is still the one
 that ends the app.
 
@@ -211,8 +218,10 @@ first browser that has one open and no window of its own.
 ## What the lock closes
 
 A lock starting closes the command palette, context menus, the Active Bar menu,
-the grid picker, the panel list and an in-place text edit, and releases text
-focus. The lock layer sits above the non-modal chrome and below the dialogs.
+the grid picker and the panel list, and releases text focus. An in-place text
+edit ends as a click outside it does: its text is applied to its sheet as one
+undo step, and text the sheet refuses stays in the editor, with the reason in
+Messages (#4571). The lock layer sits above the non-modal chrome and below the dialogs.
 Discard All on the quit confirm discards only what the confirm listed: an edit
 made since (through any route) refreshes the confirm and keeps every recovery
 copy; the project-close confirm already re-prompts the same way. The confirm
@@ -221,7 +230,11 @@ shortcuts write wait keeps too): each file with its revision, each Component
 row with its work, the sketch copy a board owes. Discard All first commits a
 value still typed in a box, as a quit does, then asks again for a new unsaved
 item or a further edit to a listed file, row or board sketch; with no edit
-since it exits without a second prompt (#3996).
+since it exits without a second prompt (#3996). Close Project and Close Library
+keep the same mark of the work they list in their own prompt state
+(`shown_work`), and a discard there compares it first (#4561). Discard
+'<project>' compares only the settings it drops. Save All writes the edit, so
+it compares nothing.
 
 ## Accepted: in-window fallbacks paint above the lock
 

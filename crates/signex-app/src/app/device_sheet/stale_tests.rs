@@ -311,6 +311,32 @@ fn update_from_library_applies_the_library_ports_as_one_undo_step() {
     assert!(matches!(status(&rig), Some(DeviceSymbolStatus::Differs(_))));
 }
 
+/// A library sheet that a save still writes is not read: its old content would
+/// open. Once the save ends, it opens.
+#[test]
+fn a_library_sheet_being_saved_is_not_opened_until_the_save_ends() {
+    let ports = ["VBUS", "CC1"];
+    let mut rig = rig("USB_SAVING", &ports, &ports, true);
+    let symbol = symbol(&rig.app);
+    let file = rig.stock.join("devices").join("usb.snxsch");
+    let _writing = (rig.app.document_state.document_saves).begin(file.clone(), Vec::new());
+    let caught = OwnLines::begin();
+
+    let task = rig
+        .app
+        .open_sheet_through_symbol(symbol.uuid, &symbol.filename);
+    settle(&mut rig.app, task);
+    assert!(!rig.app.document_state.engines.contains_key(&file));
+    assert!(caught.said("is still running, so it was not opened"));
+
+    rig.app.document_state.document_saves.finish(&file);
+    let task = rig
+        .app
+        .open_sheet_through_symbol(symbol.uuid, &symbol.filename);
+    settle(&mut rig.app, task);
+    assert!(rig.app.document_state.engines.contains_key(&file));
+}
+
 #[test]
 fn open_device_sheet_opens_the_library_sheet_read_only_and_refuses_an_edit() {
     let ports = ["VBUS", "CC1"];

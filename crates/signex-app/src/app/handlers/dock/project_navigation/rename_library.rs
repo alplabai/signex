@@ -10,7 +10,7 @@ use crate::app::path_ops::{
 };
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::document_kinds::{document_kind_shown, document_kinds};
-use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::state::{ErrorNotice, LibraryRenameEnd, LibraryUndone, ProjectId};
 use crate::library::access::library_parts;
 use crate::library::state::rebase_path;
 use crate::persist::ContentHash;
@@ -40,16 +40,6 @@ impl From<String> for LibraryRenameRefusal {
 }
 
 impl Signex {
-    /// The `.snxlib` the dialog targets, when it is one of its owning
-    /// project's library entries (matched relative to the project dir or
-    /// absolute). Returns the entry's kind.
-    pub(super) fn project_library_kind(
-        &self,
-        state: &crate::app::RenameDialogState,
-    ) -> Option<LibraryEntryKind> {
-        project_library_kind(self, state)
-    }
-
     /// Validate a library rename and start the worker that performs it.
     /// Nothing has changed on disk or in memory when this returns; the
     /// dialog stays open until [`Self::handle_library_renamed`] runs.
@@ -133,51 +123,6 @@ impl Signex {
         report_library_rename_failure(self, old_path, reason)
     }
 
-    /// Re-point the mounted library, the project entry and every open
-    /// document at the new path (the file is already there and the saved
-    /// `.snxprj` already patched by the worker). All-or-nothing: an `Err`
-    /// leaves every in-memory key on the old path; the caller then undoes the
-    /// disk side.
-    fn apply_library_rename(
-        &mut self,
-        request: &LibraryRenameRequest,
-        is_patched: bool,
-    ) -> Result<(), String> {
-        let LibraryRenameRequest {
-            project, asked_by, ..
-        } = request;
-        let (project, old_path, new_path) = (*project, &*request.old, &*request.new);
-        if new_path.file_name().is_none() {
-            return Err("the new library path has no file name".to_string());
-        }
-        match self.document_state.project_owns_library(project, old_path) {
-            None => {
-                return Err("the owning project was closed while the library moved".to_string());
-            }
-            Some(false) => return Err("the project no longer lists this library".to_string()),
-            Some(true) => {}
-        }
-
-        // As the rename was admitted: for the project's folder, both names.
-        let stamp = self
-            .path_op_files(project, old_path, "renamed", asked_by.clone())
-            .map(StoreFiles::into_stamp);
-        let (library, drafts, asker) = library_parts(self);
-        library
-            .relocate_library_with_drafts((old_path, new_path), drafts, &asker, stamp)
-            .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
-
-        // A saved project was patched on disk and needs nothing more (its
-        // other unsaved edits keep their own dirty flag). Without a saved
-        // entry to patch, the project is marked dirty so Close Project and
-        // quit prompt for the new path.
-        (self.document_state).follow_renamed_library(project, old_path, new_path, is_patched);
-
-        let fold = self.document_state.fold_for_project(project);
-        self.rekey_library_documents(old_path, new_path, fold);
-        Ok(())
-    }
-
     /// The symbol and footprint drafts open at or under `root`.
     fn library_draft_paths(
         &self,
@@ -218,20 +163,36 @@ impl Signex {
     }
 }
 
-fn project_library_kind(
-    app: &Signex,
-    state: &crate::app::RenameDialogState,
-) -> Option<LibraryEntryKind> {
-    let loaded = state
-        .tree_path
-        .first()
-        .and_then(|&idx| app.document_state.projects.get(idx))?;
-    loaded
-        .data
-        .libraries
-        .iter()
-        .find(|e| loaded.data.resolve_library_path(e) == state.target_path)
-        .map(|e| e.kind)
+/// Re-point the mounted library, the project entry and every open document at
+/// the new path (the file is already there and the saved `.snxprj` already
+/// patched by the worker). All-or-nothing: an `Err` leaves every in-memory
+/// key on the old path; the caller then undoes the disk side.
+fn apply_library_rename(
+    app: &mut Signex,
+    request: &LibraryRenameRequest,
+    is_patched: bool,
+) -> Result<(), String> {
+    let (project, old_path, new_path) = (request.project, &*request.old, &*request.new);
+    (app.document_state).check_library_follows(project, old_path, new_path)?;
+
+    // As the rename was admitted: for the project's folder, both names.
+    let stamp = app
+        .path_op_files(project, old_path, "renamed", request.asked_by.clone())
+        .map(StoreFiles::into_stamp);
+    let (library, drafts, asker) = library_parts(app);
+    library
+        .relocate_library_with_drafts((old_path, new_path), drafts, &asker, stamp)
+        .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
+
+    // A saved project was patched on disk and needs nothing more (its
+    // other unsaved edits keep their own dirty flag). Without a saved
+    // entry to patch, the project is marked dirty so Close Project and
+    // quit prompt for the new path.
+    (app.document_state).follow_renamed_library(project, old_path, new_path, is_patched);
+
+    let fold = app.document_state.fold_for_project(project);
+    app.rekey_library_documents(old_path, new_path, fold);
+    Ok(())
 }
 
 fn begin_library_rename(
@@ -269,25 +230,18 @@ fn begin_library_rename(
     // The project file is registered too: a project save, a project rename or
     // a reopen of the project in the window would race its patch.
     let dependents = [vec![project_path.clone()], roots].concat();
-    let moved = vec![old_path.clone(), new_path.clone()];
-    let files = [moved.clone(), dependents.clone()].concat();
-    let fold = app.document_state.fold_for_project(project);
-    let id = app.document_state.pending_path_ops.begin_with_dependents(
-        PathOpKind::RenameLibrary,
-        moved,
-        dependents,
-        fold,
-    );
-    app.document_state.note_documents_changed();
+    let moved = [old_path.clone(), new_path.clone()];
+    let kind = PathOpKind::RenameLibrary;
+    let started = (app.document_state).register_rename(kind, project, moved, dependents);
     let request = LibraryRenameRequest {
-        id,
+        id: started.id,
         old: old_path,
         new: new_path,
         project,
         project_path,
         asked_by,
     };
-    app.start_once_saved(files, move |app| run_library_rename(app, request))
+    app.start_once_saved(started.files, move |app| run_library_rename(app, request))
 }
 
 /// Why the rename of the library `old` cannot start; nothing has moved yet.
@@ -356,35 +310,24 @@ fn run_library_rename(app: &mut Signex, request: LibraryRenameRequest) -> iced::
 
 fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Task<Message> {
     let LibraryRenameDone { request, result } = done;
-    // A completion already handled finds its operation gone. Handling it
-    // again would fail the re-point and roll the file back while memory
-    // already names the new path.
-    if !app
-        .document_state
-        .pending_path_ops
-        .is_registered(request.id)
-    {
-        crate::diagnostics::log_warning(
-            "A library rename completion arrived twice; the second copy was ignored.",
-        );
-        return iced::Task::none();
-    }
-    // The worker may have moved the library and rewritten the `.snxprj`.
-    app.document_state.note_document_written_behind_engines();
-    let patch = match result {
-        Ok(patch) => patch,
-        Err(error) => {
-            app.document_state.pending_path_ops.finish(request.id);
+    let patch = match app.document_state.library_rename_ended(&request, result) {
+        LibraryRenameEnd::Moved(patch) => patch,
+        LibraryRenameEnd::Twice => {
+            crate::diagnostics::log_warning(
+                "A library rename completion arrived twice; the second copy was ignored.",
+            );
+            return iced::Task::none();
+        }
+        LibraryRenameEnd::NotMoved(error) => {
             report_library_not_renamed(app, &request, error);
             return iced::Task::none();
         }
     };
-    note_library_patch(app, &request, &patch);
     app.close_library_dialog(&request.old);
     let is_patched = matches!(patch, EntryPatch::Patched(..));
-    match app.apply_library_rename(&request, is_patched) {
+    match apply_library_rename(app, &request, is_patched) {
         Ok(()) => {
-            app.document_state.pending_path_ops.finish(request.id);
+            app.document_state.finish_rename(request.id);
             app.report_library_renamed(&request, patch);
             app.refresh_panel_ctx();
             app.sync_diagnostics_panel_ctx();
@@ -421,13 +364,6 @@ fn report_library_not_renamed(
         }
     }
     app.sync_diagnostics_panel_ctx();
-}
-
-/// The project's next save compares with the file as the worker left it.
-fn note_library_patch(app: &mut Signex, request: &LibraryRenameRequest, patch: &EntryPatch) {
-    if let EntryPatch::Patched(bytes, read) = patch {
-        (app.document_state).note_project_patched(&request.project_path, bytes, *read);
-    }
 }
 
 fn close_library_dialog(app: &mut Signex, old: &Path) {
@@ -574,44 +510,11 @@ fn handle_library_rename_rolled_back(
         was_patched,
         result,
     } = done;
-    if let Ok(patch) = &result {
-        note_library_patch(app, &request, patch);
-    }
-    app.document_state.pending_path_ops.finish(request.id);
-    // The worker moved the library back and un-patched the project file.
-    app.document_state.note_document_written_behind_engines();
-    let (moved_back, stale) = undone(&request, was_patched, result);
+    let LibraryUndone { moved_back, stale } =
+        (app.document_state).library_rename_undone(&request, was_patched, result);
     app.report_library_rollback(&request.old, &request.new, &reason, moved_back, stale);
     app.sync_diagnostics_panel_ctx();
     iced::Task::none()
-}
-
-/// Whether the library is back at its old name, and the saved project that
-/// still lists the new one although it is, with the text that says so.
-fn undone(
-    request: &LibraryRenameRequest,
-    was_patched: bool,
-    result: Result<EntryPatch, RenameIoError>,
-) -> (Result<(), String>, Option<(PathBuf, String)>) {
-    let stale = |why: &str| {
-        let text = format!(
-            "; the project file {} still lists {}: {why}. Save the project to fix it",
-            request.project_path.display(),
-            request.new.display()
-        );
-        Some((request.project_path.clone(), text))
-    };
-    match result {
-        Ok(EntryPatch::Unreadable(why)) if was_patched => (Ok(()), stale(&why)),
-        Ok(_) => (Ok(()), None),
-        // The store put the library where the project file names it: at the
-        // new name. When it could not, the library is at the old one.
-        Err(RenameIoError::ProjectNotPatched {
-            reason,
-            moved_back: Err(_),
-        }) => (Ok(()), stale(&reason)),
-        Err(why) => (Err(why.to_string()), None),
-    }
 }
 
 fn report_library_rollback(
@@ -662,10 +565,11 @@ fn library_rename_refusal(
     state: &crate::app::RenameDialogState,
     old_path: &Path,
 ) -> Option<LibraryRenameRefusal> {
-    if app.project_library_kind(state) != Some(LibraryEntryKind::ProjectLocal) {
+    let owner_idx = state.tree_path.first().copied();
+    let kind = (app.document_state).listed_library_kind(owner_idx, old_path);
+    if kind != Some(LibraryEntryKind::ProjectLocal) {
         return Some(NOT_PROJECT_LOCAL.to_string().into());
     }
-    let owner_idx = state.tree_path.first().copied();
     let also_listed_by = app
         .document_state
         .projects

@@ -291,9 +291,7 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
                 if app.is_pause_of_another(window) {
                     return cleared;
                 }
-                let reset = app.update(Message::Tool(crate::app::ToolMessage::SelectTool(
-                    crate::app::Tool::Select,
-                )));
+                let reset = app.reset_tool_of_window(window, select_tool);
                 return Task::batch([cleared, reset]);
             }
             app.escape_tool_reset(window)
@@ -647,6 +645,10 @@ fn escape_tool_reset(app: &mut Signex, window: Option<iced::window::Id>) -> Task
     if app.has_active_pcb() {
         app.clear_pcb_selection();
     }
+    app.reset_tool_of_window(window, select_tool)
+}
+
+fn select_tool(app: &mut Signex) -> Task<Message> {
     app.update(Message::Tool(crate::app::ToolMessage::SelectTool(
         crate::app::Tool::Select,
     )))

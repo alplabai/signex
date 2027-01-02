@@ -59,6 +59,33 @@ pub(crate) fn remove_repeat(app: &mut Signex, parent: &Path) {
     engine.set_document(sheet);
 }
 
+/// #4564: an open that is refused leaves the sheet on the channel it had.
+#[test]
+fn a_sheet_being_saved_keeps_its_channel_when_another_is_asked_for() {
+    use crate::app::handlers::canvas::SheetOpen;
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &dir.path().to_string_lossy(),
+        &[],
+    );
+    let child = dir.path().join("child.snxsch");
+    crate::app::runtime::sheet_tree_tests::write_sheet(dir.path(), "child.snxsch", &[]);
+    let _parent = place_as_repeat(&mut app, &child);
+    app.set_shown_channel(child.clone(), Some(1));
+    let _writing = (app.document_state.document_saves).begin(child.clone(), Vec::new());
+
+    for asked in [Some(2), None] {
+        let task = super::open_on_channel(&mut app, child.clone(), asked, SheetOpen::plain());
+        assert_eq!(task.units(), 0);
+        assert_eq!(app.shown_channel(&child), Some(1), "{asked:?}");
+    }
+
+    app.document_state.document_saves.finish(&child);
+    let task = super::open_on_channel(&mut app, child.clone(), Some(2), SheetOpen::plain());
+    assert!(task.units() > 0, "its read starts");
+    assert_eq!(app.shown_channel(&child), Some(2));
+}
+
 /// A view counts only while the sheet has that channel.
 #[test]
 fn a_view_counts_only_while_the_sheet_has_that_channel() {

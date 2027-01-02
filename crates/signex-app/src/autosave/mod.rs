@@ -147,6 +147,8 @@ pub enum RestoredDocument {
     BlockDiagram(Box<signex_types::block_diagram::ReadBlockDiagram>),
     /// An Export Job's draft, with the fault it may have.
     OutputJob(Box<signex_types::output_job::OutputJob>),
+    /// The text of a Design Notebook's file, header and body.
+    Notebook(String),
 }
 
 /// Result of reading the sidecar a Restore chose.
@@ -471,6 +473,12 @@ impl AutosaveState {
     /// until the document closes or is offered again.
     pub fn defer(&mut self, path: &Path) {
         self.deferred.insert(path.to_path_buf());
+    }
+
+    /// The user kept `path`'s earlier-run copy, and nobody is asked about it
+    /// now: it is neither on offer nor being read.
+    pub(crate) fn is_kept_for_later(&self, path: &Path) -> bool {
+        self.deferred.contains(path) && !self.restoring.values().any(|at| at == path)
     }
 
     /// `path`'s copy was loaded into the document: it is this session's

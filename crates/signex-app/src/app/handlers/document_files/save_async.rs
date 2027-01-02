@@ -16,14 +16,15 @@ use signex_types::image_asset::PendingImageCopy;
 
 use super::board_save::begin_board_save;
 use super::external_change::say_disk_drift;
+use super::save::tab_in_view;
 use super::sheet_save::begin_sheet_save;
 use crate::app::document_lease::LeaseHook;
 use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
 use crate::app::state::{
-    CommitBytes, DocumentLanding, LandingAnswers, SaveEnd, SaveRequest, SaveTurn, StepLease,
-    WrittenDocument,
+    CommitBytes, DocumentLanding, LandingAnswers, SaveEnd, SaveRequest, SaveTurn, SheetCopyEnd,
+    StepLease, WrittenDocument, settle_copied_sheet,
 };
-use crate::app::{DocumentState, FileMsg, Message, Signex, TabKind};
+use crate::app::{DocumentState, FileMsg, Message, Signex};
 use crate::extension::EditKind;
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -257,6 +258,8 @@ fn handle_document_saved(
         recovery_hold: _recovery_hold,
     } = done;
     let written = WrittenDocument {
+        // `path` stays for the real-path call below, which waits for the file
+        // identity of docs/architecture/write-ledger.md, B1.
         path: path.clone(),
         save_as_from,
         revision,
@@ -382,18 +385,12 @@ fn follow_copy(
 /// The copy of a sheet landed: the open sheet follows it, in its project too.
 pub(crate) fn apply_sheet_saved_as(app: &mut Signex, copy: LandedSaveAs<'_>) -> Task<Message> {
     let LandedSaveAs { from, to, .. } = copy;
-    app.document_state.document_saves.forget_disk_records(from);
     let owner = app.waiver_owner_of(from);
     let asker = copy.asked_by.unwrap_or_else(|| app.window_subject());
     let project_write = app.apply_saved_as(from, to.to_path_buf(), copy.revision, asker);
     // Only when the tab was re-keyed onto the copy; a Save As
     // that bailed leaves the document, and the id, as they were.
-    let rekeyed = app.document_state.engines.contains_key(to)
-        && !app.document_state.engines.contains_key(from);
-    if rekeyed {
-        // The document left `from`; a failure recorded for it
-        // (a save refused over a changed file) is not its own now.
-        app.document_state.document_saves.clear_failure(from);
+    if app.document_state.sheet_left_for_copy(from, to) {
         app.adopt_saved_copy_id(to, copy.saved, owner);
         // A project held since the copies started does not list
         // the sheet: its pictures are owed beside it (#3275).
@@ -521,55 +518,46 @@ fn apply_saved_as_to_active(
     revision: u64,
     asked_by: Subject,
 ) -> Task<Message> {
-    let still_active = matches!(
-        app.document_state.tabs.get(app.document_state.active_tab),
-        Some(tab) if matches!(tab.kind, TabKind::Schematic) && tab.path == from
-    );
-    if !still_active || app.save_as_target_is_other_open_document(&to) {
-        app.report_save_failure(
-            "Failed to save active document as",
-            &anyhow::anyhow!(
-                "the file was written, but the tab was switched or the target is being \
-                     opened or was opened meanwhile, so the tab stays at {} (written: {})",
-                super::save::file_label(from),
-                super::save::file_label(&to)
-            ),
-        );
-        // The panel keeps ~160 bytes of a record, so the consequence gets
-        // its own short line. An open that read `to` before the write
-        // shows the old bytes; saving that tab would overwrite this write.
-        // Only when such a tab exists: a plain tab switch leaves none.
-        if app.save_as_target_is_other_open_document(&to) {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] A tab for {} may show its previous content, not what was \
-                     just written; do not save it over the Save As result",
-                super::save::file_label(&to)
-            ));
+    let docs = &app.document_state;
+    let owner = match docs.sheet_copy_written(from, &to, tab_in_view(docs)) {
+        SheetCopyEnd::Follows { owner } => owner,
+        SheetCopyEnd::Stays { target_is_open } => {
+            say_sheet_stays(app, from, &to, target_is_open);
+            return Task::none();
         }
-        return Task::none();
-    }
-    // The project that listed the sheet, found while the engine is still
-    // keyed by the old path.
-    let owner = app.document_state.document_project(from).map(|p| p.id);
-    // Saved only if the document has not changed since the snapshot
-    // taken at `revision`.
-    let renamed = app.rekey_active_schematic(to.clone(), |engine| {
-        if engine.revision() == revision {
-            engine.mark_saved();
-            false
-        } else {
-            // The new file holds a snapshot the document has moved past (an
-            // undo back to an older state counts), so no undo or redo step
-            // reproduces it and the document is not saved.
-            engine.forget_save_point();
-            true
-        }
-    });
+    };
+    let renamed =
+        app.rekey_active_schematic(to.clone(), |engine| settle_copied_sheet(engine, revision));
     if renamed {
         crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));
         return app.follow_save_as_in_project(owner, from, &to, asked_by);
     }
     Task::none()
+}
+
+/// The copy of the sheet at `from` is written at `to`, and the sheet stays
+/// where it is.
+fn say_sheet_stays(app: &mut Signex, from: &Path, to: &Path, target_is_open: bool) {
+    app.report_save_failure(
+        "Failed to save active document as",
+        &anyhow::anyhow!(
+            "the file was written, but the tab was switched or the target is being \
+                 opened or was opened meanwhile, so the tab stays at {} (written: {})",
+            super::save::file_label(from),
+            super::save::file_label(to)
+        ),
+    );
+    // The panel keeps ~160 bytes of a record, so the consequence gets
+    // its own short line. An open that read `to` before the write
+    // shows the old bytes; saving that tab would overwrite this write.
+    // Only when such a tab exists: a plain tab switch leaves none.
+    if target_is_open {
+        crate::diagnostics::log_warning(format!(
+            "[save-as] A tab for {} may show its previous content, not what was \
+                 just written; do not save it over the Save As result",
+            super::save::file_label(to)
+        ));
+    }
 }
 
 /// Routed by extension, not by an open tab, so a PCB whose tab closed

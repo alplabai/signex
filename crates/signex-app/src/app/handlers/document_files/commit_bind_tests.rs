@@ -416,6 +416,52 @@ fn a_quit_with_a_window_names_the_commits_its_one_wait_leaves() {
     assert_eq!(s.caught.count(&running), 1);
 }
 
+/// Messages is in the main window, so the lines are there before it closes.
+#[test]
+fn the_commits_a_quit_leaves_are_named_before_the_window_closes() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let (_never_ends, mut step) = quit_with_a_window_after_two_saves(&mut s);
+    let main = s.app.ui_state.main_window_id.expect("fixture: a window");
+    let mut driver = TaskDriver::new();
+
+    loop {
+        let messages = driver.outputs(step).expect("the quit goes on");
+        assert!(!messages.is_empty(), "the quit stopped");
+        if messages.iter().any(|message| {
+            matches!(message, Message::Window(WindowMsg::SecondaryWindowClosed(id)) if *id == main)
+        }) {
+            break;
+        }
+        step = Task::batch(messages.into_iter().map(|message| s.app.update(message)));
+    }
+
+    let said = refusals_in(&s.caught, s.dir.path());
+    assert_eq!(said, ["the app quit before its turn came"]);
+    let running = format!("a.snxsch in {} may not be", s.dir.path().display());
+    assert_eq!(s.caught.count(&running), 1);
+}
+
+/// The main window closed without a quit before it: the exit comes after the
+/// lines that name the commits left.
+#[test]
+fn a_main_window_that_closes_by_itself_names_the_commits_left() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let _never_ends = two_saves_with_a_window(&mut s);
+    let main = s.app.ui_state.main_window_id.expect("fixture: a window");
+    let mut driver = TaskDriver::new();
+
+    let closed = Message::Window(WindowMsg::SecondaryWindowClosed(main));
+    driver.send(&mut s.app, closed).expect("the flush settled");
+
+    assert!(driver.has_exited(), "the app exits");
+    let said = refusals_in(&s.caught, s.dir.path());
+    assert_eq!(said, ["the app quit before its turn came"]);
+    let running = format!("a.snxsch in {} may not be", s.dir.path().display());
+    assert_eq!(s.caught.count(&running), 1);
+}
+
 #[test]
 fn a_quit_whose_bind_never_answers_refuses_the_commit_after_its_wait() {
     let mut s = scene();

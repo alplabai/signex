@@ -976,10 +976,16 @@ fn a_project_whose_reopen_a_refused_bake_holds_is_not_saved_over_the_new_file() 
     assert_eq!(std::fs::read_to_string(&file).unwrap(), new_branch);
 }
 
-/// A board with no outline, in sketch mode, with a closed 20 x 10 mm
-/// rectangle drawn at (5, 5) and tagged as the outline: a change the bake
-/// takes and the board has not taken yet.
+/// A board with no outline, in sketch mode, with [`draw_closed_outline`].
 fn sketching_a_closed_outline() -> (Signex, tempfile::TempDir) {
+    let (mut app, tmp) = sketching_with(|board| board.outline.clear());
+    draw_closed_outline(&mut app);
+    (app, tmp)
+}
+
+/// Draw a closed 20 x 10 mm rectangle at (5, 5) tagged as the outline: a
+/// change the bake takes and the board has not taken yet.
+pub(super) fn draw_closed_outline(app: &mut Signex) {
     use crate::library::editor::footprint::SketchTool;
     use crate::library::messages::FootprintEditorMsg;
     use crate::panels::{BoardSketchAttrMsg, PanelMsg};
@@ -993,31 +999,26 @@ fn sketching_a_closed_outline() -> (Signex, tempfile::TempDir) {
             .map(|e| e.id)
             .collect()
     };
-    let (mut app, tmp) = sketching_with(|board| board.outline.clear());
     let path = app.active_tab_path().expect("the board tab");
-    let before = lines(&app);
+    let before = lines(app);
     sketch_edit(
-        &mut app,
+        app,
         &path,
         FootprintEditorMsg::SketchSetTool(SketchTool::Rectangle),
     );
-    click(&mut app, &path, 5.0, 5.0);
-    click(&mut app, &path, 25.0, 15.0);
-    sketch_edit(&mut app, &path, FootprintEditorMsg::ToolEscape);
-    let first = lines(&app)
+    click(app, &path, 5.0, 5.0);
+    click(app, &path, 25.0, 15.0);
+    sketch_edit(app, &path, FootprintEditorMsg::ToolEscape);
+    let first = lines(app)
         .into_iter()
         .find(|id| !before.contains(id))
         .expect("the rectangle's first edge");
-    send(
-        &mut app,
-        Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::BoardSketch(
-            BoardSketchAttrMsg::OutlineToggled {
-                id: first,
-                on: true,
-            },
-        ))),
-    );
-    (app, tmp)
+    let outline = BoardSketchAttrMsg::OutlineToggled {
+        id: first,
+        on: true,
+    };
+    let panel = PanelMsg::BoardSketch(outline);
+    send(app, Message::Dock(crate::dock::DockMessage::Panel(panel)));
 }
 
 /// `save_document` naming the board, as an agent or the CLI runs it.

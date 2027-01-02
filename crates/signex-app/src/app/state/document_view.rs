@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::app::restore_job::UnreadableRestore;
 use crate::dock::DockArea;
 
 use super::{
@@ -86,6 +87,10 @@ pub struct DocumentViewState {
     /// file(s)", so a failed close announced itself to the user as
     /// "Export Failed" (#532). The title now travels with the message.
     pub error_notice: Option<ErrorNotice>,
+    /// The last History restore refused because its file could not be read,
+    /// until the next one starts: asked again over the same bytes, it goes
+    /// ahead (#4566).
+    pub(crate) unreadable_restore: Option<UnreadableRestore>,
     /// Cards raised through [`Self::raise_or_queue_notice`] while another
     /// was up, shown in turn as each card closes (#3749).
     pub queued_notices: std::collections::VecDeque<ErrorNotice>,

@@ -304,6 +304,7 @@ fn drop_note_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
 
 fn drop_drafts_of_closed_sheets(app: &mut Signex) {
     app.drop_zone_drafts_of_closed_sheets();
+    app.drop_text_edit_of_closed_sheet();
     let dropped_rails = app.document_state.rail_renames_gone();
     let typed: Vec<std::path::PathBuf> = (app.typed_note_sheets().into_iter())
         .chain(app.timing_draft_sheets())

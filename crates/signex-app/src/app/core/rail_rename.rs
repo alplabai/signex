@@ -21,6 +21,9 @@ pub(crate) struct RailRename {
     pub(crate) new: String,
     /// Reads started and superseded so far.
     pub(crate) attempts: u8,
+    /// Typed in the editor on the sheet: a close or a quit holds until it is
+    /// done (#4571). One typed in Properties goes with its sheet (#3320).
+    pub(crate) is_typed_in_place: bool,
 }
 
 impl RailRename {
@@ -31,6 +34,7 @@ impl RailRename {
             old,
             new,
             attempts: 0,
+            is_typed_in_place: false,
         }
     }
 }
@@ -95,6 +99,14 @@ pub struct RailRenames {
 impl RailRenames {
     pub(crate) fn is_running(&self, job: u64) -> bool {
         self.running.as_ref().is_some_and(|r| r.job == job)
+    }
+
+    /// The sheets with a rename typed in place, waiting or running.
+    pub(crate) fn sheets_typed_in_place(&self) -> impl Iterator<Item = &Path> {
+        let running = self.running.as_ref().map(|r| &r.rename);
+        (self.queue.iter().chain(running))
+            .filter(|rename| rename.is_typed_in_place)
+            .map(|rename| rename.sheet.as_path())
     }
 
     /// Forget the renames typed on the sheets `matches` picks: a discard

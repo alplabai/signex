@@ -91,13 +91,6 @@ impl DocumentState {
         }
     }
 
-    /// The board at `path` goes on in a copy: what is recorded of its old
-    /// file, a refused save included, goes.
-    pub(crate) fn board_leaves_file(&mut self, path: &Path) {
-        self.document_saves.forget_disk_records(path);
-        self.document_saves.clear_failure(path);
-    }
-
     /// The board moved to the copy at `path`, written with the id `copy_id`
     /// (#2172); the file `holds_all` its edits, or an older board when it was
     /// edited during the write.

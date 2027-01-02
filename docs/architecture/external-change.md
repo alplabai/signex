@@ -121,6 +121,23 @@ its own save of a changed file keeps the notice that asks to close and open it.
 A History restore of a sheet, a board or a block diagram is compared too: a file another program changed raises the card and nothing is restored; a
 deleted file is written again. It records the restored bytes as the baseline.
 
+A History restore of a symbol, a footprint or a library is compared as well
+(#4566), under the library's write lock and with no recorded baseline: the file
+must still hold the symbols or footprints its open editor loaded or last saved,
+with the embedded models a footprint attaches and the snap grids a footprint
+file held then (another window's, where a save here kept them), or carry the stamp of the library
+file the open tables were really read from. Otherwise nothing is
+restored. A symbol or footprint raises the card, which says so; a library, which
+is no document to overwrite, is told in the restore's own error card, and one
+being read again asks to try in a moment. Not noticed: a change of a library of
+the same length within one clock tick of the file system.
+
+Such a file that cannot be read (another program left merge markers in it) is
+known to nobody, also after the library poll passed it. The first restore is
+refused and says that restoring again replaces the file; the same version
+restored again goes ahead while the file holds the same bytes and the open
+document is unchanged (`UnreadableRestore`). Other bytes ask again.
+
 The baseline after a save is the hash of the bytes the job wrote (the
 completion carries them to `DocumentState::land_document_save`), never a re-read. A read that
 makes a running job's own-write hash stale does not wait for the job: the
@@ -134,9 +151,10 @@ the blocking Save All leg, when no job is in flight. A Reload applies the
 document without a "Restore" commit; opening a symlink to an open board shows
 that board.
 
-A History restore of a symbol or a footprint, and the `.snxprj` entry patch, use
-`atomic_write_existing_dir`: a symlink is written through and a missing folder is
-refused. The document store follows a symlink only inside the folder it bound
+The `.snxprj` entry patch uses `atomic_write_existing_dir`: a symlink is written
+through and a missing folder is refused. A History restore of a symbol, a
+footprint or a library does the same through the writer of their saves
+(`signex_library::rewrite_file`, under the library's lock when one holds it). The document store follows a symlink only inside the folder it bound
 (write-ledger.md, Stage C). A rename or Save As re-derives the document's real path,
 so a symlink to it still focuses the open tab. Closing a tab with nothing
 parked drops its baseline, real path and own-write hashes, so a later tabless

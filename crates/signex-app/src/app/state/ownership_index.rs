@@ -275,6 +275,33 @@ impl DocumentState {
         listing_tab.or_else(|| index.owner(&self.projects, path))
     }
 
+    /// Whether the open document at `path` may close with `project`: a tab of
+    /// the project shows it, or the project owns it. Wider than
+    /// [`Self::document_project`], which knows only what a project lists or
+    /// reaches: Close Project closes every tab of the project (#4569).
+    pub(crate) fn may_close_with(&self, path: &Path, project: ProjectId) -> bool {
+        let is_in_its_tab =
+            (self.tabs.iter()).any(|tab| tab.path == path && tab.project_id == Some(project));
+        is_in_its_tab || (self.document_project(path)).is_some_and(|owner| owner.id == project)
+    }
+
+    /// [`Self::may_close_with`] for a sheet, which Close Project also drops
+    /// without a tab of the project when it sits in the project's own folder
+    /// and no open project owns it (`sweep_with_project` of the sheet kind;
+    /// no other kind sweeps).
+    ///
+    /// It knows only the sheet references in memory. The sweep also uses
+    /// those read from disk, so it can drop a sheet of a subfolder that only
+    /// a sheet not in memory places, which is not found here.
+    pub(crate) fn sheet_may_close_with(&self, sheet: &Path, project: ProjectId) -> bool {
+        let is_in_its_folder = || {
+            self.document_project(sheet).is_none()
+                && (self.project_by_id(project))
+                    .is_some_and(|closing| sheet.parent() == Some(closing.dir()))
+        };
+        self.may_close_with(sheet, project) || is_in_its_folder()
+    }
+
     /// The open projects that may hold the sheet at `path` although none is
     /// known to, in load order: the sheet sits in their folder, no project
     /// lists or reaches it, and a sheet of the project that is not in memory

@@ -5,13 +5,16 @@
 //! tab, so Ctrl+F4 typed in another window used to close a document the user
 //! was not looking at (#1787), and Save, Save As, Print and the tab stepper
 //! did the same (#1794). Those commands are per-window, like Undo / Redo.
+//! What each acts on is decided in `state/window_commands.rs`.
 
 use iced::Task;
 
 use super::CommandOutcome;
 use crate::app::Message;
 use crate::app::Signex;
-use crate::app::state::WindowKind;
+use crate::app::state::{
+    AskingWindow, NotInWindow, WindowClose, WindowCommand, WindowKind, WindowRun,
+};
 use crate::keymap::AppCommandId;
 
 /// What a non-main window shows, as far as a document command is concerned.
@@ -25,15 +28,9 @@ pub(super) enum WindowDocument {
 
 /// Commands that act on the document the window shows (see
 /// [`Signex::dispatch_command`]).
+#[cfg(test)]
 pub(super) fn is_window_document_command(command: &AppCommandId) -> bool {
-    matches!(
-        command.as_str(),
-        "save_document"
-            | "save_document_as"
-            | "print"
-            | "next_document_tab"
-            | "previous_document_tab"
-    )
+    WindowCommand::of(command.as_str()).is_some()
 }
 
 const DETACHED_WINDOW_CLOSE_MESSAGE: &str =
@@ -48,13 +45,6 @@ fn explain_document_gone() -> (CommandOutcome, Task<Message>) {
     (
         CommandOutcome::disabled(DOCUMENT_GONE_MESSAGE),
         Task::none(),
-    )
-}
-
-fn is_tab_stepper(command: &AppCommandId) -> bool {
-    matches!(
-        command.as_str(),
-        "next_document_tab" | "previous_document_tab"
     )
 }
 
@@ -104,21 +94,6 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Option<(CommandOutcome, Task<Message>)> {
         window_document_command(self, command, args, window)
-    }
-
-    /// Say why a window-document command did nothing instead of leaving the
-    /// keystroke silent: a Component Preview has no file for Save, Save As or
-    /// Print, and a single-document window has no tab to step to.
-    fn explain_window_refusal(&self, index: usize, command: &AppCommandId) -> &'static str {
-        explain_window_refusal(self, index, command)
-    }
-
-    /// Whether the tab at `index` is one `command` should run against: not a
-    /// tab stepper (a window holds one document), and not a Component
-    /// Preview, which has no file of its own for Save, Save As or Print to
-    /// write (the main window's Save there would write the project instead).
-    fn tab_takes_window_command(&self, index: usize, command: &AppCommandId) -> bool {
-        tab_takes_window_command(self, index, command)
     }
 
     /// The undocked window showing the schematic at `path`. Save As and a
@@ -209,35 +184,40 @@ fn close_document_in_window(
     window: Option<iced::window::Id>,
 ) -> Option<(CommandOutcome, Task<Message>)> {
     let id = window?;
-    // Close Document in a detached panel or modal does nothing (#1792):
-    // closing the main window's tab from a tool window is surprising.
-    if matches!(
-        app.ui_state.windows.get(&id),
-        Some(WindowKind::DetachedModal(_) | WindowKind::DetachedPanel(_))
-    ) && app.ui_state.main_window_id != Some(id)
-    {
-        return Some((
+    Some(match asking_window(app, window).plan_close() {
+        WindowClose::MainTab => return None,
+        WindowClose::Nothing => (
             CommandOutcome::disabled(DETACHED_WINDOW_CLOSE_MESSAGE),
             Task::none(),
-        ));
-    }
-    Some(match app.document_of_window(window)? {
-        WindowDocument::Tab(index) => (CommandOutcome::Ran, app.close_tab_parking_dirty(index)),
-        WindowDocument::NoTab
-            if matches!(
-                app.ui_state.windows.get(&id),
-                Some(WindowKind::ComponentEditor { .. })
-            ) =>
-        {
-            (
-                CommandOutcome::Ran,
-                app.dispatch_update(Message::Window(
-                    crate::app::WindowMsg::WindowCloseRequested(id),
-                )),
-            )
-        }
-        WindowDocument::NoTab => explain_document_gone(),
+        ),
+        WindowClose::Tab(index) => (CommandOutcome::Ran, app.close_tab_parking_dirty(index)),
+        WindowClose::Window => (
+            CommandOutcome::Ran,
+            app.dispatch_update(Message::Window(
+                crate::app::WindowMsg::WindowCloseRequested(id),
+            )),
+        ),
+        WindowClose::DocumentGone => explain_document_gone(),
     })
+}
+
+/// What `window` shows, as the core asks for it.
+fn asking_window(app: &Signex, window: Option<iced::window::Id>) -> AskingWindow {
+    let ui = &app.ui_state;
+    let Some(kind) = window
+        .filter(|id| ui.main_window_id != Some(*id))
+        .and_then(|id| ui.windows.get(&id))
+    else {
+        return AskingWindow::Main;
+    };
+    let tab = (app.document_state)
+        .tab_index_of_window_kind(kind)
+        .flatten();
+    match kind {
+        WindowKind::DetachedModal(_) | WindowKind::DetachedPanel(_) => AskingWindow::Tool,
+        WindowKind::UndockedTab { .. } => AskingWindow::Document(tab),
+        WindowKind::ComponentEditor { .. } => AskingWindow::Preview(tab),
+    }
 }
 
 fn window_document_command(
@@ -246,56 +226,46 @@ fn window_document_command(
     args: &super::CommandArgs,
     window: Option<iced::window::Id>,
 ) -> Option<(CommandOutcome, Task<Message>)> {
-    if !is_window_document_command(command) {
-        return None;
-    }
-    Some(match app.document_of_window(window)? {
-        WindowDocument::Tab(index) if app.tab_takes_window_command(index, command) => {
-            let window = window?;
-            let mut outcome = CommandOutcome::Ran;
-            let task = app.run_in_window_document(window, |app| {
-                let (inner, task) = app.dispatch_command_reporting(command, args.clone(), None);
-                outcome = inner;
-                task
-            });
-            (outcome, task)
+    let acting = WindowCommand::of(command.as_str())?;
+    let asking = asking_window(app, window);
+    Some(
+        match app.document_state.plan_window_command(acting, asking) {
+            WindowRun::MainDocument => return None,
+            WindowRun::OwnDocument => {
+                let window = window?;
+                let mut outcome = CommandOutcome::Ran;
+                let task = app.run_in_window_document(window, |app| {
+                    let (inner, task) = app.dispatch_command_reporting(command, args.clone(), None);
+                    outcome = inner;
+                    task
+                });
+                (outcome, task)
+            }
+            WindowRun::Refused(refusal) => (
+                CommandOutcome::disabled(explain_window_refusal(refusal)),
+                Task::none(),
+            ),
+            WindowRun::DocumentGone => explain_document_gone(),
+        },
+    )
+}
+
+/// Say why a window-document command did nothing instead of leaving the
+/// keystroke silent.
+fn explain_window_refusal(refusal: NotInWindow) -> &'static str {
+    let reason = match refusal {
+        NotInWindow::OneDocument => {
+            "This window shows one document, so there is no tab to step to; \
+                 use the main window's tab strip."
         }
-        WindowDocument::Tab(index) => (
-            CommandOutcome::disabled(app.explain_window_refusal(index, command)),
-            Task::none(),
-        ),
-        WindowDocument::NoTab => explain_document_gone(),
-    })
-}
-
-fn explain_window_refusal(app: &Signex, index: usize, command: &AppCommandId) -> &'static str {
-    let is_preview = app
-        .document_state
-        .tabs
-        .get(index)
-        .is_some_and(|tab| tab.kind.is_component_editor());
-    if is_tab_stepper(command) {
-        let reason = "This window shows one document, so there is no tab to step to; \
-                 use the main window's tab strip.";
-        crate::diagnostics::log_info(reason);
-        reason
-    } else if is_preview {
-        let reason = "A Component Preview has no file of its own: Save, Save As and Print \
-                 do nothing here. Save the component from the library table.";
-        crate::diagnostics::log_info(reason);
-        reason
-    } else {
-        "The window's document does not take this command."
-    }
-}
-
-fn tab_takes_window_command(app: &Signex, index: usize, command: &AppCommandId) -> bool {
-    !is_tab_stepper(command)
-        && app
-            .document_state
-            .tabs
-            .get(index)
-            .is_some_and(|tab| !tab.kind.is_component_editor())
+        NotInWindow::NoFile => {
+            "A Component Preview has no file of its own: Save, Save As and Print \
+                 do nothing here. Save the component from the library table."
+        }
+        NotInWindow::NoTab => return "The window's document does not take this command.",
+    };
+    crate::diagnostics::log_info(reason);
+    reason
 }
 
 fn undocked_schematic_window(app: &Signex, path: &std::path::Path) -> Option<iced::window::Id> {

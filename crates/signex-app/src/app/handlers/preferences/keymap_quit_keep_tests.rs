@@ -301,6 +301,70 @@ fn a_quit_that_asks_has_torn_nothing_down() {
     assert!(!driver.has_exited());
 }
 
+/// Discard All agrees to drop the draft; it goes when the quit does. An edit
+/// in the last wait is asked about without the draft, and Cancel there
+/// leaves the page's edits as they were (#4567).
+#[test]
+fn a_quit_called_off_after_discard_all_keeps_the_draft() {
+    let _root = IsolatedConfigRoot::new();
+    let (mut driver, mut app) = kept_with_preferences_open();
+    let page = app.ui_state.preferences_keymap_editor.clone();
+    driver.send(&mut app, quit()).expect("the quit asked");
+    assert_the_quit_asks(&driver, &app);
+    let edited = std::path::PathBuf::from("/p/edited-in-the-wait.snxsch");
+
+    let last_wait = app.update(choose(ProjectCloseChoice::DiscardAll));
+    app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut app, last_wait)
+        .expect("the quit settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm is up");
+    assert_eq!(confirm.dirty_paths, [edited]);
+    assert!(!confirm.keymap_draft, "the draft was answered");
+    driver
+        .send(&mut app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+    assert!(app.has_kept_keymap_draft(), "the draft is kept");
+    assert_eq!(app.ui_state.preferences_keymap_editor, page);
+
+    driver.send(&mut app, quit()).expect("the quit asked");
+    assert_the_quit_asks(&driver, &app);
+    driver
+        .send(&mut app, choose(ProjectCloseChoice::DiscardAll))
+        .expect("the quit settled");
+    assert!(driver.has_exited(), "Discard All exits");
+    assert!(!app.has_kept_keymap_draft(), "the draft is dropped");
+}
+
+/// Cancel takes an earlier Discard All back, also when that quit's wait for
+/// a rule profile write still runs: the next quit lists the draft (#4567).
+#[test]
+fn a_cancel_during_an_earlier_wait_takes_the_discard_back() {
+    let _root = IsolatedConfigRoot::new();
+    let (mut driver, mut app) = kept_with_preferences_open();
+    driver.send(&mut app, quit()).expect("the quit asked");
+    let _worker = app.persist_machine_rules();
+    let _wait = app.update(choose(ProjectCloseChoice::DiscardAll));
+    assert!(app.ui_state.app_quit_confirm.is_none(), "fixture: it waits");
+    let edited = std::path::PathBuf::from("/p/edited-in-the-wait.snxsch");
+    app.document_state.mark_document_dirty(&edited);
+    let _ = app.update(quit());
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: a second quit asks");
+    assert!(!confirm.keymap_draft, "the draft was answered");
+
+    let _ = app.update(choose(ProjectCloseChoice::Cancel));
+    let _ = app.update(quit());
+
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm is up");
+    assert!(confirm.keymap_draft, "the draft is listed again");
+    assert!(app.has_kept_keymap_draft());
+}
+
 /// A write that saves at quit: the quit goes on and exits, asking nothing.
 #[test]
 fn a_write_saving_at_quit_goes_on_to_exit() {

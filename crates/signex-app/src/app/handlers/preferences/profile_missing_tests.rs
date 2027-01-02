@@ -494,6 +494,49 @@ fn a_quit_asks_about_a_missing_change_and_discard_all_drops_it() {
     );
 }
 
+/// Discard All agrees to give edit 1 up; it goes when the quit does. An edit
+/// in the last wait is asked about without edit 1, and after Cancel there
+/// edit 1 is still listed. The next quit asks about the file alone, and its
+/// Discard All runs edit 1 again instead of dropping it unseen (#4567).
+#[test]
+fn a_quit_called_off_after_discard_all_keeps_the_missing_change() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+    worker_runs_the_queue(&mut app, &lib);
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+    quit(&mut app, &mut driver);
+    assert_eq!(quit_rows(&app).len(), 1, "setup: edit {one} asked about");
+    let edited = PathBuf::from("/p/edited-in-the-wait.snxsch");
+
+    let discard = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::DiscardAll));
+    let last_wait = app.update(discard);
+    app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut app, last_wait)
+        .expect("the quit settles");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    assert_eq!(confirm.expect("the Exit confirm").dirty_paths, [edited]);
+    assert!(quit_rows(&app).is_empty(), "edit 1 was answered");
+    answer(&mut app, &mut driver, ProjectCloseChoice::Cancel);
+    assert_eq!(missing(&app, "company"), vec![one], "edit 1 is kept");
+
+    quit(&mut app, &mut driver);
+    answer(&mut app, &mut driver, ProjectCloseChoice::DiscardAll);
+
+    assert!(driver.has_exited(), "the file was discarded");
+    assert!(missing(&app, "company").is_empty());
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)]),
+        "edit 1 was written"
+    );
+}
+
 /// After Cancel, the next quit runs the missing change again; it lands and
 /// the app closes without asking.
 #[test]

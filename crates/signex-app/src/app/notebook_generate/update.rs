@@ -381,7 +381,8 @@ impl Signex {
                 crate::diagnostics::log_info(line.into_string());
                 self.ui_state.notebook_generate.dialog = None;
                 let shown = done.notebook.clone();
-                let Some(id) = self.hold_generated_report(&project, done.notebook) else {
+                let docs = &mut self.document_state;
+                let Some(id) = docs.hold_generated_report(&project, done.notebook) else {
                     return Task::none();
                 };
                 self.show_report_tab(id, shown, request, finished_at)

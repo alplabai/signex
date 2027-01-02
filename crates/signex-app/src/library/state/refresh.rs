@@ -23,6 +23,9 @@ use crate::test_adapter::library::as_person;
 /// Everything a refresh reads from a library, not yet applied.
 pub struct LibrarySnapshot {
     stamp: Option<signex_library::DiskStamp>,
+    /// `stamp` when the answers come from that file, not from an older copy
+    /// kept because it could not be read.
+    read_stamp: Option<signex_library::DiskStamp>,
     tables: HashMap<String, Vec<ComponentRow>>,
     summaries: Vec<ComponentSummary>,
     pricing: HashMap<Uuid, signex_library::RowPricing>,
@@ -156,6 +159,8 @@ impl LibrarySnapshot {
         let mut asked = table_questions(&names);
         asked.extend(PRIMITIVE_LISTINGS);
         asked.push(LibraryQuestion::Classes);
+        // Last: each answer before it may have read the file again.
+        asked.push(LibraryQuestion::HeldStamp);
         let mut answered = ask(asked)?.into_iter();
         let scan = scan_tables(
             names,
@@ -175,6 +180,10 @@ impl LibrarySnapshot {
             classes: match next(&mut answered) {
                 Ok(LibraryReply::Classes(classes)) => classes,
                 _ => Vec::new(),
+            },
+            read_stamp: match next(&mut answered) {
+                Ok(LibraryReply::HeldStamp(held)) => stamp.filter(|now| held == Some(*now)),
+                _ => None,
             },
             commits: None,
         })
@@ -247,6 +256,7 @@ impl OpenLibrary {
         self.cached_components = snapshot.summaries;
         self.cached_classes = snapshot.classes;
         self.observed_stamp = snapshot.stamp;
+        self.dangling.read_stamp = snapshot.read_stamp;
         self.own_edit_stamp = None;
         self.fill_primitives(snapshot.primitives);
     }

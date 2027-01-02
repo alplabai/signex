@@ -170,6 +170,7 @@ pub mod rich_note;
 // #3522, mockup #m231: timing diagrams on a sheet, drawn in tasks.
 pub mod timing;
 pub use timing::TimingMsg;
+mod quit_end;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
@@ -389,8 +390,8 @@ pub use state::project_case::CaseProbeOutcome;
 pub(crate) use state::project_case::undecided_identity_fold;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
-    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,
-    UiState,
+    KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId,
+    QuitWaitUnsaved, Signex, UiState,
 };
 pub use symbol_draft::SymbolDraft;
 pub use symbol_history::SymbolHistorySnapshot;

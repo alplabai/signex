@@ -85,6 +85,44 @@ fn a_projects_typed_values_land_with_it_and_an_export_lands_its_own_sheet_too() 
     );
 }
 
+/// Close Project goes by the tabs and the folder, not by what the project
+/// lists (#4569).
+#[test]
+fn the_typed_values_of_every_sheet_that_closes_with_a_project_land_first() {
+    use crate::app::{TabInfo, TabKind};
+    let mut docs = docs();
+    let project = docs.projects[0].id;
+    let (loose, below, shown) = (
+        p("/w/p/loose.snxsch"),
+        p("/w/p/sub/below.snxsch"),
+        p("/w/other/x.snxsch"),
+    );
+    for path in [&loose, &below, &shown] {
+        assert!(docs.document_project(path).is_none(), "{path:?}");
+    }
+    let typed = || vec![loose.clone(), below.clone(), shown.clone()];
+    let lands = |docs: &DocumentState| docs.typed_sheets_of_project(typed(), project);
+    assert_eq!(lands(&docs), std::slice::from_ref(&loose), "in its folder");
+
+    docs.tabs.push(TabInfo {
+        title: "x".into(),
+        path: shown.clone(),
+        project_id: Some(project),
+        kind: TabKind::Schematic,
+    });
+    assert_eq!(lands(&docs), [loose.clone(), shown.clone()], "in its tab");
+
+    // Another open project lists the sheet of the folder: it stays open.
+    let mut other = app_workspace("/w/q", &["/w/p/loose.snxsch"]).document_state;
+    let mut other = other.projects.remove(0);
+    other.id = docs.mint_project_id();
+    let other_id = other.id;
+    docs.projects.push(other);
+    let owner = docs.document_project(&loose).map(|owner| owner.id);
+    assert_eq!(owner, Some(other_id), "fixture");
+    assert_eq!(lands(&docs), std::slice::from_ref(&shown));
+}
+
 #[test]
 fn what_was_typed_for_a_sheet_no_longer_held_is_dropped() {
     let mut docs = docs();

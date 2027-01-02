@@ -27,6 +27,19 @@ pub(crate) struct DiagramSaveWrite {
     pub(crate) is_new: bool,
 }
 
+/// How the write of a block diagram ended.
+pub(crate) enum DiagramSaveEnd {
+    /// The file holds `diagram`, and its bytes have `hash`.
+    Written {
+        diagram: BlockDiagram,
+        hash: ContentHash,
+    },
+    /// A newer save of the file landed first; this one wrote nothing.
+    Superseded,
+    /// Nothing was written. Why, as it is told.
+    Failed(String),
+}
+
 impl DocumentState {
     /// The next step of the diagram save `request`. In this order: what
     /// refuses a start; whether the diagram is open, writable and at rest;
@@ -65,6 +78,27 @@ impl DocumentState {
             expect,
             is_new,
         })))
+    }
+
+    /// The write of the diagram at `path` ended. Only what was written
+    /// counts as saved: an edit made meanwhile keeps the document unsaved.
+    pub(crate) fn land_diagram_save(&mut self, path: &Path, end: DiagramSaveEnd) {
+        self.block_diagrams.saving.remove(path);
+        self.document_saves.finish(path);
+        match end {
+            DiagramSaveEnd::Written { diagram, hash } => {
+                if let Some(editor) = self.block_diagrams.editors.get_mut(path) {
+                    editor.note_saved(diagram);
+                }
+                self.document_saves.set_baseline(path.to_path_buf(), hash);
+                self.document_saves.clear_failure(path);
+                self.sync_block_diagram_dirty_flag(path);
+            }
+            DiagramSaveEnd::Superseded => {}
+            DiagramSaveEnd::Failed(reason) => {
+                (self.document_saves).record_failure(path.to_path_buf(), reason);
+            }
+        }
     }
 }
 

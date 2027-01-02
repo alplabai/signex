@@ -32,12 +32,12 @@ use crate::app::notebook_measurements::{NotebookRead, notebook_files_written};
 use crate::app::root_binding::perform_here;
 use crate::app::state::{
     FileSaveAnswers, HeldPage, HeldPageWrite, NotebookNotSaved, NotebookSave, NotebookSaveAnswers,
-    PageWrite, ProjectId, SaveStep, StoreAnswers,
+    PageEnd, PageWrite, PagesEnded, ProjectId, SaveStep, StoreAnswers, is_next_page_begun,
 };
-pub(crate) use crate::app::state::{PageExpect, PageFile};
+pub(crate) use crate::app::state::{PageExpect, PageFile, PageRefused};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
-use crate::persist::{ContentHash, DiskDrift, DocumentSaveJob, SaveOutcome, SeenVersion};
+use crate::persist::{DiskDrift, DocumentSaveJob, SaveOutcome};
 
 /// Who hears how the write ended.
 #[derive(Debug, Clone)]
@@ -50,28 +50,6 @@ pub enum PageLanded {
     Command(Box<NotebookRead>),
     /// `generate_design_notebook save=true`: its caller is answered now.
     Generated(Box<GenerateFinished>),
-}
-
-/// Why a page was not written.
-#[derive(Debug, Clone)]
-pub struct PageRefused {
-    /// The file is not what the write expected.
-    pub drift: Option<DiskDrift>,
-    pub why: String,
-    /// The store lost the write: whether it landed is not known.
-    pub is_lost: bool,
-    /// The files of the same save written before it: they stay.
-    pub written: Vec<PathBuf>,
-}
-
-/// How the write of one file ended.
-#[derive(Debug, Clone)]
-struct PageEnd {
-    path: PathBuf,
-    /// `None`: not begun, since a file before it was not written.
-    result: Option<Result<SaveOutcome, String>>,
-    lost: Option<ContentHash>,
-    seen: Option<SeenVersion>,
 }
 
 /// The files of one page save, all ended.
@@ -229,32 +207,16 @@ fn write_pages(
     let stream = iced::stream::channel(2, async move |mut out| {
         let mut files: Vec<PageEnd> = Vec::with_capacity(writes.len());
         for write in writes {
-            let is_stopped = (files.last()).is_some_and(|end| !end.is_written());
-            files.push(if is_stopped {
-                PageEnd::not_begun(write.path)
-            } else {
+            files.push(if is_next_page_begun(&files) {
                 write_page(&mut out, write).await
+            } else {
+                PageEnd::not_begun(write.path)
             });
         }
         let ended = PortSaveMsg::PageEnded(Box::new(PageSaveEnd { files, landed }));
         (out.send(ended.into()).await).ignore("the runtime stopped listening");
     });
     Ok(Task::run(stream, |message| message))
-}
-
-impl PageEnd {
-    fn not_begun(path: PathBuf) -> Self {
-        Self {
-            path,
-            result: None,
-            lost: None,
-            seen: None,
-        }
-    }
-
-    fn is_written(&self) -> bool {
-        matches!(self.result, Some(Ok(SaveOutcome::Written)))
-    }
 }
 
 /// Write one file on a worker, its folders first.
@@ -313,57 +275,10 @@ fn make_folders(
     Ok(())
 }
 
-/// Why the write of `path` that ended with `result` did not land, after
-/// those of `written`.
-fn refusal_of(
-    path: &Path,
-    result: Result<SaveOutcome, String>,
-    is_lost: bool,
-    written: &[PathBuf],
-) -> Option<PageRefused> {
-    let (drift, why) = match result {
-        Ok(SaveOutcome::Written) => return None,
-        Ok(SaveOutcome::Superseded) => (
-            None,
-            format!("{}: a newer save of it landed first", path.display()),
-        ),
-        Ok(SaveOutcome::DiskChanged(drift)) => (
-            Some(drift),
-            format!("{} {}", path.display(), drift.describe()),
-        ),
-        Err(why) => (None, why),
-    };
-    Some(PageRefused {
-        drift,
-        why,
-        is_lost,
-        written: written.to_vec(),
-    })
-}
-
 /// The store answered or lost every file of a page save.
 pub(super) fn page_save_ended(app: &mut Signex, end: PageSaveEnd) -> Task<Message> {
     let PageSaveEnd { files, landed } = end;
-    let mut refused = None;
-    let mut written = Vec::new();
-    let mut queued = Vec::with_capacity(files.len());
-    for file in files {
-        let is_written = file.is_written();
-        let PageEnd {
-            path,
-            result,
-            lost,
-            seen,
-        } = file;
-        let after = (app.document_state).end_page_write(&path, is_written, lost, seen);
-        let refusal = result.and_then(|result| refusal_of(&path, result, lost.is_some(), &written));
-        refused = refused.or(refusal);
-        if is_written {
-            written.push(path.clone());
-        }
-        queued.push((path, after));
-    }
-    let result = refused.map_or(Ok(()), Err);
+    let PagesEnded { result, queued } = app.document_state.page_writes_ended(files);
     land_and_run_queued(app, queued, |app| page_landed(app, landed, result))
 }
 
@@ -374,8 +289,7 @@ fn page_landed(
 ) -> Task<Message> {
     match landed {
         PageLanded::Notebook { project_id, text } => {
-            app.notebook_page_landed(project_id, text, result);
-            Task::none()
+            app.notebook_page_landed(project_id, text, result)
         }
         PageLanded::Report { project_id, text } => {
             let result = result.map_err(|refused| refused.why);

@@ -78,7 +78,13 @@ fn handle_project_close_confirm(
     // A field typed while the prompt was up is an edit of this project too.
     if answer.lands_typed_values() {
         settle_typed_drafts(app, SettleScope::Project(state.project_id));
+        // So is a board sketch (#4563); a refused bake leaves the prompt up.
+        if !settle_open_modes(app, SettleScope::Project(state.project_id)) {
+            app.ui_state.project_close_confirm = Some(state);
+            return Task::none();
+        }
     }
+    let work_now = app.listed_work(&state.dirty_paths, &state.dirty_rows);
     let confirmed = app.document_state.confirmed_close(
         closing,
         answer,
@@ -86,6 +92,8 @@ fn handle_project_close_confirm(
             files: &state.dirty_paths,
             rows: &state.dirty_rows,
             kept: &state.kept_paths,
+            work: &state.shown_work,
+            work_now: &work_now,
         },
         &state.sheet_refs,
         &library_answers(app),
@@ -143,6 +151,11 @@ fn handle_project_close_confirm(
             )
         }
         CloseAnswer::Discards => {
+            // A close refused after the discard would leave the project
+            // open without its edits (#4516).
+            if is_close_refused(app, state.project_id) {
+                return Task::none();
+            }
             // Drop dirty engines + clear the dirty flags. The
             // engines map is also swept by
             // `execute_close_project` afterwards,

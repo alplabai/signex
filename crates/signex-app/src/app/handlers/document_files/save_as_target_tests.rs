@@ -318,6 +318,27 @@ fn save_as_onto_the_same_name_says_nothing_about_a_spelling() {
     assert!(from.exists());
 }
 
+/// A name typed without the extension is completed; when that file is there,
+/// nobody agreed to replace it, so nothing is written and nothing moves.
+#[test]
+fn a_symbol_or_footprint_save_as_does_not_replace_a_file_it_completed_the_name_of() {
+    for ext in ["snxsym", "snxfpt"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, from, _project) = primitive_fixture(dir.path(), ext);
+        let there = dir.path().join(format!("therek7.{ext}"));
+        std::fs::write(&there, b"someone's").unwrap();
+        let caught = OwnLines::begin();
+        let task = app
+            .handle_save_primitive_as(&from, &dir.path().join("therek7"))
+            .expect("it is no error");
+        crate::app::path_ops::settle_task(&mut app, task);
+        assert_eq!(std::fs::read(&there).unwrap(), b"someone's", "{ext}");
+        let said = format!("therek7.{ext} already exists");
+        assert_eq!(caught.count(&said), 1, "{ext}");
+        assert!(app.document_state.tabs.iter().any(|t| t.path == from));
+    }
+}
+
 /// #3320: when only a folder is spelled another way the line shows the full
 /// paths, since the two file names are the same.
 #[test]

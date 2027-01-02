@@ -162,7 +162,7 @@ impl Signex {
         if offered {
             self.document_view.close_error_notice();
         }
-        self.interaction_state.editing_text = None;
+        self.apply_text_edit();
         self.interaction_state.context_menu = None;
         if self.ui_state.save_project_as.is_some() {
             return operation::focus(NAME_INPUT_ID.clone());

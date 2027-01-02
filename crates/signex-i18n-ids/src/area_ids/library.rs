@@ -155,6 +155,8 @@ define_ids! {
     LIBRARY_DELETE_ROW_INTRO_TITLE = "library-delete-row-intro-title";
     LIBRARY_DELETE_ROW_INTRO = "library-delete-row-intro";
     LIBRARY_DELETE_ROW_CAPTION = "library-delete-row-caption";
+    // A row whose stored row cannot be read (#4573)
+    LIBRARY_ROW_UNREAD_DRAFT_SHOWN = "library-row-unread-draft-shown";
     LIBRARY_PICKER_TITLE_PLACE = "library-picker-title-place";
     LIBRARY_PICKER_TITLE_CHANGE = "library-picker-title-change";
     LIBRARY_PICKER_TITLE_DATASHEET = "library-picker-title-datasheet";

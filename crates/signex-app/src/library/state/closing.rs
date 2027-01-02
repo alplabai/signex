@@ -78,8 +78,8 @@ impl LibraryState {
 
     /// Drop the library backing `root` — closes it in the store and drops
     /// every Component Preview editor pointing at it. The dispatcher asks
-    /// about dirty editors first (`dirty_editors_for_library`), both when
-    /// Close is requested and again when a deferred close comes due.
+    /// about unsaved work first (`DocumentState::library_close_asks`), both
+    /// when Close is requested and again when a deferred close comes due.
     ///
     /// Callers should call [`Self::drop_symbol_delete_held_by`] first with
     /// the pending path's own fold. As a backstop, a pending delete this

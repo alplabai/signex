@@ -26,11 +26,11 @@ const SWITCH: &str = "app/project_git/switch.rs";
 const REOPEN: &str = "app/project_git/reopen.rs";
 const BODIES: &str = "app/state/project_bodies.rs";
 const ON_BODIES: &str = "app/project_bodies.rs";
-const ON_RENAME: &[(&str, &str)] = &[(RENAME, "handle_rename_submit")];
+const ON_RENAME: &[(&str, &str)] = &[(RENAME, "submit_file_rename")];
 const ON_REMOVE: &[(&str, &str)] = &[(REMOVE, "refuse_remove")];
 const ON_SAVE_AS: &[(&str, &str)] = &[(SAVE_AS, "follow_save_as_in_project")];
 const ON_RENAME_OR_SAVE_AS: &[(&str, &str)] = &[
-    (RENAME, "handle_rename_submit"),
+    (RENAME, "submit_file_rename"),
     (SAVE_AS, "follow_save_as_in_project"),
 ];
 const OTHER_MAP: Writer = Exempt("a map of its own named `projects`, not the loaded projects");
@@ -82,8 +82,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/handlers/dock/project_navigation/project_rename.rs", "rekey_renamed_project_file",
         Asked(ON_RENAME)),
     (REMOVE, "prune_removed_entry", Asked(ON_REMOVE)),
-    ("app/handlers/dock/project_navigation/rename_apply.rs", "apply_document_rename",
-        Asked(ON_RENAME)),
     ("app/handlers/dock/project_navigation/rename_library.rs", "apply_library_rename",
         Asked(ON_RENAME)),
     ("app/handlers/document_files/new_project.rs", "new_project_files",
@@ -133,6 +131,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("an id repair at load: not an edit, marks nothing dirty, written by a Save")),
     ("app/state/document_identity.rs", "store_rekeyed_waivers",
         Asked(&[("app/document_ids/waivers.rs", "rekey_unless_held")])),
+    ("app/state/file_rename.rs", "rename_landed", Asked(ON_RENAME)),
     // A whole Update asks before any sheet write, so it lands wholly or not.
     (BODIES, "adopt_project_body", Asked(&[
         (ON_BODIES, "adopt_into_project_table"),

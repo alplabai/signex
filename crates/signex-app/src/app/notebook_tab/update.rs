@@ -252,8 +252,7 @@ fn dispatch_notebook_message(app: &mut Signex, msg: NotebookMsg) -> Task<Message
             changed_on_disk,
         } => {
             let drift = changed_on_disk.then_some(crate::persist::DiskDrift::Changed);
-            app.notebook_saved(project_id, &written, result, drift);
-            Task::none()
+            app.notebook_saved(project_id, &written, result, drift)
         }
         M::DiskPolled {
             project_id,

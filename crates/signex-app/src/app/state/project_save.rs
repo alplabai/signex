@@ -17,7 +17,10 @@ use super::{CommitBytes, DocumentState, MovedProjectDir, ProjectId, ProjectWrite
 use crate::app::core::recovery_filing::Refile;
 use crate::library::NewLibraryDefaults;
 use crate::library::commands::PendingLibrarySpec;
-use crate::persist::{ContentHash, LibraryCreated, ProjectSaveDone, ProjectWritePlan};
+use crate::persist::{
+    ContentHash, DiskDrift, LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome,
+    SeenVersion,
+};
 
 /// One save of a project's file as it was asked.
 pub(crate) struct ProjectSaveRequest {
@@ -42,6 +45,30 @@ pub(crate) struct ProjectSaveWrite {
     pub(crate) expect: SaveExpect,
     /// What the file held when the project was loaded or last saved.
     pub(crate) recorded: Option<ContentHash>,
+}
+
+/// Why a project's save ends before it creates a library.
+pub(crate) struct EndedFirst {
+    pub(crate) result: Result<SaveOutcome, String>,
+    pub(crate) seen: Option<SeenVersion>,
+}
+
+/// What `look` at the project's file ends the save of `plan` with, if
+/// anything: no library is created for a project whose own write would be
+/// refused. Only a save that creates one looks; the write compares again.
+pub(crate) fn ended_before_libraries(
+    plan: &ProjectWritePlan,
+    look: impl FnOnce() -> Result<Option<(DiskDrift, SeenVersion)>, String>,
+) -> Option<EndedFirst> {
+    if plan.pending.is_empty() {
+        return None;
+    }
+    let (result, seen) = match look() {
+        Ok(None) => return None,
+        Ok(Some((drift, seen))) => (Ok(SaveOutcome::DiskChanged(drift)), Some(seen)),
+        Err(why) => (Err(why), None),
+    };
+    Some(EndedFirst { result, seen })
 }
 
 /// What a project's save left, to be said in the order of its fields.

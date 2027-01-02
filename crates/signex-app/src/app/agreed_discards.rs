@@ -35,16 +35,6 @@ pub(crate) fn agreed_for(app: &Signex, target: CloseTarget) -> Vec<AgreedDiscard
         .collect()
 }
 
-/// `unsaved` without the changes agreed to go with `target`: what is still
-/// asked about.
-pub(crate) fn still_asked(
-    app: &Signex,
-    target: CloseTarget,
-    unsaved: Vec<PathBuf>,
-) -> Vec<PathBuf> {
-    (app.document_state).still_asked(unsaved, &agreed_for(app, target))
-}
-
 /// A new close of `target` starts: earlier answers no longer hold.
 pub(crate) fn forget(app: &mut Signex, target: CloseTarget) {
     let agreed = &mut app.ui_state.agreed_discards.agreed;

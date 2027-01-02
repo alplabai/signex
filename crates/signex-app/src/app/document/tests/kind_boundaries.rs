@@ -449,11 +449,11 @@ fn a_discard_drops_a_parked_board_and_a_parked_job() {
     }
 }
 
-/// A notebook and a report keep no recovery copy. The diagram and the job
-/// are edited first: an untouched new one has nothing to copy.
+/// A report keeps no recovery copy. The diagram and the job are edited first:
+/// an untouched new one has nothing to copy.
 #[test]
-fn a_tick_copies_eight_kinds() {
-    const COPIED: [Doc; 8] = [
+fn a_tick_copies_nine_kinds() {
+    const COPIED: [Doc; 9] = [
         Doc::Sheet,
         Doc::Board,
         Doc::Symbol,
@@ -461,6 +461,7 @@ fn a_tick_copies_eight_kinds() {
         Doc::Diagram,
         Doc::Project,
         Doc::Row,
+        Doc::Notebook,
         Doc::Job,
     ];
     let mut world = World::new();
@@ -588,7 +589,7 @@ fn every_boundary_answers_the_same_with_the_kinds_in_reverse_order() {
         a_tab_closed_without_parking_drops_the_kinds_it_holds,
         a_discard_clears_every_mark_and_drops_five_kinds,
         a_discard_drops_a_parked_board_and_a_parked_job,
-        a_tick_copies_eight_kinds,
+        a_tick_copies_nine_kinds,
         a_rekey_moves_six_kinds_and_every_stored_mark,
         a_rekeyed_draft_is_saved_and_shown_at_its_new_path,
         a_rekey_onto_an_open_board_moves_nothing,

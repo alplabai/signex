@@ -8,7 +8,7 @@
 //! go through (dropping a completion would strand its state).
 
 use super::*;
-use crate::app::path_ops::PathOpKind;
+use crate::app::state::{LibraryHold, LibraryWrites, StepLease};
 use crate::extension::EditKind;
 use crate::library::messages::DatasheetMsg;
 use crate::library::stock_copy::StockCopyMsg;
@@ -51,18 +51,6 @@ impl Signex {
         kind: EditKind,
     ) -> Option<String> {
         editor_step_refusal(self, path, kind)
-    }
-
-    /// Why nothing may be written to `path` while its library is deleted.
-    fn deleting_library_refusal(&self, path: &std::path::Path) -> Option<String> {
-        deleting_library_refusal(self, path)
-    }
-
-    /// Display name of the library at `path` while a delete of it runs. A
-    /// rename keeps edits: the dirty draft moves to the new path with the
-    /// library. Only a delete discards the draft, so only it refuses.
-    fn deleting_library_name(&self, path: &std::path::Path) -> Option<String> {
-        deleting_library_name(self, path)
     }
 
     /// `editor_edit_refusal` for a Component Preview event: its library is the
@@ -159,7 +147,7 @@ pub(super) fn primitive_edit_is_checked(msg: &LibraryMessage) -> bool {
 
 fn primitive_edit_refusal(app: &Signex, msg: &LibraryMessage) -> Option<String> {
     match primitive_check(msg)? {
-        (path, PrimitiveCheck::Save) => app.deleting_library_refusal(path),
+        (path, PrimitiveCheck::Save) => save_refusal(app, path),
         (path, PrimitiveCheck::Step(kind)) => app.editor_step_refusal(path, kind),
     }
 }
@@ -169,32 +157,33 @@ fn editor_edit_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
 }
 
 fn editor_step_refusal(app: &Signex, path: &std::path::Path, kind: EditKind) -> Option<String> {
-    app.deleting_library_refusal(path)
-        .or_else(|| Some(app.lease_refusal_line(path, kind)?.1))
+    let mut leased = None;
+    let ask_lease = || {
+        leased = app.lease_refusal_line(path, kind).map(|(_, line)| line);
+        StepLease::of(leased.is_none())
+    };
+    match app.document_state.library_edit_hold(path, ask_lease)? {
+        LibraryHold::BeingDeleted => Some(being_deleted_line(app, path)),
+        LibraryHold::Leased => leased,
+    }
 }
 
-fn deleting_library_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
-    let library = app.deleting_library_name(path)?;
-    Some(format!(
+/// Why a save of the document at `path` is refused, or `None`.
+fn save_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
+    let is_deleted = app.document_state.is_library_being_deleted(path);
+    is_deleted.then(|| being_deleted_line(app, path))
+}
+
+/// The line of a step at `path` refused while its library is deleted.
+fn being_deleted_line(app: &Signex, path: &std::path::Path) -> String {
+    let library = app
+        .library
+        .write_target_library(path, app.identity_fold_for(path))
+        .map(|lib| lib.display_name.clone())
+        .unwrap_or_else(|| path.display().to_string());
+    format!(
         "Library {library} is being deleted, so this edit was not applied. \
              Try again if the delete fails."
-    ))
-}
-
-fn deleting_library_name(app: &Signex, path: &std::path::Path) -> Option<String> {
-    let ops = &app.document_state.pending_path_ops;
-    if !ops.library_rename_running()
-        || !ops
-            .blocking_write(path)
-            .is_some_and(|c| c.kind == PathOpKind::Delete)
-    {
-        return None;
-    }
-    Some(
-        app.library
-            .write_target_library(path, app.identity_fold_for(path))
-            .map(|lib| lib.display_name.clone())
-            .unwrap_or_else(|| path.display().to_string()),
     )
 }
 
@@ -204,7 +193,7 @@ fn preview_edit_refusal(app: &Signex, address: &EditorAddress, msg: &EditorMsg) 
     }
     // Saving is never asked of a lease hook (#3076).
     if matches!(msg, EditorMsg::SaveDraft | EditorMsg::Commit) {
-        return app.deleting_library_refusal(&address.library_path);
+        return save_refusal(app, &address.library_path);
     }
     app.editor_edit_refusal(&address.library_path)
 }
@@ -235,21 +224,12 @@ fn library_background_write_running(
     root: &std::path::Path,
     fold: crate::app::state::CaseFold,
 ) -> bool {
-    let is_library = root
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("snxlib"));
-    is_library
-        && (any_root_under(
-            app.library
-                .writes
-                .busy_roots()
-                .iter()
-                .map(std::path::PathBuf::as_path),
-            root,
-            fold,
-        ) || app.document_state.document_saves.is_saving(root)
-            || any_root_under(app.library.committing_roots(), root, fold)
-            || !app.library.stock_copies_in_flight.is_empty())
+    let writes = LibraryWrites {
+        queued: app.library.writes.busy_roots(),
+        committing: app.library.committing_roots().collect(),
+        is_stock_copied: !app.library.stock_copies_in_flight.is_empty(),
+    };
+    (app.document_state).is_library_written(root, fold, &writes)
 }
 
 /// Symbol editor events that change no document state.
@@ -388,16 +368,6 @@ fn footprint_msg_is_view_only(msg: &FootprintEditorMsg) -> bool {
     )
 }
 
-/// One of `roots` is `path` or lies under it, compared under `fold` so a case
-/// variant of the mounted root still matches.
-fn any_root_under<'a>(
-    mut roots: impl Iterator<Item = &'a std::path::Path>,
-    path: &std::path::Path,
-    fold: crate::app::state::CaseFold,
-) -> bool {
-    roots.any(|root| crate::app::state::scope::path_is_under(root, path, fold))
-}
-
 /// Why a library rename or delete waits for `library_background_write_running`.
 /// The copy's target is not tracked, so the text names no library.
 pub(crate) const LIBRARY_BACKGROUND_WRITE_REFUSAL: &str =
@@ -460,6 +430,7 @@ fn writes_through_adapter(msg: &LibraryMessage) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::path_ops::PathOpKind;
     use crate::app::state::scope::CaseFold;
     use crate::test_scope::OwnLines;
 
@@ -855,20 +826,6 @@ mod tests {
         drop(store);
         app.document_state.document_saves.finish(library);
         assert!(!app.library_background_write_running(library, CaseFold::PRESERVE));
-    }
-
-    #[test]
-    fn a_commit_at_a_case_variant_of_the_root_counts_only_when_folding() {
-        let roots = [std::path::Path::new("/w/alpha.snxlib")];
-        let variant = std::path::Path::new("/w/ALPHA.snxlib");
-        assert!(any_root_under(roots.into_iter(), variant, CaseFold::FOLD));
-        assert!(!any_root_under(
-            roots.into_iter(),
-            variant,
-            CaseFold::PRESERVE
-        ));
-        let other = std::path::Path::new("/w/beta.snxlib");
-        assert!(!any_root_under(roots.into_iter(), other, CaseFold::FOLD));
     }
 
     #[test]

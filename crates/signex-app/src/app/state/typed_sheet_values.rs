@@ -91,14 +91,15 @@ impl DocumentState {
             .collect()
     }
 
-    /// Of the sheets in `typed`, those that land when `project` is saved,
-    /// closed or left.
+    /// Of the sheets in `typed`, those that land before `project` is closed,
+    /// for good or to be opened again: every one that may close with it
+    /// ([`Self::sheet_may_close_with`]).
     pub(crate) fn typed_sheets_of_project(
         &self,
         mut typed: Vec<PathBuf>,
         project: ProjectId,
     ) -> Vec<PathBuf> {
-        typed.retain(|sheet| self.is_document_of(sheet, project));
+        typed.retain(|sheet| self.sheet_may_close_with(sheet, project));
         typed
     }
 

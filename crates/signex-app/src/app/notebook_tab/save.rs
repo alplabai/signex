@@ -14,7 +14,6 @@
 //! Annotate, is still found under its new name (mockup row 196).
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -22,7 +21,7 @@ use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_notebook::NotebookDocument;
 
 use crate::app::handlers::document_files::{PageRefused, begin_notebook_page};
-use crate::app::state::{DiskCheck, NotebookNotSaved, NotebookSave, ProjectId};
+use crate::app::state::{DiskCheck, NotebookNotSaved, NotebookSave, NotebookSaveEnd, ProjectId};
 use crate::app::{Message, Signex};
 use crate::persist::DiskDrift;
 
@@ -66,14 +65,15 @@ impl Signex {
     /// A save landed. The text is clean when it is still what was written;
     /// an edit made while the write ran stays unsaved, and its path dirty.
     /// A write refused for a file that is not what was read (`drift`)
-    /// raises the File Changed on Disk card (#3082).
+    /// raises the File Changed on Disk card (#3082). The recovery copy of
+    /// text that is saved goes; a refused save keeps it (#2326).
     pub(super) fn notebook_saved(
         &mut self,
         id: ProjectId,
         written: &str,
         result: Result<(), String>,
         drift: Option<DiskDrift>,
-    ) {
+    ) -> Task<Message> {
         notebook_saved(self, id, written, result, drift)
     }
 
@@ -84,7 +84,7 @@ impl Signex {
         id: ProjectId,
         text: String,
         result: Result<(), PageRefused>,
-    ) {
+    ) -> Task<Message> {
         notebook_page_landed(self, id, text, result)
     }
 
@@ -168,13 +168,12 @@ fn notebook_page_landed(
     id: ProjectId,
     text: String,
     result: Result<(), PageRefused>,
-) {
+) -> Task<Message> {
     let Err(refused) = result else {
-        app.notebook_saved(id, &text, Ok(()), None);
-        return;
+        return app.notebook_saved(id, &text, Ok(()), None);
     };
     let Some(path) = (app.document_state.notebooks.get(&id)).map(|doc| doc.path.clone()) else {
-        return;
+        return Task::none();
     };
     let why = match refused.drift {
         Some(DiskDrift::Changed | DiskDrift::Missing) => app
@@ -182,10 +181,11 @@ fn notebook_page_landed(
             .unwrap_or_else(|| notebook_changed_reason(app, &path)),
         _ => refused.why,
     };
-    app.notebook_saved(id, &text, Err(why), refused.drift);
+    let landed = app.notebook_saved(id, &text, Err(why), refused.drift);
     if refused.is_lost {
         app.document_state.note_notebook_save_lost(id, text);
     }
+    landed
 }
 
 fn notebook_saved(
@@ -194,27 +194,25 @@ fn notebook_saved(
     written: &str,
     result: Result<(), String>,
     drift: Option<DiskDrift>,
-) {
-    let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
-        return;
-    };
-    doc.saving = false;
-    if let Err(why) = result {
-        crate::diagnostics::log_warning(format!("[notebook] Save failed: {why}"));
-        doc.save_error = Some(why);
-        let path = doc.path.clone();
-        if let Some(drift) = drift {
-            app.raise_notebook_disk_conflict(path, drift);
+) -> Task<Message> {
+    let now = app.ui_state.io.clock.now().into();
+    match (app.document_state).notebook_save_ended(id, written, result, now) {
+        None => Task::none(),
+        Some(NotebookSaveEnd::NotWritten { path, why }) => {
+            crate::diagnostics::log_warning(format!("[notebook] Save failed: {why}"));
+            if let Some(drift) = drift {
+                app.raise_notebook_disk_conflict(path, drift);
+            }
+            Task::none()
         }
-        return;
-    }
-    let path = doc.path.clone();
-    mark_written(doc, written);
-    if doc.is_unsaved() {
-        // Typed while it was written: still dirty, and no change now.
-        app.document_state.hold_document_dirty(&path);
-    } else {
-        app.document_state.clear_saved_document_dirty(&path);
+        Some(NotebookSaveEnd::Written { path, fault }) => {
+            if let Some(error) = fault {
+                crate::diagnostics::log_warning(format!(
+                    "[notebook] the saved file reads back with an error: {error}"
+                ));
+            }
+            app.drop_copy_of_saved(&path)
+        }
     }
 }
 
@@ -226,15 +224,5 @@ fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {
     match app.notebook_tab_index(id) {
         Some(idx) => app.close_notebook_tab(idx, false),
         None => Task::none(),
-    }
-}
-
-/// The file now holds `written`: keep it as the file read, so the next
-/// save of an unchanged header writes it back byte for byte.
-fn mark_written(doc: &mut NotebookDocument, written: &str) {
-    if let Err(error) = doc.mark_written(written, SystemTime::now()) {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] the saved file reads back with an error: {error}"
-        ));
     }
 }

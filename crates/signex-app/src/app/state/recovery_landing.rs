@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_i18n_ids::{Translatable, ids};
+use signex_notebook::{NotebookDocument, NotebookLoad};
 
 use super::document_kinds::{NeverSaved, recovery_kinds};
 use super::sheet_refs::file_label;
@@ -106,6 +107,49 @@ impl DocumentState {
         self.autosave.file_new_copy_under(path, key, project);
     }
 
+    /// The tab of `id`'s notebook, whose file is `path`, was opened: the
+    /// person is asked again about a copy they kept with "Decide later".
+    /// Unsaved text would be lost to it, so then it waits for the next time.
+    pub(crate) fn notebook_tab_opened(&mut self, id: ProjectId, path: &Path) {
+        let held = self.notebooks.get(&id);
+        if held.is_some_and(NotebookDocument::is_unsaved) || !self.autosave.is_kept_for_later(path)
+        {
+            return;
+        }
+        // With no text here there is none to copy, so nothing replaces the
+        // copy until the read that follows looks at it.
+        let is_open = held.is_some_and(|doc| doc.load == NotebookLoad::Open);
+        self.autosave.allow_writes(path);
+        if is_open {
+            self.owe_recovery_check(path);
+        }
+    }
+
+    /// A read of `id`'s notebook landed: an earlier run's copy of it is
+    /// looked for. Not again for one the person was asked about already, nor
+    /// once this run wrote a copy, which took the place of any other. A
+    /// notebook that takes no text is not offered its copy, and the copy
+    /// stays.
+    pub(crate) fn owe_notebook_check(&mut self, id: ProjectId) {
+        let Some(doc) = self.notebooks.get(&id).filter(|doc| takes_copy(doc)) else {
+            return;
+        };
+        let (path, has_file) = (doc.path.clone(), doc.load == NotebookLoad::Open);
+        if self.autosave.has_written(&path) || self.autosave.has_unanswered_copy(&path) {
+            return;
+        }
+        if !has_file {
+            self.owe_new_document_check(&path, Some(id));
+        } else if self.autosave.copy_key(&path) == CopyKey::Path {
+            self.owe_recovery_check(&path);
+        } else if self.autosave.dir().is_some() {
+            // Its file came from elsewhere. A copy from before is still
+            // under the key of a notebook with none: look there first.
+            self.autosave.begin_check(&path);
+            self.recovery_check_due.push(path);
+        }
+    }
+
     /// The document held at `path` has no file yet, and what that means for
     /// a copy; `None` for any other.
     pub(crate) fn never_saved(&self, path: &Path) -> Option<NeverSaved> {
@@ -145,6 +189,11 @@ impl DocumentState {
             return CheckEnd::Settled;
         }
         let Some(copy) = found else {
+            // Made here, and its file came from elsewhere: from now on the
+            // next run looks for the copy by the path alone.
+            if self.never_saved(&path).is_none() && !self.autosave.has_written(&path) {
+                self.file_copy_by_path(&path);
+            }
             // The copy may have moved to the new key before the look.
             return match self.autosave.copy_key(&path) == looked_under {
                 true => CheckEnd::Settled,
@@ -231,7 +280,16 @@ impl DocumentState {
     /// The read of a copy chosen for Restore ended. A copy that does not go
     /// in is on offer again when it may still hold edits; one that holds none
     /// hands its place back to autosave.
-    pub(crate) fn recovery_copy_read(&mut self, loaded: RestoreLoaded) -> CopyRead {
+    ///
+    /// `owed_sketch` is the board whose open sketch holds changes it has not
+    /// taken, as the interface says at this moment; `None` says no board owes
+    /// one. Only the interface holds it, so it is no default here: a sketch
+    /// this is not told of would be dropped with the board.
+    pub(crate) fn recovery_copy_read(
+        &mut self,
+        loaded: RestoreLoaded,
+        owed_sketch: Option<&Path>,
+    ) -> CopyRead {
         let RestoreLoaded {
             path: read_at,
             mut offer,
@@ -262,7 +320,7 @@ impl DocumentState {
             self.autosave.allow_writes(&path);
             return CopyRead::Refused(restore_target_closed(&path));
         }
-        if self.has_edits_a_copy_would_drop(&path) {
+        if self.has_edits_a_copy_would_drop(&path, owed_sketch) {
             // Both versions are worth keeping: the edits live in the open
             // document, the earlier ones in the copy. Autosave stays off for
             // this document (the one sidecar is that copy) and the prompt
@@ -330,7 +388,12 @@ impl DocumentState {
     }
 
     /// Does the document at `path` hold edits its file or library does not?
-    fn has_edits_a_copy_would_drop(&self, path: &Path) -> bool {
+    /// The sketch a board owes is one: it goes with the board a copy replaces
+    /// (#4562).
+    fn has_edits_a_copy_would_drop(&self, path: &Path, owed_sketch: Option<&Path>) -> bool {
+        if owed_sketch == Some(path) {
+            return true;
+        }
         if self.never_saved(path) == Some(NeverSaved::TakesCopy) {
             return false;
         }
@@ -362,6 +425,13 @@ impl DocumentState {
         self.row_draft_at(path)
             .is_some_and(|draft| draft.dirty || draft.saving_row.is_some())
     }
+}
+
+/// Can the text of a recovery copy go into `notebook`? Not while its file is
+/// read, nor when that failed or a newer Signex wrote the file.
+pub(super) fn takes_copy(notebook: &NotebookDocument) -> bool {
+    let is_read = matches!(notebook.load, NotebookLoad::Open | NotebookLoad::Missing);
+    is_read && !notebook.is_read_only()
 }
 
 /// The document closed before its copy could go in; the copy stays.
@@ -407,12 +477,13 @@ mod tests {
         let _writing = docs.document_saves.begin(path.clone(), Vec::new());
         assert!(!docs.is_document_dirty(&path));
 
-        let read = docs.recovery_copy_read(RestoreLoaded {
+        let loaded = RestoreLoaded {
             path: path.clone(),
             offer: offer(&path),
             looked_under: Default::default(),
             result: Ok(RestoredDocument::Symbol(Box::new(file))),
-        });
+        };
+        let read = docs.recovery_copy_read(loaded, None);
 
         assert!(matches!(read, CopyRead::Refused(_)));
         assert_eq!(docs.autosave.current_offer(), Some(&offer(&path)));
@@ -440,6 +511,108 @@ mod tests {
         assert_eq!(ended, CheckEnd::Settled);
         assert!(docs.autosave.current_offer().is_none());
         assert!(docs.autosave.needs_write(&path, STAMP));
+    }
+
+    /// A notebook of a loaded project at the path that is returned, and a
+    /// recovery folder. `text` is its file's.
+    fn with_notebook(text: Option<&str>) -> (Signex, ProjectId, PathBuf) {
+        let mut app =
+            crate::app::handlers::menu::export::tests::app_workspace("/w/recovery-owed", &[]);
+        let docs = &mut app.document_state;
+        docs.autosave.set_dir(Some(PathBuf::from("/w/recovery")));
+        let id = docs.projects[0].id;
+        let path = docs.notebook_path_of(id).expect("a loaded project");
+        let mut notebook = NotebookDocument::reading(path.clone());
+        match text {
+            Some(text) => notebook.open_text(text).expect("a notebook"),
+            None => notebook.load = NotebookLoad::Missing,
+        }
+        docs.notebooks.insert(id, notebook);
+        (app, id, path)
+    }
+
+    /// What the next `update` looks for.
+    fn due(docs: &mut DocumentState) -> Vec<PathBuf> {
+        std::mem::take(&mut docs.recovery_check_due)
+    }
+
+    #[test]
+    fn a_read_notebook_is_looked_up_by_path_and_a_missing_one_by_its_project() {
+        let (mut app, id, path) = with_notebook(Some("= A\n"));
+        let docs = &mut app.document_state;
+        docs.owe_notebook_check(id);
+        assert_eq!(due(docs), std::slice::from_ref(&path));
+        assert_eq!(docs.autosave.copy_key(&path), CopyKey::Path);
+
+        let (mut app, id, path) = with_notebook(None);
+        let docs = &mut app.document_state;
+        docs.owe_notebook_check(id);
+        assert_eq!(due(docs), std::slice::from_ref(&path));
+        let key = CopyKey::NeverSaved { project: None };
+        assert_eq!(docs.autosave.copy_key(&path), key);
+
+        // Its file came from elsewhere: nothing is found under the old key,
+        // so the copy is looked for by the path.
+        let notebook = docs.notebooks.get_mut(&id).expect("held");
+        notebook.open_text("= A\n").expect("a notebook");
+        docs.owe_notebook_check(id);
+        assert_eq!(due(docs), std::slice::from_ref(&path));
+        let ended = docs.recovery_check_ended(
+            RecoveryChecked {
+                path: path.clone(),
+                looked_under: key,
+                result: Ok(None),
+            },
+            true,
+        );
+        assert_eq!(ended, CheckEnd::LookAgain { path: path.clone() });
+        assert_eq!(docs.autosave.copy_key(&path), CopyKey::Path);
+    }
+
+    /// While it is read, when that failed, with a newer Signex's file, and
+    /// with a copy the person was asked about already.
+    #[test]
+    fn a_notebook_that_takes_no_copy_now_is_not_looked_up() {
+        for load in [NotebookLoad::Reading, NotebookLoad::Failed("why".into())] {
+            let (mut app, id, _) = with_notebook(None);
+            let docs = &mut app.document_state;
+            docs.notebooks.get_mut(&id).expect("held").load = load;
+            docs.owe_notebook_check(id);
+            assert!(due(docs).is_empty());
+        }
+        let newer = "+++\nformat = \"snxnbk/1.99\"\n+++\n= A\n";
+        let (mut app, id, _) = with_notebook(Some(newer));
+        let docs = &mut app.document_state;
+        assert!(docs.notebooks[&id].is_read_only(), "fixture");
+        docs.owe_notebook_check(id);
+        assert!(due(docs).is_empty());
+
+        let (mut app, id, path) = with_notebook(Some("= A\n"));
+        let docs = &mut app.document_state;
+        docs.autosave.offer(offer(&path));
+        docs.owe_notebook_check(id);
+        assert!(due(docs).is_empty());
+    }
+
+    /// A copy kept for later is asked about again when the tab opens, and not
+    /// over unsaved text.
+    #[test]
+    fn a_reopened_notebook_tab_asks_again_about_a_copy_kept_for_later() {
+        let (mut app, id, path) = with_notebook(Some("= A\n"));
+        let docs = &mut app.document_state;
+        docs.notebook_tab_opened(id, &path);
+        assert!(due(docs).is_empty(), "there is none");
+
+        docs.autosave.defer(&path);
+        docs.notebooks.get_mut(&id).expect("held").body = Some("= Typed\n".into());
+        docs.notebook_tab_opened(id, &path);
+        assert!(due(docs).is_empty());
+        assert!(!docs.autosave.needs_write(&path, STAMP), "still protected");
+
+        docs.notebooks.get_mut(&id).expect("held").body = Some("= A\n".into());
+        docs.notebook_tab_opened(id, &path);
+        assert_eq!(due(docs), std::slice::from_ref(&path));
+        assert!(!docs.autosave.needs_write(&path, STAMP), "while it looks");
     }
 
     /// The answer takes the first offer and leaves the next one waiting.

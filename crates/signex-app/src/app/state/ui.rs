@@ -535,6 +535,9 @@ pub struct UiState {
     pub quit_profile_writes: Option<Box<super::QuitProfileWrites>>,
     /// The exports under way, and the quit that waits for them.
     pub(crate) running_exports: crate::app::running_exports::RunningExports,
+    /// The last wait of a quit before the main window closes (#4567). Boxed:
+    /// one pointer of `UiState` (#2412 ceiling).
+    pub(crate) quit_end: Box<crate::app::quit_end::QuitEnd>,
     /// What was unsaved when the open Exit confirm was shown; its Discard
     /// All asks again for an edit made since, to a listed item too (#3996).
     /// Boxed: no mark is one pointer of `UiState` (#2412 ceiling).

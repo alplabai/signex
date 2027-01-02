@@ -24,11 +24,13 @@ fn commit_revision(dir: &Path, path: &Path, text: &str) -> String {
 fn open_tab(dir: &Path, path: &Path) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.document_state.projects[0].data.enable_git = true;
+    let kind = TabKind::FootprintEditor(path.to_path_buf());
+    super::restore_commit_tests::open_editor(&mut app, path, &kind);
     app.document_state.tabs.push(TabInfo {
         title: "part".into(),
         path: path.to_path_buf(),
         project_id: None,
-        kind: TabKind::FootprintEditor(path.to_path_buf()),
+        kind,
     });
     app.document_state.active_tab = 0;
     crate::test_adapter::saves_to_disk(&mut app);

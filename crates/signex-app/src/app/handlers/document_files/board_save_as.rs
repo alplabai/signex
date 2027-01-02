@@ -10,8 +10,7 @@ use crate::app::{Message, Signex};
 /// The copy of a board landed. A board has no pictures to follow it.
 pub(crate) fn apply_board_saved_as(app: &mut Signex, copy: LandedSaveAs<'_>) -> Task<Message> {
     let LandedSaveAs { from, to, .. } = copy;
-    let docs = &app.document_state;
-    if !docs.holds_pcb(from) || docs.pcb_path_clash(from, to) {
+    let Some(copied) = (app.document_state).board_copy_written(from, to, copy.revision) else {
         app.report_save_failure(
             "Failed to save active document as",
             &anyhow::anyhow!(
@@ -21,16 +20,10 @@ pub(crate) fn apply_board_saved_as(app: &mut Signex, copy: LandedSaveAs<'_>) -> 
             ),
         );
         return Task::none();
-    }
-    // Glyphs worked out since (#4383) are derived data: the copy still
-    // holds what the board holds.
-    let is_current = docs.board_holds_content_of(from, copy.revision);
-    // The records of the old file go first, so that they do not replace
-    // those the write just made for the new one.
-    app.document_state.board_leaves_file(from);
+    };
     app.rekey_to_recorded(from, to);
     let id = signex_types::format::document_id_in_header("snxpcb", &copy.saved.bytes);
-    app.document_state.board_saved_as(to, id, is_current);
+    app.document_state.board_saved_as(to, id, copied.holds_all);
     crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));
     Task::none()
 }

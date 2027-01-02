@@ -260,6 +260,10 @@ pub struct ProjectCloseConfirmState {
     /// inside the project's directory. They are keyed by row address,
     /// not by file, so `dirty_paths` cannot carry them.
     pub dirty_rows: Vec<crate::library::state::EditorAddress>,
+    /// The listed files and rows as they were when the modal was shown: a
+    /// discard asks again for one edited since (#4561). Left empty, every
+    /// listed one counts as edited.
+    pub shown_work: crate::app::state::QuitWaitUnsaved,
     /// Dirty documents of this project that another open project claims.
     /// They are not saved or discarded: closing leaves them open, and the
     /// modal names them so nothing is dropped unannounced.

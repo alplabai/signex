@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use signex_commands::admission::Subject;
 use signex_types::block_diagram::parse_block_diagram;
 
-use super::DiagramSaveWrite;
+use super::{DiagramSaveEnd, DiagramSaveWrite};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::core::block_diagram_refusal::Refusal;
@@ -189,4 +189,50 @@ fn a_diagram_whose_save_waits_is_not_being_saved() {
     let queued = s.save(DiskCheck::Compare, &Answers::default());
     assert!(matches!(queued, Ok(SaveStep::Queued)));
     assert!(!s.is_saving());
+}
+
+/// Both ends of a written save: with no edit since, the document is its
+/// file's; with one, only what was written counts as saved.
+#[test]
+fn a_written_diagram_is_saved_as_it_was_written() {
+    for is_edited_since in [false, true] {
+        let mut s = scene();
+        s.docs.hold_document_dirty(&s.diagram);
+        (s.docs.document_saves).record_failure(s.diagram.clone(), "disk full".into());
+        let write = s.write(DiskCheck::Compare);
+        if is_edited_since {
+            s.editor().diagram.blocks[0].name = "Later".into();
+        }
+        let (diagram, hash) = (write.diagram, write.hash);
+        let end = DiagramSaveEnd::Written { diagram, hash };
+        s.docs.land_diagram_save(&s.diagram, end);
+
+        assert!(!s.is_saving());
+        assert_eq!(s.editor().is_dirty(), is_edited_since);
+        assert_eq!(s.docs.is_document_dirty(&s.diagram), is_edited_since);
+        assert_eq!(s.docs.document_saves.failure(&s.diagram), None);
+        assert_eq!(s.docs.document_saves.baseline(&s.diagram), Some(hash));
+    }
+}
+
+#[test]
+fn a_diagram_that_was_not_written_stays_unsaved_and_only_a_failure_is_kept() {
+    for (end, why) in [
+        (DiagramSaveEnd::Superseded, None),
+        (
+            DiagramSaveEnd::Failed("disk full".into()),
+            Some("disk full"),
+        ),
+    ] {
+        let mut s = scene();
+        s.docs.hold_document_dirty(&s.diagram);
+        s.write(DiskCheck::Compare);
+        s.docs.land_diagram_save(&s.diagram, end);
+        assert!(!s.is_saving(), "it can be saved again");
+        assert!(s.editor().is_dirty());
+        assert!(s.docs.is_document_dirty(&s.diagram));
+        assert_eq!(s.docs.document_saves.failure(&s.diagram), why);
+        let read = ContentHash::of(DCDC.as_bytes());
+        assert_eq!(s.docs.document_saves.baseline(&s.diagram), Some(read));
+    }
 }

@@ -56,18 +56,13 @@ enum Answer {
     Tested(&'static str, &'static str),
     /// As `Tested`, and what that test leaves out.
     TestedInPart(&'static str, &'static str, &'static str),
-    /// Kept by a change that is not on trunk yet: which one, and its test by
-    /// file and name. `Tested` once that change has landed.
-    Expected(&'static str, &'static str),
     /// The promise means nothing for the kind, and why.
     DoesNotApply(&'static str),
     /// Not kept, or not known to be kept, and why.
     Open(&'static str),
 }
 
-use Answer::{Checked, DoesNotApply, Expected, Open, Tested, TestedInPart};
-
-const NOTEBOOK_COPIES: &str = "recovery copies of notebooks, not on trunk yet";
+use Answer::{Checked, DoesNotApply, Open, Tested, TestedInPart};
 
 const BOUNDARIES: &str = include_str!("../kind_boundaries.rs");
 const COPY_LANDING: &str = include_str!("copy_landing.rs");
@@ -178,13 +173,10 @@ fn recovery(doc: Doc) -> Answer {
         | Doc::Diagram
         | Doc::Project
         | Doc::Row
+        | Doc::Notebook
         | Doc::Job => Tested(
             COPY_LANDING,
             "a_copy_finds_the_open_document_of_its_own_kind_alone",
-        ),
-        Doc::Notebook => Expected(
-            NOTEBOOK_COPIES,
-            "notebook_tab/tests_recovery.rs: unsaved_text_comes_back_after_a_crash",
         ),
         Doc::Report => DoesNotApply("a report is generated from its project again"),
     }
@@ -380,10 +372,6 @@ fn every_kind_answers_every_promise() {
                 TestedInPart(source, test, left_out) => {
                     assert_test_is_there(&cell, source, test);
                     assert!(!left_out.is_empty(), "{cell}: not said what is left out");
-                }
-                Expected(missing, test) => {
-                    let is_named = !missing.is_empty() && test.contains(".rs: ");
-                    assert!(is_named, "{cell}: no change and test");
                 }
                 DoesNotApply(why) | Open(why) => {
                     assert!(!why.is_empty(), "{cell}: no reason");

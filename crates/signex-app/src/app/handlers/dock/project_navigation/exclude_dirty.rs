@@ -7,10 +7,12 @@
 //! project still uses the target, because engines and editors are keyed by
 //! path alone and a discard would wipe that project's edits too.
 
+use super::remove::exclude_from_project;
 use super::unsaved_names::UnsavedNames;
 use super::*;
 use crate::app::RemoveDialogState;
 use crate::app::state::document_kinds::PathTest;
+use crate::app::state::exclusion::ExclusionRefusal;
 use crate::app::state::scope::{CaseFold, KeyMap, path_is_under};
 use crate::app::state::{TypedSheets, names_one_of};
 
@@ -313,7 +315,7 @@ fn handle_exclude_dirty_choice(
     app: &mut Signex,
     choice: crate::app::ExcludeDirtyChoice,
 ) -> iced::Task<Message> {
-    use crate::app::{ExcludeDirtyChoice, RemoveChoice};
+    use crate::app::ExcludeDirtyChoice;
 
     let Some(taken) = app.ui_state.remove_dialog.take() else {
         return iced::Task::none();
@@ -350,12 +352,10 @@ fn handle_exclude_dirty_choice(
             )
         }
         ExcludeDirtyChoice::Discard => {
-            if let Some(why) = app.discard_block(&state) {
-                crate::diagnostics::log_warning(format!(
-                    "Cannot discard the unsaved edits of {}: {} Save them or cancel.",
-                    state.display_name,
-                    why.log_reason()
-                ));
+            // Before the first edit goes; the prompt stays, so the person
+            // can answer again (#4565).
+            let withheld = app.discard_block(&state);
+            if refuse_exclusion(app, &state, withheld) {
                 app.ui_state.remove_dialog = Some(state);
                 app.refresh_panel_ctx();
                 return iced::Task::none();
@@ -371,14 +371,43 @@ fn handle_exclude_dirty_choice(
                 .iter()
                 .flat_map(|p| app.close_tabs_of_removed(p, fold))
                 .collect();
-            tasks.push(app.apply_remove(&state, RemoveChoice::ExcludeFromProject));
+            tasks.push(exclude_from_project(app, &state, fold));
             app.discard_unsaved_edits(&docs, &state.display_name, fold);
             tasks.push(app.autosave_sweep());
-            // The discard was logged after `apply_remove` refreshed the panels.
+            // The discard was logged after the exclusion refreshed the panels.
             app.refresh_panel_ctx();
             iced::Task::batch(tasks)
         }
     }
+}
+
+/// Whether the exclusion of the dialog's file is refused now
+/// (`DocumentState::plan_exclusion`), said in Messages, and on a card for an
+/// operation that runs on it. `withheld`: why its unsaved edits may not be
+/// discarded with it. The caller asked what the project allows
+/// ([`Signex::refuse_remove`]) and has dropped nothing yet.
+pub(super) fn refuse_exclusion(
+    app: &mut Signex,
+    state: &RemoveDialogState,
+    withheld: Option<DiscardBlock>,
+) -> bool {
+    let plan = (app.document_state).plan_exclusion(&state.target_path, withheld.is_some());
+    let Err(refusal) = plan else {
+        return false;
+    };
+    if let Some(why) = withheld {
+        crate::diagnostics::log_warning(format!(
+            "Cannot discard the unsaved edits of {}: {} Save them or cancel.",
+            state.display_name,
+            why.log_reason()
+        ));
+    }
+    if let ExclusionRefusal::Busy(why) = refusal {
+        crate::diagnostics::log_warning(why.to_string());
+        let why = crate::app::state::untranslated(why.to_string());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::exclude_refused(why));
+    }
+    true
 }
 
 fn exclude_save_paths(app: &Signex, docs: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {

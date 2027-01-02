@@ -12,7 +12,7 @@ use signex_types::output_job::OutputJob;
 use super::document::JobDocMsg;
 use super::draft_save::DraftSave;
 use super::file::read_output_job_hashed;
-use crate::app::state::ErrorNotice;
+use crate::app::state::{ErrorNotice, JobReload};
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 
@@ -174,14 +174,17 @@ fn overwrite_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message
 }
 
 fn reload_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-    let draft = app.document_state.output_jobs.get(path)?.clone();
-    if app.document_state.has_output_job_save(path) {
-        crate::diagnostics::log_warning(format!(
-            "Export Job {} is still saving; reload it once the write finishes",
-            file_name(path)
-        ));
-        return Some(Task::none());
-    }
+    let draft = match app.document_state.plan_output_job_reload(path) {
+        JobReload::NotHeld => return None,
+        JobReload::Saving => {
+            crate::diagnostics::log_warning(format!(
+                "Export Job {} is still saving; reload it once the write finishes",
+                file_name(path)
+            ));
+            return Some(Task::none());
+        }
+        JobReload::Read(draft) => draft,
+    };
     let reading = path.to_path_buf();
     let path = path.to_path_buf();
     Some(Task::perform(
@@ -191,7 +194,7 @@ fn reload_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> 
         move |result| {
             Message::from(JobDocMsg::Reloaded {
                 path,
-                draft: Box::new(draft),
+                draft,
                 result: result.and_then(|read| read),
             })
         },
@@ -214,25 +217,17 @@ fn output_job_reloaded(
             return Task::none();
         }
     };
-    let unchanged = app.document_state.output_jobs.get(&path) == Some(&draft);
-    if !unchanged || app.document_state.has_output_job_save(&path) {
+    let replaced = (app.document_state).replace_reread_output_job(&path, &draft, &job, hash);
+    let Some(found_at) = replaced else {
         crate::diagnostics::log_warning(format!(
             "Export Job {name} was edited or saved while it reloaded; the edits were kept, \
                  nothing was reloaded"
         ));
         app.raise_output_job_disk_conflict(path, DiskDrift::Changed);
         return Task::none();
-    }
-    app.document_state
-        .set_save_baseline_from_read(path.clone(), hash);
+    };
     app.document_view.drop_disk_cards(&path);
-    let found_at = app.document_state.read_revision();
     (app.output_jobs_mut().auto).remember(&path, &job, found_at);
-    app.document_state.mark_document_clean(&path);
-    // The edits it drops are a change of the job (ADR-0008 D7).
-    app.document_state.note_document_changed(&path);
-    let held = app.has_output_job_tab(&path).then_some(job);
-    app.document_state.set_output_job(path.clone(), held);
     crate::diagnostics::log_info(format!(
         "Export Job {name} reloaded from disk as the user chose; the unsaved edits were \
              dropped"

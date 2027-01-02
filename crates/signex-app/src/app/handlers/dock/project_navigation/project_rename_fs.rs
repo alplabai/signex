@@ -289,12 +289,12 @@ mod copied_file_tests {
     fn the_closed_files_whose_copies_move_are_those_autosave_copies() {
         let copied = [
             "a.snxsch", "A.SNXPCB", "a.snxsym", "A.SnxFpt", "a.snxprj", "a.snxblk", "A.SnxOut",
+            "a.snxnbk",
         ];
         for name in copied {
             assert!(is_autosaved_document(Path::new(name)), "{name}");
         }
         let others = [
-            "a.snxnbk",
             "a.snxlib",
             "a.standard_sch",
             "a.standard_pcb",
