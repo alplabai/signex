@@ -176,7 +176,15 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
     app.ui_state.quit_confirm_refreshed = false;
     app.mark_quit_prompt();
+    supersede_waits(app);
     Task::none()
+}
+
+/// The answer to the prompt decides from here, not the end of a wait an
+/// earlier quit started (#4567).
+fn supersede_waits(app: &mut Signex) {
+    app.ui_state.quit_end.supersede_waits();
+    app.ui_state.quit_wait_unsaved = None;
 }
 
 /// The unsaved work this quit still asks about: not a read-only project's
@@ -251,6 +259,7 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
 }
 
 fn close_main_window_after(app: &mut Signex, look: LastLook) -> Task<Message> {
+    app.ui_state.quit_end.go_on();
     // A keymap write that may not save is waited for before any quit
     // teardown, so a quit that then asks loses nothing (#3325).
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
@@ -344,8 +353,9 @@ fn handle_app_quit_confirm(
             // The next quit runs a failed profile write again first (#4269).
             profile_quit_wait::stop_asking(app);
             close_check::forget(app, CloseTarget::App);
-            // An earlier wait may still run, so the next quit may not count
-            // as a new one: the answers go here.
+            // An earlier wait may still run: its end closes nothing, and
+            // what was answered before it goes.
+            supersede_waits(app);
             forget_answers(app);
             Signex::decline_quit()
         }

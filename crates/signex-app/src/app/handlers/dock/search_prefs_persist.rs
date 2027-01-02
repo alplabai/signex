@@ -139,7 +139,10 @@ fn end_headless_session(app: &mut Signex) -> Task<Message> {
 }
 
 fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    app.warn_owed_cascades_at_quit();
+    // A quit with the window open said it before its last wait.
+    if !app.ui_state.quit_end.is_final() {
+        app.warn_owed_cascades_at_quit();
+    }
     // A library converter must not outlive the app.
     app.stop_library_import_at_quit();
     // The agent socket, token and registry entries go just before `next`.

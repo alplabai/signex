@@ -26,6 +26,8 @@ pub(crate) enum LastLook {
 
 /// Start the last wait; `CommitWaitMsg::QuitWritesEnded` ends it.
 pub(super) fn start(app: &mut Signex) -> Task<Message> {
+    // Said while the window that shows Messages is open.
+    app.warn_owed_cascades_at_quit();
     app.ui_state.quit_end.start_wait();
     app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
     let ended = Task::done(commit_wait(CommitWaitMsg::QuitWritesEnded));

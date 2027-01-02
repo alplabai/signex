@@ -99,5 +99,9 @@ fn keep_keymap_draft_at_quit(app: &mut Signex) -> Task<Message> {
             Translatable::new(sids::PREF_KEYMAP_QUIT_KEPT).render_en_us(),
         );
     }
+    // The quit was called off: the draft is kept, the next quit asks.
+    if app.ui_state.quit_end.is_superseded() && app.ui_state.app_quit_confirm.is_none() {
+        return Task::none();
+    }
     app.handle_app_quit_requested()
 }

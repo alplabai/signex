@@ -115,6 +115,11 @@ pub(super) fn go_on_after_wait(app: &mut Signex, look: LastLook) -> Task<Message
     if app.ui_state.quit_end.goes_on_by_itself() {
         return Task::none();
     }
+    // A prompt opened since the wait started: its answer decides, and a
+    // Cancel there ended the quit.
+    if app.ui_state.app_quit_confirm.is_some() || app.ui_state.quit_end.is_superseded() {
+        return Task::none();
+    }
     if !app.ui_state.main_window_opened {
         app.ui_state.quit_wait_unsaved = None;
         return Task::none();

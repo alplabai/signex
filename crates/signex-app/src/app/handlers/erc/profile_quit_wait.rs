@@ -52,7 +52,9 @@ pub(crate) fn wait_before_quit_within(app: &mut Signex, limit: Duration) -> Opti
         return None;
     }
     if writes_of(app).waiting {
-        // A second quit request while the wait runs starts no other.
+        // A second quit request while the wait runs starts no other. What is
+        // unsaved now was answered, so the wait's end compares with it.
+        app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
         return Some(Task::none());
     }
     let dir = crate::rule_profiles::profiles_dir()?;
@@ -127,6 +129,11 @@ pub(crate) fn handle_waited(app: &mut Signex, run: &ProfileQuitRun) -> Task<Mess
     }
     if !app.ui_state.main_window_opened {
         app.ui_state.quit_wait_unsaved = None;
+        return Task::none();
+    }
+    // The quit was called off (#4567): a write that did not save stays
+    // listed, and the next quit runs it again and asks.
+    if app.ui_state.quit_end.is_superseded() && app.ui_state.app_quit_confirm.is_none() {
         return Task::none();
     }
     let state = writes_of(app);

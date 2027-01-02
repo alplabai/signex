@@ -10,6 +10,10 @@ pub(crate) struct QuitEnd {
     is_waiting: bool,
     /// The windows are told to close: the quit cannot be called off.
     is_final: bool,
+    /// A prompt opened, or Cancel was answered, since the waits under way
+    /// started: their end does not go on with the quit. The next step towards
+    /// closing, from a new answer or a new quit, clears it.
+    is_superseded: bool,
     /// The kept shortcuts draft as Discard All was answered for it. It stays
     /// on the page until the quit is final.
     agreed_draft: Option<KeymapEditorModel>,
@@ -37,6 +41,19 @@ impl QuitEnd {
     /// the end of an earlier wait, starts nothing.
     pub(crate) fn goes_on_by_itself(&self) -> bool {
         self.is_waiting || self.is_final
+    }
+
+    pub(crate) fn supersede_waits(&mut self) {
+        self.is_superseded = true;
+    }
+
+    /// The quit goes on to close: the end of a wait counts again.
+    pub(crate) fn go_on(&mut self) {
+        self.is_superseded = false;
+    }
+
+    pub(crate) fn is_superseded(&self) -> bool {
+        self.is_superseded
     }
 
     pub(crate) fn agree_to_drop(&mut self, draft: KeymapEditorModel) {
