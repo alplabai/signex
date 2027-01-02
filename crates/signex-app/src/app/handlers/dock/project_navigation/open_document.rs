@@ -7,6 +7,7 @@ use signex_commands::admission::Subject;
 
 use crate::app::document_read::ReadJob;
 use crate::app::file_extension::has_extension;
+use crate::app::handlers::document_files::say_still_saving;
 use crate::app::state::document_kinds::kinds_claiming;
 use crate::app::state::{NoTabOpen, TreeOpen};
 use crate::io_ports::is_nothing_at;
@@ -188,6 +189,10 @@ fn open_project_tree_document(
                 app.document_state.active_tab = index;
                 app.sync_active_tab();
             }
+            return Ok(Task::none());
+        }
+        TreeOpen::BeingSaved => {
+            say_still_saving(&file_path);
             return Ok(Task::none());
         }
         TreeOpen::ByItsKind => {}

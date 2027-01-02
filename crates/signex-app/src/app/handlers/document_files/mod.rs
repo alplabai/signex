@@ -60,7 +60,9 @@ pub(crate) mod new_project;
 #[cfg(test)]
 mod new_project_selection_tests;
 mod open;
-pub(crate) use open::{open_pcb_file, open_primitive_file, open_project_file, open_schematic_file};
+pub(crate) use open::{
+    open_pcb_file, open_primitive_file, open_project_file, open_schematic_file, say_still_saving,
+};
 #[cfg(test)]
 mod open_asker_tests;
 mod open_behind;

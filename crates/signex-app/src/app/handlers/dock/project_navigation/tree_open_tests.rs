@@ -124,6 +124,33 @@ fn a_row_opens_its_document_whatever_the_letter_case_of_its_extension() {
     }
 }
 
+/// A Save As writes the sheet or board, which no tab shows: its row opens no
+/// tab with the old content (#4564), and opens the file once the write ended.
+#[test]
+fn a_row_of_a_file_being_written_opens_nothing_until_the_write_ended() {
+    for name in ["Main.snxsch", "Main.snxpcb"] {
+        for way in WAYS {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            write_sheet(tmp.path(), "Main.snxsch", &[]);
+            write_board(&tmp.path().join("Main.snxpcb"));
+            let mut app = project_app(tmp.path(), &["Main.snxsch"], Some("Main.snxpcb"), &[]);
+            let file = tmp.path().join(name);
+            let writing = (app.document_state.document_saves).begin(file.clone(), Vec::new());
+            let caught = crate::test_scope::OwnLines::begin();
+
+            open_row(&mut app, name, way);
+            assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
+            assert!(caught.said("is still running, so it was not opened"));
+
+            drop(writing);
+            app.document_state.document_saves.finish(&file);
+            // By the menu: a third click is not a new double click.
+            open_row(&mut app, name, Way::MenuOpen);
+            assert_eq!(open_tabs(&app), [name], "{way:?}");
+        }
+    }
+}
+
 #[test]
 fn a_listed_board_with_a_development_time_name_is_refused_from_its_row() {
     for extension in ["standard_pcb", "STANDARD_PCB"] {

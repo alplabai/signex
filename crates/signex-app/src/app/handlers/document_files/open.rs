@@ -718,16 +718,22 @@ fn is_open_result_superseded<T, E>(
     true
 }
 
+/// Say that the sheet or board at `path` was not opened because a save of it
+/// still runs.
+pub(crate) fn say_still_saving(path: &std::path::Path) {
+    crate::diagnostics::log_warning(format!(
+        "[open] A save to that file (or a case variant of its name) is still running, \
+             so it was not opened; try again once it finishes: {}",
+        super::save::file_label(path)
+    ));
+}
+
 fn finish_open_without_read(app: &mut Signex, path: &std::path::Path) -> Result<bool> {
     match app.document_state.plan_file_open(path)? {
         FileOpen::ShowTab => {
             app.activate_tab_for_path(path);
         }
-        FileOpen::BeingSaved => crate::diagnostics::log_warning(format!(
-            "[open] A save to that file (or a case variant of its name) is still running, \
-                 so it was not opened; try again once it finishes: {}",
-            super::save::file_label(path)
-        )),
+        FileOpen::BeingSaved => say_still_saving(path),
         FileOpen::AlreadyReading => {}
         FileOpen::WithItsProject => return Ok(false),
     }

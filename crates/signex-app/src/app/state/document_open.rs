@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow, bail};
+use signex_types::listed_files::{may_read_as_board, may_read_as_sheet};
 
 use super::sheet_refs::file_label;
 use super::{DocumentState, ProjectId};
@@ -51,6 +52,9 @@ pub(crate) enum TreeOpen {
     MissingLibrary,
     /// The tab at this place holds it.
     ShowTab(usize),
+    /// A save of the sheet or board still runs, so it is not opened, as
+    /// [`FileOpen::BeingSaved`] says.
+    BeingSaved,
     /// What the kind that claims the name does, else the library browser,
     /// else the refusal of the name.
     ByItsKind,
@@ -214,12 +218,12 @@ impl DocumentState {
 
     /// What a double click on the project tree's row of the file at `path`
     /// does, asked in this order: a rename or delete of the file, a library
-    /// whose folder is gone, its tab, then its kind. `is_missing_library`
-    /// looks at the disk, after the refusal.
+    /// whose folder is gone, its tab, a running save of a sheet or board,
+    /// then its kind. `is_missing_library` looks at the disk, after the
+    /// refusal.
     ///
-    /// It is the tree's own order: unlike [`Self::plan_file_open`] it asks
-    /// for no running save of the file. A running read is found when the
-    /// shell claims the read.
+    /// A sheet or board is refused during its save as [`Self::plan_file_open`]
+    /// refuses it. A running read is found when the shell claims the read.
     pub(crate) fn plan_tree_open(
         &self,
         path: &Path,
@@ -229,7 +233,14 @@ impl DocumentState {
         if is_missing_library(path) {
             return Ok(TreeOpen::MissingLibrary);
         }
-        Ok((self.tab_holding(path)).map_or(TreeOpen::ByItsKind, TreeOpen::ShowTab))
+        if let Some(tab) = self.tab_holding(path) {
+            return Ok(TreeOpen::ShowTab(tab));
+        }
+        let is_sheet_or_board = may_read_as_sheet(path).is_ok() || may_read_as_board(path).is_ok();
+        if is_sheet_or_board && self.document_saves.is_saving(path) {
+            return Ok(TreeOpen::BeingSaved);
+        }
+        Ok(TreeOpen::ByItsKind)
     }
 
     /// What becomes of the project of the sheet or board at `path`, which is

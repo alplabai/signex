@@ -210,18 +210,29 @@ fn a_tree_row_opens_by_the_first_thing_that_is_true_of_it() {
     assert!(!looked.get(), "the disk is not asked about a moving file");
 }
 
-/// The tree's order has no step for a running save of the file, which File >
-/// Open has. Recorded as it is.
+/// The read would give the old bytes as a clean tab, and its save would
+/// overwrite what the running one writes (#4564).
 #[test]
-fn a_tree_row_is_opened_while_its_file_is_being_saved() {
-    let path = Path::new(SHEET);
+fn a_tree_row_of_a_sheet_or_board_is_not_opened_while_it_is_being_saved() {
+    for (path, kind) in [(SHEET, TabKind::Schematic), (BOARD, TabKind::Pcb)] {
+        let path = Path::new(path);
+        let mut docs = state();
+        let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
+        assert_eq!(docs.plan_file_open(path).unwrap(), FileOpen::BeingSaved);
+        let plan = docs.plan_tree_open(path, |_| false).unwrap();
+        assert_eq!(plan, TreeOpen::BeingSaved);
+
+        docs.tabs.push(tab(path, kind));
+        let at = docs.tabs.len() - 1;
+        let plan = docs.plan_tree_open(path, |_| false).unwrap();
+        assert_eq!(plan, TreeOpen::ShowTab(at), "its own tab is shown");
+    }
+
+    let symbol = Path::new(SYMBOL);
     let mut docs = state();
-    let _writing = docs.document_saves.begin(path.to_path_buf(), Vec::new());
-    assert!(docs.document_saves.is_saving(path));
-    assert_eq!(docs.plan_file_open(path).unwrap(), FileOpen::BeingSaved);
-    let plan = docs.plan_tree_open(path, |_| false).unwrap();
-    assert_eq!(plan, TreeOpen::ByItsKind);
-    assert_eq!(docs.plan_sheet_without_tab(path), NoTabOpen::Read);
+    let _writing = docs.document_saves.begin(symbol.to_path_buf(), Vec::new());
+    let plan = docs.plan_tree_open(symbol, |_| false).unwrap();
+    assert_eq!(plan, TreeOpen::ByItsKind, "a symbol asks as it did");
 }
 
 #[test]
