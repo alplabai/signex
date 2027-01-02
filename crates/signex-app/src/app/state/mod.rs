@@ -117,6 +117,7 @@ mod placement;
 pub(crate) mod placement_checks;
 pub(crate) mod pour_report;
 mod preview;
+mod primitive_landing;
 mod primitive_save;
 mod primitive_saves;
 mod profile_update;

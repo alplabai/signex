@@ -86,8 +86,10 @@ stays active_tab
 #   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
 #   net-class pick is stepped in app/state/sheet_steps.rs (#2326). 24: a
 #   checklist edit is one of app/state/project_checklist.rs (#2326). 23: a
-#   project takes its recovery copy in app/state/recovery_install.rs (#2326).
-group whole_struct 23
+#   project takes its recovery copy in app/state/recovery_install.rs (#2326). 20: a
+#   symbol's or footprint's write lands in app/state/primitive_landing.rs
+#   (#2326).
+group whole_struct 20
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -173,9 +175,10 @@ field documents reuse_blocks
 #   landed or failed save of a row, 77 once it settles a bind too, 76 once it
 #   ends the save of a row whose Save All write stopped, 73 once
 #   app/state/recovery_install.rs puts the recovery copy of a symbol, a
-#   footprint and a row in (#2326).
+#   footprint and a row in (#2326). 69 once app/state/primitive_landing.rs
+#   settles a landed or failed save of a symbol or footprint (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 73
+group drafts 69
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -342,7 +345,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 108: a discarded document's save and disk records go in
+# evidence: 104: what a symbol's or footprint's write leaves is settled
+#   in app/state/primitive_landing.rs (#2326).
+#   108: a discarded document's save and disk records go in
 #   app/state/document_close.rs (#2326).
 #   110: a symbol's or footprint's save begins in
 #   app/state/primitive_save.rs (#2326).
@@ -381,7 +386,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 108
+group owed_work 104
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

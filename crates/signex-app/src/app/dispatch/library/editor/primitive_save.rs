@@ -24,9 +24,7 @@ use crate::app::state::{
     PrimitiveStart, SaveCause, StoreAnswers,
 };
 use crate::app::symbol_repairs::repaired_write_refusal;
-use crate::persist::{
-    PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
-};
+use crate::persist::{PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin};
 use signex_commands::admission::Subject;
 
 /// The save a finished write belongs to.
@@ -277,26 +275,6 @@ impl Signex {
         written_elsewhere(self, path, through)
     }
 
-    /// The editor the snapshot came from takes the written baseline and
-    /// versions, and is marked clean unless it was edited meanwhile.
-    fn settle_saved_editor(
-        &mut self,
-        path: &std::path::Path,
-        file: WrittenContainer,
-        versions: &std::collections::HashMap<uuid::Uuid, String>,
-        owed: &[uuid::Uuid],
-    ) {
-        settle_saved_editor(self, path, file, versions, owed)
-    }
-
-    /// The write finished for an editor that was replaced meanwhile. If the
-    /// replacement was handed the debt this write paid ([`Self::seed_owed_cascade`]),
-    /// drop what is paid, and let it read clean when that debt was all that
-    /// kept it unsaved. Edits it holds stay unsaved (#2004).
-    fn pay_debt_of_replacement(&mut self, path: &std::path::Path, still_owed: &[uuid::Uuid]) {
-        pay_debt_of_replacement(self, path, still_owed)
-    }
-
     /// An editor that owes row updates is closed: the file keeps owing them,
     /// and its next save carries them out (#2004).
     pub(crate) fn keep_owed_cascade(&mut self, path: &std::path::Path) {
@@ -321,23 +299,6 @@ impl Signex {
     /// keeps the debt instead: [`Self::keep_owed_cascade`].)
     pub(crate) fn warn_if_cascade_owed(&self, path: &std::path::Path) {
         warn_if_cascade_owed(self, path)
-    }
-
-    /// The file at `path` is saved but its rows are not all moved: keep the
-    /// draft marked unsaved.
-    fn mark_primitive_owes_cascade(&mut self, path: &std::path::Path) {
-        mark_primitive_owes_cascade(self, path)
-    }
-
-    /// The draft at `path` matches disk: drop its dirty markers, and the
-    /// editor itself when it was closed while dirty and parked for Save All.
-    fn mark_primitive_clean(&mut self, path: &std::path::Path) {
-        mark_primitive_clean(self, path)
-    }
-
-    /// The draft at `path` has no state known to match disk.
-    pub(super) fn forget_draft_save_point(&mut self, path: &std::path::Path) {
-        forget_draft_save_point(self, path)
     }
 
     fn fail_primitive_save(
@@ -604,7 +565,7 @@ fn settle_primitive_save_state(
     done: PrimitiveSaveDone,
     refresh: PostSaveRefresh<'_>,
 ) {
-    app.document_state.document_saves.finish(&done.path);
+    app.document_state.finish_document_save(&done.path);
     let PrimitiveSaveDone {
         path,
         generation,
@@ -617,22 +578,8 @@ fn settle_primitive_save_state(
             app.stop_primitive_save_for_conflict(&path, generation, save_as, conflict);
         }
         Ok(PrimitiveSaveOutcome::Written(written)) => {
-            let docs = &mut app.document_state;
-            docs.document_saves.clear_failure(&path);
-            // The repair is on disk now: the draft takes edits again.
-            if let Some(editor) = docs.symbol_editors.get_mut(&path)
-                && editor.draft.save_generation == generation
-            {
-                editor.draft.repair_written();
-            }
-            // A Save As moved the draft off `from`: a failure recorded
-            // there (a save refused over a changed file) is not its own.
-            if let Some(from) = save_as.as_ref().map(|origin| &origin.from)
-                && !docs.symbol_editors.contains_key(from)
-                && !docs.footprint_editors.contains_key(from)
-            {
-                docs.document_saves.clear_failure(from);
-            }
+            let from = save_as.as_ref().map(|origin| origin.from.as_path());
+            (app.document_state).primitive_write_landed(&path, generation, from);
             let end = SaveEnd {
                 generation,
                 was_save_as: save_as.is_some(),
@@ -679,44 +626,32 @@ fn finish_primitive_save(
     let label = if was_save_as { "save-as" } else { "save" };
     let elsewhere = app.written_elsewhere(path, written.library.as_deref());
     refresh_after_write(app, path, &written, elsewhere.as_deref(), refresh);
-    // The editor the snapshot came from is gone: closed, discarded and
-    // reopened, or History-restored while the write ran. The bytes
-    // landed, but its baseline, versions and dirty state are not this
-    // save's to set, and "Save X" would mislabel what is committed.
-    let edited_in_place = app.primitive_save_generation(path) == Some(generation);
+    let commit_message = written.commit_message.clone();
+    let undocked = app.undocked_sheet_paths();
+    let settled =
+        (app.document_state).settle_written_primitive(path, generation, written, &undocked);
     // What the write still owes follows the file, not the editor.
-    app.library.owed_cascades.set(
-        path,
-        if edited_in_place {
-            &[]
-        } else {
-            &written.cascade_owed
-        },
-    );
-    if !edited_in_place {
-        crate::diagnostics::log_info(format!(
-            "[{label}] Wrote {}; the editor it was saved from is no longer open, \
-                 so the open document was left as it is",
-            path.display()
-        ));
-        app.pay_debt_of_replacement(path, &written.cascade_owed);
+    app.library.owed_cascades.set(path, &settled.file_owes);
+    let left_alone = if settled.edited_in_place {
+        ""
     } else {
-        app.settle_saved_editor(path, written.file, &written.versions, &written.cascade_owed);
-        crate::diagnostics::log_info(format!("[{label}] Wrote {}", path.display()));
-    }
+        "; the editor it was saved from is no longer open, so the open document was left as it is"
+    };
+    crate::diagnostics::log_info(format!("[{label}] Wrote {}{left_alone}", path.display()));
     // The bytes landed either way: commit them into the owning
     // project's git repo when its `enable_git` is on (the library's own
     // commit happened inside the write, under its lock, #904), and
     // attach the library a Save As wrote into.
-    // A History "Restore X" queued meanwhile keeps its message.
-    let on_merge = if edited_in_place {
+    // A History "Restore X" queued meanwhile keeps its message, and
+    // "Save X" would mislabel what is committed.
+    let on_merge = if settled.edited_in_place {
         OnMerge::Relabel
     } else {
         OnMerge::KeepMessage
     };
     app.queue_project_git_commit(CommitRequest {
         on_merge,
-        ..CommitRequest::of_write(path, &written.commit_message, Some(asked_by))
+        ..CommitRequest::of_write(path, &commit_message, Some(asked_by))
     });
     if was_save_as {
         app.attach_library_for_path(path);
@@ -731,84 +666,6 @@ fn written_elsewhere(
     let through = through?;
     let picked = app.library_root_containing(path);
     (picked.as_deref() != Some(through)).then(|| through.to_path_buf())
-}
-
-fn settle_saved_editor(
-    app: &mut Signex,
-    path: &std::path::Path,
-    file: WrittenContainer,
-    versions: &std::collections::HashMap<uuid::Uuid, String>,
-    owed: &[uuid::Uuid],
-) {
-    let edited_since = match file {
-        WrittenContainer::Symbol(saved) => {
-            app.document_state
-                .symbol_editors
-                .get_mut(path)
-                .map(|editor| {
-                    // Every undo step takes the bump too, so the saved depth
-                    // still reproduces the file (#3935).
-                    editor.draft.take_saved_versions(versions);
-                    editor.draft.baseline = saved;
-                    editor.draft.cascade_owed = owed.to_vec();
-                    editor.is_dirty()
-                })
-        }
-        WrittenContainer::Footprint(saved) => app
-            .document_state
-            .footprint_editors
-            .get_mut(path)
-            .map(|editor| {
-                editor.draft.take_saved_versions(versions);
-                editor.draft.take_saved_models(&saved.models);
-                editor.draft.baseline = saved;
-                editor.draft.cascade_owed = owed.to_vec();
-                editor.is_dirty()
-            }),
-    };
-    // Rows a failed cascade left behind are an unsaved obligation: the
-    // tab dot, the close prompt and the quit guard cover it, and the
-    // prompt's Save is the retry.
-    match edited_since {
-        Some(_) if !owed.is_empty() => app.mark_primitive_owes_cascade(path),
-        Some(false) => app.mark_primitive_clean(path),
-        Some(true) => app.document_state.release_save_hold(path),
-        None => {}
-    }
-}
-
-fn pay_debt_of_replacement(app: &mut Signex, path: &std::path::Path, still_owed: &[uuid::Uuid]) {
-    let document = &mut app.document_state;
-    let settled = if let Some(editor) = document.symbol_editors.get_mut(path) {
-        let owed = !editor.draft.cascade_owed.is_empty();
-        editor
-            .draft
-            .cascade_owed
-            .retain(|id| still_owed.contains(id));
-        owed && editor.draft.cascade_owed.is_empty()
-            && editor
-                .draft
-                .file
-                .changed_since(&editor.draft.baseline)
-                .is_empty()
-    } else if let Some(editor) = document.footprint_editors.get_mut(path) {
-        let owed = !editor.draft.cascade_owed.is_empty();
-        editor
-            .draft
-            .cascade_owed
-            .retain(|id| still_owed.contains(id));
-        owed && editor.draft.cascade_owed.is_empty()
-            && editor
-                .draft
-                .file
-                .changed_since(&editor.draft.baseline)
-                .is_empty()
-    } else {
-        false
-    };
-    if settled {
-        app.mark_primitive_clean(path);
-    }
 }
 
 fn keep_owed_cascade(app: &mut Signex, path: &std::path::Path) {
@@ -880,7 +737,7 @@ fn seed_owed_cascade(app: &mut Signex, path: &std::path::Path) {
         app.library.owed_cascades.set(path, &owed);
         return;
     }
-    app.mark_primitive_owes_cascade(path);
+    app.document_state.mark_primitive_owes_rows(path);
 }
 
 fn warn_if_cascade_owed(app: &Signex, path: &std::path::Path) {
@@ -912,29 +769,6 @@ fn warn_if_cascade_owed(app: &Signex, path: &std::path::Path) {
     crate::diagnostics::log_warning(crate::text_trunc::prefix_within_bytes(&line, 157));
 }
 
-fn mark_primitive_owes_cascade(app: &mut Signex, path: &std::path::Path) {
-    app.document_state.mark_document_dirty(path);
-    // The editor flag carries the dirt now; the snapshot's hold is done.
-    app.document_state.release_save_hold(path);
-}
-
-fn mark_primitive_clean(app: &mut Signex, path: &std::path::Path) {
-    app.document_state.mark_landed_draft_clean(path);
-    if !app.document_is_held_open(path) {
-        app.document_state.symbol_editors.remove(path);
-        app.document_state.footprint_editors.remove(path);
-    }
-}
-
-fn forget_draft_save_point(app: &mut Signex, path: &std::path::Path) {
-    let document = &mut app.document_state;
-    if let Some(editor) = document.symbol_editors.get_mut(path) {
-        editor.draft.history.forget();
-    } else if let Some(editor) = document.footprint_editors.get_mut(path) {
-        editor.draft.history.forget();
-    }
-}
-
 fn fail_primitive_save(
     app: &mut Signex,
     path: &std::path::Path,
@@ -943,7 +777,7 @@ fn fail_primitive_save(
     reason: String,
 ) {
     // Only the editor the snapshot came from holds this unsaved draft.
-    let ours = app.primitive_save_generation(path) == Some(generation);
+    let ours = (app.document_state).is_primitive_saved_from(path, generation);
     let (context, draft, reason) = match save_as {
         Some(origin) => {
             let (draft, reason) = app.roll_back_save_as(path, origin, ours, reason);
@@ -951,17 +785,7 @@ fn fail_primitive_save(
         }
         None => ("Save failed", ours.then(|| path.to_path_buf()), reason),
     };
-    // The snapshot cleared the flag; the draft is still unsaved. Its
-    // save point named content that never reached disk, so Undo back to
-    // that depth must not read clean.
-    if let Some(draft) = &draft {
-        app.forget_draft_save_point(draft);
-        app.document_state.mark_document_dirty(draft);
-    }
-    let failed_path = draft.unwrap_or_else(|| path.to_path_buf());
-    app.document_state
-        .document_saves
-        .record_failure(failed_path, reason.clone());
+    (app.document_state).primitive_save_failed(path, draft.as_deref(), reason.clone());
     app.report_save_failure(context, &anyhow::anyhow!(reason));
 }
 
