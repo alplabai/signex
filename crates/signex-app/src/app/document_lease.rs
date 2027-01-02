@@ -4,10 +4,82 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{I18n, Translatable, ids};
 
-use crate::app::Signex;
-use crate::extension::{EditKind, EditRequest};
+use crate::app::{DocumentState, Signex};
+use crate::extension::{EditKind, EditRequest, ExtensionHost};
+use crate::library::LibraryState;
+
+/// The lease hook apart from the open documents, so a core operation can have
+/// it asked while it changes them.
+pub(crate) struct LeaseHook<'app> {
+    extensions: &'app ExtensionHost,
+    library: &'app LibraryState,
+    i18n: &'app I18n,
+}
+
+impl<'app> LeaseHook<'app> {
+    pub(crate) fn new(
+        extensions: &'app ExtensionHost,
+        library: &'app LibraryState,
+        i18n: &'app I18n,
+    ) -> Self {
+        Self {
+            extensions,
+            library,
+            i18n,
+        }
+    }
+
+    /// The refusal line of `kind` of `path`, one of `docs`, and the refusing
+    /// extension's name.
+    pub(crate) fn lease_refusal_line(
+        &self,
+        docs: &DocumentState,
+        path: &Path,
+        kind: EditKind,
+    ) -> Option<(String, String)> {
+        if self.extensions.is_empty() {
+            return None;
+        }
+        let spelling = self.spelling(docs, path);
+        let path = spelling.as_path();
+        let request = EditRequest::new(path, kind);
+        let (owner, refused) = self.extensions.lease_refusal(&request)?;
+        let file = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let line = Translatable::new(ids::NOTICE_EDIT_LEASE_REFUSED)
+            .arg("file", file)
+            .arg("reason", refused.reason)
+            .render(self.i18n);
+        Some((owner.name().to_owned(), line))
+    }
+
+    /// The one spelling of the file `path` names that the hook is asked
+    /// about: the spelling the app holds the document under (a project, a
+    /// sheet, a board, a library, an editor, a block diagram, a tab), so two
+    /// spellings of one file are one request. `path` itself when the app
+    /// holds none.
+    fn spelling(&self, d: &DocumentState, path: &Path) -> PathBuf {
+        let key = d.document_path_key(path);
+        let projects = d.projects.iter().map(|project| project.path.clone());
+        let libraries = (self.library.open_libraries.iter()).map(|library| library.root.clone());
+        let editors = (d.symbol_editors.keys())
+            .chain(d.footprint_editors.keys())
+            .chain(d.block_diagrams.editors.keys());
+        let tabs = d.tabs.iter().map(|tab| tab.path.clone());
+        projects
+            .chain(d.engines.keys().cloned())
+            .chain(d.held_pcb_paths())
+            .chain(libraries)
+            .chain(editors.cloned())
+            .chain(tabs)
+            .find(|held| d.document_path_key(held) == key)
+            .unwrap_or_else(|| path.to_path_buf())
+    }
+}
 
 impl Signex {
     /// `Some(reason)` when an installed extension's lease hook refuses
@@ -36,30 +108,6 @@ impl Signex {
             self.extensions.lease_notes.shown(&key, &line, entry);
         }
         Some(line)
-    }
-
-    /// The one spelling of the file `path` names that the hook is asked
-    /// about: the spelling the app holds the document under (a project, a
-    /// sheet, a board, a library, an editor, a block diagram, a tab), so two
-    /// spellings of one file are one request. `path` itself when the app
-    /// holds none.
-    pub(crate) fn lease_spelling(&self, path: &Path) -> PathBuf {
-        let d = &self.document_state;
-        let key = d.document_path_key(path);
-        let projects = d.projects.iter().map(|project| project.path.clone());
-        let libraries = (self.library.open_libraries.iter()).map(|library| library.root.clone());
-        let editors = (d.symbol_editors.keys())
-            .chain(d.footprint_editors.keys())
-            .chain(d.block_diagrams.editors.keys());
-        let tabs = d.tabs.iter().map(|tab| tab.path.clone());
-        projects
-            .chain(d.engines.keys().cloned())
-            .chain(d.held_pcb_paths())
-            .chain(libraries)
-            .chain(editors.cloned())
-            .chain(tabs)
-            .find(|held| d.document_path_key(held) == key)
-            .unwrap_or_else(|| path.to_path_buf())
     }
 
     /// [`Self::refuse_if_project_leased`] for an edit of the active
@@ -105,22 +153,8 @@ impl Signex {
         path: &Path,
         kind: EditKind,
     ) -> Option<(String, String)> {
-        if self.extensions.is_empty() {
-            return None;
-        }
-        let spelling = self.lease_spelling(path);
-        let path = spelling.as_path();
-        let request = EditRequest::new(path, kind);
-        let (owner, refused) = self.extensions.lease_refusal(&request)?;
-        let file = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        let line = Translatable::new(ids::NOTICE_EDIT_LEASE_REFUSED)
-            .arg("file", file)
-            .arg("reason", refused.reason)
-            .render(self.ui_state.i18n.as_ref());
-        Some((owner.name().to_owned(), line))
+        let hook = LeaseHook::new(&self.extensions, &self.library, &self.ui_state.i18n);
+        hook.lease_refusal_line(&self.document_state, path, kind)
     }
 
     /// The sheets of `paths` a project-wide pass (annotate, re-prefix, reset

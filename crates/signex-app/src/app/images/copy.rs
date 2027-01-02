@@ -28,8 +28,10 @@ use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded, write_image_copy, write_image_copy_at_its_path};
 use super::reencode::Reencoded;
 use crate::app::sheet_write::SheetWrite;
+use crate::app::state::StepLease;
 use crate::app::state::owed_pictures::{AfterCopy, BodyPictures, CopyEnd, SavedSheet, after_copy};
 use crate::app::{Message, Signex, UndoGroupKind};
+use crate::extension::EditKind;
 
 /// What one copy came to.
 pub(crate) type CopyResult = Result<CopyLanded, CopyFailure>;
@@ -96,18 +98,18 @@ fn follow_commands(sheet: &SchematicSheet, from: &str, hash: &str, to: &str) -> 
 }
 
 impl Signex {
-    /// The folder the pictures of a save of `source` to `target` belong to:
-    /// that of the project listing `target` once the save landed. A Save As
-    /// of a listed sheet beside itself is listed only after its write, so
-    /// its project's folder is taken before it lists the new file (#3275).
+    /// The folder the pictures of a save of `source` to `target` belong to
+    /// ([`crate::app::DocumentState::image_root_of_save`]), with the lease
+    /// hook's answer. Asked when the copies start and again when the write
+    /// lands; a project held in between is owed the pictures again there.
     pub(crate) fn save_image_root(&self, source: &Path, target: &Path) -> PathBuf {
         save_image_root(self, source, target)
     }
 
-    /// The copies a save of the sheet at `source` to `target` makes: every
-    /// waiting pick whose path and content an image of the sheet names,
-    /// written under `target`'s project (its folder for a loose sheet). The
-    /// waiting list is not changed: a copy leaves it only once it landed.
+    /// The copies a save of the sheet at `source` to `target` makes
+    /// ([`crate::app::DocumentState::image_copies_of_save`]), with the lease
+    /// hook's answer; a save takes them from its plan.
+    #[cfg(test)]
     pub(crate) fn image_copies_for_save(
         &self,
         source: &Path,
@@ -116,12 +118,16 @@ impl Signex {
         image_copies_for_save(self, source, target)
     }
 
-    /// Start the copies a save of `source` to `target` makes, off the UI
-    /// thread. The caller runs it before the sheet's write, so the results
-    /// are in before the write's completion decides whether the sheet is
-    /// clean, and the write's slot holds the quit until they landed.
-    pub(crate) fn begin_image_copies(&self, source: &Path, target: &Path) -> Task<Message> {
-        begin_image_copies(self, source, target)
+    /// Start the `copies` the save `save` makes, off the UI thread. The
+    /// caller runs it before the sheet's write, so the results are in before
+    /// the write's completion decides whether the sheet is clean, and the
+    /// write's slot holds the quit until they landed.
+    pub(crate) fn begin_image_copies(
+        &self,
+        save: CopiesFor,
+        copies: Vec<PendingImageCopy>,
+    ) -> Task<Message> {
+        begin_image_copies(self, save, copies)
     }
 
     /// `copies` with the ones renamed to a free name noted in `renamed` as
@@ -238,30 +244,30 @@ impl Signex {
 }
 
 fn save_image_root(app: &Signex, source: &Path, target: &Path) -> PathBuf {
-    if source != target
-        && let Some(dir) = app.project_dir_after_save_as(source, target)
-    {
-        return dir;
-    }
-    app.image_root(target)
+    let docs = &app.document_state;
+    let is_held = (docs.project_followed_by_save(source, target))
+        .is_some_and(|project| (app.lease_refusal_line(&project.path, EditKind::Edit)).is_some());
+    docs.image_root_of_save(source, target, StepLease::of(!is_held))
 }
 
+#[cfg(test)]
 fn image_copies_for_save(app: &Signex, source: &Path, target: &Path) -> Vec<PendingImageCopy> {
-    let root = app.save_image_root(source, target);
-    app.document_state.image_copies_into(source, &root)
+    let lease = |_: &crate::app::DocumentState, path: &Path| {
+        StepLease::of(app.lease_refusal_line(path, EditKind::Edit).is_none())
+    };
+    (app.document_state).image_copies_of_save(source, target, &lease)
 }
 
-fn begin_image_copies(app: &Signex, source: &Path, target: &Path) -> Task<Message> {
-    let copies = app.image_copies_for_save(source, target);
+fn begin_image_copies(
+    app: &Signex,
+    save: CopiesFor,
+    copies: Vec<PendingImageCopy>,
+) -> Task<Message> {
     if copies.is_empty() {
         return Task::none();
     }
     let held = copies.clone();
     let bodies = app.body_pictures();
-    let save = CopiesFor {
-        source: source.to_path_buf(),
-        target: target.to_path_buf(),
-    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || write_image_copies_keeping(copies, &bodies))

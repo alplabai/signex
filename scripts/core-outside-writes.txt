@@ -129,9 +129,12 @@ group accessors 2
 #   69 once app/state/typed_sheet_values.rs lands a value typed for a sheet and
 #   ends a typed drawing value (#2326). 68 once app/state/sheet_steps.rs passes
 #   the net-class picks of a sheet's timeline (#2326). 67 once
-#   app/state/job_drafts.rs edits the draft of an Export Job (#2326).
+#   app/state/job_drafts.rs edits the draft of an Export Job (#2326). 66 once
+#   app/state/document_identity.rs gives an open sheet the id of its saved copy,
+#   64 once app/state/restore_landing.rs decides what a finished restore does to
+#   its document (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 67
+group documents 64
 field documents document_ids
 field documents engines
 field documents boards
@@ -334,7 +337,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 115: a rail rename becomes the running one in
+# evidence: 114: a save that waits for its folder is kept in
+#   app/state/sheet_save.rs (#2326).
+#   115: a rail rename becomes the running one in
 #   app/state/rail_checks.rs (#4445).
 #   117: the saves queued behind a symbol's or footprint's write are
 #   taken in app/state/primitive_saves.rs (#2326).
@@ -365,7 +370,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 115
+group owed_work 114
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

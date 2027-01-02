@@ -201,21 +201,28 @@ fn store_route(
         SavePlan::ReadFirst(save) => {
             SaveRoute::Held(verify_after_lost(path, StoreSave::new(ports, save))?)
         }
-        SavePlan::Queued => {
-            crate::diagnostics::log_info(format!(
-                "[save] {} is saved again once its save still writing ends",
-                path.display()
-            ));
-            SaveRoute::Held(Task::none())
-        }
-        SavePlan::WaitsForBind => {
-            crate::diagnostics::log_info(format!(
-                "[save] {} is saved once its folder is bound",
-                path.display()
-            ));
-            SaveRoute::Held(Task::none())
-        }
+        SavePlan::Queued => SaveRoute::Held(save_queued(path)),
+        SavePlan::WaitsForBind => SaveRoute::Held(save_waits_for_bind(path)),
     })
+}
+
+/// The save of `path` runs again once the one still writing ends: said in
+/// Messages, nothing runs now.
+pub(super) fn save_queued(path: &Path) -> Task<Message> {
+    crate::diagnostics::log_info(format!(
+        "[save] {} is saved again once its save still writing ends",
+        path.display()
+    ));
+    Task::none()
+}
+
+/// The save of `path` runs again once its folder's bind answered.
+pub(super) fn save_waits_for_bind(path: &Path) -> Task<Message> {
+    crate::diagnostics::log_info(format!(
+        "[save] {} is saved once its folder is bound",
+        path.display()
+    ));
+    Task::none()
 }
 
 impl StoreSave {
@@ -461,7 +468,7 @@ fn run_asked(
 
 /// After a lost write of `path`'s file, one read says what the file holds
 /// before the next write.
-fn verify_after_lost(path: &Path, save: StoreSave) -> Result<Task<Message>> {
+pub(super) fn verify_after_lost(path: &Path, save: StoreSave) -> Result<Task<Message>> {
     let issued = Effect::ReadDocument(save.key)
         .issue(&save.admitted)
         .map_err(|refused| anyhow::anyhow!("{} was not read: {refused:?}", path.display()))?;

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
-use super::{DocumentState, LoadedProject};
+use super::{AskLease, DocumentState, LoadedProject, SaveAsListing, StepLease};
 
 /// `(file, hash)` of a picture a library body names: its copy keeps its path.
 pub(crate) type BodyPictures = HashSet<(String, String)>;
@@ -86,6 +86,39 @@ impl DocumentState {
         root_in(self.document_project(sheet), sheet)
     }
 
+    /// The project whose file points at `target` once a save of the sheet at
+    /// `source` landed there, unless that file is held: the caller asks the
+    /// lease hook for it. `None` when the save changes no project.
+    pub(crate) fn project_followed_by_save(
+        &self,
+        source: &Path,
+        target: &Path,
+    ) -> Option<&LoadedProject> {
+        if source == target {
+            return None;
+        }
+        (self.document_project(source))
+            .filter(|project| SaveAsListing::of(project, source, target) == SaveAsListing::Lists)
+    }
+
+    /// The folder the pictures of a save of `source` to `target` belong to:
+    /// that of the project listing `target` once the save landed. A Save As
+    /// of a listed sheet beside itself is listed only after its write, so
+    /// its project's folder is taken before it lists the new file (#3275).
+    /// `lease` is the answer for [`Self::project_followed_by_save`]: a held
+    /// project file is not pointed at the copy.
+    pub(crate) fn image_root_of_save(
+        &self,
+        source: &Path,
+        target: &Path,
+        lease: StepLease,
+    ) -> PathBuf {
+        match self.project_followed_by_save(source, target) {
+            Some(project) if !lease.is_held() => project.dir().to_path_buf(),
+            _ => self.image_root(target),
+        }
+    }
+
     /// [`Self::image_root`] of every open sheet, from one read of the
     /// ownership index: a read per sheet made a scan O(sheets²) (#3749).
     pub(crate) fn image_roots(&self) -> HashMap<PathBuf, PathBuf> {
@@ -106,6 +139,21 @@ impl DocumentState {
             .flat_map(|engine| engine.document().body_images())
             .map(|image| (image.file.clone(), image.hash.clone()))
             .collect()
+    }
+
+    /// The copies a save of the sheet at `source` to `target` makes, into the
+    /// folder of [`Self::image_root_of_save`]; `lease` is asked about the
+    /// project file that would point at `target`.
+    pub(crate) fn image_copies_of_save(
+        &self,
+        source: &Path,
+        target: &Path,
+        lease: AskLease<'_>,
+    ) -> Vec<PendingImageCopy> {
+        let lease = (self.project_followed_by_save(source, target))
+            .map_or(StepLease::Granted, |project| lease(self, &project.path));
+        let root = self.image_root_of_save(source, target, lease);
+        self.image_copies_into(source, &root)
     }
 
     /// The copies a save of the sheet at `source` makes into `root`: every

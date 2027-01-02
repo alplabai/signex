@@ -14,6 +14,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
 use crate::app::state::document_kinds::{ReadAs, ReadTarget, document_kind_shown, install_read};
+use crate::app::state::{EndedRestore, RestoreEnd};
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -238,24 +239,6 @@ impl Signex {
         self.apply_reloaded_reporting(idx, outcome, read).0
     }
 
-    /// Whether the tab at `idx` has nothing unsaved.
-    fn tab_holds_no_edits(&self, idx: usize) -> bool {
-        tab_holds_no_edits(self, idx)
-    }
-
-    /// The file is back on disk: mark it dirty (the reload clears that where
-    /// the loaded document matches disk) and log it.
-    fn note_restored(&mut self, path: &std::path::Path, sha: &str) {
-        note_restored(self, path, sha)
-    }
-
-    /// The tab was edited while the restore ran. The restored file is on
-    /// disk; the unsaved edits stay in the tab rather than being replaced, and
-    /// nothing is committed. The user chooses by saving or closing.
-    fn report_restore_over_edits(&mut self, path: &std::path::Path, sha: &str) {
-        report_restore_over_edits(self, path, sha)
-    }
-
     /// The restore's result was not applied: its tab (or project) closed
     /// while it ran, or the document has unsaved edits (`has_edits`: a
     /// reopened tab, or a draft parked when its tab closed). Nothing in memory follows the file, so say what the file
@@ -419,57 +402,42 @@ pub(super) fn restore_finished(
     if finished == Finished::Cancelled {
         log_cancelled_restore_finished(&path, sha, &result);
     }
-    let tab_idx = app.document_state.tabs.iter().position(|t| t.path == path);
-    let wrote = (result.as_ref()).map_or_else(RestoreFailure::may_have_written, |_| true);
-    // A cancelled restore may meet a tab reopened for the same file. If
-    // that tab holds no edits, the restored file is what it should show:
-    // apply the result to it. An edited one keeps its edits.
-    let reopened_clean = finished == Finished::Cancelled
-        && wrote
-        && tab_idx.is_some_and(|i| app.tab_holds_no_edits(i));
-    let Some(idx) = tab_idx.filter(|_| finished == Finished::Current || reopened_clean) else {
-        restore_not_applied(app, &path, sha, &result, tab_idx.is_some());
-        return Task::none();
+    let ended = EndedRestore {
+        finished,
+        started_from: edit_stamp,
+        shown_at: app.document_state.tabs.iter().position(|t| t.path == path),
+        result,
     };
-    match &result {
-        Err(RestoreFailure::DiskChanged(drift)) => {
-            restore_found_disk_drift(app, path, *drift);
+    let (tab, read_from, read) = match app.document_state.restore_ended(&path, ended) {
+        RestoreEnd::NotApplied { has_edits, result } => {
+            tracing::debug!(path = %path.display(), "stale history restore");
+            app.report_restore_without_tab(&path, sha, &result, has_edits);
             return Task::none();
         }
-        Err(RestoreFailure::Unanswered(why)) => {
-            restore_not_answered(app, &path, why);
+        RestoreEnd::DiskChanged(drift) => {
+            restore_found_disk_drift(app, path, drift);
             return Task::none();
         }
-        _ => {}
-    }
-    if finished == Finished::Current && wrote && app.document_state.edit_stamp(&path) != edit_stamp
-    {
-        app.report_restore_over_edits(&path, sha);
-        return Task::none();
-    }
-    // A tab reopened while the cancelled restore ran holds no edits: what it
-    // shows now is what the restored file replaces.
-    let read_from = if reopened_clean {
-        app.document_state.edit_stamp(&path)
-    } else {
-        edit_stamp
-    };
-    let land = |app: &mut Signex, outcome, restored| {
-        app.note_restored(&path, sha);
-        let read = FinishedRead {
+        RestoreEnd::NotRestored(message) => {
+            app.report_restore_failure(message);
+            return Task::none();
+        }
+        RestoreEnd::Unanswered(why) => {
+            report_restore_not_answered(app, &path, &why);
+            return Task::none();
+        }
+        RestoreEnd::EditsWin => {
+            report_restore_over_edits(app, &path, sha);
+            return Task::none();
+        }
+        RestoreEnd::Lands {
+            tab,
             read_from,
-            source: ReadSource::Restore(restored),
-        };
-        // Installs by tab index and path, so the user's active tab, tool and
-        // half-finished input stay as they are.
-        let (task, ..) = app.apply_reloaded_reporting(idx, outcome, read);
-        app.refresh_panel_ctx();
-        task
+            read,
+        } => (tab, read_from, read),
     };
-    let mut tasks = Vec::new();
-    match result {
-        Err(RestoreFailure::NotRestored(message)) => app.report_restore_failure(message),
-        Err(failure) => tasks.push(land(app, Err(failure), None)),
+    log_restored(app, &path, sha);
+    let (outcome, restored) = match read {
         Ok(restored) => {
             let RestoredFile { document, bytes } = *restored;
             let restored = crate::app::state::CommitBytes {
@@ -477,9 +445,18 @@ pub(super) fn restore_finished(
                 sequence: 0,
                 asked_by: Some(asked_by),
             };
-            tasks.push(land(app, Ok(document), Some(restored)));
+            (Ok(document), Some(restored))
         }
-    }
+        Err(failure) => (Err(failure), None),
+    };
+    let read = FinishedRead {
+        read_from,
+        source: ReadSource::Restore(restored),
+    };
+    // Installs by tab index and path, so the user's active tab, tool and
+    // half-finished input stay as they are.
+    let (landed, ..) = app.apply_reloaded_reporting(tab, outcome, read);
+    app.refresh_panel_ctx();
     // The file was rewritten and the document replaced, so a recovery
     // copy this run wrote holds the edits the restore discarded, and so
     // does one an earlier run left that a recovery Restore adopted
@@ -487,48 +464,7 @@ pub(super) fn restore_finished(
     // or not, is left for the next open to compare. The replacement
     // engine has its own revision, so the next tick writes the restored
     // document without waiting on the old stamp.
-    if wrote {
-        tasks.push(app.autosave_after_disk_write(&path));
-    }
-    Task::batch(tasks)
-}
-
-/// The restore's tab, project or all documents closed while it ran: the file
-/// may still have been rewritten, so say so.
-fn restore_not_applied(
-    app: &mut Signex,
-    path: &std::path::Path,
-    sha: &str,
-    result: &Result<Box<RestoredFile>, RestoreFailure>,
-    is_open: bool,
-) {
-    tracing::debug!(path = %path.display(), "stale history restore");
-    let wrote = (result.as_ref()).map_or_else(RestoreFailure::may_have_written, |_| true);
-    // Edits survive a closed tab as a parked draft, so unsaved work
-    // is judged by the dirty marker, not only by an open tab.
-    let has_edits = wrote && (is_open || app.document_state.is_document_dirty(path));
-    if wrote {
-        keep_as_unsaved(app, path);
-        // Held or not, the rewritten file is a change (ADR-0008 D7).
-        app.document_state.note_document_changed(path);
-    }
-    app.report_restore_without_tab(path, sha, result, has_edits);
-}
-
-/// The file holds, or may hold, the restored revision, but the sheet, board
-/// or block diagram that survives (open, or parked with its edits) was not given it:
-/// its save point names the file as it was before the restore, so undoing
-/// back to it must not read clean.
-fn keep_as_unsaved(app: &mut Signex, path: &std::path::Path) {
-    if let Some(engine) = app.document_state.engines.get_mut(path) {
-        engine.forget_save_point();
-        app.document_state.mark_document_dirty(path);
-    }
-    if app.document_state.holds_pcb(path) {
-        app.document_state.forget_board_save_point(path);
-        app.document_state.mark_document_dirty(path);
-    }
-    app.document_state.forget_block_diagram_save_point(path);
+    Task::batch([landed, app.autosave_after_disk_write(&path)])
 }
 
 /// The file is not the version the open document was read from or saved as:
@@ -549,9 +485,7 @@ fn restore_found_disk_drift(
 
 /// Whether the file was restored is not known: the open document is kept as
 /// unsaved, so neither version is taken for the other.
-fn restore_not_answered(app: &mut Signex, path: &std::path::Path, why: &str) {
-    keep_as_unsaved(app, path);
-    app.document_state.note_document_changed(path);
+fn report_restore_not_answered(app: &mut Signex, path: &std::path::Path, why: &str) {
     app.report_restore_failure(format!(
         "It is not known whether {} was restored. The open document was kept, unsaved: \
              save it to keep it, or close it without saving to see what the file holds. {why}",
@@ -559,15 +493,7 @@ fn restore_not_answered(app: &mut Signex, path: &std::path::Path, why: &str) {
     ));
 }
 
-fn tab_holds_no_edits(app: &Signex, idx: usize) -> bool {
-    let Some(tab) = app.document_state.tabs.get(idx) else {
-        return false;
-    };
-    !app.document_state.is_document_dirty(&tab.path)
-}
-
-fn note_restored(app: &mut Signex, path: &std::path::Path, sha: &str) {
-    app.document_state.mark_document_dirty(path);
+fn log_restored(app: &Signex, path: &std::path::Path, sha: &str) {
     let shown = app
         .document_state
         .project_owning(path)
@@ -576,15 +502,10 @@ fn note_restored(app: &mut Signex, path: &std::path::Path, sha: &str) {
     crate::diagnostics::log_info(format!("[git] restored {} to {sha}", shown.display()));
 }
 
+/// The tab was edited while the restore ran. The restored file is on
+/// disk; the unsaved edits stay in the tab rather than being replaced, and
+/// nothing is committed. The user chooses by saving or closing.
 fn report_restore_over_edits(app: &mut Signex, path: &std::path::Path, sha: &str) {
-    // The file holds the restored revision, not the one the engine's save
-    // point names.
-    if let Some(engine) = app.document_state.engines.get_mut(path) {
-        engine.forget_save_point();
-    }
-    app.document_state.forget_board_save_point(path);
-    app.document_state.forget_block_diagram_save_point(path);
-    app.document_state.mark_document_dirty(path);
     app.report_restore_failure(format!(
         "{} was edited while its restore to {sha} ran, so the unsaved edits were kept and \
              the restored file was not loaded or committed. The file on disk is the restored \

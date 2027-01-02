@@ -1,7 +1,8 @@
 use iced::Task;
 
 use super::super::*;
-use crate::app::state::document_kinds::{SettleFor, document_kind_shown};
+use crate::app::state::document_kinds::document_kind_shown;
+use crate::app::state::{TabClose, TabCloseStep};
 
 impl Signex {
     pub(crate) fn handle_document_tab_message(
@@ -396,17 +397,23 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
         // As below: what the close let go of has nothing left to recover.
         return Task::batch([closed, app.autosave_sweep()]);
     }
-    if park_dirty && let Some(tab) = app.document_state.tabs.get(idx) {
+    let close = TabClose {
+        park_dirty,
+        keep_session,
+    };
+    if let Some(settle) = close.settles_for()
+        && let Some(tab) = app.document_state.tabs.get(idx)
+    {
         let path = tab.path.clone();
         // What is still held apart goes into the document before the dirty
-        // check parks it; a refusal keeps the tab open (#2234).
-        if let Some(kind) = shown
-            && (kind.settle(app, &path, SettleFor::Close { keep_session })).is_err()
-        {
-            return Task::none();
-        }
-        // A timing source the sheet refused asks first (#3579).
-        if !keep_session && app.ask_if_held_on(&path) {
+        // check parks it.
+        let settled = shown.map_or(Ok(()), |kind| kind.settle(app, &path, settle));
+        let stays = match close.once_settled(settled.is_ok()) {
+            TabCloseStep::Stays => true,
+            TabCloseStep::AsksForRefusedDrafts => app.ask_if_held_on(&path),
+            TabCloseStep::Closes => false,
+        };
+        if stays {
             return Task::none();
         }
     }
@@ -479,8 +486,7 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     if let crate::app::TabKind::LibraryBrowser(ref p) = closing_kind {
         app.library.library_browsers.remove(p);
     }
-    app.document_state.tabs.remove(idx);
-    let after = (app.document_state).forget_closed_document(&closing_path);
+    let after = (app.document_state).take_closed_tab(idx, close);
     app.document_view.tab_placements.forget(&closing_path);
     // A zone count, note box or rail rename still typed or waiting on a
     // sheet that closed clean, or by a close that discards, goes with it
@@ -497,25 +503,14 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
         app.drop_canvas_marks(&closing_path);
         (app.interaction_state.pcb_ratsnest).forget_before(&closing_path);
     }
-    // The remembered page setup is session memory for an open document;
-    // once no tab holds the path any more it has nothing to restore into.
-    // A dirty tab parked in the background comes back with its unsaved
-    // edits when reopened, so it gets its page setup back too.
-    let parked_dirty = park_dirty && after.is_unsaved;
-    if !parked_dirty && after.is_last_tab {
+    if after.forgets_page_setup {
         crate::app::state::forget_page_setup(
             &mut app.document_view.page_setup_memory,
             app.document_view.preview.as_mut(),
             &closing_path,
         );
     }
-    // A tab left of the active one shifted it down a slot: follow it
-    // so focus stays on the same document.
-    // Removing the tail while active also clamps one slot down.
-    let active = app.document_state.active_tab;
-    if active > 0 && (idx < active || active >= app.document_state.tabs.len()) {
-        app.document_state.active_tab -= 1;
-    }
+    (app.document_state).follow_view_past_closed_tab(idx);
     if keep_session {
         // `sync_active_tab` settles the tiling on the other path.
         app.settle_document_tiling();

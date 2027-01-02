@@ -96,17 +96,11 @@ fn resolve_held_spelling(app: &Signex, path: PathBuf) -> PathBuf {
 }
 
 fn is_same_document_file(app: &Signex, from: &Path, to: &Path) -> bool {
-    let fold = app.identity_fold_for(from);
-    path_key_with(from, fold) == path_key_with(to, fold)
+    app.document_state.is_one_file(from, to)
 }
 
 fn is_save_as_onto_own_file(_app: &Signex, from: &Path, to: &Path) -> bool {
-    let every_spelling = crate::app::state::scope::CaseFold {
-        fold_case: true,
-        normalize_unicode: true,
-        ..crate::app::state::scope::CaseFold::host_default()
-    };
-    from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
+    crate::app::state::names_own_file(from, to)
 }
 
 fn gate_open(app: &mut Signex, path: PathBuf, asked_by: &Subject) -> OpenGate {

@@ -134,6 +134,7 @@ mod rail_checks;
 pub(crate) mod reads;
 mod recovery_landing;
 mod reference_policy;
+mod restore_landing;
 mod revisions;
 mod root_binds;
 mod row_retable;
@@ -153,6 +154,7 @@ mod sheet_in_view_tests;
 pub(crate) mod sheet_prefixes;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+mod sheet_save;
 pub(crate) mod sheet_stamp;
 mod sheet_steps;
 mod sheet_symbol_files;
@@ -201,6 +203,7 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use copy_filing::RefileEnd;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
+pub(crate) use document_close::{TabClose, TabCloseStep};
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
@@ -245,7 +248,9 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+#[cfg(test)]
 pub(crate) use project_bodies::Hoisted;
+pub(crate) use project_bodies::RefsOnlySave;
 pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
@@ -256,17 +261,21 @@ pub use quit_profile_writes::{
 };
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
+pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
-pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
+pub(crate) use save_landing::{ParentRewrite, ProjectWriteEnd, SaveEnd};
 pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
 pub(crate) use save_start::{Check, SaveStart, save_order};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
+pub(crate) use sheet_save::{
+    PlannedSheetSave, SaveAnswers, SaveRequest, SaveTurn, SheetSaveStep, SheetSaveWrite,
+};
 pub(crate) use sheet_steps::typed_value_was_the_step;
 pub use signex_types::path_key::CaseFold;
-pub(crate) use spelling_save::{SpellingGuard, WaitedSave, waited_save};
-pub(crate) use step_lease::StepLease;
+pub(crate) use spelling_save::{WaitedSave, names_own_file, waited_save};
+pub(crate) use step_lease::{AskLease, StepLease};
 pub use tab_placements::{TabPlacements, default_placement};
 pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};

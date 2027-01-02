@@ -19,11 +19,12 @@ use crate::app::state::project_case::{
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::state::volume_case::probe_directory_case;
-use crate::app::state::{SpellingGuard, WaitedSave, waited_save};
+use crate::app::state::{SaveRequest, SaveTurn, WaitedSave, waited_save};
 use crate::app::{FileMsg, Message, ProjectMsg, Signex};
 
 use super::open::open_document_as;
 use super::open_behind::open_behind_as;
+use super::sheet_save::begin_sheet_save;
 
 pub(crate) use crate::app::core::dir_case::FoldAnswer;
 
@@ -84,18 +85,6 @@ impl Signex {
         answer: CaseProbeOutcome,
     ) -> Task<Message> {
         handle_dir_case_probed(self, dir, answer)
-    }
-
-    /// What Ctrl+S does about other spellings of the file it is about to
-    /// write (`DocumentState::spelling_guard`): write, or probe the folder
-    /// first and save when it answers. A refusal leaves both documents dirty.
-    /// `asked_by` is who asked; a save that waits keeps it.
-    pub(crate) fn guard_spelling_save(
-        &mut self,
-        path: &Path,
-        asked_by: Subject,
-    ) -> anyhow::Result<SaveGuard> {
-        guard_spelling_save(self, path, asked_by)
     }
 
     /// Run a Ctrl+S that waited for its directory's rule, if that document is
@@ -202,34 +191,6 @@ fn handle_dir_case_probed(
     Task::batch(tasks)
 }
 
-fn guard_spelling_save(
-    app: &mut Signex,
-    path: &Path,
-    asked_by: Subject,
-) -> anyhow::Result<SaveGuard> {
-    let guard = app.document_state.spelling_guard(path)?;
-    Ok(guarded_save(app, path, asked_by, guard))
-}
-
-/// Ask the folder when `guard` says so; the save waits for its answer.
-fn guarded_save(
-    app: &mut Signex,
-    path: &Path,
-    asked_by: Subject,
-    guard: SpellingGuard,
-) -> SaveGuard {
-    match guard {
-        SpellingGuard::Clear => SaveGuard::Clear,
-        SpellingGuard::AskTheFolder => {
-            let probe = app.probe_dir_case_if_unknown(path);
-            app.document_state
-                .dir_case
-                .defer_save(path.to_path_buf(), asked_by);
-            SaveGuard::Waiting(probe)
-        }
-    }
-}
-
 fn resume_deferred_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
     let window = app.undocked_schematic_window(&path);
     match waited_save(&path, app.sheet_in_view(), window) {
@@ -258,14 +219,8 @@ fn say_save_skipped(app: &mut Signex, path: &Path) {
 /// was saved when it was asked. A save with no asker (the old route) runs
 /// as that route did, admitting nobody.
 fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
-    let guard = (app.document_state.waited_save_guard(&path))
-        .map(|guard| guarded_save(app, &path, asked_by.clone(), guard));
-    let started = match guard {
-        Ok(SaveGuard::Waiting(probe)) => Ok(probe),
-        Ok(SaveGuard::Clear) => app.begin_schematic_save_asked(path, asked_by),
-        Err(refused) => Err(refused),
-    };
-    started.unwrap_or_else(|error| {
+    let request = SaveRequest::plain(path, asked_by, SaveTurn::AfterFolder);
+    begin_sheet_save(app, request).unwrap_or_else(|error| {
         app.report_save_failure("Failed to save active document", &error);
         Task::none()
     })
@@ -330,14 +285,6 @@ pub(super) fn save_skipped_message(path: &Path) -> String {
         crate::keymap::shown("Mod+S"),
         path.display()
     )
-}
-
-/// The verdict of [`Signex::guard_spelling_save`].
-pub(crate) enum SaveGuard {
-    /// Write the active document.
-    Clear,
-    /// Hold the write until the directory's probe (this task) has answered.
-    Waiting(Task<Message>),
 }
 
 /// Probe `dir`'s volume on a blocking worker.

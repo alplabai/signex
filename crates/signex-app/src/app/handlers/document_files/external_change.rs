@@ -330,20 +330,14 @@ fn record_written_parent_baselines(
     disk: &crate::app::parent_reference_disk::ParentDiskOutcomes,
 ) {
     use crate::app::parent_reference_disk::ParentDisk;
+    use crate::app::state::ParentRewrite;
     for (parent, outcome) in disk {
         let ParentDisk::Written(bytes, read) = outcome else {
             continue;
         };
-        let saves = &app.document_state.document_saves;
-        if saves.baseline(parent).is_none() {
-            continue;
-        }
-        // The rewrite patched whatever was on disk. If that was not the file
-        // the document knew, another program changed it first: keep the old
-        // baseline, so the next save shows the card instead of overwriting.
-        if saves.knows(parent, *read) {
-            app.record_disk_baseline(parent, ContentHash::of(bytes));
-        } else {
+        if (app.document_state).note_parent_rewritten(parent, *read, bytes)
+            == ParentRewrite::OfAnotherFile
+        {
             crate::diagnostics::log_warning(format!(
                 "[save] {} was changed on disk by another program (or is being saved) \
                      before its sheet reference was updated; saving it will ask first",

@@ -7,6 +7,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use super::DocumentState;
+use super::scope::{CaseFold, path_key_with};
 use crate::app::core::dir_case::IdentityRule;
 
 /// What the open spellings of a file mean for a save of one of them.
@@ -40,6 +41,19 @@ pub(crate) fn waited_save<W>(
         return WaitedSave::InFront;
     }
     window.map_or(WaitedSave::Skipped, WaitedSave::InWindow)
+}
+
+/// Whether a Save As of the document at `from` onto `to` is a save onto its
+/// own file (#2676 / #2677): every spelling of `from` counts, `.` / `..`
+/// segments, NFC / NFD and letter case alike, on any volume, decided or not
+/// (Caner, 2026-11-29).
+pub(crate) fn names_own_file(from: &Path, to: &Path) -> bool {
+    let every_spelling = CaseFold {
+        fold_case: true,
+        normalize_unicode: true,
+        ..CaseFold::host_default()
+    };
+    from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
 }
 
 impl DocumentState {

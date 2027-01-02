@@ -2,8 +2,9 @@
 //! (#4367). A part pasted from a sheet of another project names a picture
 //! under the same `assets/images/` path, which the target project may lack.
 //! The pictures are noted once the part has landed, never for a paste that
-//! was cancelled. A copy still owed elsewhere is owed to the target too,
-//! with no read. Any other picture is read off the UI thread through the
+//! was cancelled. What is owed for each is decided in
+//! `state/pasted_pictures.rs`: a copy still owed elsewhere is owed to the
+//! target too, with no read. Any other picture is read off the UI thread through the
 //! canvas's own picture read (`cache::read_picture`): first from the
 //! target's own folder, where a file already there needs nothing; then from
 //! the open sheets of other projects that hold it, whose bytes wait as a
@@ -13,13 +14,12 @@
 //! gates keep it unsaved (`DocumentState::owes_image_copy`).
 //! Rules: docs/SCHEMATIC_IMAGES.md, "Images in library symbols".
 
-use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{ids, t};
-use signex_types::image_asset::{ImageFormat, ImageReadError, PendingImageCopy};
+use signex_types::image_asset::{ImageFormat, ImageReadError};
 use signex_types::schematic::SchematicSheet;
 
 use super::{ImageKey, ImagesMsg, PastedPicture};
@@ -51,75 +51,7 @@ impl Signex {
 }
 
 fn note_pasted_pictures(app: &mut Signex, fragment: &SchematicSheet, target: &Path) {
-    let pictures: BTreeSet<(String, String)> = (fragment.body_images())
-        .map(|image| (image.file.clone(), image.hash.clone()))
-        .collect();
-    if pictures.is_empty() {
-        return;
-    }
-    let root = app.image_root(target);
-    let roots = app.image_roots();
-    for (file, hash) in pictures {
-        let docs = &app.document_state;
-        let copies = &docs.image_copies;
-        let reading = docs.reads_pasted_picture(&root, &file, &hash);
-        if reading || copies.iter().any(|copy| copy.writes(&root, &file, &hash)) {
-            continue;
-        }
-        if let Some(owed) = copies.iter().find(|c| c.file == file && c.hash == hash) {
-            let copy = PendingImageCopy {
-                root: root.clone(),
-                ..owed.clone()
-            };
-            app.document_state.owe_image_copy(copy);
-            continue;
-        }
-        let (known, others) = holders(app, &roots, target, &root, &file, &hash);
-        if known {
-            continue;
-        }
-        // The project's own folder first: a file it holds needs nothing.
-        let mut sources = vec![(root.clone(), target.to_path_buf())];
-        sources.extend(others);
-        app.document_state.owe_pasted_picture_read(PastedPicture {
-            sheet: target.to_path_buf(),
-            root: root.clone(),
-            file,
-            hash,
-            sources,
-            started: false,
-        });
-    }
-}
-
-/// Whether an open sheet of `root` other than `target` already names the
-/// picture (the project knows it: held, owed or already said missing), and
-/// the open sheets of other projects that name it, as `(folder, sheet)`.
-fn holders(
-    app: &Signex,
-    roots: &HashMap<PathBuf, PathBuf>,
-    target: &Path,
-    root: &Path,
-    file: &str,
-    hash: &str,
-) -> (bool, Vec<(PathBuf, PathBuf)>) {
-    let mut known = false;
-    let mut sources = BTreeSet::new();
-    for (path, engine) in &app.document_state.engines {
-        if path == target {
-            continue;
-        }
-        let names = (engine.document().body_images()).any(|i| i.file == file && i.hash == hash);
-        let Some(sheet_root) = roots.get(path).filter(|_| names) else {
-            continue;
-        };
-        if sheet_root == root {
-            known = true;
-        } else {
-            sources.insert((sheet_root.clone(), path.clone()));
-        }
-    }
-    (known, sources.into_iter().collect())
+    app.document_state.note_pasted_pictures(fragment, target);
 }
 
 fn request_pasted_picture_reads(app: &mut Signex) -> Task<Message> {

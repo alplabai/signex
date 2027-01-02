@@ -5,16 +5,56 @@
 
 use std::path::Path;
 
-use super::document_kinds::{PathTest, document_kinds};
+use super::document_kinds::{PathTest, SettleFor, document_kinds};
 use super::{DocumentState, ProjectId, TabInfo};
+
+/// How a tab closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TabClose {
+    /// Unsaved work is parked; `false` discards it.
+    pub(crate) park_dirty: bool,
+    /// The person did not close it.
+    pub(crate) keep_session: bool,
+}
+
+/// What a closing tab does once its document was settled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TabCloseStep {
+    /// What it holds apart was refused: it stays open (#2234).
+    Stays,
+    /// A timing source its sheet refused asks the person first, and it goes
+    /// when there is none (#3579).
+    AsksForRefusedDrafts,
+    Closes,
+}
+
+impl TabClose {
+    /// What the document is settled for before the close: one that discards
+    /// settles nothing.
+    pub(crate) fn settles_for(self) -> Option<SettleFor> {
+        let keep_session = self.keep_session;
+        (self.park_dirty).then_some(SettleFor::Close { keep_session })
+    }
+
+    /// The next step, the document settled or refused. Only the person's own
+    /// close asks.
+    pub(crate) fn once_settled(self, is_settled: bool) -> TabCloseStep {
+        match (is_settled, self.keep_session) {
+            (false, _) => TabCloseStep::Stays,
+            (true, false) => TabCloseStep::AsksForRefusedDrafts,
+            (true, true) => TabCloseStep::Closes,
+        }
+    }
+}
 
 /// What is left of a document once its tab went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AfterTabClose {
     /// No other tab shows its path.
     pub(crate) is_last_tab: bool,
-    /// Its edits outlive the tab.
-    pub(crate) is_unsaved: bool,
+    /// Its page setup is session memory with nothing to come back to. One
+    /// parked with its edits gets its page setup back when it is reopened.
+    pub(crate) forgets_page_setup: bool,
 }
 
 impl DocumentState {
@@ -135,11 +175,17 @@ impl DocumentState {
             return None;
         }
         let tab = self.tabs.remove(idx);
+        self.follow_view_past_closed_tab(idx);
+        Some(tab)
+    }
+
+    /// The tab at `idx` went: one left of the active one shifted it down a
+    /// slot, and the last one, while active, hands over to the one before.
+    pub(crate) fn follow_view_past_closed_tab(&mut self, idx: usize) {
         let active = self.active_tab;
         if active > 0 && (idx < active || active >= self.tabs.len()) {
             self.active_tab = active - 1;
         }
-        Some(tab)
     }
 
     /// A project closes: each kind drops what it holds with no tab for the
@@ -150,12 +196,17 @@ impl DocumentState {
         }
     }
 
-    /// The tab at `path` is gone: forget the save records and check results
-    /// nothing open or parked needs any more.
-    pub(crate) fn forget_closed_document(&mut self, path: &Path) -> AfterTabClose {
+    /// Take the tab at `idx`, its document released, off the strip and forget
+    /// the save records and check results nothing open or parked needs any
+    /// more. The view follows with [`Self::follow_view_past_closed_tab`].
+    pub(crate) fn take_closed_tab(&mut self, idx: usize, close: TabClose) -> AfterTabClose {
+        let path = self.tabs.remove(idx).path;
+        let path = path.as_path();
+        let is_last_tab = !self.tabs.iter().any(|tab| tab.path == path);
+        let is_unsaved = self.is_document_dirty(path);
         let after = AfterTabClose {
-            is_last_tab: !self.tabs.iter().any(|tab| tab.path == path),
-            is_unsaved: self.is_document_dirty(path),
+            is_last_tab,
+            forgets_page_setup: is_last_tab && !(close.park_dirty && is_unsaved),
         };
         if !after.is_last_tab {
             return after;
@@ -167,10 +218,14 @@ impl DocumentState {
         }
         // Nothing of the document is left: its save failure or queued save
         // must not name a later document at the same path.
-        if !after.is_unsaved {
+        if !is_unsaved {
             self.document_saves.forget_where(|p| p == path);
         }
         self.forget_edit_checks(path);
         after
     }
 }
+
+#[cfg(test)]
+#[path = "document_close_tests.rs"]
+mod tests;

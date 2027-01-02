@@ -12,11 +12,11 @@ use super::DocumentState;
 use super::document_kinds::recorded_members;
 use super::pcb_edit::BoardEditError;
 
-/// What the lease hook said to a step of a document.
+/// What the lease hook said to a step or another write of a document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepLease {
     Granted,
-    /// The step is refused; the caller has the line to show.
+    /// It is refused; the caller has the line to show.
     Held,
 }
 
@@ -33,6 +33,10 @@ impl StepLease {
         self == Self::Held
     }
 }
+
+/// Asks the lease hook about the edit of one document, for an operation that
+/// knows only on its way which document it changes.
+pub(crate) type AskLease<'a> = &'a dyn Fn(&DocumentState, &Path) -> StepLease;
 
 impl DocumentState {
     /// The documents a step of `group` is asked for: `in_view`, the sheet
