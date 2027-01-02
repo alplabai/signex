@@ -31,9 +31,9 @@ pub(super) fn file_copy_to(
     }
 }
 
-/// Move the copies whose key a landed save of their project changed.
-pub(super) fn start_due_refiles(app: &mut Signex) -> Task<Message> {
-    let due = app.document_state.take_due_refiles();
+/// Move the copies whose key a landed save of their project changed
+/// (`DocumentState::take_due_refiles`).
+pub(super) fn start_refiles(app: &Signex, due: Vec<Refile>) -> Task<Message> {
     Task::batch(due.into_iter().map(|refile| refile_task(app, refile)))
 }
 

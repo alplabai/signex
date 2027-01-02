@@ -516,18 +516,13 @@ fn refuse_while_table_renames_saying(
     address: &crate::library::state::EditorAddress,
     message: signex_i18n::MessageId,
 ) -> anyhow::Result<()> {
-    let renaming = app
-        .library
-        .library_browsers
-        .get(&address.library_path)
-        .is_some_and(|browser| {
-            browser.rename_saving
-                && browser
-                    .renaming_table
-                    .as_ref()
-                    .is_some_and(|(old, _)| *old == address.table)
-        });
-    if renaming {
+    // The rename is held by the browser that asked for it: handed over.
+    let browser = app.library.library_browsers.get(&address.library_path);
+    let renaming = browser
+        .filter(|browser| browser.rename_saving)
+        .and_then(|browser| browser.renaming_table.as_ref())
+        .map(|(old, _)| old.as_str());
+    if crate::app::state::is_table_renaming(address, renaming) {
         anyhow::bail!(
             "{}",
             app.ui_state

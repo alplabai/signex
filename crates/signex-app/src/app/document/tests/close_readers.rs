@@ -149,7 +149,8 @@ fn library_prompt_lists_the_drafts_of_the_library() {
         ["f.snxfpt", "s.snxsym"],
         "libraries of one folder all list its drafts"
     );
-    assert_eq!(app.dirty_draft_folds().len(), 2, "one fold per dirty draft");
+    let folds = app.document_state.unsaved_draft_folds();
+    assert_eq!(folds.len(), 2, "one fold per dirty draft");
 }
 
 /// What Save All records for `path` alone: `None` when a write started.

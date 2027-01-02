@@ -13,7 +13,7 @@ use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
 
 use super::save_port::{
-    PortSaveMsg, StoreSave, UnboundSave, admit_replace, run_queued, written_by_the_store,
+    PortSaveMsg, StoreSave, UnboundSave, admit_replace, land_and_run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
@@ -213,9 +213,9 @@ pub(super) fn store_restore_ended(
     if let Ok(restored) = &result {
         app.record_disk_baseline(&path, ContentHash::of(&restored.bytes));
     }
-    let finished =
-        super::history::restore_finished(app, request, &sha, edit_stamp, result, asked_by);
-    let queued = run_queued(app, &path, after);
+    let finished = land_and_run_queued(app, vec![(path, after)], |app| {
+        super::history::restore_finished(app, request, &sha, edit_stamp, result, asked_by)
+    });
     // A generated diagram may have waited for this write of its file (#4509).
-    Task::batch([finished, queued, app.run_waiting_file_writes()])
+    Task::batch([finished, app.run_waiting_file_writes()])
 }

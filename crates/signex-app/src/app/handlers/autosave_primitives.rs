@@ -15,7 +15,7 @@ use std::path::Path;
 
 use iced::Task;
 
-use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
+use crate::app::{Message, Signex};
 use crate::autosave::DocStamp;
 
 impl Signex {
@@ -101,27 +101,7 @@ fn autosave_primitive_snapshot_task(app: &mut Signex, path: &Path) -> Option<Tas
 }
 
 fn restore_symbol_copy(app: &mut Signex, path: &Path, file: signex_library::SymbolFile) -> bool {
-    let Some(old) = app.document_state.symbol_editors.get(path) else {
-        return false;
-    };
-    let (baseline, generation, zoom_step) = (
-        old.draft.baseline.clone(),
-        old.draft.save_generation,
-        old.gui.zoom_step,
-    );
-    // A new counter value, so a delete warning raised on the old editor
-    // reads stale (#1903).
-    let history_generation = old.draft.history_generation + 1;
-    let mut editor = SymbolDocument::new(path.to_path_buf(), file);
-    editor.draft.baseline = baseline;
-    editor.draft.save_generation = generation;
-    editor.draft.history_generation = history_generation;
-    editor.gui.zoom_step = zoom_step;
-    editor.mark_dirty();
-    app.document_state
-        .symbol_editors
-        .insert(path.to_path_buf(), editor);
-    true
+    app.document_state.take_symbol_copy(path, file)
 }
 
 fn restore_footprint_copy(
@@ -129,22 +109,5 @@ fn restore_footprint_copy(
     path: &Path,
     file: signex_library::FootprintFile,
 ) -> bool {
-    let Some(old) = app.document_state.footprint_editors.get(path) else {
-        return false;
-    };
-    let (baseline, generation, zoom_step) = (
-        old.draft.baseline.clone(),
-        old.draft.save_generation,
-        old.gui.zoom_step,
-    );
-    let mut editor = FootprintDocument::reloaded(path.to_path_buf(), file)
-        .with_global_snap_disabled(!app.ui_state.snap_enabled);
-    editor.draft.baseline = baseline;
-    editor.draft.save_generation = generation;
-    editor.gui.zoom_step = zoom_step;
-    editor.mark_dirty();
-    app.document_state
-        .footprint_editors
-        .insert(path.to_path_buf(), editor);
-    true
+    (app.document_state).take_footprint_copy(path, file, app.ui_state.snap_enabled)
 }

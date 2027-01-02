@@ -11,6 +11,7 @@ mod board_3d;
 pub(crate) mod board_faces;
 mod board_net_classes;
 mod board_project;
+mod board_save;
 mod board_sketch;
 mod board_sketch_dxf;
 mod bom_columns;
@@ -21,6 +22,7 @@ mod case_fold_tests;
 mod channel_views;
 mod checklist_runs;
 pub(crate) mod child_sheet_path;
+mod close_unsaved;
 mod command_refusal;
 pub(crate) mod command_registry;
 pub(crate) mod commands;
@@ -31,6 +33,7 @@ mod consent_tests;
 mod copy_filing;
 pub(crate) mod cross_select;
 mod default_rule_profile;
+mod diagram_save;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
@@ -40,8 +43,10 @@ mod document;
 mod document_close;
 mod document_identity;
 pub(crate) mod document_kinds;
+mod document_landing;
 mod document_load;
 pub(crate) mod document_memos;
+mod document_open;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
@@ -66,6 +71,7 @@ mod held_documents;
 mod history_restore;
 mod interaction;
 mod job_drafts;
+mod job_save;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
@@ -86,6 +92,7 @@ mod output_jobs;
 pub(crate) mod owed_pictures;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_save;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
@@ -110,6 +117,7 @@ mod placement;
 pub(crate) mod placement_checks;
 pub(crate) mod pour_report;
 mod preview;
+mod primitive_save;
 mod primitive_saves;
 mod profile_update;
 mod profile_writes;
@@ -125,19 +133,23 @@ pub(crate) mod project_hierarchy;
 mod project_libraries;
 mod project_modules;
 pub(crate) mod project_names;
+mod project_save;
 mod project_steps;
 mod project_task;
 pub(crate) mod queries;
 mod quit_profile_writes;
+mod quit_unsaved;
 mod quit_wait_unsaved;
 mod rail_checks;
 pub(crate) mod reads;
+mod recovery_install;
 mod recovery_landing;
 mod reference_policy;
 mod restore_landing;
 mod revisions;
 mod root_binds;
 mod row_retable;
+mod row_save_refusals;
 mod row_saves;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
@@ -145,6 +157,7 @@ mod save_all;
 mod save_landing;
 mod save_plan;
 mod save_start;
+mod save_step;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
@@ -162,16 +175,19 @@ mod spelling_save;
 mod step_lease;
 mod step_provenance;
 mod store_saves;
+mod switch_unsaved;
 mod tab_placements;
 mod text_widths;
 mod typed_rules_text;
 mod typed_sheet_values;
 mod ui;
 pub(crate) mod undo_group_step;
+mod unsaved_work;
 pub(crate) mod untrusted_file;
 pub(crate) mod variant_parts;
 mod version_commits;
 pub(crate) mod volume_case;
+mod waited_saves;
 #[cfg(test)]
 mod window_fullscreen_tests;
 pub(crate) mod window_hierarchies;
@@ -190,6 +206,7 @@ pub(crate) use agent_edits::{CallSteps, EditNeeds, EditSheets};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
+pub(crate) use board_save::{BoardSaveAnswers, BoardSaveWrite};
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
     DxfImportMode, DxfLayerTarget, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg,
@@ -200,12 +217,21 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use close_unsaved::{
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose,
+};
 pub(crate) use copy_filing::RefileEnd;
+pub(crate) use diagram_save::DiagramSaveWrite;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_close::{TabClose, TabCloseStep};
 pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
+pub(crate) use document_landing::{DocumentLanding, LandingAnswers, WrittenDocument};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
+pub(crate) use document_open::{
+    DiagramOpen, FileOpen, NoTabOpen, PrimitiveOpen, PrimitiveOpenAnswers, ProjectOpen,
+    companion_project, held_by_run,
+};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
@@ -213,12 +239,17 @@ pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub(crate) use job_drafts::EditedJob;
+pub(crate) use job_save::{JobSaveStep, JobSaveWrite};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
+pub use page_save::PageFile;
+pub(crate) use page_save::{
+    HeldPageWrite, NotebookNotSaved, NotebookSave, NotebookSaveAnswers, PageWrite,
+};
 pub use page_saves::PageExpect;
-pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
+pub(crate) use page_saves::{HeldPage, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 pub(crate) use paste_numbering::numbers_in;
@@ -246,6 +277,7 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
+pub(crate) use primitive_save::{PrimitiveNotSaved, PrimitiveSaveAnswers, PrimitiveSaveWrite};
 pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 #[cfg(test)]
@@ -254,32 +286,46 @@ pub(crate) use project_bodies::RefsOnlySave;
 pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
-pub(crate) use project_files::{FileListing, project_entry_name};
+pub(crate) use project_files::{FileListing, MadeSheetPlan, project_entry_name};
+pub(crate) use project_save::{
+    LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
+    ProjectSaveRequest, ProjectSaveWrite,
+};
 pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
+pub(crate) use quit_unsaved::{QuitUnsaved, ShownQuit};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use recovery_install::CopyPlace;
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
+pub(crate) use row_save_refusals::{
+    ModelHome, ModelWritePlan, RowHolder, is_table_renaming, mounted_for_model, plan_model_write,
+    refuse_held_row,
+};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ParentRewrite, ProjectWriteEnd, SaveEnd};
-pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
+pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace};
 pub(crate) use save_start::{Check, SaveStart, save_order};
+pub(crate) use save_step::{
+    FileSaveAnswers, FileSaveRequest, LeftFolders, SaveRequest, SaveStep, SaveTurn, StoreAnswers,
+};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
-pub(crate) use sheet_save::{
-    PlannedSheetSave, SaveAnswers, SaveRequest, SaveTurn, SheetSaveStep, SheetSaveWrite,
-};
+pub(crate) use sheet_save::{PlannedSheetSave, SaveAnswers, SheetSaveWrite};
 pub(crate) use sheet_steps::typed_value_was_the_step;
 pub use signex_types::path_key::CaseFold;
 pub(crate) use spelling_save::{WaitedSave, names_own_file, waited_save};
 pub(crate) use step_lease::{AskLease, StepLease};
+pub(crate) use switch_unsaved::SwitchHold;
 pub use tab_placements::{TabPlacements, default_placement};
 pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
+pub(crate) use unsaved_work::{TypedSheets, UnsavedDocuments};
+pub(crate) use waited_saves::{QueuedNext, land_then_queued};
 pub(crate) use write_start::{
     FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
 };

@@ -1,8 +1,7 @@
 //! What the answer to a write leaves in the component rows that are open, as
 //! core operations of [`DocumentState`]. The rules of one row are in
-//! `library/state/row_saves.rs`. The library's own answers (its edit locks, a
-//! table being renamed, where a SPICE model lives) are asked by the shell
-//! (`dispatch/library/`).
+//! `library/state/row_saves.rs`. What keeps a row from being saved, from the
+//! library's own answers, is in `row_save_refusals.rs`.
 
 use std::path::Path;
 

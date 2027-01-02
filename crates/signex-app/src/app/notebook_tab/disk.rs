@@ -14,9 +14,8 @@ use std::sync::Arc;
 use iced::Task;
 use signex_notebook::NotebookDocument;
 
-use super::save::DiskCheck;
 use super::{Load, NotebookMsg, NotebookRead};
-use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::state::{DiskCheck, ErrorNotice, ProjectId};
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 

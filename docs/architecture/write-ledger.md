@@ -589,7 +589,7 @@ Stage A inventory (trunk `ee0f9187c`): end results and refusals of the four oper
 | Schematic save | `DocumentSaveJob`, `SaveBarrier` | C |
 | The picture copies a sheet save owes (`images`, docs/SCHEMATIC_IMAGES.md "Copy on save") | written directly, never over an existing file, before the sheet; no barrier token of their own, the sheet's save holds one | D (*this record's reading* of the stage) |
 | Board (PCB) saves | document store, as a sheet's save (`save_port.rs`) | D (on the saves branch) |
-| Block diagram and Export Job draft saves | document store: `begin_file_save` (`handlers/document_files/file_store_save.rs`); order slot and `SaveBarrier` token as a sheet's save | D (on the saves branch) |
+| Block diagram and Export Job draft saves | document store: `run_file_save` (`handlers/document_files/file_store_save.rs`); order slot and `SaveBarrier` token as a sheet's save | D (on the saves branch) |
 | Export Job run record, command edit and new job; generated and regenerated block diagram | document store: `begin_file_write`, admitted per write; an edit reads the file and writes over exactly the version it read | D (on the saves branch) |
 | `.snxprj` project save, with its new baseline (B3) | document store: `project_store_save.rs` | D (on the saves branch) |
 | Notebook saves, the design report, the files the notebook commands write | document store: `page_save.rs` | D (on the saves branch) |

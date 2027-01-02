@@ -29,14 +29,14 @@ use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
-    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
+    apply_board_saved_as, begin_board_save, begin_board_save_as, drop_unread_board, install_board,
     install_loaded_board, open_pcb_file, overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
 use crate::app::state::sheet_stamp::stamp_of;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveRequest, SaveTurn};
 use crate::app::undo_groups::step_group_boards;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -682,15 +682,10 @@ fn begin_waiting_save(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> anyhow::Result<Task<Message>> {
-    let target = path.to_path_buf();
-    let begun = match queued_before {
-        // Closed, and saved by the write it waited for.
-        Some(_) if !app.document_state.holds_pcb(path) => None,
-        Some(before) => app.begin_pcb_save_queued(target, asked_by, before)?,
-        None => app.begin_pcb_save_asked(target, asked_by)?,
-    };
+    let turn = queued_before.map_or(SaveTurn::Direct, SaveTurn::Queued);
+    let request = SaveRequest::plain(path.to_path_buf(), asked_by, turn);
     // Nothing to write any more: the board is saved.
-    Ok(begun.unwrap_or_else(Task::none))
+    Ok(begin_board_save(app, request)?.unwrap_or_else(Task::none))
 }
 
 /// The board in `bytes`, a file's or a recovery copy's.

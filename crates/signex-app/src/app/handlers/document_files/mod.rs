@@ -7,6 +7,8 @@ use super::super::*;
 mod altium_import;
 #[cfg(test)]
 mod block_diagram_restore_tests;
+mod board_save;
+pub(crate) use board_save::{begin_board_save, begin_board_save_as};
 mod board_save_as;
 pub(crate) use board_save_as::apply_board_saved_as;
 #[cfg(test)]
@@ -30,7 +32,7 @@ mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
 pub(crate) use external_change::ReloadedFile;
 pub(crate) use file_store_save::{
-    FileContent, FileRead, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
+    FileContent, FileRead, FileWrite, FileWriteEnd, WaitingFileWrites, run_file_save,
 };
 #[cfg(test)]
 mod dir_case_tests;
@@ -74,8 +76,8 @@ pub(crate) use overwrite::{
 mod overwrite_tests;
 mod page_save;
 pub(crate) use page_save::{
-    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes,
-    begin_page_save, begin_page_save_asked,
+    PageExpect, PageFile, PageLanded, PageRefused, begin_command_writes, begin_notebook_page,
+    begin_page_save_asked, begin_report_page,
 };
 #[cfg(test)]
 mod page_save_tests;
@@ -156,7 +158,7 @@ mod save_as_project_tests;
 #[cfg(test)]
 mod save_as_rekey_tests;
 mod save_async;
-pub(crate) use save_async::{apply_sheet_saved_as, begin_board_save_as, is_pcb_path};
+pub(crate) use save_async::{apply_sheet_saved_as, is_pcb_path};
 mod sheet_save;
 pub(crate) use sheet_save::begin_sheet_save;
 mod save_port;
@@ -183,6 +185,7 @@ mod save_start;
 pub(crate) use save_start::may_save_start;
 #[cfg(test)]
 mod save_start_tests;
+mod save_step;
 #[cfg(test)]
 mod save_unbound_tests;
 mod spelling;

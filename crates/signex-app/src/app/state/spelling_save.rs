@@ -1,8 +1,9 @@
 //! A save of a file open under several spellings (#1447): written, held until
-//! the folder says whether they are one file, or refused. And where a save
-//! that waited for the folder goes once it answered.
+//! the folder says whether they are one file, or refused. Which spelling of a
+//! file is held already, and where a save that waited for the folder goes
+//! once it answered.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
@@ -57,6 +58,24 @@ pub(crate) fn names_own_file(from: &Path, to: &Path) -> bool {
 }
 
 impl DocumentState {
+    /// The spelling of the file `path` names that is held already: by a tab
+    /// first, then an open still running, a restore still running (a
+    /// cancelled one too, so a reopen under another spelling meets the same
+    /// save refusal), an unsaved sheet, and a board parked when its unsaved
+    /// tab closed.
+    pub(crate) fn held_spelling(&self, path: &Path) -> Option<PathBuf> {
+        let fold = self.identity_decision(path).fold;
+        let key = path_key_with(path, fold);
+        let unsaved_sheets = (self.engines.keys()).filter(|held| self.is_document_dirty(held));
+        (self.tabs.iter().map(|tab| &tab.path))
+            .chain(self.pending_opens.paths())
+            .chain(self.pending_restores.paths())
+            .chain(unsaved_sheets)
+            .chain(self.parked_pcb_boards.keys())
+            .find(|held| path_key_with(held, fold) == key)
+            .cloned()
+    }
+
     /// What a save of `path` does about other spellings of its file. One held:
     /// nothing to guard. Several, and the folder's rule unknown: the folder is
     /// asked first, so no save is refused for a volume that keeps them apart.

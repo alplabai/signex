@@ -1,10 +1,11 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
-use crate::app::document::UnsavedDocuments;
+use crate::app::document::unsaved_elsewhere;
 use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
+use crate::app::state::{QuitUnsaved, ShownQuit};
 
 impl Signex {
     /// Entry point for every app-exit request — chrome ✕, File ▸ Exit,
@@ -143,17 +144,12 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     // A keyboard shortcuts draft kept from a failed write is listed too
     // (#3325); Save All cannot write it.
     let unsaved = unsaved_to_ask(app);
-    let keymap_draft = app.has_kept_keymap_draft();
     // So is a rule-profile change the quit's wait could not save (#4269).
     let profile_writes = profile_quit_wait::is_asking(app);
-    if unsaved.is_empty() && !keymap_draft && !unreviewed && !profile_writes {
+    if unsaved.is_empty() && !unreviewed && !profile_writes {
         return app.close_main_window_now();
     }
-    app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
-        dirty_paths: unsaved.paths(),
-        dirty_rows: unsaved.rows,
-        keymap_draft,
-    });
+    app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
     app.ui_state.quit_confirm_refreshed = false;
     app.mark_quit_prompt();
     Task::none()
@@ -161,11 +157,20 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
 
 /// The unsaved work this quit still asks about: not a read-only project's
 /// settings whose discard was agreed at an earlier prompt of it.
-fn unsaved_to_ask(app: &Signex) -> UnsavedDocuments {
-    let UnsavedDocuments { files, rows } = app.unsaved_set();
-    UnsavedDocuments {
-        files: agreed_discards::still_asked(app, CloseTarget::App, files),
-        rows,
+fn unsaved_to_ask(app: &Signex) -> QuitUnsaved {
+    app.document_state.quit_asks(
+        unsaved_elsewhere(app),
+        app.has_kept_keymap_draft(),
+        &agreed_discards::agreed_for(app, CloseTarget::App),
+    )
+}
+
+/// The Exit prompt that lists `unsaved`.
+fn quit_prompt_of(unsaved: QuitUnsaved) -> crate::app::AppQuitConfirmState {
+    crate::app::AppQuitConfirmState {
+        dirty_paths: unsaved.documents.files,
+        dirty_rows: unsaved.documents.rows,
+        keymap_draft: unsaved.keymap_draft,
     }
 }
 
@@ -311,22 +316,17 @@ fn handle_app_quit_confirm(
             settle_typed_drafts(app, SettleScope::All);
             let edited_since = app.edited_behind_quit_prompt();
             let unsaved = unsaved_to_ask(app);
-            let (live, live_rows) = (unsaved.paths(), unsaved.rows);
-            let keymap_draft = app.has_kept_keymap_draft();
-            let unseen = edited_since
-                || live.iter().any(|p| !state.dirty_paths.contains(p))
-                || live_rows.iter().any(|r| !state.dirty_rows.contains(r))
-                || (keymap_draft && !state.keymap_draft);
-            if unseen {
+            let shown = ShownQuit {
+                files: &state.dirty_paths,
+                rows: &state.dirty_rows,
+                keymap_draft: state.keymap_draft,
+            };
+            if unsaved.asks_again(&shown, edited_since) {
                 crate::diagnostics::log_warning(
                     "Exit: unsaved edits changed since the prompt; review the list and \
                          confirm again. Nothing was discarded",
                 );
-                app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
-                    dirty_paths: live,
-                    dirty_rows: live_rows,
-                    keymap_draft,
-                });
+                app.ui_state.app_quit_confirm = Some(quit_prompt_of(unsaved));
                 app.ui_state.quit_confirm_refreshed = true;
                 app.mark_quit_prompt();
                 return Task::none();

@@ -11,8 +11,8 @@ use super::unsaved_names::UnsavedNames;
 use super::*;
 use crate::app::RemoveDialogState;
 use crate::app::state::document_kinds::PathTest;
-use crate::app::state::names_one_of;
-use crate::app::state::scope::{CaseFold, KeyMap, path_is_under, path_key_with};
+use crate::app::state::scope::{CaseFold, KeyMap, path_is_under};
+use crate::app::state::{TypedSheets, names_one_of};
 
 /// Why the unsaved-edits prompt withholds Discard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,36 +186,14 @@ fn unsaved_documents(
     target: &std::path::Path,
     fold: CaseFold,
 ) -> Vec<std::path::PathBuf> {
-    let doc = &app.document_state;
-    let document_view = &app.document_view;
-    let mut found: Vec<std::path::PathBuf> = doc
-        .dirty_document_paths()
-        .into_iter()
-        .chain(
-            // A sheet whose only change is a pending title-block draft, a
-            // sheet-variable value or text typed into a note is unsaved
-            // too: the draft is what Save would write (#2027).
-            document_view.drafts.title_block_sheets(),
-        )
-        .chain(document_view.drafts.sheet_variable_sheets())
-        .chain(app.typed_note_sheets())
-        .chain(app.writable_zone_draft_sheets())
-        .filter(|p| path_is_under(p, target, fold))
-        // A project file's own dirty marker is metadata, not a document
-        // the user can lose by excluding a row.
-        .filter(|p| {
-            let key = path_key_with(p, fold);
-            !doc.projects
-                .iter()
-                .any(|lp| path_key_with(&lp.path, fold) == key)
-        })
-        .collect();
-    found.sort();
-    // One entry per file: the project's key rule decides what is the same
-    // sheet (case, separators), not the spelling a draft was typed under.
-    let mut seen = std::collections::HashSet::new();
-    found.retain(|p| seen.insert(path_key_with(p, fold)));
-    found
+    let drafts = &app.document_view.drafts;
+    let typed = TypedSheets {
+        title_blocks: drafts.title_block_sheets(),
+        variables: drafts.sheet_variable_sheets(),
+        notes: app.typed_note_sheets(),
+        zones: app.writable_zone_draft_sheets(),
+    };
+    app.document_state.unsaved_under(typed, target, fold)
 }
 
 fn has_unsaved_edits(app: &Signex, target: &std::path::Path, fold: CaseFold) -> bool {

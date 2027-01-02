@@ -7,7 +7,7 @@
 //! created: every open route first swaps the requested path for the spelling
 //! the existing document holds, and its exact-path lookups then do the rest.
 //!
-//! The comparison is [`path_key_with`] under [`Signex::identity_fold_for`], so
+//! The comparison is `DocumentState::held_spelling`, under the identity rule, so
 //! it never touches the disk: the volume rule comes from a probe that ran off
 //! the update thread, and folds until it answers.
 
@@ -17,7 +17,6 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::super::super::*;
-use crate::app::state::scope::path_key_with;
 
 impl Signex {
     /// The spelling a document, an in-flight open or a parked dirty engine
@@ -68,27 +67,7 @@ impl Signex {
 }
 
 fn held_spelling(app: &Signex, path: &Path) -> Option<PathBuf> {
-    let fold = app.identity_fold_for(path);
-    let key = path_key_with(path, fold);
-    let document_state = &app.document_state;
-    let parked_dirty = document_state
-        .engines
-        .keys()
-        .filter(|held| document_state.is_document_dirty(held));
-    document_state
-        .tabs
-        .iter()
-        .map(|tab| &tab.path)
-        .chain(document_state.pending_opens.paths())
-        // A restore still running (even a cancelled one) holds its file's
-        // spelling too, so a reopen under another spelling meets the same
-        // save refusal.
-        .chain(document_state.pending_restores.paths())
-        .chain(parked_dirty)
-        // A board parked when its dirty tab closed holds its file too.
-        .chain(document_state.parked_pcb_boards.keys())
-        .find(|held| path_key_with(held, fold) == key)
-        .cloned()
+    app.document_state.held_spelling(path)
 }
 
 fn resolve_held_spelling(app: &Signex, path: PathBuf) -> PathBuf {

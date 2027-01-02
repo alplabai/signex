@@ -129,23 +129,14 @@ fn resume_quit_after_wait(app: &mut Signex) -> Task<Message> {
 
 fn edited_during_quit_wait(app: &mut Signex) -> bool {
     let now = app.unsaved_with_revisions();
-    match app.ui_state.quit_wait_unsaved.take() {
-        Some(mark) => mark.changed_by(&now),
-        None => !now.is_empty(),
-    }
+    QuitWaitUnsaved::is_edited_in_wait(app.ui_state.quit_wait_unsaved.take(), &now)
 }
 
 fn unsaved_with_revisions(app: &mut Signex) -> QuitWaitUnsaved {
     app.document_state.track_document_revisions();
     let unsaved = app.unsaved_set();
-    let files = (unsaved.files.iter())
-        .map(|path| (path.clone(), app.document_state.document_revision(path)))
-        .collect();
-    let mut mark = QuitWaitUnsaved {
-        files,
-        keymap_draft: app.has_kept_keymap_draft(),
-        ..Default::default()
-    };
+    let keymap_draft = app.has_kept_keymap_draft();
+    let mut mark = app.document_state.unsaved_mark(&unsaved, keymap_draft);
     for kind in document_kinds() {
         kind.mark_unsaved(app, &unsaved, &mut mark);
     }

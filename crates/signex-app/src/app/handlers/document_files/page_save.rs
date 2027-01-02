@@ -18,44 +18,26 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, admit_save, run_queued, written_by_the_store,
+    PortSaveMsg, StoreSave, land_and_run_queued, no_store, written_by_the_store,
 };
-use super::save_start::may_save_start;
+use super::save_step::carry_out;
 use super::store_write::{SaveExpect, StoreWrite};
-use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::notebook_generate::{
     GenerateFinished, generated_report_landed, generated_report_written,
 };
 use crate::app::notebook_measurements::{NotebookRead, notebook_files_written};
 use crate::app::root_binding::perform_here;
-pub(crate) use crate::app::state::PageExpect;
-use crate::app::state::{HeldPage, ProjectId, save_order};
+use crate::app::state::{
+    FileSaveAnswers, HeldPage, HeldPageWrite, NotebookNotSaved, NotebookSave, NotebookSaveAnswers,
+    PageWrite, ProjectId, SaveStep, StoreAnswers,
+};
+pub(crate) use crate::app::state::{PageExpect, PageFile};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::persist::{ContentHash, DiskDrift, DocumentSaveJob, SaveOutcome, SeenVersion};
-
-impl PageExpect {
-    /// The version recorded for the write's job, and how the store takes it.
-    fn parts(self) -> (Option<ContentHash>, SaveExpect) {
-        match self {
-            Self::New => (None, SaveExpect::Recorded),
-            Self::AsRead(hash) => (Some(hash), SaveExpect::RecordedOrAbsent),
-            Self::Exactly(hash) => (Some(hash), SaveExpect::Recorded),
-            Self::Shown(seen) => (None, SaveExpect::Seen(seen)),
-            Self::Found => (None, SaveExpect::Found),
-        }
-    }
-}
-
-/// One file to write whole.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PageFile {
-    pub path: PathBuf,
-    pub bytes: Vec<u8>,
-    pub expect: PageExpect,
-}
 
 /// Who hears how the write ended.
 #[derive(Debug, Clone)]
@@ -99,17 +81,8 @@ pub struct PageSaveEnd {
     landed: PageLanded,
 }
 
-/// How a page save asked for goes on.
-pub(crate) enum PageRoute {
-    /// Its write runs.
-    Begun(Task<Message>),
-    /// It waits (for a bind, a write before it or a read of the file) and
-    /// is asked again by [`Signex::begin_page_save_asked`].
-    Held(Task<Message>),
-}
-
 /// An admitted write, its job begun.
-struct PageWrite {
+struct PageJob {
     path: PathBuf,
     save: StoreSave,
     /// The folders to make first, the outermost first.
@@ -118,22 +91,75 @@ struct PageWrite {
     expect: SaveExpect,
 }
 
-/// Save `file` through the document store for `asked_by`. Refused, with
-/// nothing begun, while its project folder moves or switches branch, in a
-/// folder that is not bound, and behind an overdue write.
-pub(crate) fn begin_page_save(
+/// Save the notebook `id` at `path` for `asked_by` through the document
+/// store, as the core plans it (`state/page_save.rs`).
+pub(crate) fn begin_notebook_page(
     app: &mut Signex,
-    file: PageFile,
+    request: NotebookSave,
+) -> Result<Task<Message>, NotebookNotSaved> {
+    let (id, path) = (request.project_id, request.path.clone());
+    let design = app.notebook_design(id);
+    let binds = &app.agent.journal_binds_running;
+    let answers = NotebookSaveAnswers {
+        file: FileSaveAnswers {
+            store: StoreAnswers {
+                has_store: app.effect_ports.is_some(),
+                is_binding: &|project| binds.contains(&project),
+            },
+            moved_away: folder_moved_away(app, &path).cloned(),
+        },
+        design: &design,
+        now: app.ui_state.io.clock.now().into(),
+        unreadable: &|error| {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the saved file reads back with an error: {error}"
+            ));
+        },
+    };
+    let step = (app.document_state).plan_notebook_page(request, answers)?;
+    let landed = |project_id, text| PageLanded::Notebook { project_id, text };
+    carry_out_page(app, &path, step, landed).map_err(|error| {
+        (app.document_state).note_notebook_not_saved(id, format!("{error:#}"));
+        NotebookNotSaved::Refused(error)
+    })
+}
+
+/// Save the design report held at `path` for `asked_by`, as the core plans
+/// it.
+pub(crate) fn begin_report_page(
+    app: &mut Signex,
+    path: &Path,
     asked_by: Subject,
-    landed: PageLanded,
-) -> Result<PageRoute> {
-    may_save_start(app, &file.path, save_order::PAGE, None)?;
-    match app.store_route(&file.path, None, asked_by)? {
-        SaveRoute::Store(save) => {
-            write_pages(app, vec![(file, *save)], landed).map(PageRoute::Begun)
-        }
-        SaveRoute::Held(task) => Ok(PageRoute::Held(task)),
-    }
+) -> Result<Task<Message>> {
+    let binds = &app.agent.journal_binds_running;
+    let answers = FileSaveAnswers {
+        store: StoreAnswers {
+            has_store: app.effect_ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, path).cloned(),
+    };
+    let step = (app.document_state).plan_report_page(path, asked_by, answers)?;
+    let landed = |project_id, text| PageLanded::Report { project_id, text };
+    carry_out_page(app, path, step, landed)
+}
+
+/// Carry out `step` of the save of the page at `path`; `landed` is who hears
+/// how its write ended.
+fn carry_out_page(
+    app: &mut Signex,
+    path: &Path,
+    step: SaveStep<HeldPageWrite>,
+    landed: fn(ProjectId, String) -> PageLanded,
+) -> Result<Task<Message>> {
+    carry_out(app, path, step, |app, held| {
+        let HeldPageWrite {
+            project_id,
+            text,
+            write,
+        } = held;
+        write_pages(app, vec![write], landed(project_id, text))
+    })
 }
 
 /// Write a notebook command's `files` through the document store for
@@ -145,12 +171,14 @@ pub(crate) fn begin_command_writes(
     asked_by: &Subject,
     landed: PageLanded,
 ) -> Result<Task<Message>> {
-    let mut admitted = Vec::with_capacity(files.len());
-    for file in files {
-        let save = admit_command_write(app, &file.path, asked_by)?;
-        admitted.push((file, save));
-    }
-    write_pages(app, admitted, landed)
+    let binds = &app.agent.journal_binds_running;
+    let store = StoreAnswers {
+        has_store: app.effect_ports.is_some(),
+        is_binding: &|project| binds.contains(&project),
+    };
+    let moved_away = |path: &Path| folder_moved_away(app, path).cloned();
+    let writes = (app.document_state).plan_command_pages(files, asked_by, store, &moved_away)?;
+    write_pages(app, writes, landed)
 }
 
 /// The page save of `path` that waited, asked again, if the core finds it
@@ -172,61 +200,29 @@ pub(super) fn is_page_path(path: &Path) -> bool {
     crate::app::file_extension::has_extension(path, "snxnbk")
 }
 
-fn admit_command_write(app: &Signex, path: &Path, asked_by: &Subject) -> Result<StoreSave> {
-    may_save_start(app, path, save_order::PAGE, None)?;
-    let ports = (app.effect_ports.clone())
-        .ok_or_else(|| anyhow::anyhow!("no document store is installed"))?;
-    let is_binding = |project| app.agent.journal_binds_running.contains(&project);
-    let save = (app.document_state).admit_command_write(path, asked_by, is_binding)?;
-    Ok(StoreSave::new(ports, save))
-}
-
-/// The stamps of the folders between the project folder and `path`, the
-/// outermost first; the project folder itself is not one of them.
-fn admit_folders(app: &Signex, path: &Path, save: &StoreSave) -> Result<Vec<StoreSave>> {
-    let place = app.document_state.save_place(path, None);
-    let mut folders: Vec<&Path> = (path.ancestors().skip(1))
-        .take_while(|at| *at != place.folder && at.starts_with(&place.folder))
-        .collect();
-    folders.reverse();
-    folders
-        .into_iter()
-        .map(|folder| {
-            let ports = Arc::clone(&save.ports);
-            let asked_by = save.asked_by.clone();
-            admit_save(app, ports, folder, &place, asked_by, EffectTarget::Exact)
-        })
-        .collect()
-}
-
-/// Begin the job of each file under its stamp and run them in order.
+/// Begin the job of each planned write and run them in order.
 fn write_pages(
     app: &mut Signex,
-    files: Vec<(PageFile, StoreSave)>,
+    planned: Vec<PageWrite>,
     landed: PageLanded,
 ) -> Result<Task<Message>> {
-    let mut admitted = Vec::with_capacity(files.len());
-    for (file, save) in files {
-        let folders = match file.expect {
-            // Its folder held the file when it was read.
-            PageExpect::Exactly(_) => Vec::new(),
-            _ => admit_folders(app, &file.path, &save)?,
-        };
-        admitted.push((file, save, folders));
-    }
-    let mut writes = Vec::with_capacity(admitted.len());
-    for (file, save, folders) in admitted {
-        let PageFile {
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+    let stamp = |save| StoreSave::new(Arc::clone(&ports), save);
+    let mut writes = Vec::with_capacity(planned.len());
+    for write in planned {
+        let PageWrite {
             path,
             bytes,
+            recorded,
             expect,
-        } = file;
-        let (recorded, expect) = expect.parts();
-        writes.push(PageWrite {
-            job: (app.document_state).begin_page_write(&path, bytes, recorded),
-            path,
             save,
             folders,
+        } = write;
+        writes.push(PageJob {
+            job: (app.document_state).begin_page_write(&path, bytes, recorded),
+            path,
+            save: stamp(save),
+            folders: folders.into_iter().map(&stamp).collect(),
             expect,
         });
     }
@@ -262,8 +258,8 @@ impl PageEnd {
 }
 
 /// Write one file on a worker, its folders first.
-async fn write_page(out: &mut Sender<Message>, write: PageWrite) -> PageEnd {
-    let PageWrite {
+async fn write_page(out: &mut Sender<Message>, write: PageJob) -> PageEnd {
+    let PageJob {
         path,
         save,
         folders,
@@ -367,11 +363,8 @@ pub(super) fn page_save_ended(app: &mut Signex, end: PageSaveEnd) -> Task<Messag
         }
         queued.push((path, after));
     }
-    let landed = page_landed(app, landed, refused.map_or(Ok(()), Err));
-    let next: Vec<_> = (queued.into_iter())
-        .map(|(path, after)| run_queued(app, &path, after))
-        .collect();
-    Task::batch(std::iter::once(landed).chain(next))
+    let result = refused.map_or(Ok(()), Err);
+    land_and_run_queued(app, queued, |app| page_landed(app, landed, result))
 }
 
 fn page_landed(

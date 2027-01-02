@@ -30,7 +30,7 @@ fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
 }
 
 /// The project in `/w/p` with its sheet `a` open, and `/w/other/x` open
-/// beside it. Each holds one rectangle.
+/// beside it, both as read from their files. Each holds one rectangle.
 fn docs() -> DocumentState {
     let mut docs = app_workspace("/w/p", &["a.snxsch", "b.snxsch"]).document_state;
     for path in ["/w/p/a.snxsch", "/w/other/x.snxsch"] {
@@ -41,6 +41,8 @@ fn docs() -> DocumentState {
             ..Default::default()
         };
         open_with(&mut docs, &p(path), sheet);
+        docs.mark_installed_engine_saved(&p(path), true);
+        assert!(docs.engines[&p(path)].is_at_save_point());
     }
     docs
 }
@@ -158,6 +160,7 @@ fn a_drawing_value_lands_as_one_step_or_the_sheet_goes_back_clean() {
     let landed = docs.end_drawing_value(&a, true);
     assert!(matches!(landed, DrawingValueEnd::Landed), "{landed:?}");
     assert!(docs.is_document_dirty(&a) && docs.engines[&a].can_undo());
+    assert!(!docs.engines[&a].is_at_save_point());
     assert!((right_on(&docs, &a) - 45.0).abs() < 1e-9);
 
     let back = docs.end_drawing_value(&x, false);
@@ -166,6 +169,7 @@ fn a_drawing_value_lands_as_one_step_or_the_sheet_goes_back_clean() {
         "{back:?}"
     );
     assert!(!docs.is_document_dirty(&x) && !docs.engines[&x].can_undo());
+    assert!(docs.engines[&x].is_at_save_point());
     assert!((right_on(&docs, &x) - SAVED_RIGHT).abs() < 1e-9);
 
     // Nothing is open any more: a refused end has nothing to put back.

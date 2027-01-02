@@ -1,0 +1,205 @@
+//! When a recovery copy that was read goes in, and what each kind keeps of
+//! the document the copy replaces.
+
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use signex_engine::pcb::BoardEngine;
+use signex_engine::{NetClassCommand, ProjectGeneralCommand};
+use signex_library::{Footprint, RowId, Symbol};
+use signex_types::net_class::NetClass;
+
+use super::*;
+use crate::app::handlers::document_files::save_async_tests::empty_board;
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::{Signex, TabInfo};
+use crate::autosave::DocStamp;
+use crate::library::state::{EditorAddress, RowDraft};
+
+const STAMP: DocStamp = DocStamp { revision: 1 };
+const SYMBOL: &str = "/w/s.snxsym";
+
+fn state() -> DocumentState {
+    Signex::new().0.document_state
+}
+
+fn tab(path: &Path, kind: TabKind) -> TabInfo {
+    TabInfo {
+        title: "t".into(),
+        path: path.to_path_buf(),
+        project_id: None,
+        kind,
+    }
+}
+
+/// The offer of the copy of `path`, answered with Restore: autosave waits.
+fn answered(docs: &mut DocumentState, path: &Path) -> RecoveryOffer {
+    docs.autosave.defer(path);
+    assert!(!docs.autosave.needs_write(path, STAMP));
+    assert!(docs.autosave.current_offer().is_none());
+    RecoveryOffer {
+        path: path.to_path_buf(),
+        age_secs: 0,
+        older_than_file: false,
+        saved_age_secs: Some(0),
+        checked_at: SystemTime::UNIX_EPOCH,
+    }
+}
+
+fn symbol_file(names: &[&str]) -> SymbolFile {
+    let mut file = SymbolFile::from_symbol(Symbol::empty(names[0]));
+    for name in &names[1..] {
+        file.symbols.push(Symbol::empty(*name));
+    }
+    file
+}
+
+/// An open symbol editor whose tab is at place 0.
+fn with_symbol() -> (DocumentState, PathBuf) {
+    let path = PathBuf::from(SYMBOL);
+    let mut docs = state();
+    let editor = SymbolDocument::new(path.clone(), symbol_file(&["A"]));
+    docs.symbol_editors.insert(path.clone(), editor);
+    let kind = TabKind::SymbolEditor(path.clone());
+    docs.tabs.push(tab(&path, kind));
+    assert!(!docs.is_document_dirty(&path));
+    (docs, path)
+}
+
+#[test]
+fn a_copy_goes_into_its_tab_and_is_not_offered_again() {
+    let (mut docs, path) = with_symbol();
+    let offer = answered(&mut docs, &path);
+    let place = docs.place_copy(&path, &offer, None);
+    assert!(matches!(place, CopyPlace::InItsTab));
+    assert!(docs.autosave.current_offer().is_none());
+
+    assert_eq!(docs.copy_taken(&path), None, "its copy was moved nowhere");
+    assert!(docs.autosave.needs_write(&path, STAMP));
+}
+
+#[test]
+fn a_holder_is_named_before_a_missing_tab_and_the_copy_stays() {
+    let (mut docs, path) = with_symbol();
+    docs.tabs.clear();
+    let offer = answered(&mut docs, &path);
+    let held = docs.place_copy(&path, &offer, Some("held by a script".into()));
+    assert!(matches!(held, CopyPlace::Held(_)));
+    assert_eq!(docs.autosave.current_offer(), Some(&offer));
+    assert!(!docs.autosave.needs_write(&path, STAMP), "still protected");
+
+    docs.autosave.pop_offer();
+    let none = docs.place_copy(&path, &offer, None);
+    assert!(matches!(none, CopyPlace::NoTab(_)));
+    assert_eq!(docs.autosave.current_offer(), Some(&offer));
+}
+
+#[test]
+fn a_project_copy_needs_no_tab_and_drops_the_steps_of_the_old_data() {
+    let mut docs = app_workspace("/w/foo", &[]).document_state;
+    let (path, id) = (docs.projects[0].path.clone(), docs.projects[0].id);
+    let offer = answered(&mut docs, &path);
+    let place = docs.place_copy(&path, &offer, None);
+    assert!(matches!(place, CopyPlace::BehindTheView));
+
+    // An edit saved since: undo is there and the project is clean.
+    let data = &mut docs.projects[0].data;
+    let general = docs.general_history.entry(id).or_default();
+    let command = ProjectGeneralCommand::SetDescription("typed".into());
+    assert!(general.apply(data, command));
+    let class = NetClass::named("Power");
+    let classes = docs.net_class_history.entry(id).or_default();
+    (classes.apply(&mut data.net_classes, NetClassCommand::Add { class })).expect("adds");
+    assert!(classes.can_undo());
+    assert!(!docs.is_document_dirty(&path));
+
+    let mut copy = docs.projects[0].data.clone();
+    copy.description = Some("restored".into());
+    assert_eq!(docs.take_project_copy(&path, copy.clone()), Some(id));
+    let held = docs.projects[0].data.description.as_deref();
+    assert_eq!(held, Some("restored"));
+    assert!(docs.is_document_dirty(&path));
+    assert_eq!(docs.general_steps(id), (false, false));
+    assert!(!docs.net_class_history[&id].can_undo());
+    assert!(docs.take_owed_font_reads().is_empty(), "the same fonts");
+
+    let fonts = serde_json::json!([{ "family": "Other Sans" }]);
+    copy.restore_project_fonts_raw(Some(fonts));
+    assert_eq!(docs.take_project_copy(&path, copy.clone()), Some(id));
+    assert_eq!(docs.take_owed_font_reads(), [id]);
+    assert_eq!(
+        docs.take_project_copy(Path::new("/w/no.snxprj"), copy),
+        None
+    );
+}
+
+#[test]
+fn a_symbol_copy_keeps_the_file_it_is_compared_with() {
+    let (mut docs, path) = with_symbol();
+    let old = docs.symbol_editors.get_mut(&path).expect("open");
+    old.draft.save_generation = 3;
+    let warned_at = old.draft.history_generation;
+
+    assert!(docs.take_symbol_copy(&path, symbol_file(&["A", "B"])));
+    let editor = &docs.symbol_editors[&path];
+    assert_eq!(editor.draft.file.symbols.len(), 2);
+    assert_eq!(editor.draft.baseline.symbols.len(), 1, "the file's");
+    assert_eq!(editor.draft.save_generation, 3);
+    assert_ne!(editor.draft.history_generation, warned_at);
+    assert!(docs.is_document_dirty(&path));
+    assert!(!docs.take_symbol_copy(Path::new("/w/no.snxsym"), symbol_file(&["A"])));
+}
+
+#[test]
+fn a_footprint_copy_follows_the_snap_switch() {
+    let path = Path::new("/w/f.snxfpt");
+    let file = || FootprintFile::from_footprint(Footprint::empty("F"));
+    for is_snap_enabled in [true, false] {
+        let mut docs = state();
+        let editor = FootprintDocument::new(path.to_path_buf(), file());
+        docs.footprint_editors.insert(path.to_path_buf(), editor);
+        assert!(!docs.is_document_dirty(path));
+        assert!(docs.take_footprint_copy(path, file(), is_snap_enabled));
+        let editor = &docs.footprint_editors[path];
+        let is_disabled = editor.gui.state.global_snap_disabled;
+        assert_eq!(is_disabled, !is_snap_enabled);
+        assert!(docs.is_document_dirty(path));
+    }
+}
+
+#[test]
+fn a_row_copy_is_one_undo_step() {
+    let row = crate::library::component_preview::test_row();
+    let id = RowId::from_uuid(row.row_id);
+    let address = EditorAddress::new("/w/lib.snxlib".into(), "R".into(), id);
+    let path = address.synthetic_tab_path();
+    let mut docs = state();
+    let draft = RowDraft::from_row(row.clone());
+    docs.row_drafts.insert(address.clone(), draft);
+    assert!(!docs.is_row_unsaved(&path));
+
+    let mut copy = row;
+    copy.class = signex_library::ComponentClass::new("Copied");
+    assert!(docs.take_row_copy(&path, copy.clone()));
+    let draft = &docs.row_drafts[&address];
+    assert_eq!(draft.row.class, copy.class);
+    assert_eq!(draft.steps(false), (true, false));
+    assert!(docs.is_row_unsaved(&path));
+}
+
+#[test]
+fn a_board_copy_goes_into_its_pcb_tab_only() {
+    let path = Path::new("/w/b.snxpcb");
+    let mut docs = state();
+    let engine = BoardEngine::new(empty_board(), 1);
+    docs.push_pcb_tab("b".into(), path.to_path_buf(), None, engine)
+        .expect("the board tab");
+    assert!(!docs.is_document_dirty(path));
+    let mut copy = empty_board();
+    copy.thickness = 2.4;
+    assert!(docs.take_board_copy(path, copy.clone()));
+    assert!(docs.is_document_dirty(path));
+    let held = docs.pcb_board(path).expect("held").thickness;
+    assert!((held - 2.4).abs() < f64::EPSILON);
+    assert!(!docs.take_board_copy(Path::new("/w/no.snxpcb"), copy));
+}

@@ -1,6 +1,6 @@
 //! The other files a project's folder holds, written through the document
 //! store (write-ledger.md, Stage D): a block diagram's or an Export Job's
-//! save ([`begin_file_save`], routed as a sheet's save is), and a write a
+//! save ([`run_file_save`], planned as a sheet's save is), and a write a
 //! command or a run makes with no document open for it
 //! ([`begin_file_write`]). Each is admitted for the subject that asked. One
 //! store write of a file runs at a time; a write that must wait is kept in
@@ -17,14 +17,19 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, no_store, run_queued,
+    PortSaveMsg, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
     written_by_the_store,
 };
+use super::save_step::carry_out;
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::state::{CaseFold, FileWriteLanding, FileWritePlan};
+use crate::app::state::{
+    AdmittedSave, CaseFold, FileSaveAnswers, FileWriteLanding, FileWritePlan, SaveStep,
+    StoreAnswers,
+};
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -145,14 +150,6 @@ impl FileWriteEnd {
     }
 }
 
-/// How a document's save began.
-pub(crate) enum FileSave {
-    /// Its write runs; its end is told.
-    Begun(Task<Message>),
-    /// It waits, and is asked again by itself: nothing is told of this ask.
-    Held(Task<Message>),
-}
-
 /// The store answered a file's write, or lost it.
 #[derive(Debug, Clone)]
 pub struct FileStoreEnd {
@@ -164,12 +161,6 @@ pub struct FileStoreEnd {
 }
 
 impl Signex {
-    /// Begin the save of an open document at `write.path`, routed as a
-    /// sheet's save is. `Err` when it is refused: nothing is told then.
-    pub(crate) fn begin_file_save(&mut self, write: FileWrite) -> anyhow::Result<FileSave> {
-        begin_file_save(self, write)
-    }
-
     /// Begin a write no open document's save makes; `write.done` tells its
     /// end, a refusal included.
     pub(crate) fn begin_file_write(&mut self, write: FileWrite) -> Task<Message> {
@@ -193,25 +184,34 @@ impl Signex {
     }
 }
 
-fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSave> {
-    match app.store_route(&write.path, None, write.asked_by.clone())? {
-        SaveRoute::Held(task) => Ok(FileSave::Held(task)),
-        SaveRoute::Store(save) => Ok(FileSave::Begun(run_file_write(app, *save, write, true))),
-    }
+/// Carry out `step` of the save of the open document at `path`; `write_of`
+/// makes the write from what the core planned.
+pub(crate) fn run_file_save<W>(
+    app: &mut Signex,
+    path: &Path,
+    step: SaveStep<W>,
+    write_of: impl FnOnce(W) -> (AdmittedSave, FileWrite),
+) -> anyhow::Result<Task<Message>> {
+    carry_out(app, path, step, |app, planned| {
+        let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+        let (save, write) = write_of(planned);
+        Ok(run_file_write(
+            app,
+            StoreSave::new(ports, save),
+            write,
+            true,
+        ))
+    })
 }
 
 fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
-    if let FileContent::Derived { fold, .. } = &write.content
-        && (app.document_state.open_diagram_at(&write.path, *fold)).is_some()
-    {
-        return Task::done((write.done)(FileWriteEnd::open_in_tab()));
-    }
-    match file_write_route(app, &write.path, &write.asked_by) {
+    match file_write_route(app, &write) {
         Ok(FileWriteRoute::Store(save)) => run_file_write(app, *save, write, false),
         Ok(FileWriteRoute::Waits(ticket)) => {
             app.ui_state.waiting_file_writes.insert(ticket, write);
             Task::none()
         }
+        Ok(FileWriteRoute::OpenInTab) => Task::done((write.done)(FileWriteEnd::open_in_tab())),
         Err(why) => Task::done((write.done)(FileWriteEnd::refused(format!("{why:#}")))),
     }
 }
@@ -243,19 +243,27 @@ fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Res
 enum FileWriteRoute {
     Store(Box<StoreSave>),
     Waits(FileWriteTicket),
+    OpenInTab,
 }
 
-fn file_write_route(
-    app: &mut Signex,
-    path: &Path,
-    asked_by: &Subject,
-) -> anyhow::Result<FileWriteRoute> {
-    app.refuse_while_project_moves(path, "write")?;
+fn file_write_route(app: &mut Signex, write: &FileWrite) -> anyhow::Result<FileWriteRoute> {
+    let derived = match &write.content {
+        FileContent::Derived { fold, .. } => Some(*fold),
+        FileContent::Bytes { .. } | FileContent::Edit(_) => None,
+    };
+    let (path, asked_by) = (&write.path, &write.asked_by);
     let ports = app.effect_ports.clone();
     let binds = &app.agent.journal_binds_running;
-    let is_binding = |project| binds.contains(&project);
-    let plan = (app.document_state).plan_file_write(path, asked_by, ports.is_some(), is_binding)?;
+    let answers = FileSaveAnswers {
+        store: StoreAnswers {
+            has_store: ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, path).cloned(),
+    };
+    let plan = (app.document_state).plan_unopened_write(path, asked_by, derived, answers)?;
     Ok(match plan {
+        FileWritePlan::OpenInTab => FileWriteRoute::OpenInTab,
         FileWritePlan::Waits(ticket) => FileWriteRoute::Waits(ticket),
         FileWritePlan::Write(save) => {
             let ports = ports.ok_or_else(no_store)?;
@@ -379,7 +387,6 @@ pub(super) fn file_write_ended(app: &mut Signex, end: FileStoreEnd) -> Task<Mess
         then,
     } = end;
     let after = app.document_state.file_write_ended(&path, landing);
-    let told = app.dispatch_update(*then);
-    let queued = run_queued(app, &path, after);
-    Task::batch([told, queued, app.run_waiting_file_writes()])
+    let told = land_and_run_queued(app, vec![(path, after)], |app| app.dispatch_update(*then));
+    Task::batch([told, app.run_waiting_file_writes()])
 }

@@ -36,6 +36,16 @@ pub(crate) enum FileListing {
     OtherKind(String),
 }
 
+/// Whether a sheet that was made off the update thread may still go in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MadeSheetPlan {
+    /// The project closed meanwhile.
+    ProjectClosed,
+    /// Another document was opened under its name meanwhile.
+    NameTaken,
+    GoesIn,
+}
+
 impl DocumentState {
     /// List `file` in project `id` by its extension. Says nothing about the
     /// project being unsaved: the callers below decide that.
@@ -107,6 +117,29 @@ impl DocumentState {
             self.mark_project_unsaved(id);
         }
         (listing, is_unsaved)
+    }
+
+    /// Whether the sheet made for project `id`, to be saved at `sheet`, may
+    /// still go in. The caller asks the extensions after it, and lists the
+    /// sheet with [`Self::list_made_sheet`].
+    pub(crate) fn plan_made_sheet(&self, id: ProjectId, sheet: &Path) -> MadeSheetPlan {
+        if self.project_by_id(id).is_none() {
+            MadeSheetPlan::ProjectClosed
+        } else if self.tab_holding(sheet).is_some() {
+            MadeSheetPlan::NameTaken
+        } else {
+            MadeSheetPlan::GoesIn
+        }
+    }
+
+    /// The sheet made for project `id` opens unsaved, to be saved at `sheet`.
+    /// Nothing was written, so a project that lists it now is unsaved too.
+    pub(crate) fn list_made_sheet(&mut self, id: ProjectId, sheet: &Path) -> FileListing {
+        let listing = self.list_file(id, sheet);
+        if listing == FileListing::Listed {
+            self.mark_project_unsaved(id);
+        }
+        listing
     }
 
     /// The child sheet written at `sheet` is listed in project `id`, which is
@@ -288,6 +321,39 @@ mod tests {
         assert_eq!(listed, (FileListing::Listed, false));
         assert_eq!(sheets(&docs), ["top.snxsch", "new.snxsch"]);
         assert!(!docs.is_document_dirty(&file));
+    }
+
+    #[test]
+    fn a_made_sheet_goes_in_once_and_leaves_its_project_unsaved() {
+        let (mut docs, id, file) = project();
+        let sheet = Path::new("/w/foo/Sheet1.snxsch");
+        assert!(!docs.is_document_dirty(&file));
+        assert_eq!(docs.plan_made_sheet(id, sheet), MadeSheetPlan::GoesIn);
+        assert_eq!(docs.list_made_sheet(id, sheet), FileListing::Listed);
+        assert_eq!(sheets(&docs), ["top.snxsch", "Sheet1.snxsch"]);
+        assert!(docs.is_document_dirty(&file));
+
+        docs.mark_document_clean(&file);
+        let again = docs.list_made_sheet(id, sheet);
+        assert_eq!(
+            again,
+            FileListing::AlreadyListed(Some("Sheet1.snxsch".into()))
+        );
+        assert!(!docs.is_document_dirty(&file));
+    }
+
+    #[test]
+    fn a_made_sheet_is_refused_by_a_tab_of_its_name_or_a_closed_project() {
+        let (mut docs, id, _file) = project();
+        let sheet = Path::new("/w/foo/Sheet1.snxsch");
+        docs.register_schematic_tab_behind(sheet.to_path_buf(), "Sheet1.snxsch".into());
+        assert_eq!(docs.plan_made_sheet(id, sheet), MadeSheetPlan::NameTaken);
+        docs.projects.clear();
+        assert_eq!(
+            docs.plan_made_sheet(id, sheet),
+            MadeSheetPlan::ProjectClosed
+        );
+        assert_eq!(docs.list_made_sheet(id, sheet), FileListing::ProjectClosed);
     }
 
     #[test]

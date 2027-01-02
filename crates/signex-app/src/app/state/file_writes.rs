@@ -76,12 +76,6 @@ impl DocumentState {
         (self.block_diagrams.editors.iter()).find(|(open, _)| path_key_with(open, fold) == key)
     }
 
-    /// The save of the block diagram at `path` runs: another is refused
-    /// until it lands.
-    pub(crate) fn note_diagram_saving(&mut self, path: &Path) {
-        self.block_diagrams.saving.insert(path.to_path_buf());
-    }
-
     /// A new document starts at `path`: nothing an earlier one read or wrote
     /// there is its own, so its first save replaces no file.
     pub(crate) fn forget_file_records(&mut self, path: &Path) {

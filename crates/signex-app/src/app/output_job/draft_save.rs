@@ -1,23 +1,23 @@
 //! The save of an Export Job's draft (#1299, #3749), written through the
 //! document store for the subject that asked. One write of a job runs at a
 //! time: an ask made meanwhile, or while a run record is added to the file,
-//! is written after it (`state/output_job_saves.rs`).
+//! is written after it. The core decides (`state/job_save.rs`).
 
 use std::path::Path;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::output_job::{OutputJob, encode_output_job};
 
-use super::document::JobDocMsg;
+use super::document::{JobDocMsg, SaveCalls};
 use crate::app::agent::WaitingCommand;
-use crate::app::handlers::document_files::{
-    FileContent, FileSave, FileWrite, SaveExpect, may_save_start,
-};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
+use crate::app::handlers::document_files::{FileContent, FileWrite, run_file_save};
 use crate::app::path_ops::PathOpId;
-use crate::app::state::{WaitedJobSave, save_order};
+use crate::app::state::{
+    AdmittedSave, DiskCheck, FileSaveAnswers, FileSaveRequest, JobSaveStep, JobSaveWrite, SaveStep,
+    StoreAnswers, WaitedJobSave,
+};
 use crate::app::{Message, Signex};
-use crate::persist::ContentHash;
 
 /// Why a call that waits on a save is answered before the save ran.
 const SAVED_LATER: &str = "the Export Job is changed in Signex but not saved yet: its file is \
@@ -110,87 +110,84 @@ fn begin_draft_save(
     job: &Path,
     save: &mut DraftSave,
 ) -> anyhow::Result<Task<Message>> {
-    let Some(draft) = app.document_state.output_jobs.get(job).cloned() else {
-        let none = Err("no open Export Job".to_string());
-        return Ok(app.answer_job_write(job, std::mem::take(&mut save.waiting), &none));
+    let request = FileSaveRequest {
+        path: job.to_path_buf(),
+        check: if save.overwrite {
+            DiskCheck::Overwrite
+        } else {
+            DiskCheck::Compare
+        },
+        asked_by: save.asked_by.clone(),
+        queued_before: save.queued_before,
     };
-    let text = match encode_output_job(&draft) {
-        Ok(text) => text,
-        Err(why) => {
-            let why = why.to_string();
+    let binds = &app.agent.journal_binds_running;
+    let answers = FileSaveAnswers {
+        store: StoreAnswers {
+            has_store: app.effect_ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, job).cloned(),
+    };
+    let step = match (app.document_state).plan_job_save(request, answers)? {
+        JobSaveStep::NotOpen => {
+            let none = Err("no open Export Job".to_string());
+            return Ok(app.answer_job_write(job, std::mem::take(&mut save.waiting), &none));
+        }
+        JobSaveStep::Unwritable(why) => {
             app.refuse_output_job(job, &why);
             return Ok(app.answer_job_write(job, std::mem::take(&mut save.waiting), &Err(why)));
         }
+        JobSaveStep::BehindOwnWrite => {
+            let waiting = std::mem::take(&mut save.waiting);
+            calls_of(app, job).queued.extend(waiting);
+            return Ok(Task::none());
+        }
+        JobSaveStep::Store(step) => step,
     };
-    may_save_start(app, job, save_order::DRAWING, save.queued_before)?;
-    if waits_for_a_write(app, job, save) {
-        return Ok(Task::none());
-    }
-    let write = draft_write(app, job, save, draft, text);
-    let begun = app.begin_file_save(write)?;
+    let is_written = matches!(step, SaveStep::Write(_));
+    let task = run_file_save(app, job, step, |write| job_write(job, write))?;
     let waiting = std::mem::take(&mut save.waiting);
-    match begun {
-        FileSave::Held(task) => {
-            let later = Err(SAVED_LATER.to_string());
-            Ok(Task::batch([
-                task,
-                app.answer_job_write(job, waiting, &later),
-            ]))
-        }
-        FileSave::Begun(task) => {
-            app.document_state.output_job_save_begun(job);
-            let calls = &mut app.output_jobs_mut().save_calls;
-            let calls = calls.entry(job.to_path_buf()).or_default();
-            calls.waiting.extend(waiting);
-            Ok(task)
-        }
+    if is_written {
+        calls_of(app, job).waiting.extend(waiting);
+        return Ok(task);
     }
+    let later = Err(SAVED_LATER.to_string());
+    Ok(Task::batch([
+        task,
+        app.answer_job_write(job, waiting, &later),
+    ]))
 }
 
-/// The write of `draft`, encoded as `text`, that `save` asks for.
-fn draft_write(
-    app: &mut Signex,
-    job: &Path,
-    save: &DraftSave,
-    draft: OutputJob,
-    text: String,
-) -> FileWrite {
-    let saves = &app.document_state.document_saves;
-    let expect = match save.overwrite {
-        true => (saves.seen_version(job)).map_or(SaveExpect::Recorded, SaveExpect::Seen),
-        false => SaveExpect::Recorded,
-    };
-    let hash = ContentHash::of(text.as_bytes());
-    let hold = app.document_state.autosave.hold_for_save();
-    let path = job.to_path_buf();
-    FileWrite {
+/// The calls that wait on the writes of `job`.
+fn calls_of<'app>(app: &'app mut Signex, job: &Path) -> &'app mut SaveCalls {
+    let calls = &mut app.output_jobs_mut().save_calls;
+    calls.entry(job.to_path_buf()).or_default()
+}
+
+/// The planned `write` of the job at `path`, and who is told its end.
+fn job_write(path: &Path, write: JobSaveWrite) -> (AdmittedSave, FileWrite) {
+    let JobSaveWrite {
+        save,
+        job,
+        bytes,
+        hash,
+        expect,
+        hold,
+    } = write;
+    let path = path.to_path_buf();
+    let write = FileWrite {
         path: path.clone(),
         asked_by: save.asked_by.clone(),
-        content: FileContent::Bytes {
-            bytes: text.into_bytes(),
-            expect,
-        },
+        content: FileContent::Bytes { bytes, expect },
         done: Box::new(move |end| {
             Message::from(JobDocMsg::Written {
                 path,
-                saved: Box::new(draft),
+                saved: Box::new(job),
                 hash,
                 result: end.result,
                 hold: Some(hold),
             })
         }),
-    }
-}
-
-/// Queue `save` behind the write of `job`'s file that runs, if one does; its
-/// calls wait with it.
-fn waits_for_a_write(app: &mut Signex, job: &Path, save: &mut DraftSave) -> bool {
-    let waits = (app.document_state).queue_output_job_save(job, &save.asked_by, save.overwrite);
-    if !waits {
-        return false;
-    }
-    let calls = &mut app.output_jobs_mut().save_calls;
-    let calls = calls.entry(job.to_path_buf()).or_default();
-    calls.queued.extend(std::mem::take(&mut save.waiting));
-    true
+    };
+    (save, write)
 }

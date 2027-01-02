@@ -7,6 +7,7 @@ use signex_commands::admission::Subject;
 
 use crate::app::document_read::ReadJob;
 use crate::app::file_extension::has_extension;
+use crate::app::state::NoTabOpen;
 use crate::app::state::document_kinds::kinds_claiming;
 
 /// Does `name` name a component library, in any letter case?
@@ -183,12 +184,7 @@ fn open_project_tree_document(
         return Ok(app.handle_open_library_browser(file_path));
     }
 
-    if let Some(index) = app
-        .document_state
-        .tabs
-        .iter()
-        .position(|tab| tab.path == file_path)
-    {
+    if let Some(index) = app.document_state.tab_holding(&file_path) {
         if index != app.document_state.active_tab {
             app.park_active_schematic_session();
             app.document_state.active_tab = index;
@@ -241,13 +237,7 @@ pub(crate) fn open_sheet_row(
     asked_by: &Subject,
 ) -> Result<Task<Message>> {
     let title = Signex::document_title(&path);
-    // If we parked an engine for this file (closed while dirty),
-    // restore it instead of reparsing, so reopening shows the unsaved
-    // edits the user closed it with. Re-parsing
-    // would silently discard the user's in-memory edits, which is
-    // exactly what the dirty mark exists to prevent.
-    if app.document_state.engines.contains_key(&path) && app.document_state.is_document_dirty(&path)
-    {
+    if app.document_state.plan_sheet_without_tab(&path) == NoTabOpen::ShowHeld {
         app.attach_parked_schematic_tab(path, title);
         return Ok(Task::none());
     }
@@ -261,9 +251,8 @@ pub(crate) fn open_board_row(
     asked_by: &Subject,
 ) -> Result<Task<Message>> {
     let title = Signex::document_title(&path);
-    // A board parked when its dirty tab closed holds the unsaved
-    // edits; reading the file would discard them (#2149).
-    if app.attach_parked_pcb_tab(path.clone(), title.clone()) {
+    if app.document_state.plan_board_without_tab(&path) == NoTabOpen::ShowHeld {
+        app.attach_parked_pcb_tab(path, title);
         return Ok(Task::none());
     }
     Ok(app.begin_document_read(path, ReadJob::TreePcb { title }, asked_by))

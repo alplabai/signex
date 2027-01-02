@@ -126,39 +126,19 @@ impl Signex {
     /// The names of the read-only projects whose unsaved `.snxprj` is in
     /// `dirty`, in project order: a Save All could never write them.
     pub(crate) fn read_only_dirty_projects(&self, dirty: &[PathBuf]) -> Vec<String> {
-        self.read_only_dirty(dirty)
-            .into_iter()
-            .map(|p| p.data.name.clone())
-            .collect()
-    }
-
-    /// The `.snxprj` paths of those projects, as listed in `dirty`.
-    pub(crate) fn read_only_dirty_paths(&self, dirty: &[PathBuf]) -> Vec<PathBuf> {
-        self.read_only_dirty(dirty)
-            .into_iter()
-            .map(|p| p.path.clone())
-            .collect()
-    }
-
-    /// The read-only projects whose `.snxprj` is in `dirty`, in project order.
-    fn read_only_dirty(&self, dirty: &[PathBuf]) -> Vec<&crate::app::state::LoadedProject> {
-        self.document_state
-            .projects
-            .iter()
-            .filter(|p| p.data.is_from_newer_minor() && dirty.contains(&p.path))
-            .collect()
+        self.document_state.saveable_of(dirty).skipped
     }
 
     /// What a close or quit prompt listing `dirty` files and `rows` rows
     /// offers for its read-only projects; `None` when it lists none.
     pub(crate) fn read_only_offer(&self, dirty: &[PathBuf], rows: usize) -> Option<ReadOnlyOffer> {
-        let paths = self.read_only_dirty_paths(dirty);
-        if paths.is_empty() {
+        let discard = self.document_state.read_only_discard(dirty, rows);
+        if discard.files.is_empty() {
             return None;
         }
         Some(ReadOnlyOffer {
             projects: self.read_only_dirty_projects(dirty),
-            saveable: rows > 0 || dirty.iter().any(|p| !paths.contains(p)),
+            saveable: !discard.is_everything,
         })
     }
 
@@ -189,19 +169,15 @@ impl Signex {
     /// projects' `.snxprj`, which are never written. A skip is noted in
     /// Messages under `context`.
     pub(crate) fn saveable_paths(&self, context: &str, dirty: &[PathBuf]) -> Vec<PathBuf> {
-        let skipped = self.read_only_dirty_paths(dirty);
-        if !skipped.is_empty() {
-            let names = quoted(&self.read_only_dirty_projects(dirty));
+        let saveable = self.document_state.saveable_of(dirty);
+        if !saveable.skipped.is_empty() {
+            let names = quoted(&saveable.skipped);
             crate::diagnostics::log_warning(format!(
                 "{context}: Save All skips {names}: it opens read-only, so its settings are not \
                  saved and stay unsaved"
             ));
         }
-        dirty
-            .iter()
-            .filter(|p| !skipped.contains(p))
-            .cloned()
-            .collect()
+        saveable.files
     }
 
     /// The rename dialog's refusal for a file of the project at `project_idx`
@@ -354,7 +330,7 @@ impl Signex {
 
     /// The first read-only project whose unsaved `.snxprj` is in `dirty`.
     fn first_read_only_dirty(&self, dirty: &[PathBuf]) -> Option<ProjectId> {
-        self.read_only_dirty(dirty).first().map(|p| p.id)
+        (self.document_state.read_only_unsaved(dirty).first()).map(|p| p.id)
     }
 
     /// The Exit choice, refused the same way.
@@ -391,11 +367,11 @@ impl Signex {
         &mut self,
         state: ProjectCloseConfirmState,
     ) -> iced::Task<Message> {
-        let dropped = self.read_only_dirty_paths(&state.dirty_paths);
-        agreed_discards::agree(self, CloseTarget::Project(state.project_id), &dropped);
-        let nothing_else = state.dirty_rows.is_empty()
-            && state.dirty_paths.iter().all(|path| dropped.contains(path));
-        if nothing_else {
+        let discard =
+            (self.document_state).read_only_discard(&state.dirty_paths, state.dirty_rows.len());
+        let target = CloseTarget::Project(state.project_id);
+        agreed_discards::agree(self, target, &discard.files);
+        if discard.is_everything {
             let sweep = self.autosave_sweep();
             let close =
                 self.execute_close_project(state.project_id, &state.sheet_refs, &state.kept_paths);
@@ -416,8 +392,9 @@ impl Signex {
         &mut self,
         state: &AppQuitConfirmState,
     ) -> iced::Task<Message> {
-        let dropped = self.read_only_dirty_paths(&state.dirty_paths);
-        agreed_discards::agree(self, CloseTarget::App, &dropped);
+        let discard =
+            (self.document_state).read_only_discard(&state.dirty_paths, state.dirty_rows.len());
+        agreed_discards::agree(self, CloseTarget::App, &discard.files);
         let names = quoted(&self.read_only_dirty_projects(&state.dirty_paths));
         crate::diagnostics::log_info(format!(
             "Exit: the unsaved settings of {names} are discarded when Signex exits"

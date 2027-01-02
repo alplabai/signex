@@ -122,7 +122,7 @@ A History restore of a sheet, a board or a block diagram is compared too: a file
 deleted file is written again. It records the restored bytes as the baseline.
 
 The baseline after a save is the hash of the bytes the job wrote (the
-completion carries them to `note_written_baseline`), never a re-read. A read that
+completion carries them to `DocumentState::land_document_save`), never a re-read. A read that
 makes a running job's own-write hash stale does not wait for the job: the
 request is queued in the ledger and the next holder of the file's slot applies
 it (`DocumentSaves::forget_own_write_hashes`).

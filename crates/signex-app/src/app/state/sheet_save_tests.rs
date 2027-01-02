@@ -12,13 +12,14 @@ use signex_types::object_id::SequentialIds;
 use signex_types::schematic::{LibSymbol, Point, SchDrawing, SchImage, SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::{PlannedSheetSave, SaveAnswers, SaveRequest, SaveTurn, SheetSaveStep, SheetSaveWrite};
+use super::{PlannedSheetSave, SaveAnswers, SheetSaveWrite};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::case_probe::CaseProbeOutcome;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::path_ops::PathOpId;
 use crate::app::state::{
-    CaseFold, DiskCheck, DocumentState, MovedProjectDir, SaveExpect, StepLease,
+    CaseFold, DiskCheck, DocumentState, LeftFolders, MovedProjectDir, SaveExpect, SaveRequest,
+    SaveStep, SaveTurn, StepLease, StoreAnswers,
 };
 use crate::persist::ContentHash;
 
@@ -124,10 +125,14 @@ fn plan(docs: &mut DocumentState, request: SaveRequest, answers: &Answers) -> Pl
     docs.plan_sheet_save(
         request,
         SaveAnswers {
-            has_store: answers.has_store,
-            is_binding: &|_| answers.is_binding,
-            left_source: answers.left.clone(),
-            left_target: answers.left.clone(),
+            store: StoreAnswers {
+                has_store: answers.has_store,
+                is_binding: &|_| answers.is_binding,
+            },
+            left: LeftFolders {
+                source: answers.left.clone(),
+                target: answers.left.clone(),
+            },
             lease: &|_, path| {
                 answers.asked.borrow_mut().push(path.to_path_buf());
                 answers.lease
@@ -138,7 +143,11 @@ fn plan(docs: &mut DocumentState, request: SaveRequest, answers: &Answers) -> Pl
     )
 }
 
-fn step(docs: &mut DocumentState, request: SaveRequest, answers: &Answers) -> SheetSaveStep {
+fn step(
+    docs: &mut DocumentState,
+    request: SaveRequest,
+    answers: &Answers,
+) -> SaveStep<SheetSaveWrite> {
     let planned = plan(docs, request, answers);
     assert!(planned.collision.is_none());
     planned.next.expect("not refused")
@@ -151,7 +160,7 @@ fn refusal(docs: &mut DocumentState, request: SaveRequest, answers: &Answers) ->
 
 fn write(docs: &mut DocumentState, request: SaveRequest, answers: &Answers) -> SheetSaveWrite {
     match step(docs, request, answers) {
-        SheetSaveStep::Write(write) => *write,
+        SaveStep::Write(write) => *write,
         _ => panic!("it is written now"),
     }
 }
@@ -204,7 +213,7 @@ fn a_save_that_waits_leaves_the_projects_table_as_it_is() {
     };
     let request = s.plain(SaveTurn::Direct);
     let waits = step(&mut s.docs, request, &binding);
-    assert!(matches!(waits, SheetSaveStep::WaitsForBind));
+    assert!(matches!(waits, SaveStep::WaitsForBind));
     assert_eq!(s.docs.take_saves_after_bind().len(), 1, "kept");
     s.assert_untouched();
 
@@ -212,14 +221,14 @@ fn a_save_that_waits_leaves_the_projects_table_as_it_is() {
     s.docs.document_saves.store_write_started(&s.sheet);
     let request = s.plain(SaveTurn::Direct);
     let queued = step(&mut s.docs, request, &idle);
-    assert!(matches!(queued, SheetSaveStep::Queued));
+    assert!(matches!(queued, SaveStep::Queued));
     s.assert_untouched();
 
     let lost = Some(ContentHash::of(b"lost"));
     s.docs.document_saves.store_write_ended(&s.sheet, lost);
     let request = s.plain(SaveTurn::Direct);
     let reads = step(&mut s.docs, request, &idle);
-    assert!(matches!(reads, SheetSaveStep::ReadFirst(_)));
+    assert!(matches!(reads, SaveStep::ReadFirst(_)));
     s.assert_untouched();
     assert!(idle.asked.borrow().is_empty());
 }
@@ -281,7 +290,7 @@ fn a_body_the_table_holds_otherwise_is_said_and_the_sheet_is_still_written() {
     let planned = plan(&mut s.docs, request, &Answers::default());
     let collision = planned.collision.expect("another body under its ref");
     assert_eq!(collision.second, "a.snxsch");
-    let Ok(SheetSaveStep::Write(write)) = planned.next else {
+    let Ok(SaveStep::Write(write)) = planned.next else {
         panic!("it is written");
     };
     assert!(write.form.refs_only().is_none());
@@ -330,7 +339,7 @@ fn the_folder_is_asked_before_the_save_and_an_unknown_answer_waits() {
     };
     for request in [asked, waited] {
         let asks = step(&mut docs, request, &bare);
-        assert!(matches!(asks, SheetSaveStep::AsksTheFolder));
+        assert!(matches!(asks, SaveStep::AsksTheFolder));
         let kept = docs.dir_case.take_deferred_saves(Path::new(LOOSE));
         assert_eq!(kept.len(), 1, "it runs once the folder answered");
     }
@@ -359,7 +368,7 @@ fn a_queued_save_of_a_closed_sheet_has_nothing_to_write() {
     s.docs.branch_switch = Some(s.dir.path().into());
     let request = s.plain(SaveTurn::Queued(PathOpId::from_mark(1)));
     let done = step(&mut s.docs, request, &Answers::default());
-    assert!(matches!(done, SheetSaveStep::NothingToWrite));
+    assert!(matches!(done, SaveStep::NothingToWrite));
     s.assert_untouched();
 
     s.docs.branch_switch = None;
@@ -373,7 +382,9 @@ fn a_save_as_writes_a_copy_and_leaves_the_projects_table() {
     let mut s = scene();
     let target = s.dir.path().join("b.snxsch");
     let request = SaveRequest::save_as(s.sheet.clone(), target.clone(), s.asked_by.clone());
-    let write = write(&mut s.docs, request, &Answers::default());
+    let answers = Answers::default();
+    let write = write(&mut s.docs, request, &answers);
+    assert_eq!(*answers.asked.borrow(), [s.project_file()], "asked once");
     assert!(write.form.is_copy());
     assert_eq!((&write.source, &write.target), (&s.sheet, &target));
     assert_eq!(write.expect, SaveExpect::Found);

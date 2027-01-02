@@ -85,8 +85,9 @@ stays active_tab
 #   history is taken in app/state/project_steps.rs (#2326). 26: what a delete
 #   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
 #   net-class pick is stepped in app/state/sheet_steps.rs (#2326). 24: a
-#   checklist edit is one of app/state/project_checklist.rs (#2326).
-group whole_struct 24
+#   checklist edit is one of app/state/project_checklist.rs (#2326). 23: a
+#   project takes its recovery copy in app/state/recovery_install.rs (#2326).
+group whole_struct 23
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -132,9 +133,10 @@ group accessors 2
 #   app/state/job_drafts.rs edits the draft of an Export Job (#2326). 66 once
 #   app/state/document_identity.rs gives an open sheet the id of its saved copy,
 #   64 once app/state/restore_landing.rs decides what a finished restore does to
-#   its document (#2326).
+#   its document (#2326). 62 once app/state/document_open.rs says what an open
+#   does and counts a block diagram as being read (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 64
+group documents 62
 field documents document_ids
 field documents engines
 field documents boards
@@ -169,9 +171,11 @@ field documents reuse_blocks
 #   85 once app/state/primitive_saves.rs takes what a save of one writes and
 #   drops a discarded one (#2326). 81 once app/state/row_saves.rs settles a
 #   landed or failed save of a row, 77 once it settles a bind too, 76 once it
-#   ends the save of a row whose Save All write stopped (#2326).
+#   ends the save of a row whose Save All write stopped, 73 once
+#   app/state/recovery_install.rs puts the recovery copy of a symbol, a
+#   footprint and a row in (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 76
+group drafts 73
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -310,9 +314,10 @@ field check_results profile_writes
 #   the entry of a sheet saved as another file at it (#2326). 26: and that of
 #   a renamed file (#2326). 25: project_libraries.rs points the entry of a
 #   renamed library at it (#2326). 24: project_entries.rs takes a removed file
-#   off its project (#2326).
+#   off its project (#2326). 23: app/state/primitive_save.rs marks the
+#   project's folder as changed when a symbol or footprint is saved (#2326).
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
-group projects 24
+group projects 23
 field projects projects
 field projects active_project
 field projects next_project_id
@@ -337,7 +342,13 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 114: a save that waits for its folder is kept in
+# evidence: 108: a discarded document's save and disk records go in
+#   app/state/document_close.rs (#2326).
+#   110: a symbol's or footprint's save begins in
+#   app/state/primitive_save.rs (#2326).
+#   113: why a drifted file keeps its document unsaved is
+#   recorded in app/state/save_landing.rs (#2326).
+#   114: a save that waits for its folder is kept in
 #   app/state/sheet_save.rs (#2326).
 #   115: a rail rename becomes the running one in
 #   app/state/rail_checks.rs (#4445).
@@ -370,7 +381,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 114
+group owed_work 108
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

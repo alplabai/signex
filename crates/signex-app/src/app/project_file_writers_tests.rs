@@ -161,6 +161,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ])),
     ("app/state/project_files.rs", "list_added_files",
         Asked(&[(ADD, "handle_add_existing_files_copied")])),
+    ("app/state/project_files.rs", "list_made_sheet",
+        Asked(&[("app/document_setup/template_sheet.rs", "open_made_sheet")])),
     ("app/state/project_files.rs", "list_written_sheet",
         Asked(&[(ADD, "register_written_schematic")])),
     ("app/state/project_files.rs", "name_new_board",
@@ -181,6 +183,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/project_tab/update.rs", "step_project_tab_history")])),
     ("app/state/project_task.rs", "apply_project_task",
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
+    ("app/state/recovery_install.rs", "take_project_copy",
+        Asked(&[("app/handlers/autosave_recovery.rs", "restore_loaded")])),
     ("app/state/save_landing.rs", "register_created_library", SAVE),
     ("app/state/save_landing.rs", "project_save_landed", SAVE),
     ("app/state/sheet_steps.rs", "apply_pick", Asked(&[
@@ -213,6 +217,7 @@ const WRITE_SITES: &[&str] = &[
     // The core's changes of what a project lists that take no `held` answer:
     // their callers ask.
     ".list_file(",
+    ".list_made_sheet(",
     ".list_child_sheet(",
     ".name_new_board(",
     ".list_pending_library(",
@@ -220,6 +225,7 @@ const WRITE_SITES: &[&str] = &[
     ".follow_renamed_file(",
     ".follow_renamed_library(",
     ".drop_listed_file(",
+    ".take_project_copy(",
 ];
 
 /// The methods that change the value they are called on: a call of one on a

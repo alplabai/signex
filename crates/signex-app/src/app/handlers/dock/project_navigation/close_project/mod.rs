@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::agreed_discards;
+use crate::app::document::library_answers;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
@@ -305,10 +306,14 @@ fn handle_close_refs_resolved(
     // up too. Component Preview rows are keyed by row, not file, so they
     // are not among the dirty paths; the scan places them too (#666): a
     // row is the project's only when its library is the project's own.
-    let mut scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
     // What was discarded at an earlier prompt of this close is not asked again.
-    let target = CloseTarget::Project(project_id);
-    scan.mine = agreed_discards::still_asked(app, target, scan.mine);
+    let scan = app.document_state.project_close_asks(
+        project_idx,
+        &sheet_refs,
+        &reach,
+        &library_answers(app),
+        &agreed_discards::agreed_for(app, CloseTarget::Project(project_id)),
+    );
     if let Some(line) = scan.warning(&project_name) {
         crate::diagnostics::log_warning(line);
         app.refresh_panel_ctx();
@@ -318,7 +323,7 @@ fn handle_close_refs_resolved(
         return unreviewed::open_close_prompt(app, project_id, project_name, scan, sheet_refs);
     }
 
-    if !scan.mine.is_empty() || !scan.mine_rows.is_empty() {
+    if scan.asks() {
         let rows = scan.mine_rows.len();
         if let Some(reason) = app.discard_all_blocked_note(&sheet_refs, &scan.mine, rows) {
             crate::diagnostics::log_warning(format!("Close Project '{project_name}': {reason}"));
@@ -353,14 +358,7 @@ fn current_close_scan_with(
     sheet_refs: &SheetRefs,
     reach: &ReachSets,
 ) -> crate::app::state::sheet_refs::CloseScan {
-    app.document_state.close_scan_with(
-        sheet_refs,
-        reach,
-        project_idx,
-        &app.library.dirty_editors(&app.document_state.row_drafts),
-        &app.draft_library_roots(),
-        &app.dirty_draft_folds(),
-    )
+    (app.document_state).project_close_scan(project_idx, sheet_refs, reach, &library_answers(app))
 }
 
 fn execute_close_project(

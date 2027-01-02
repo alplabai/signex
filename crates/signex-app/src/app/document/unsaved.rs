@@ -6,41 +6,14 @@
 //! app has no document for (a library manifest, a draft save in flight whose
 //! editor closed, a case-variant spelling) is listed like any other. Component
 //! rows live outside the set and are listed apart: a row with unsaved work
-//! (its dirty flag, or a half-typed value, #2132).
+//! (its dirty flag, or a half-typed value, #2132). What counts is decided in
+//! `state/unsaved_work.rs`; here the kinds say what the interface holds.
 
 use std::path::PathBuf;
 
 use crate::app::Signex;
-use crate::app::state::DocumentState;
 use crate::app::state::document_kinds::document_kinds;
-use crate::library::state::EditorAddress;
-
-/// Everything with unsaved edits: files, and rows with unsaved work.
-#[derive(Debug, Default)]
-pub(crate) struct UnsavedDocuments {
-    pub files: Vec<PathBuf>,
-    pub rows: Vec<EditorAddress>,
-}
-
-impl DocumentState {
-    /// Every unsaved file's path, sorted, one entry per path.
-    pub(crate) fn unsaved_files(&self) -> Vec<PathBuf> {
-        let mut paths = self.unsaved_drafts();
-        paths.extend(self.stored_dirty_paths().cloned());
-        paths.sort();
-        paths.dedup();
-        paths
-    }
-
-    /// The unsaved files that are symbol or footprint drafts: what the Close
-    /// Project and Close Library prompts place by their owning library.
-    pub(crate) fn unsaved_drafts(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = self.dirty_primitive_paths().collect();
-        paths.sort();
-        paths.dedup();
-        paths
-    }
-}
+use crate::app::state::{LibraryAnswers, UnsavedDocuments};
 
 impl Signex {
     /// The unsaved files and the dirty Component rows.
@@ -60,38 +33,42 @@ impl Signex {
     }
 }
 
-fn unsaved_set(app: &Signex) -> UnsavedDocuments {
-    let mut files = app.document_state.unsaved_files();
-    let mut rows = Vec::new();
+/// The unsaved work the kinds hold apart from the dirty marks and the drafts.
+pub(crate) fn unsaved_elsewhere(app: &Signex) -> UnsavedDocuments {
+    let mut held = UnsavedDocuments::default();
     for kind in document_kinds() {
         let more = kind.unsaved_elsewhere(app);
-        files.extend(more.files);
-        rows.extend(more.rows);
+        held.files.extend(more.files);
+        held.rows.extend(more.rows);
     }
-    files.sort();
-    files.dedup();
-    UnsavedDocuments { files, rows }
+    held
+}
+
+/// What a close is told of the open libraries.
+pub(crate) fn library_answers(app: &Signex) -> LibraryAnswers {
+    LibraryAnswers {
+        rows: app.library.dirty_editors(&app.document_state.row_drafts),
+        open: open_library_files(app),
+    }
+}
+
+/// The `.snxlib` files that are open.
+pub(crate) fn open_library_files(app: &Signex) -> Vec<PathBuf> {
+    (app.library.open_libraries.iter())
+        .map(|library| library.root.clone())
+        .collect()
+}
+
+fn unsaved_set(app: &Signex) -> UnsavedDocuments {
+    app.document_state.unsaved_work(unsaved_elsewhere(app))
 }
 
 fn has_unsaved(app: &Signex) -> bool {
-    let docs = &app.document_state;
-    docs.stored_dirty_paths().next().is_some()
-        || docs.dirty_primitive_paths().next().is_some()
-        || (document_kinds().into_iter()).any(|kind| !kind.unsaved_elsewhere(app).is_empty())
+    app.document_state.has_unsaved_work(|| {
+        (document_kinds().into_iter()).any(|kind| !kind.unsaved_elsewhere(app).is_empty())
+    })
 }
 
 fn unsaved_file_count(app: &Signex) -> usize {
     app.unsaved_set().files.len()
-}
-
-impl UnsavedDocuments {
-    /// The files' paths, sorted: the order the quit prompt lists them in.
-    pub(crate) fn paths(&self) -> Vec<PathBuf> {
-        self.files.clone()
-    }
-
-    /// Does Save All have anything to write?
-    pub(crate) fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.rows.is_empty()
-    }
 }

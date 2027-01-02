@@ -12,7 +12,7 @@ use std::path::Path;
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, kinds_claiming, sheet};
+use super::{OpenDocumentKind, kinds_claiming, not_saved_by_path, sheet};
 use crate::app::path_ops::PathOpId;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
@@ -28,9 +28,25 @@ pub(crate) type SaveLanded = fn(&mut DocumentState, &Path, u64) -> bool;
 
 /// How a waiting save of `path` goes on; `None` for a kind whose saves never
 /// wait there.
-pub(crate) fn waiting_save_of(docs: &DocumentState, path: &Path) -> Option<WaitingSave> {
+fn waiting_save_of(docs: &DocumentState, path: &Path) -> Option<WaitingSave> {
     let sheets: WaitingSave = sheet::begin_waiting_save;
     of_holding_kind(docs, path, sheets, |kind| kind.waiting_save())
+}
+
+/// How the waiting save of `path` goes on, or that it has nothing to write:
+/// `was_queued` behind a write, which saved the document, and closed since
+/// (`is_held`, asked only then). Any other save no kind takes is refused.
+pub(crate) fn resumed_save_of(
+    docs: &DocumentState,
+    path: &Path,
+    was_queued: bool,
+    is_held: impl FnOnce() -> bool,
+) -> anyhow::Result<Option<WaitingSave>> {
+    match waiting_save_of(docs, path) {
+        Some(begin) => Ok(Some(begin)),
+        None if was_queued && !is_held() => Ok(None),
+        None => Err(not_saved_by_path()),
+    }
 }
 
 /// What a finished write of `path` leaves behind; `None` for a kind whose own

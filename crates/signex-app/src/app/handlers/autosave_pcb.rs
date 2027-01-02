@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex};
 use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
 
@@ -74,17 +74,11 @@ fn autosave_pcb_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Mess
 }
 
 fn restore_pcb_copy(app: &mut Signex, path: &Path, board: PcbBoard) -> bool {
-    let Some(idx) = app
-        .document_state
-        .tabs
-        .iter()
-        .position(|tab| matches!(tab.kind, TabKind::Pcb) && tab.path == path)
-    else {
+    if !app.document_state.has_pcb_tab(path) {
         return false;
-    };
+    }
     app.end_board_sketch_of(path);
-    app.document_state.set_unsaved_pcb_board(idx, board);
-    app.document_state.mark_document_dirty(path);
+    app.document_state.take_board_copy(path, board);
     // Keep the camera: the user is looking at this board already.
     app.apply_loaded_pcb_document(false, false);
     true

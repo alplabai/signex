@@ -80,7 +80,7 @@ pub(crate) use save_as::{
     AskSaveAs, LandedSaveAs, SaveAs, claimed_save_as, save_as_from, save_as_of,
 };
 pub(crate) use saved_marks::{SavedMarks, saved_marks};
-pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
+pub(crate) use saves::{SaveLanded, WaitingSave, resumed_save_of, save_landed_of};
 pub(crate) use settle::{
     SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
 };
