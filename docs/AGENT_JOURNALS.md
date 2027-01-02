@@ -79,7 +79,8 @@ Of the 686 built-in rows, 252 declare a class (2027-01-02): 180 `named` and 72
 confirmed are listed apart, in `write_footprint_confirmed.txt`. The last column
 of `catalog.golden.tsv` shows each row's class. The other 434 rows declare none:
 
-- 347 write no document. No class says so, and whether to add one waits for a
+- 347 write no document of their own, or are window commands whose edit has a
+  command of its own. No class says so, and whether to add one waits for a
   decision;
 - 29 are unclear: reading their code gave no single class;
 - 27 write a file no class covers, such as an Export Job or a notebook;
