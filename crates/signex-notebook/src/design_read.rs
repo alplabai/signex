@@ -72,8 +72,9 @@ pub fn design_index(sheets: &[PlacedSheet<'_>], netlist: &Netlist) -> DesignInde
                 pins.push(DesignPin {
                     number: number.clone(),
                     name: lib_pin.pin.name.clone(),
+                    // A pin listing several pads reads its first (#4424).
                     net: nets_of_pins
-                        .get(&(designator, number.as_str()))
+                        .get(&(designator, lib_pin.pin.terminal_id()))
                         .map(|net| net.to_string()),
                 });
             }

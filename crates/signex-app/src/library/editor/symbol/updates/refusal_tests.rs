@@ -130,6 +130,28 @@ fn a_clean_rename_after_a_refusal_applies_and_clears_it() {
     assert_eq!(editor.gui.pin_text_refusal, None);
 }
 
+/// #4424: the pin's Designator field takes a pad list as written; it is no
+/// unstorable text, it is one undo step, and the file then saves as v8.
+#[test]
+fn a_designator_listing_several_pads_applies_as_written() {
+    let mut editor = editor_with_pin();
+    apply_symbol_primitive_edit(
+        &mut editor,
+        SymbolEditorMsg::SetPinNumber {
+            idx: 0,
+            number: "7, 14".into(),
+        },
+    );
+    assert_eq!(editor.gui.pin_text_refusal, None);
+    assert_eq!(editor.primitive().pins[0].number, "7, 14");
+    assert!(editor.is_dirty());
+    let file = SymbolFile::from_symbol(editor.primitive().clone());
+    let text = file.to_toml_string().expect("save");
+    assert!(text.contains("format = \"snxsym/v8\""), "{text}");
+    assert!(editor.undo(), "one undo step");
+    assert_eq!(editor.primitive().pins[0].number, "7");
+}
+
 #[test]
 fn a_repaired_draft_refuses_edits_but_still_pans_until_saved() {
     let mut editor = editor_with_pin();

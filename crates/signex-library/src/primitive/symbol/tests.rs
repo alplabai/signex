@@ -447,15 +447,16 @@ fn symbol_file_tokens_follow_the_shared_version_policy() {
         "snxsym/v5",
         "snxsym/v6",
         "snxsym/v7",
+        "snxsym/v8",
     ] {
         let file = SymbolFile::from_toml_str(&format!("format = \"{token}\"\n{body}"))
             .unwrap_or_else(|e| panic!("{token}: {e}"));
         assert_eq!(file.format, token);
     }
-    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v8\"\n{body}")) {
+    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v9\"\n{body}")) {
         Err(error @ SymbolFileError::UnsupportedFormat(_)) => {
             let message = error.to_string();
-            assert!(message.contains("snxsym/v8"), "{message}");
+            assert!(message.contains("snxsym/v9"), "{message}");
             assert!(message.contains("newer Signex"), "{message}");
         }
         other => panic!("expected UnsupportedFormat, got {other:?}"),

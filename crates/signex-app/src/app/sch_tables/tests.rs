@@ -431,6 +431,39 @@ fn a_table_whose_part_is_gone_keeps_its_rows() {
     assert!(super::source_is_missing(doc(&app), &pin_table(&app)));
 }
 
+/// #4424: a pin reads its net by the id the netlist gives it: its name when
+/// it has no number, its first pad when it lists several.
+#[test]
+fn a_pin_table_reads_the_net_of_an_unnumbered_or_pad_list_pin() {
+    let mut sheet = sheet_with_pin_table();
+    let body = sheet.lib_symbols.get_mut("U").expect("body");
+    body.pins = vec![
+        pin("", "EP", PinDirection::Passive),
+        pin("2, 4", "GND", PinDirection::Passive),
+    ];
+    sheet.wires.push(signex_types::schematic::Wire {
+        uuid: uuid::Uuid::from_u128(9),
+        start: Point::ZERO,
+        end: Point::new(10.0, 0.0),
+        ..Default::default()
+    });
+    sheet.labels.push(signex_types::schematic::Label::new(
+        "GND",
+        Point::new(10.0, 0.0),
+        signex_types::schematic::LabelType::Net,
+    ));
+    let columns = [signex_types::schematic::TableColumn::new(
+        signex_types::schematic::pin_columns::NET,
+        "Net",
+        true,
+    )];
+    let rows = super::rows::pin_table_rows(&sheet, "U1", PinSort::Number, &columns);
+    assert_eq!(
+        rows,
+        Some(vec![vec!["GND".to_string()], vec!["GND".to_string()]])
+    );
+}
+
 #[test]
 fn contents_pages_follow_the_channel_choice() {
     let page = |name: &str, file: &str, channel: bool, repeat: bool| refresh::CompiledPage {

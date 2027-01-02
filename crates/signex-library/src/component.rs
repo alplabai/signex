@@ -124,6 +124,19 @@ impl PinPadOverride {
             None => (pin_number, false),
         }
     }
+
+    /// [`Self::pad_for_pin`] for each pad a pin's number lists (`1,10`,
+    /// #4424): the listed pad, the pad it lands on, and whether an override
+    /// named it. A one-pad number is one entry.
+    pub fn pads_for_pin<'a>(
+        overrides: &'a [PinPadOverride],
+        pin_number: &'a str,
+    ) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+        (signex_types::schematic::designator_pads(pin_number).into_iter()).map(move |listed| {
+            let (pad, is_override) = Self::pad_for_pin(overrides, listed);
+            (listed, pad, is_override)
+        })
+    }
 }
 
 /// PLM-reserved fields. Inert until Signex 365.

@@ -177,10 +177,19 @@ pub const SNXSCH_FORMAT_BODY_TEXT_FAMILY: &str = "snxsch/1.20";
 /// this constant.
 pub const SNXSCH_FORMAT_SCH_LOOKS: &str = "snxsch/1.21";
 
+/// Written while an embedded library body has a pin that lists several pads
+/// (`number` like `1,10`, #4424), whatever else the sheet holds (1.22 is 1.21
+/// plus pad lists). A build that reads up to 1.21 would read the list as one
+/// pad that no footprint has and leave every listed pad off the net, so it
+/// opens 1.22 read-only. A refs-only sheet holds no body: its project says it
+/// in `snxprj/1.11`. A sheet without one keeps its token, byte for byte.
+/// 1.22, the next free number after #4423 took 1.21.
+pub const SNXSCH_FORMAT_PIN_PAD_LISTS: &str = "snxsch/1.22";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_SCH_LOOKS,
+    current: SNXSCH_FORMAT_PIN_PAD_LISTS,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -204,6 +213,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_SHEET_FONTS,
         SNXSCH_FORMAT_BODY_TEXT_FAMILY,
         SNXSCH_FORMAT_SCH_LOOKS,
+        SNXSCH_FORMAT_PIN_PAD_LISTS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -272,6 +282,15 @@ fn has_symbol_images(sheet: &SchematicSheet) -> bool {
         .any(crate::schematic::LibSymbol::has_images)
 }
 
+/// Whether an embedded library body has a pin that lists several pads
+/// (#4424).
+fn has_pin_pad_lists(sheet: &SchematicSheet) -> bool {
+    sheet
+        .lib_symbols
+        .values()
+        .any(crate::schematic::LibSymbol::has_pin_pad_lists)
+}
+
 /// Whether a text note of `sheet` has a colour or an author of its own
 /// (#4368).
 fn has_note_style(sheet: &SchematicSheet) -> bool {
@@ -325,7 +344,9 @@ fn has_sch_looks(sheet: &SchematicSheet) -> bool {
     sticky || image || blanket
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_SCH_LOOKS`] while a
+/// The token a save of `sheet` writes: an embedding save whose body has a pin
+/// that lists several pads writes [`SNXSCH_FORMAT_PIN_PAD_LISTS`]; else
+/// [`SNXSCH_FORMAT_SCH_LOOKS`] while a
 /// note, an image or a Net Blanket has a look of #4423; else an embedding
 /// save holding a symbol body text with a family writes
 /// [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`] (a refs-only save carries no body: its
@@ -346,7 +367,9 @@ fn has_sch_looks(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_sch_looks(sheet) {
+    if !refs_only && has_pin_pad_lists(sheet) {
+        SNXSCH_FORMAT_PIN_PAD_LISTS
+    } else if has_sch_looks(sheet) {
         SNXSCH_FORMAT_SCH_LOOKS
     } else if !refs_only && has_body_text_family(sheet) {
         SNXSCH_FORMAT_BODY_TEXT_FAMILY
@@ -380,6 +403,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_PIN_PAD_LISTS`] when an embedded body has a pin that lists
+/// several pads, else
 /// [`SNXSCH_FORMAT_SCH_LOOKS`] when a note, an image or a Net Blanket has a
 /// look of #4423, else
 /// [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`] when a symbol body text has a family,
@@ -408,7 +433,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_sch_looks(sheet) {
+    if has_pin_pad_lists(sheet) {
+        SNXSCH_FORMAT_PIN_PAD_LISTS
+    } else if has_sch_looks(sheet) {
         SNXSCH_FORMAT_SCH_LOOKS
     } else if has_body_text_family(sheet) {
         SNXSCH_FORMAT_BODY_TEXT_FAMILY

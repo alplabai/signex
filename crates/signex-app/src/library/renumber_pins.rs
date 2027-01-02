@@ -199,19 +199,16 @@ fn overrides_for(row: &ComponentRow, footprint: Uuid) -> Option<&[PinPadOverride
 }
 
 /// Pin name by pad number: a pin lands on its override pad, else on the pad
-/// of its own number. Pins sharing a pad are listed together.
+/// of its own number; a pin listing several pads (`1,10`, #4424) lands on
+/// each. Pins sharing a pad are listed together.
 fn pins_by_pad(symbol: &Symbol, overrides: &[PinPadOverride]) -> BTreeMap<String, String> {
     let mut by_pad: BTreeMap<String, String> = BTreeMap::new();
     // The alternate body redraws the same pins.
-    for pin in symbol
-        .pins
-        .iter()
-        .filter(|p| p.body_style != BODY_ALTERNATE)
-    {
-        if pin.name.is_empty() {
-            continue;
-        }
-        let (pad, _) = PinPadOverride::pad_for_pin(overrides, &pin.number);
+    let pins =
+        (symbol.pins.iter()).filter(|p| p.body_style != BODY_ALTERNATE && !p.name.is_empty());
+    for (pin, (_, pad, _)) in pins.flat_map(|pin| {
+        PinPadOverride::pads_for_pin(overrides, &pin.number).map(move |at| (pin, at))
+    }) {
         let names = by_pad.entry(pad.to_string()).or_default();
         if names.is_empty() {
             names.push_str(&pin.name);
@@ -326,6 +323,18 @@ mod tests {
         assert_eq!(pins.by_pad.get("5").map(String::as_str), Some("SDA"));
         assert_eq!(pins.by_pad.get("2").map(String::as_str), Some("SCL"));
         assert_eq!(pins.by_pad.get("1"), None);
+    }
+
+    /// #4424: pin `1,10` names pads 1 and 10, through an override too.
+    #[test]
+    fn a_pin_listing_several_pads_names_each_pad() {
+        let mut symbol = Symbol::empty("U");
+        symbol.pins = vec![SymbolPin::new("1,10", "GND"), SymbolPin::new("2", "VIN")];
+        let by_pad = pins_by_pad(&symbol, &[PinPadOverride::new("10", "T")]);
+        assert_eq!(by_pad.get("1").map(String::as_str), Some("GND"));
+        assert_eq!(by_pad.get("T").map(String::as_str), Some("GND"));
+        assert_eq!(by_pad.get("1,10"), None);
+        assert_eq!(by_pad.get("2").map(String::as_str), Some("VIN"));
     }
 
     #[test]

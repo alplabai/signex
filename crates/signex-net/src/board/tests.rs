@@ -968,4 +968,5 @@ fn an_exact_name_claims_its_board_net_before_a_respelled_one() {
 
 mod link_tests;
 mod lock_tests;
+mod pad_list_tests;
 mod pin_map_tests;
