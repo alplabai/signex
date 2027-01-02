@@ -41,7 +41,7 @@ fn project_file(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn a_table_body_with_a_pad_list_writes_snxprj_1_10_and_round_trips() {
+fn a_table_body_with_a_pad_list_writes_snxprj_1_11_and_round_trips() {
     let dir = tempfile::tempdir().unwrap();
     let path = project_file(dir.path());
     let mut data = parse_project(&path).unwrap();
@@ -78,6 +78,64 @@ fn a_table_without_a_pad_list_keeps_its_token_and_bytes() {
     assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_LIB_SYMBOLS));
     write_project(&path, &parse_project(&path).unwrap()).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
+}
+
+/// `body` with a text of its own font family, content of 1.10, trunk's
+/// newest token before pad lists.
+fn body_with_family(number: &str) -> LibSymbol {
+    use crate::schematic::{Graphic, LibGraphic};
+    let mut lib = body("L:F", number);
+    lib.graphics.push(LibGraphic {
+        unit: 1,
+        body_style: 1,
+        graphic: Graphic::Text {
+            text: "VREF".into(),
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            font_size: 1.27,
+            bold: false,
+            italic: false,
+            font_family: Some("Roboto".into()),
+            justify_h: Default::default(),
+            justify_v: Default::default(),
+        },
+        authored_fill: None,
+    });
+    lib
+}
+
+/// With a 1.10 body text family in the table a pad list still writes 1.11;
+/// renumbering the pin to one pad writes 1.10 again, byte for byte the save
+/// of the same project that never had the list.
+#[test]
+fn a_pad_list_sits_on_the_newest_token_and_falls_back_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = project_file(dir.path());
+    let mut data = parse_project(&path).unwrap();
+    data.lib_symbols.adopt(body_with_family("1,10")).unwrap();
+    write_project(&path, &data).unwrap();
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_PIN_PAD_LISTS));
+
+    // The renumbered body is a new version; the table holds it in place of
+    // the listed one, as an Update of the body does.
+    let mut back = parse_project(&path).unwrap();
+    back.lib_symbols = Default::default();
+    back.lib_symbols.adopt(body_with_family("1")).unwrap();
+    assert_eq!(snxprj_token(&back), SNXPRJ_FORMAT_BODY_TEXT_FAMILY);
+    write_project(&path, &back).unwrap();
+    let lowered = std::fs::read(&path).unwrap();
+
+    let fresh_dir = tempfile::tempdir().unwrap();
+    let fresh_path = project_file(fresh_dir.path());
+    let mut fresh = parse_project(&fresh_path).unwrap();
+    fresh.lib_symbols.adopt(body_with_family("1")).unwrap();
+    write_project(&fresh_path, &fresh).unwrap();
+    assert_eq!(
+        lowered,
+        std::fs::read(&fresh_path).unwrap(),
+        "byte for byte"
+    );
 }
 
 /// A build that reads up to 1.10 sees 1.11 as a newer minor and refuses to

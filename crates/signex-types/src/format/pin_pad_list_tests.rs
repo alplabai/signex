@@ -108,6 +108,64 @@ fn a_refs_only_save_does_not_write_1_22() {
     );
 }
 
+/// A sticky note, content of 1.21, trunk's newest token before pad lists.
+fn sticky_note() -> crate::schematic::TextNote {
+    use crate::schematic::{HAlign, NoteFrame, RichNoteLayout, TextNote, TextNoteFormat, VAlign};
+    TextNote {
+        uuid: uuid::Uuid::from_u128(2),
+        text: "check the pull-up".into(),
+        position: Point::new(3.0, 4.0),
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: None,
+        style: Default::default(),
+        justify_h: HAlign::Left,
+        justify_v: VAlign::Top,
+        locked: false,
+        format: TextNoteFormat::Typst,
+        rich: RichNoteLayout {
+            frame: NoteFrame::Sticky,
+            ..RichNoteLayout::default()
+        },
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
+    }
+}
+
+/// With a 1.21 look on the sheet a pad list still writes 1.22; renumbering
+/// the pin to one pad writes 1.21 again, byte for byte the save of the same
+/// sheet that never had the list.
+#[test]
+fn a_pad_list_sits_on_the_newest_token_and_falls_back_to_it() {
+    let with_look = |numbers: &[&str]| {
+        let mut sheet = sheet_with(body(numbers));
+        sheet.text_notes.push(sticky_note());
+        sheet
+    };
+    let save = |sheet: SchematicSheet| SnxSchematic::new(sheet).write_string().unwrap();
+    let listed = save(with_look(&["3", "1,10"]));
+    assert!(
+        starts_with_token(&listed, SNXSCH_FORMAT_PIN_PAD_LISTS),
+        "{listed}"
+    );
+
+    // The renumbered body is embedded again under its new ref, as an edit
+    // of the body does.
+    let mut back = SnxSchematic::parse(&listed).unwrap().sheet;
+    let old_ref = back.symbols[0].body_ref.clone();
+    let mut renumbered = back.lib_symbols.remove(&old_ref).expect("embedded");
+    renumbered.pins[1].pin.number = "1".into();
+    back.symbols[0].body_ref = back.embed_body(renumbered).unwrap();
+    let lowered = save(back);
+    assert!(
+        starts_with_token(&lowered, SNXSCH_FORMAT_SCH_LOOKS),
+        "{lowered}"
+    );
+    assert_eq!(lowered, save(with_look(&["3", "1"])), "byte for byte");
+}
+
 /// A build that reads up to 1.21 would netlist the list as one pad, so it
 /// must see 1.22 as a newer minor: it opens the sheet and refuses to save it.
 #[test]

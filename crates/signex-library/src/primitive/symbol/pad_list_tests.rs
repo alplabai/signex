@@ -45,6 +45,41 @@ fn renumbering_the_last_list_to_one_pad_lowers_the_token() {
     assert!(text.contains("format = \"snxsym/v1\""), "{text}");
 }
 
+/// With a v7 text family in the file a pad list still writes v8;
+/// renumbering the pin to one pad writes v7 again, byte for byte the save of
+/// the same file that never had the list.
+#[test]
+fn a_pad_list_sits_on_the_newest_token_and_falls_back_to_it() {
+    let mut plain = file_with(&["3", "1"]);
+    plain.symbols[0].graphics.push(SymbolGraphic {
+        body_style: 1,
+        kind: SymbolGraphicKind::Text {
+            position: [0.0, 0.0],
+            content: "VREF".into(),
+            size: 1.27,
+            font_family: Some("Roboto".into()),
+        },
+        stroke_width: 0.15,
+        part_number: 0,
+        fill: None,
+        unfilled: false,
+    });
+    let mut listed = plain.clone();
+    listed.symbols[0].pins[1].number = "1,10".into();
+    let text = listed.to_toml_string().expect("save");
+    assert!(text.contains("format = \"snxsym/v8\""), "{text}");
+
+    let mut back = SymbolFile::from_toml_str(&text).expect("load");
+    back.symbols[0].pins[1].number = "1".into();
+    let lowered = back.to_toml_string().expect("re-save");
+    assert!(lowered.contains("format = \"snxsym/v7\""), "{lowered}");
+    assert_eq!(
+        lowered,
+        plain.to_toml_string().expect("save"),
+        "byte for byte"
+    );
+}
+
 /// A build that reads up to v7 refuses a v8 file by name rather than
 /// opening it and netlisting the list as one pad.
 #[test]
