@@ -184,11 +184,15 @@ impl OpenDocumentKind for SheetKind {
     }
 
     /// The in-place text editor holds its text apart from its sheet, and so
-    /// does a rail's new name from it until the rename is done (#4571).
+    /// does a rail's new name from it until the rename is done (#4571). The
+    /// sheets of a project are the ones its typed drafts land on
+    /// ([`DocumentState::sheet_may_close_with`]).
     fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
-        (app.sheets_awaiting_typed_text().into_iter()).all(|sheet| {
-            !scope.covers(&app.document_state, &sheet) || app.settle_text_edit_on(&sheet)
-        })
+        let mut typed = app.sheets_awaiting_typed_text();
+        if let SettleScope::Project(id) = scope {
+            typed = app.document_state.typed_sheets_of_project(typed, id);
+        }
+        (typed.iter()).all(|sheet| app.settle_text_edit_on(sheet))
     }
 
     fn begin_save(

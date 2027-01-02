@@ -520,6 +520,46 @@ fn closing_the_project_asks_about_the_sheet_with_typed_text() {
     assert_applied(&app, &sheet);
 }
 
+/// Close Project also drops a saved sheet that only sits in the project's
+/// folder: opened on its own, listed by no project, its tab of no project.
+/// With the text applied it is unsaved, so it stays open.
+#[test]
+fn closing_the_project_keeps_text_typed_on_a_sheet_it_does_not_list() {
+    use crate::app::handlers::menu::export::tests as fx;
+    use crate::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
+    let (mut app, _listed, id) = project_with(labelled(false));
+    let loose = PathBuf::from("/w/p/loose.snxsch");
+    fx::open_with(&mut app.document_state, &loose, labelled(false));
+    (app.document_state).mark_installed_engine_saved(&loose, true);
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "loose".into(),
+        path: loose.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(loose.clone());
+    assert!(app.document_state.document_project(&loose).is_none());
+    assert!(!app.document_state.is_document_dirty(&loose), "fixture");
+    type_on(&mut app, &loose);
+
+    let close = ProjectTreeAction::CloseProject(vec![id.to_string()]);
+    let _ = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        close,
+    )));
+    let result = app.resolve_sheet_refs_blocking();
+    let _ = app.update(Message::Project(ProjectMsg::CloseRefsResolved {
+        project_id: id,
+        result,
+    }));
+
+    let docs = &app.document_state;
+    assert!(docs.project_by_id(id).is_none(), "the project closed");
+    let is_open = docs.tabs.iter().any(|tab| tab.path == loose);
+    assert!(is_open, "a sheet with unsaved work stays open");
+    assert_applied(&app, &loose);
+}
+
 /// A power rail is renamed once its project has been read: what asked for
 /// the unsaved work is told to come back, and the name is not dropped.
 #[test]

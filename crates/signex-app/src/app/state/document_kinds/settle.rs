@@ -38,8 +38,9 @@ impl SettleFor {
 pub(crate) enum SettleScope {
     All,
     /// Those that may close with the project
-    /// ([`DocumentState::may_close_with`]), before it is closed for good or
-    /// to be opened again.
+    /// ([`DocumentState::may_close_with`], for a sheet
+    /// `sheet_may_close_with`), before it is closed for good or to be opened
+    /// again.
     Project(ProjectId),
 }
 
