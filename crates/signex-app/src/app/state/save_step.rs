@@ -1,7 +1,7 @@
-//! What the saves of a sheet, a board and a project have in common
+//! What the saves that go through the document store have in common
 //! (ADR-0006): how a save is asked, what it needs from outside the core, and
 //! the step it comes to. Each kind keeps the order of its own questions, in
-//! `sheet_save.rs`, `board_save.rs` and `project_save.rs`.
+//! a file of its own (`sheet_save.rs`, `diagram_save.rs`, ...).
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use anyhow::{Result, anyhow};
 use signex_commands::admission::Subject;
 
 use super::save_plan::{AdmittedSave, DiskCheck, SavePlan};
-use super::save_start::{SaveStart, save_order};
+use super::save_start::{NotNow, SaveStart, save_order};
 use super::spelling_save::names_own_file;
 use super::write_start::no_store;
 use super::{DocumentState, MovedProjectDir, ProjectId};
@@ -58,6 +58,24 @@ pub(crate) struct StoreAnswers<'a> {
 pub(crate) struct LeftFolders {
     pub(crate) source: Option<MovedProjectDir>,
     pub(crate) target: Option<MovedProjectDir>,
+}
+
+/// One save of a block diagram or an Export Job as it was asked. Neither has
+/// a Save As.
+pub(crate) struct FileSaveRequest {
+    pub(crate) path: PathBuf,
+    pub(crate) check: DiskCheck,
+    pub(crate) asked_by: Subject,
+    /// It waited behind a write of its file, as [`SaveTurn::Queued`].
+    pub(crate) queued_before: Option<PathOpId>,
+}
+
+/// What the save of a block diagram or an Export Job needs from outside the
+/// core.
+pub(crate) struct FileSaveAnswers<'a> {
+    pub(crate) store: StoreAnswers<'a>,
+    /// As [`SaveStart::moved_away`].
+    pub(crate) moved_away: Option<MovedProjectDir>,
 }
 
 /// What a save does next; `W` is what its kind writes.
@@ -152,6 +170,20 @@ impl DocumentState {
             (self.may_save_start(&start)).map_err(|why| anyhow!(why.save_line(path)))?;
         }
         Ok(())
+    }
+
+    /// Whether the save of a block diagram or an Export Job may start now.
+    pub(super) fn may_file_save_start(
+        &self,
+        request: &FileSaveRequest,
+        moved_away: Option<&MovedProjectDir>,
+    ) -> Result<(), NotNow> {
+        self.may_save_start(&SaveStart {
+            path: &request.path,
+            order: save_order::DRAWING,
+            queued_before: request.queued_before,
+            moved_away,
+        })
     }
 
     /// The stamp of a save that may start, or the step it takes instead. A

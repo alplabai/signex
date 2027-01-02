@@ -20,11 +20,12 @@ use super::save_port::{
     PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
     written_by_the_store,
 };
+use super::save_step::carry_out;
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::state::{CaseFold, FileWriteLanding, FileWritePlan};
+use crate::app::state::{AdmittedSave, CaseFold, FileWriteLanding, FileWritePlan, SaveStep};
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -198,6 +199,26 @@ fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSav
         SaveRoute::Held(task) => Ok(FileSave::Held(task)),
         SaveRoute::Store(save) => Ok(FileSave::Begun(run_file_write(app, *save, write, true))),
     }
+}
+
+/// Carry out `step` of the save of the open document at `path`; `write_of`
+/// makes the write from what the core planned.
+pub(crate) fn run_file_save<W>(
+    app: &mut Signex,
+    path: &Path,
+    step: SaveStep<W>,
+    write_of: impl FnOnce(W) -> (AdmittedSave, FileWrite),
+) -> anyhow::Result<Task<Message>> {
+    carry_out(app, path, step, |app, planned| {
+        let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+        let (save, write) = write_of(planned);
+        Ok(run_file_write(
+            app,
+            StoreSave::new(ports, save),
+            write,
+            true,
+        ))
+    })
 }
 
 fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {

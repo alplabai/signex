@@ -10,7 +10,7 @@ use iced::Task;
 use signex_types::block_diagram::ReadBlockDiagram;
 
 use super::state::BlockDiagramEditor;
-use crate::app::handlers::document_files::SaveExpect;
+use crate::app::state::{DiskCheck, FileSaveRequest};
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -49,14 +49,16 @@ fn restore_block_diagram_copy(app: &mut Signex, path: &Path, copy: ReadBlockDiag
 }
 
 fn overwrite_block_diagram_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-    let docs = &app.document_state;
-    if !docs.block_diagrams.editors.contains_key(path) {
+    if !(app.document_state.block_diagrams.editors).contains_key(path) {
         return None;
     }
-    let seen = docs.document_saves.seen_version(path);
-    let expect = seen.map_or(SaveExpect::Recorded, SaveExpect::Seen);
-    let asked_by = app.command_subject();
-    let begun = super::io::begin_block_diagram_write(app, path, asked_by, None, expect);
+    let request = FileSaveRequest {
+        path: path.to_path_buf(),
+        check: DiskCheck::Overwrite,
+        asked_by: app.command_subject(),
+        queued_before: None,
+    };
+    let begun = super::io::begin_block_diagram_write(app, request);
     Some(begun.unwrap_or_else(|refusal| {
         app.report_save_failure("Save failed", &refusal.into_save_error());
         Task::none()

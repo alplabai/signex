@@ -16,19 +16,19 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_i18n::{I18n, Translatable, ids, t};
-use signex_types::block_diagram::{
-    BlockDiagram, ReadBlockDiagram, encode_block_diagram, parse_block_diagram,
-};
+use signex_types::block_diagram::{BlockDiagram, ReadBlockDiagram, parse_block_diagram};
 
 use super::refusal::Refusal;
 use super::state::BlockDiagramEditor;
 use super::{BlockDiagramMsg, file_name};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::handlers::document_files::{
-    FileContent, FileSave, FileWrite, SaveExpect, may_save_start,
-};
+use crate::app::handlers::dock::project_navigation::folder_moved_away;
+use crate::app::handlers::document_files::{FileContent, FileWrite, run_file_save};
 use crate::app::path_ops::PathOpId;
-use crate::app::state::{ErrorNotice, save_order};
+use crate::app::state::{
+    AdmittedSave, DiagramSaveWrite, DiskCheck, ErrorNotice, FileSaveAnswers, FileSaveRequest,
+    StoreAnswers,
+};
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
@@ -135,65 +135,60 @@ fn begin_block_diagram_save_asked(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>, Refusal> {
-    begin_block_diagram_write(app, path, asked_by, queued_before, SaveExpect::Recorded)
+    let request = FileSaveRequest {
+        path: path.to_path_buf(),
+        check: DiskCheck::Compare,
+        asked_by,
+        queued_before,
+    };
+    begin_block_diagram_write(app, request)
 }
 
-/// Begin the save of the diagram at `path` over what `expect` says.
+/// Begin the save `request` of a diagram, as the core plans it
+/// (`state/diagram_save.rs`).
 pub(super) fn begin_block_diagram_write(
     app: &mut Signex,
-    path: &Path,
-    asked_by: Subject,
-    queued_before: Option<PathOpId>,
-    expect: SaveExpect,
+    request: FileSaveRequest,
 ) -> Result<Task<Message>, Refusal> {
-    may_save_start(app, path, save_order::DRAWING, queued_before).map_err(|why| {
-        Refusal::Unwritable {
-            file: file_name(path),
-            reason: why.to_string(),
-        }
-    })?;
-    let editor = app.document_state.savable_diagram(path)?;
-    let is_new = editor.is_new();
-    let (written, bytes) = encoded_diagram(editor, path)?;
-    let hash = ContentHash::of(&bytes);
-    let saved = {
-        let path = path.to_path_buf();
-        move |result: Result<(), FileFailure>| {
-            Message::BlockDiagram(BlockDiagramMsg::Saved {
-                path,
-                written: Box::new(written),
-                hash,
-                result,
-            })
-        }
+    let path = request.path.clone();
+    let binds = &app.agent.journal_binds_running;
+    let answers = FileSaveAnswers {
+        store: StoreAnswers {
+            has_store: app.effect_ports.is_some(),
+            is_binding: &|project| binds.contains(&project),
+        },
+        moved_away: folder_moved_away(app, &path).cloned(),
     };
-
-    let write = FileWrite {
-        path: path.to_path_buf(),
-        asked_by,
-        content: FileContent::Bytes { bytes, expect },
-        done: Box::new(move |end| saved(outcome(end.result, is_new))),
-    };
-    match app.begin_file_save(write).map_err(Refusal::of_save)? {
-        FileSave::Held(task) => Ok(task),
-        FileSave::Begun(task) => {
-            app.document_state.note_diagram_saving(path);
-            Ok(task)
-        }
-    }
+    let step = (app.document_state).plan_diagram_save(request, answers)?;
+    run_file_save(app, &path, step, |write| diagram_write(&path, write))
+        .map_err(|error| Refusal::of_save(&error))
 }
 
-/// The diagram a save writes, and its file's bytes.
-fn encoded_diagram(
-    editor: &BlockDiagramEditor,
-    path: &Path,
-) -> Result<(BlockDiagram, Vec<u8>), Refusal> {
-    let written = editor.diagram.clone();
-    let text = encode_block_diagram(&written).map_err(|e| Refusal::Unwritable {
-        file: file_name(path),
-        reason: e.to_string(),
-    })?;
-    Ok((written, text.into_bytes()))
+/// The planned `write` of the diagram at `path`, and who is told its end.
+fn diagram_write(path: &Path, write: DiagramSaveWrite) -> (AdmittedSave, FileWrite) {
+    let DiagramSaveWrite {
+        save,
+        diagram,
+        bytes,
+        hash,
+        expect,
+        is_new,
+    } = write;
+    let path = path.to_path_buf();
+    let write = FileWrite {
+        path: path.clone(),
+        asked_by: save.asked_by.clone(),
+        content: FileContent::Bytes { bytes, expect },
+        done: Box::new(move |end| {
+            Message::BlockDiagram(BlockDiagramMsg::Saved {
+                path,
+                written: Box::new(diagram),
+                hash,
+                result: outcome(end.result, is_new),
+            })
+        }),
+    };
+    (save, write)
 }
 
 fn open_block_diagram_file(app: &mut Signex, path: PathBuf) -> Task<Message> {

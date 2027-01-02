@@ -102,6 +102,16 @@ fn id_arg(id: &Uuid) -> String {
 }
 
 impl Refusal {
+    /// The refusal of a save the document store's route did not begin.
+    pub(crate) fn of_save(error: &anyhow::Error) -> Self {
+        match UnboundSave::find(error) {
+            Some(unbound) => Self::Unbound(Box::new(unbound.clone())),
+            None => Self::NotSaved {
+                line: format!("{error:#}"),
+            },
+        }
+    }
+
     /// The message, for a command's answer or a notice.
     pub(crate) fn translatable(&self) -> Translatable {
         use Refusal as R;

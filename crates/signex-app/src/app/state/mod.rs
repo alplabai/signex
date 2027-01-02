@@ -32,6 +32,7 @@ mod consent_tests;
 mod copy_filing;
 pub(crate) mod cross_select;
 mod default_rule_profile;
+mod diagram_save;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
@@ -208,6 +209,7 @@ pub use bom_columns::{
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use copy_filing::RefileEnd;
+pub(crate) use diagram_save::DiagramSaveWrite;
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_close::{TabClose, TabCloseStep};
@@ -280,7 +282,9 @@ pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ParentRewrite, ProjectWriteEnd, SaveEnd};
 pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
 pub(crate) use save_start::{Check, SaveStart, save_order};
-pub(crate) use save_step::{LeftFolders, SaveRequest, SaveStep, SaveTurn, StoreAnswers};
+pub(crate) use save_step::{
+    FileSaveAnswers, FileSaveRequest, LeftFolders, SaveRequest, SaveStep, SaveTurn, StoreAnswers,
+};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub(crate) use sheet_save::{PlannedSheetSave, SaveAnswers, SheetSaveWrite};
