@@ -146,10 +146,13 @@ fn the_token_is_chosen_only_when_a_box_is_set() {
     let boxed = with_footprint(Vec::new(), vec![designator(inverted(Some(SAVED)))]);
     let text = save(&boxed);
     assert_eq!(token_of(&text), SNXPCB_FORMAT_INVERTED_BOX, "{text}");
+    let back = load(&text);
     assert_eq!(
-        load(&text).footprints[0].properties[0].face.inverted_box,
+        back.footprints[0].properties[0].face.inverted_box,
         Some(SAVED)
     );
+    assert_eq!(save(&back), text, "a designator re-save is byte-identical");
+    // The free text's face goes through serde(flatten): it round trips too.
     let boxed = with_footprint(vec![free_text(inverted(Some(SAVED)))], Vec::new());
     let text = save(&boxed);
     assert_eq!(token_of(&text), SNXPCB_FORMAT_INVERTED_BOX, "{text}");
@@ -158,6 +161,7 @@ fn the_token_is_chosen_only_when_a_box_is_set() {
         back.footprints[0].graphics[0].text_style.face.inverted_box,
         Some(SAVED)
     );
+    assert_eq!(save(&back), text, "a free text re-save is byte-identical");
     let plain = with_footprint(vec![free_text(inverted(None))], Vec::new());
     assert_eq!(token_of(&save(&plain)), SNXPCB_FORMAT_FOOTPRINT_FREE_TEXT);
 }
@@ -215,13 +219,25 @@ fn a_box_change_makes_two_strings_unequal() {
     assert_eq!(saved, string(inverted(Some(SAVED))));
 }
 
-/// A box with a side missing or a key it does not know is a load error,
-/// never read as no box.
+/// A box with a side missing, a side that is not a number, or a key it
+/// does not know beside both sides is a load error, never read as no box
+/// or with the key dropped.
 #[test]
 fn a_box_that_is_not_a_size_is_refused_on_load() {
     let text = save(&with(string(inverted(Some(SAVED)))));
-    for bad in ["depth = 1.27", "height = \"1.27\""] {
+    assert!(
+        text.contains(".inverted_box]\nwidth = 1.905\nheight = 1.27\n"),
+        "{text}"
+    );
+    for bad in [
+        "depth = 1.27",
+        "height = \"1.27\"",
+        // Width and height kept, a third key beside them: the box is its
+        // own sub-table, as a text's position is.
+        "height = 1.27\ndepth = 1.0",
+    ] {
         let broken = text.replace("height = 1.27", bad);
+        assert_ne!(broken, text, "{bad}: the key is not in the file");
         assert!(SnxPcb::parse(&broken).is_err(), "{bad} loaded");
     }
 }

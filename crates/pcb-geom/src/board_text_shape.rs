@@ -210,13 +210,17 @@ fn has_knockout_rect(line: &TextLine<'_>) -> bool {
 }
 
 /// [`inverted_glyph_rect`] for a line placed at `at`, a board string's or a
-/// footprint text's alike.
+/// footprint text's alike. A saved box the ink refuses is refused here
+/// too, so a string that draws nothing has no pick box either.
 pub(crate) fn knockout_rect(
     line: &TextLine<'_>,
     at: &TextPlacement,
 ) -> Result<Option<Shape>, GeomError> {
     if !has_knockout_rect(line) {
         return Ok(None);
+    }
+    if !line.face.has_usable_box() {
+        return Err(GeomError::Unrepresentable("text.inverted_box"));
     }
     let Knockout { boxed, span_mm, .. } = inverted_knockout(line)?;
     let placed_at = TextPlacement {

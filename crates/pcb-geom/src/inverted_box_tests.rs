@@ -211,6 +211,24 @@ fn a_saved_box_out_of_bounds_is_refused() {
     assert!(board_text_ink(&text).unwrap().is_filled());
 }
 
+/// Review #4585, 1: a saved box the ink refuses gives no pick box either,
+/// stroke or TrueType, so a string that draws nothing cannot be clicked.
+#[test]
+fn a_refused_saved_box_has_no_pick_box() {
+    for width in [-1.0, 0.0] {
+        for stroke in [false, true] {
+            let saved = InvertedBox { width, ..SAVED };
+            let mut text = hand_inked("TopSilkscreen", Some(saved));
+            if stroke {
+                text.drawn_glyphs = None;
+                text.face.font = None;
+            }
+            assert!(board_text_ink(&text).is_err(), "{width} {stroke}");
+            assert!(crate::text_shape(&text).is_err(), "{width} {stroke}");
+        }
+    }
+}
+
 /// A box saved on a string that is not inverted changes nothing: it is
 /// still its glyphs.
 #[test]
