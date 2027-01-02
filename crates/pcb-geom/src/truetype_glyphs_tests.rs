@@ -163,3 +163,38 @@ fn a_string_past_the_bound_is_refused() {
         "too many points"
     );
 }
+
+/// #4581: a counted draw gives the same glyphs as [`draw_glyphs`] and the
+/// points it walked, which are at least the points its regions keep.
+#[test]
+fn a_counted_draw_says_the_points_it_walked() {
+    let (glyphs, walked) =
+        draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS).expect("drawn");
+    let plain = drawn("OO", 1.0);
+    assert_eq!(glyphs.regions.len(), plain.regions.len());
+    assert!((glyphs.width_mm - plain.width_mm).abs() < 1e-12);
+    let face = crate::font_face::parse_face(ROBOTO, 0).expect("a font");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let within = draw_glyphs_within(&face, &outlines, source("OO", 1.0), MAX_GLYPH_POINTS);
+    assert_eq!(within.expect("drawn").1, walked);
+    let kept: usize = (glyphs.regions.iter())
+        .map(|r| r.outline.len() + r.holes.iter().map(Vec::len).sum::<usize>())
+        .sum();
+    assert!(walked >= kept, "walked {walked}, kept {kept}");
+}
+
+/// A counted draw is refused past the points it is given, and a string
+/// lacking a character draws nothing, walks nothing and says so.
+#[test]
+fn a_counted_draw_keeps_to_its_points_and_walks_no_missing_string() {
+    let (_, walked) =
+        draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), MAX_GLYPH_POINTS).expect("drawn");
+    let refused = draw_glyphs_counted(ROBOTO, 0, source("OO", 1.0), walked - 1);
+    assert_eq!(refused.err(), Some(GlyphFault::TooComplex));
+    let (missed, walked) =
+        draw_glyphs_counted(ROBOTO, 0, source("O\u{4E2D}", 1.0), MAX_GLYPH_POINTS)
+            .expect("a miss is drawn as one");
+    assert!(missed.miss.is_some());
+    assert!(missed.regions.is_empty());
+    assert_eq!(walked, 0);
+}

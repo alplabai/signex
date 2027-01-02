@@ -118,17 +118,31 @@ pub fn draw_glyphs(
     face_index: u32,
     source: GlyphSource,
 ) -> Result<DrawnGlyphs, GlyphFault> {
+    draw_glyphs_counted(font, face_index, source, MAX_GLYPH_POINTS).map(|(glyphs, _)| glyphs)
+}
+
+/// [`draw_glyphs`] walking at most `max_points` outline points (and never
+/// more than [`MAX_GLYPH_POINTS`]), with the points it walked (#4581): the
+/// work done, which a caller bounding many draws charges, not the points
+/// the filled regions keep. A string that lacks a character walks none. A
+/// string past the bound is refused ([`GlyphFault::TooComplex`]) at the
+/// glyph that passes it, so a caller charges it the whole bound.
+pub fn draw_glyphs_counted(
+    font: &[u8],
+    face_index: u32,
+    source: GlyphSource,
+    max_points: usize,
+) -> Result<(DrawnGlyphs, usize), GlyphFault> {
     // One string: its face's outlines are read for it. A board's strings
     // share one read per face ([`crate::FaceBytes`]).
     let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
     let outlines = FaceOutlines::read(&face)?;
-    match draw_in(&face, &outlines, source.clone(), MAX_GLYPH_POINTS) {
-        Ok((glyphs, _)) => Ok(glyphs),
-        Err(GlyphFault::MissingCharacters(chars)) => Ok(DrawnGlyphs::missed(
-            source,
-            GlyphMiss::MissingCharacters(chars),
+    match draw_in(&face, &outlines, source.clone(), max_points) {
+        Err(GlyphFault::MissingCharacters(chars)) => Ok((
+            DrawnGlyphs::missed(source, GlyphMiss::MissingCharacters(chars)),
+            0,
         )),
-        Err(fault) => Err(fault),
+        drawn => drawn,
     }
 }
 
