@@ -28,6 +28,7 @@ fn string(id: u128, layer: &str, face: BoardTextFace) -> BoardText {
         rotation: 0.0,
         locked: false,
         face,
+        mirrored: None,
         drawn_glyphs: None,
     }
 }

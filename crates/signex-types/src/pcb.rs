@@ -737,6 +737,11 @@ pub struct BoardText {
     /// in the string's own table and written only when set.
     #[serde(flatten)]
     pub face: crate::pcb_text_face::BoardTextFace,
+    /// Whether the string reads mirrored whatever its layer's side (#4503);
+    /// `None` follows the side: mirrored on a bottom-side layer. Written
+    /// only when set (`snxpcb/1.33`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
     /// Derived, never saved: the glyphs of `face`'s family as `update` drew
     /// them from the face's bytes, read in a Task (#4383; `signex-batch`
     /// fills it the same way before it builds). None until then, or when
@@ -757,6 +762,7 @@ impl PartialEq for BoardText {
             && self.rotation == other.rotation
             && self.locked == other.locked
             && self.face == other.face
+            && self.mirrored == other.mirrored
     }
 }
 

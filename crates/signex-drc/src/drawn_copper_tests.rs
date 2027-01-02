@@ -19,6 +19,7 @@ pub(super) fn string(layer: &str, y: f64) -> BoardText {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     }
 }

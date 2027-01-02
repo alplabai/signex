@@ -111,6 +111,7 @@ fn a_track_routed_over_a_string_on_copper_shorts_it() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     let after = with_track(&before, track(1, (0.0, 0.0), (10.0, 0.0), 1, TOP));

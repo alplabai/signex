@@ -355,6 +355,12 @@ define_ids! {
     PCB_PRIM_STRING_INVERTED = "pcb-prim-string-inverted";
     PCB_PRIM_STRING_INVERTED_TIP = "pcb-prim-string-inverted-tip";
     PCB_PRIM_STRING_INVERTED_MARGIN = "pcb-prim-string-inverted-margin";
+    // A string's own mirror (#4503).
+    PCB_PRIM_STRING_MIRROR = "pcb-prim-string-mirror";
+    PCB_PRIM_STRING_MIRROR_TIP = "pcb-prim-string-mirror-tip";
+    PCB_PRIM_STRING_MIRROR_BY_SIDE = "pcb-prim-string-mirror-by-side";
+    PCB_PRIM_STRING_MIRROR_ON = "pcb-prim-string-mirror-on";
+    PCB_PRIM_STRING_MIRROR_OFF = "pcb-prim-string-mirror-off";
     PCB_PRIM_DIM_STYLE = "pcb-prim-dim-style";
     PCB_PRIM_DIM_PRECISION_STEP = "pcb-prim-dim-precision-step";
     PCB_PRIM_DIM_DRAWING_NOTE = "pcb-prim-dim-drawing-note";

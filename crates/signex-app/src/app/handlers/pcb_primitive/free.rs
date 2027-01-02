@@ -141,6 +141,7 @@ pub(super) fn text_facts(
                 size * signex_types::pcb_text_face::INVERTED_MARGIN_EM
             })),
         },
+        mirror: shared(texts.iter().map(|t| t.mirrored)),
         common,
     }
 }
@@ -363,6 +364,7 @@ fn text_edit(edit: &PrimitiveEdit) -> Option<TextEdit> {
         PrimitiveEdit::Flag(PrimitiveFlag::Italic, on) => TextEdit::Italic(*on),
         PrimitiveEdit::Flag(PrimitiveFlag::Inverted, on) => TextEdit::Inverted(*on),
         PrimitiveEdit::InvertedMargin(margin) => TextEdit::InvertedMargin(*margin),
+        PrimitiveEdit::StringMirror(own) => TextEdit::Mirrored(*own),
         _ => return None,
     })
 }

@@ -604,6 +604,7 @@ mod tests {
             rotation: 0.0,
             locked: false,
             face: Default::default(),
+            mirrored: None,
             drawn_glyphs: None,
         });
         let ids = |items: Vec<CopperItem>| {

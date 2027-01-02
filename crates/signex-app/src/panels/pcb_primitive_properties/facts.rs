@@ -605,6 +605,9 @@ pub struct TextFacts {
     pub layers: Vec<AreaLayerChoice>,
     /// The strings' face; each `None` where they differ.
     pub face: TextFaceFacts,
+    /// The strings' own mirror (#4503): `Some(None)` when they all follow
+    /// their layer's side; `None` where they differ.
+    pub mirror: Option<Option<bool>>,
 }
 
 /// The face settings the selected strings share (#4383); `None` where they
@@ -623,13 +626,23 @@ pub struct TextFaceFacts {
 }
 
 impl TextFacts {
-    /// Whether the strings read mirrored on the board: they share a layer
-    /// on the bottom side, the rule `pcb_geom::board_text_placement` draws
-    /// them by (mockup row 100).
+    /// Whether the strings read mirrored on the board, by the rule
+    /// `pcb_geom::board_text_placement` draws them by: their shared own
+    /// mirror, else a shared layer on the bottom side (mockup row 100,
+    /// #4503). Strings whose mirrors differ are not.
     pub fn is_mirrored(&self) -> bool {
-        self.layer
-            .as_ref()
-            .is_some_and(|choice| choice.layer.side() == Some(BoardSide::Bottom))
+        match self.mirror {
+            Some(Some(own)) => own,
+            Some(None) => (self.layer.as_ref())
+                .is_some_and(|choice| choice.layer.side() == Some(BoardSide::Bottom)),
+            None => false,
+        }
+    }
+
+    /// Whether the strings read mirrored because they follow a bottom-side
+    /// layer: the fact the panel states under the layer.
+    pub fn is_mirrored_by_side(&self) -> bool {
+        self.mirror == Some(None) && self.is_mirrored()
     }
 }
 

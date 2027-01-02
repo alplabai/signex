@@ -741,6 +741,7 @@ fn an_apply_at_the_checked_revision_runs_when_only_glyphs_moved() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = Some("No Such Family".into());
@@ -803,6 +804,7 @@ fn a_report_goes_stale_on_a_board_edit_not_on_glyphs() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = Some("No Such Family".into());

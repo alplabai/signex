@@ -332,6 +332,7 @@ fn a_correctly_filled_board_is_clean() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     let mut main = pour(1, 1, "TopCopper", (-10.0, -10.0, 10.0, 10.0), 0.3);

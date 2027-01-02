@@ -29,6 +29,7 @@ fn board_with_string() -> PcbBoard {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = Some("Roboto".into());

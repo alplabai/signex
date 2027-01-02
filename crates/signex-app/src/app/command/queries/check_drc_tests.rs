@@ -127,6 +127,7 @@ fn probe_a_closed_board_is_checked_as_the_open_one_is() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = Some("Roboto".into());

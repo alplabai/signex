@@ -1,18 +1,19 @@
 //! `set_board_string document=<board> id=<uuid> field=<field> value=<v>`
-//! (#4383): one face field of one board string, through the engine edit the
-//! String panel runs, as one undo step; answered with the string's face.
+//! (#4383): one face field, or its own mirror (#4503), of one board string,
+//! through the engine edit the String panel runs, as one undo step;
+//! answered with the string's face and mirror.
 
 use std::path::Path;
 
 use serde_json::Value;
 use signex_commands::reply::{BoardStringFace, BoardStringReply, reply_data};
-use signex_engine::pcb::primitive_edit::text_edit_command;
+use signex_engine::pcb::primitive_edit::{TextEdit, text_edit_command};
 use signex_i18n_ids::{MessageId, ids};
 use signex_types::pcb::BoardText;
 use uuid::Uuid;
 
 use super::board::{BoardAnswer, labelled_edit};
-use super::string_face::field_edit;
+use super::string_face::{FIELDS, field_edit};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
@@ -33,7 +34,7 @@ impl DocumentState {
             let reason = "needs the operands `field` and `value`";
             return Err(reason.to_string().into());
         };
-        let edit = field_edit(field, value)?;
+        let edit = string_edit(field, value)?;
         if !board.texts.iter().any(|t| t.uuid == id) {
             return Err(format!("no string {id} on the board").into());
         }
@@ -48,6 +49,31 @@ impl DocumentState {
         labelled_edit(&path, board, command, field_label(field), answer)
     }
 }
+
+/// The edit `field` set to `value` asks for: a face field, as
+/// `set_footprint_text` reads it, or the string's own `mirrored` (#4503),
+/// `true`, `false` or `side` to follow its layer's side again.
+fn string_edit(field: &str, value: &str) -> Result<TextEdit, String> {
+    if field.trim() != MIRRORED {
+        if !FIELDS.contains(&field.trim()) {
+            return Err(format!(
+                "`field` is one of {}, {MIRRORED}",
+                FIELDS.join(", ")
+            ));
+        }
+        return field_edit(field, value);
+    }
+    Ok(TextEdit::Mirrored(match value.trim() {
+        "true" | "on" => Some(true),
+        "false" | "off" => Some(false),
+        "side" => None,
+        _ => return Err(format!("`{MIRRORED}` takes `true`, `false` or `side`")),
+    }))
+}
+
+/// The field of the string's own mirror; the face fields are
+/// `string_face::FIELDS`.
+const MIRRORED: &str = "mirrored";
 
 /// The string as the typed answer carries it.
 fn string_answer(path: &Path, string: &BoardText, revision: u64, changed: bool) -> Value {
@@ -65,6 +91,7 @@ fn string_answer(path: &Path, string: &BoardText, revision: u64, changed: bool) 
             inverted: face.inverted,
             inverted_margin: face.inverted_margin,
         },
+        mirrored: string.mirrored,
     };
     reply_data(&reply).unwrap_or(Value::Null)
 }
@@ -76,6 +103,7 @@ fn field_label(field: &str) -> MessageId {
         "italic" => ids::PCB_PRIM_STRING_ITALIC,
         "inverted" => ids::PCB_PRIM_STRING_INVERTED,
         "inverted_margin" => ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+        MIRRORED => ids::PCB_PRIM_STRING_MIRROR,
         _ => ids::PCB_PRIM_STRING_FONT,
     }
 }

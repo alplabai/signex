@@ -25,6 +25,7 @@ fn board() -> PcbBoard {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     board

@@ -131,14 +131,18 @@ fn each_refusal_says_its_reason() {
     let absent = Uuid::from_u128(STRING + 1);
     let elsewhere = format!("id={absent}");
     let no_string = format!("no string {absent} on the board");
-    let cases: [([&str; 3], &str); 5] = [
+    let cases: [([&str; 3], &str); 6] = [
         (
             ["id=seven", "field=colour", "value=x"],
             "`id` is a string's uuid",
         ),
         (
             [&elsewhere, "field=colour", "value=x"],
-            "`field` is one of font, bold, italic, inverted, inverted_margin",
+            "`field` is one of font, bold, italic, inverted, inverted_margin, mirrored",
+        ),
+        (
+            [&elsewhere, "field=mirrored", "value=maybe"],
+            "`mirrored` takes `true`, `false` or `side`",
         ),
         (
             [&elsewhere, "field=bold", "value=maybe"],
@@ -194,4 +198,37 @@ fn a_field_or_value_the_string_cannot_take_is_refused() {
         );
     }
     assert_eq!(face(&app, &path), Default::default(), "nothing changed");
+}
+
+fn mirrored(app: &Signex, path: &Path) -> Option<bool> {
+    app.document_state.pcb_board(path).expect("board").texts[0].mirrored
+}
+
+/// #4503: `mirrored` sets the string's own mirror either way and `side`
+/// returns it to its layer's side; each is one undo step named as the
+/// Properties row, the answer carries it, and undo gives back the one
+/// before.
+#[test]
+fn an_agent_sets_a_strings_own_mirror_and_undoes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_string(dir.path());
+    let on = answered(set(&mut app, &path, "mirrored", "true"));
+    assert_eq!(on["mirrored"], true, "{on}");
+    assert_eq!(mirrored(&app, &path), Some(true));
+    let off = answered(set(&mut app, &path, "mirrored", " off "));
+    assert_eq!(off["mirrored"], false, "{off}");
+    let side = answered(set(&mut app, &path, "mirrored", "side"));
+    assert!(side["mirrored"].is_null(), "{side}");
+    assert_eq!(mirrored(&app, &path), None);
+    let engine = app.document_state.board_engine(&path).expect("board");
+    assert_eq!(engine.undo_len(), 3);
+    assert_eq!(engine.undo_label(), Some("Mirror"));
+    let engine = app.document_state.board_engine_mut(&path).expect("board");
+    assert!(engine.undo().expect("it undoes").is_some());
+    assert_eq!(mirrored(&app, &path), Some(false), "back to Not mirrored");
+    let engine = app.document_state.board_engine_mut(&path).expect("board");
+    assert!(engine.undo().expect("it undoes").is_some());
+    assert_eq!(mirrored(&app, &path), Some(true));
+    let again = answered(set(&mut app, &path, "mirrored", "on"));
+    assert_eq!(again["changed"], false, "already mirrored: no step");
 }

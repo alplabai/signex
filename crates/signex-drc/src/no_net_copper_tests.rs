@@ -153,6 +153,7 @@ fn copper_of_no_net_keeps_the_edge_clearance() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     let report = run(&b, &edge_rules(&b));

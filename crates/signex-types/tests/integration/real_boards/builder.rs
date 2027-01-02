@@ -215,6 +215,7 @@ impl Builder {
             rotation,
             locked: false,
             face: Default::default(),
+            mirrored: None,
             drawn_glyphs: None,
         });
     }

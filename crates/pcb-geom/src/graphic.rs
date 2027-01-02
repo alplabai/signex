@@ -132,17 +132,25 @@ pub fn board_graphic_placement(graphic: &BoardGraphic) -> Result<Option<PlacedGr
 }
 
 /// Where the board text `text` lands: at its position, turned by its
-/// rotation, mirrored on a bottom-side layer, which is read from below.
+/// rotation, mirrored when it says so (#4503) and otherwise on a
+/// bottom-side layer, which is read from below. The one mirror rule of a
+/// board string: the canvas, the renderer, DRC and fab output read it here.
 pub fn board_text_placement(text: &BoardText) -> Result<TextPlacement, GeomError> {
     if !text.rotation.is_finite() {
         return Err(GeomError::Unrepresentable("text.rotation"));
     }
-    let side = parse_pcb_layer(&text.layer).and_then(|layer| layer.side());
     Ok(TextPlacement {
         anchor: PointNm::from_mm(text.position, "text.position")?,
         rotation_deg: text.rotation,
-        mirrored: matches!(side, Some(BoardSide::Bottom)),
+        mirrored: text.mirrored.unwrap_or_else(|| side_mirrors(&text.layer)),
     })
+}
+
+/// Whether a string on `layer` reads mirrored by its side alone: on a
+/// bottom-side layer.
+fn side_mirrors(layer: &str) -> bool {
+    let side = parse_pcb_layer(layer).and_then(|layer| layer.side());
+    matches!(side, Some(BoardSide::Bottom))
 }
 
 /// The board's own frame: a board drawing is placed where it is saved.

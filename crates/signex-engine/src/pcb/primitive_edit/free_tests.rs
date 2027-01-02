@@ -36,6 +36,7 @@ fn board() -> PcbBoard {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     board.free.dimensions.push(BoardDimension::new(
@@ -212,6 +213,21 @@ fn a_string_takes_its_face() {
         let edit = TextEdit::InvertedMargin(Some(margin));
         assert_eq!(text_edit_command(&b, &ids, &edit), Err(refusal));
     }
+}
+
+/// #4503: a string takes a mirror of its own either way and follows its
+/// side again with None; asking for the mirror it has changes nothing.
+#[test]
+fn a_string_takes_its_own_mirror_and_returns_to_its_side() {
+    let mut b = board();
+    let ids = [Uuid::from_u128(3)];
+    for own in [Some(true), Some(false), None] {
+        let edit = TextEdit::Mirrored(own);
+        run!(&mut b, text_edit_command(&b, &ids, &edit).unwrap());
+        assert_eq!(b.texts[0].mirrored, own);
+    }
+    let same = text_edit_command(&b, &ids, &TextEdit::Mirrored(None)).unwrap();
+    assert!(same.is_none(), "already by its side: no change");
 }
 
 /// Review #4383 item 8: bold and italic need a family.

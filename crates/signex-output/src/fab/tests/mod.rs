@@ -5,6 +5,7 @@
 
 mod bare_holes;
 mod board_text_faces;
+mod board_text_mirror;
 mod copper_drawings;
 mod custom_pad_openings;
 mod drill_slots;
@@ -384,6 +385,7 @@ fn board_text_is_written_on_its_legend_in_the_stroke_font() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     let set = generated(&board);

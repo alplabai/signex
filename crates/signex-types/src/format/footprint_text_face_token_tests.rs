@@ -130,6 +130,7 @@ fn string_with_face() -> BoardText {
         rotation: 0.0,
         locked: false,
         face: truetype(),
+        mirrored: None,
         drawn_glyphs: None,
     }
 }
@@ -185,10 +186,16 @@ fn an_older_build_opens_a_designator_face_read_only() {
             "{older_current}"
         );
     }
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES);
+    // The board string mirror (#4503) came after it: this build reads the
+    // footprint text faces token as its own.
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES));
+    assert_eq!(
+        SNXPCB_VERSION.current,
+        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
+    );
     assert_eq!(
         SNXPCB_VERSION.readable.last(),
-        Some(&SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES)
+        Some(&super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR)
     );
 }
 

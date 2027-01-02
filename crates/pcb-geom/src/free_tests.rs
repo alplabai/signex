@@ -197,6 +197,7 @@ fn strings_and_dimensions_are_picked_on_what_they_draw() {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     b.free.dimensions.push(BoardDimension::new(

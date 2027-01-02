@@ -247,6 +247,12 @@ pub enum PcbPrimitiveMsg {
         target: PrimitiveTarget,
         axis: DatumAxis,
     },
+    /// A string's Mirror segment was picked (#4503): its own mirror, or
+    /// `None` to follow its layer's side again; one undo step.
+    StringMirrorPicked {
+        target: PrimitiveTarget,
+        own: Option<bool>,
+    },
     /// The armed Arc tool's Placement was picked: how the next arc is drawn.
     ArcModePicked(ArcMode),
     /// The Via panel's via type, reset arrows and layer chips (mockup row 96).

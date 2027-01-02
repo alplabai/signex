@@ -45,6 +45,7 @@ fn string(content: &str, family: Option<&str>) -> crate::pcb::BoardText {
             font: family.map(str::to_owned),
             ..Default::default()
         },
+        mirrored: None,
         drawn_glyphs: None,
     }
 }

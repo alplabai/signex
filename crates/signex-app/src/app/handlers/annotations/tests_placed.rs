@@ -51,6 +51,7 @@ fn board_text(id: u128, layer: &str, text: &str, at: Point) -> BoardText {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     }
 }

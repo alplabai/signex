@@ -185,6 +185,8 @@ pub(crate) enum PrimitiveEdit {
     FontFamily(String),
     /// A pour's own board-edge clearance in mm (#4380); `None` clears it.
     EdgeClearance(Option<f64>),
+    /// A string's own mirror (#4503); `None` follows its layer's side.
+    StringMirror(Option<bool>),
 }
 
 impl Signex {
@@ -425,6 +427,13 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
                 target,
                 PrimitiveEdit::DatumAxis(*axis),
                 ids::PCB_PRIM_DIM_AXIS,
+            );
+        }
+        M::StringMirrorPicked { target, own } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::StringMirror(*own),
+                ids::PCB_PRIM_STRING_MIRROR,
             );
         }
         M::ArcModePicked(mode) => app.pick_arc_mode(*mode),

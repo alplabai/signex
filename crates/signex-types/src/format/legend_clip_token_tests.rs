@@ -97,11 +97,11 @@ fn an_older_build_opens_a_1_29_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_LEGEND_CLIP).is_err());
-    // The source fill (#4540) came after it: this build reads 1.29 as its
-    // own.
+    // Later tokens came after it, the board string mirror (#4503) last:
+    // this build reads 1.29 as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
+        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
     );
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_LEGEND_CLIP));
 }

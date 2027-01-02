@@ -18,6 +18,9 @@ pub struct BoardStringReply {
     /// Whether the edit changed the string.
     pub changed: bool,
     pub face: BoardStringFace,
+    /// The string's own mirror (#4503); `null` when it follows its layer's
+    /// side: mirrored on a bottom layer.
+    pub mirrored: Option<bool>,
 }
 
 /// The face of a board string.

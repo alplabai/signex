@@ -65,8 +65,9 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             any_layer_row(look, common, &f.layers, f.layer.as_ref()),
         ),
     );
-    // A fact, not a field: the layer's side decides it (mockup row 100).
-    if f.is_mirrored() {
+    // A fact, not a field, while the layer's side decides it (mockup row
+    // 100); the Mirror row below sets the string's own (#4503).
+    if f.is_mirrored_by_side() {
         s.push(
             common,
             ids::PCB_PRIM_STRING_MIRRORED,
@@ -74,6 +75,22 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
                 look,
                 UserText::new(String::new()),
                 sunken_value(look, look.t(ids::PCB_PRIM_STRING_MIRRORED)),
+            ),
+        );
+    }
+    // A string not placed yet follows its layer's side.
+    if !common.target.is_placement() {
+        s.push(
+            common,
+            ids::PCB_PRIM_STRING_MIRROR,
+            labelled(
+                look,
+                ids::PCB_PRIM_STRING_MIRROR,
+                with_tip(
+                    look,
+                    mirror_choices(look, f),
+                    ids::PCB_PRIM_STRING_MIRROR_TIP,
+                ),
             ),
         );
     }
@@ -237,6 +254,32 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
     }
 }
 
+/// The Mirror choices (#4503): By side (the layer's side decides, the
+/// default), Mirrored and Not mirrored. A pick is one undo step; By side
+/// removes the string's own mirror. Strings whose mirrors differ show none
+/// on.
+fn mirror_choices<'a>(look: Look<'a>, f: &'a TextFacts) -> Element<'a, PanelMsg> {
+    let common = &f.common;
+    let cells = [
+        (None, ids::PCB_PRIM_STRING_MIRROR_BY_SIDE),
+        (Some(true), ids::PCB_PRIM_STRING_MIRROR_ON),
+        (Some(false), ids::PCB_PRIM_STRING_MIRROR_OFF),
+    ]
+    .into_iter()
+    .map(|(own, label)| Segment {
+        label: look.t(label),
+        is_on: f.mirror == Some(own),
+        msg: common
+            .is_editable()
+            .then(|| PcbPrimitiveMsg::StringMirrorPicked {
+                target: common.target.clone(),
+                own,
+            }),
+    })
+    .collect();
+    segments(cells)
+}
+
 /// 0°, 90°, 180° and 270°: a pick sets the Rotation as one undo step; the
 /// step the rotation equals is on.
 fn quick_turns<'a>(look: Look<'a>, f: &'a TextFacts) -> Element<'a, PanelMsg> {
@@ -286,6 +329,7 @@ mod tests {
             }),
             layers: Vec::new(),
             face: Default::default(),
+            mirror: Some(None),
         }
     }
 
@@ -301,6 +345,55 @@ mod tests {
         let mechanical = signex_types::pcb_layer::MechanicalLayer::new(1).unwrap();
         assert!(!on(Some(PcbLayer::Mechanical(mechanical))).is_mirrored());
         assert!(!on(None).is_mirrored(), "the strings' layers differ");
+    }
+
+    /// #4503: a string's own mirror wins over its layer's side, either
+    /// way; strings whose mirrors differ are not read as mirrored.
+    #[test]
+    fn a_strings_own_mirror_wins_over_its_side() {
+        let bottom = || on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenBottom)));
+        let top = || on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
+        let own = |mut f: TextFacts, mirror| {
+            f.mirror = mirror;
+            f
+        };
+        assert!(!own(bottom(), Some(Some(false))).is_mirrored());
+        assert!(own(top(), Some(Some(true))).is_mirrored());
+        assert!(!own(bottom(), None).is_mirrored(), "the mirrors differ");
+        assert!(bottom().is_mirrored_by_side());
+        assert!(!own(bottom(), Some(Some(true))).is_mirrored_by_side());
+        assert!(!top().is_mirrored_by_side());
+    }
+
+    /// #4503: a placed string shows the Mirror row with its three choices;
+    /// the side's fact only while the string follows its side.
+    #[test]
+    fn the_panel_shows_the_mirror_choices_of_a_placed_string() {
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let label = |id| t!(ctx.i18n, id).into_string();
+        let texts = |f: &TextFacts| -> Vec<String> {
+            let section = properties(Look::of(&ctx), f).expect("the section");
+            (lay_out_texts(section, iced::Size::new(300.0, 1600.0)).into_iter())
+                .map(|t| t.text)
+                .collect()
+        };
+        let mut string = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenBottom)));
+        let shown = texts(&string);
+        for id in [
+            ids::PCB_PRIM_STRING_MIRROR,
+            ids::PCB_PRIM_STRING_MIRROR_BY_SIDE,
+            ids::PCB_PRIM_STRING_MIRROR_ON,
+            ids::PCB_PRIM_STRING_MIRROR_OFF,
+            ids::PCB_PRIM_STRING_MIRRORED,
+        ] {
+            assert!(shown.contains(&label(id)), "{}: {shown:?}", label(id));
+        }
+        string.mirror = Some(Some(false));
+        let shown = texts(&string);
+        assert!(shown.contains(&label(ids::PCB_PRIM_STRING_MIRROR)));
+        let fact = label(ids::PCB_PRIM_STRING_MIRRORED);
+        assert!(!shown.contains(&fact), "its own mirror, not the side's");
     }
 
     /// The panel says "Mirrored (bottom side)" for a bottom string only.

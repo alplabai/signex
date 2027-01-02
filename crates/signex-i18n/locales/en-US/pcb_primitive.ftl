@@ -498,6 +498,13 @@ pcb-prim-string-italic-tip = Draw the string in the family's italic face
 pcb-prim-string-inverted = Inverted
 pcb-prim-string-inverted-tip = Draw a filled box with the text cut out of it
 pcb-prim-string-inverted-margin = Margin
+# A string's own mirror (#4503): By side follows its layer's side (mirrored on
+# the bottom), the other two set it whatever the side.
+pcb-prim-string-mirror = Mirror
+pcb-prim-string-mirror-tip = By side mirrors a string on a bottom layer only. Mirrored or Not mirrored sets it whatever the layer's side.
+pcb-prim-string-mirror-by-side = By side
+pcb-prim-string-mirror-on = Mirrored
+pcb-prim-string-mirror-off = Not mirrored
 pcb-prim-dim-style = Style
 # A decimals step of the Precision control.
 pcb-prim-dim-precision-step = { $decimals }

@@ -39,6 +39,7 @@ fn text(id: u128, family: Option<&str>) -> BoardText {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = family.map(str::to_string);

@@ -1359,8 +1359,29 @@ Height, Rotation, and the quick rotation steps 0°, 90°, 180° and 270°. A
 step is on while the rotation equals it; a pick sets the rotation as one
 undo step, like a typed one. A string on a bottom-side layer reads mirrored
 on the board, and a read-only "Mirrored (bottom side)" row under Layer says
-so (Caner, 2026-11-24, mockup row 100; `TextFacts::is_mirrored`, the
-same side rule the board renderer mirrors by).
+so (Caner, 2026-11-24, mockup row 100; `TextFacts::is_mirrored_by_side`,
+the same side rule the board renderer mirrors by).
+
+### A string's own mirror
+
+A board string can carry a mirror of its own, whatever its layer's side
+(#4503, Caner 2027-01-02; `BoardText::mirrored`, saved from
+`snxpcb/1.33`, see `docs/FORMAT_VERSIONS.md`): an unmirrored string on a
+bottom layer, such as a logo that reads correctly from the top, or a
+mirrored string on a top layer. The binary layout format stores such a
+mirror on each string. Unset, the string follows its side as above.
+`pcb_geom::board_text_placement` is the one rule: the canvas, the 3D view,
+the design rule check, the pour fill and the Gerber, ODB++ and PDF output
+all read the mirror there, so none of them decides it again.
+
+The String panel of a placed string has a Mirror row under Layer with
+three choices: By side (the default; it removes the string's own mirror),
+Mirrored and Not mirrored. A pick is one undo step; strings whose mirrors
+differ show none on. The "Mirrored (bottom side)" fact shows only while
+the string follows its side. A string is placed following its side.
+`set_board_string ... field=mirrored value=<true|false|side>` sets it
+from an agent or the CLI, and its answer carries `mirrored` (`null` while
+the string follows its side).
 
 ### Fonts and inverted strings
 

@@ -109,9 +109,10 @@ pub const BOARD_GRAPHIC_SET: &[Operand] = &[
     required("value", OperandKind::Text),
 ];
 /// `set_board_string` (#4383): one face `field` (`font`, `bold`, `italic`,
-/// `inverted`, `inverted_margin`) of the string `id` set to `value`; a
-/// family name (`stroke` for the stroke font), `true` or `false`, or a
-/// margin in mm.
+/// `inverted`, `inverted_margin`) or the own `mirrored` (#4503) of the
+/// string `id` set to `value`; a family name (`stroke` for the stroke
+/// font), `true` or `false`, a margin in mm, or `side` for a mirror that
+/// follows the layer's side.
 pub const BOARD_STRING_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("id", OperandKind::Text),

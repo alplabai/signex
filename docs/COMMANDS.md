@@ -742,7 +742,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_board_outline` | Set the board outline from its corners or a rectangle | design | — | — |
 | `set_board_panel` | Change a setting of the board's panel | pcb | — | — |
 | `set_board_room` | Move or reshape a room of the board, or lock it; a move carries its parts | design | — | — |
-| `set_board_string` | Set the font, weight, slant or inversion of a board string | edit | — | — |
+| `set_board_string` | Set the font, weight, slant, inversion or mirror of a board string | edit | — | — |
 | `set_diff_pair_width` | Set the width of a differential pair's tracks, both nets at once | modify | — | — |
 | `set_footprint_position` | Move a component on the board to a point | edit | — | — |
 | `set_footprint_rotation` | Set the rotation of a component on the board | edit | — | — |

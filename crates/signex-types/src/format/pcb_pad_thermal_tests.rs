@@ -102,11 +102,11 @@ fn a_connect_style_round_trips_and_needs_its_token() {
     );
     assert_eq!(back.write_string().unwrap(), text, "a re-save is identical");
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_PAD_CONNECT));
-    // The footprint text faces (#4383) came after it: this build reads the
-    // connect style token as its own.
+    // Later tokens came after it, the board string mirror (#4503) last:
+    // this build reads the connect style token as its own.
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
+        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
     );
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_PAD_CONNECT));
 }

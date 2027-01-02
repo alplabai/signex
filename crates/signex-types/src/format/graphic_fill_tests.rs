@@ -91,11 +91,11 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_23).is_err());
-    // Later tokens came after it, the footprint text faces (#4383) last:
+    // Later tokens came after it, the board string mirror (#4503) last:
     // this build reads 1.23 as its own.
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_23));
     assert_eq!(
         SNXPCB_VERSION.current,
-        super::SNXPCB_FORMAT_FOOTPRINT_TEXT_FACES
+        super::SNXPCB_FORMAT_BOARD_TEXT_MIRROR
     );
 }

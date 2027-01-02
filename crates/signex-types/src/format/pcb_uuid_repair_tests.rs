@@ -91,6 +91,7 @@ fn text(n: u128, body: &str) -> BoardText {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     }
 }

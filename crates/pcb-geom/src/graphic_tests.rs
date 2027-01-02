@@ -271,6 +271,7 @@ fn a_board_text_on_a_bottom_layer_is_mirrored() {
         rotation: 90.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     let top = board_text_placement(&text("TopSilkscreen")).unwrap();
@@ -282,4 +283,34 @@ fn a_board_text_on_a_bottom_layer_is_mirrored() {
             .unwrap()
             .mirrored
     );
+}
+
+/// #4503: a string's own mirror wins over its layer's side, either way;
+/// `None` follows the side.
+#[test]
+fn a_board_texts_own_mirror_wins_over_its_side() {
+    let text = |layer: &str, mirrored: Option<bool>| BoardText {
+        uuid: Uuid::nil(),
+        text: "LOGO".into(),
+        position: Point::new(5.0, 6.0),
+        layer: layer.into(),
+        font_size: 1.5,
+        rotation: 30.0,
+        locked: false,
+        face: Default::default(),
+        mirrored,
+        drawn_glyphs: None,
+    };
+    let mirrored = |layer, own| board_text_placement(&text(layer, own)).unwrap().mirrored;
+    assert!(!mirrored("BottomSilkscreen", Some(false)));
+    assert!(!mirrored("BottomCopper", Some(false)));
+    assert!(mirrored("TopSilkscreen", Some(true)));
+    assert!(mirrored("BottomSilkscreen", Some(true)));
+    assert!(!mirrored("TopSilkscreen", Some(false)));
+    assert!(mirrored("BottomSilkscreen", None));
+    assert!(!mirrored("TopSilkscreen", None));
+    // Only the mirror differs: the anchor and the turn stay the string's.
+    let own = board_text_placement(&text("BottomSilkscreen", Some(false))).unwrap();
+    assert_eq!(mm(own.anchor), (5.0, 6.0));
+    assert_eq!(own.rotation_deg, 30.0);
 }

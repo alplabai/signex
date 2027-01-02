@@ -171,6 +171,9 @@ pub enum TextEdit {
     /// The inverted box's margin around the glyphs, mm; None returns to
     /// the default share of the height and removes the key.
     InvertedMargin(Option<f64>),
+    /// The string's own mirror (#4503); None follows its layer's side
+    /// again and removes the key.
+    Mirrored(Option<bool>),
 }
 
 /// The command setting `edit` on every string in `texts`. Refused when a
@@ -203,6 +206,7 @@ pub fn apply_text(text: &mut BoardText, edit: &TextEdit) -> Result<(), Primitive
         TextEdit::Italic(on) => text.face.italic = *on,
         TextEdit::Inverted(on) => text.face.inverted = *on,
         TextEdit::InvertedMargin(mm) => text.face.inverted_margin = margin(*mm)?,
+        TextEdit::Mirrored(own) => text.mirrored = *own,
     }
     Ok(())
 }

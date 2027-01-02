@@ -1158,6 +1158,7 @@ fn open_board_string(app: &mut Signex, family: &str) -> PathBuf {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     };
     text.face.font = Some(family.into());

@@ -68,6 +68,7 @@ fn with_drawings(layer: &str) -> PcbBoard {
         rotation: 0.0,
         locked: false,
         face: Default::default(),
+        mirrored: None,
         drawn_glyphs: None,
     });
     board
@@ -128,6 +129,7 @@ fn with_good_and_bad(bad: bool) -> PcbBoard {
             rotation: f64::NAN,
             locked: false,
             face: Default::default(),
+            mirrored: None,
             drawn_glyphs: None,
         });
     }

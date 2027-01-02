@@ -24,6 +24,7 @@ fn string(content: &str, layer: &str, face: BoardTextFace) -> BoardText {
         rotation: 0.0,
         locked: false,
         face,
+        mirrored: None,
         drawn_glyphs: None,
     }
 }
