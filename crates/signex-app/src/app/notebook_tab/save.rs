@@ -14,7 +14,6 @@
 //! Annotate, is still found under its new name (mockup row 196).
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -196,7 +195,7 @@ fn notebook_saved(
     result: Result<(), String>,
     drift: Option<DiskDrift>,
 ) -> Task<Message> {
-    let now = SystemTime::now();
+    let now = app.ui_state.io.clock.now().into();
     match (app.document_state).notebook_save_ended(id, written, result, now) {
         None => Task::none(),
         Some(NotebookSaveEnd::NotWritten { path, why }) => {
