@@ -19,7 +19,7 @@ use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CommitBytes;
-use crate::app::state::document_kinds::{document_kinds, recovery_kinds};
+use crate::app::state::document_kinds::{document_kind_at, document_kinds, recovery_kinds};
 use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
@@ -697,6 +697,71 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
     )
 }
 
+/// A document with a tab or with unsaved edits under the folder `job` would
+/// make: the re-key would put the project's own document in its place. There
+/// is one only when that folder is gone from the disk. The project's own
+/// documents do not count: when only the letter case changes, they lie under
+/// both names.
+fn document_held_at_new_folder(app: &Signex, job: &ProjectRenameJob) -> Option<PathBuf> {
+    use crate::app::state::scope::path_is_under;
+    let docs = &app.document_state;
+    let project = docs.projects.iter().find(|p| p.id == job.project_id)?;
+    let fold = project.case_fold;
+    let tabs = docs.tabs.iter().map(|tab| tab.path.clone());
+    let mut held: Vec<PathBuf> = tabs
+        .chain(docs.dirty_document_paths())
+        .filter(|path| {
+            path_is_under(path, &job.new_dir, fold) && !path_is_under(path, &job.old_dir, fold)
+        })
+        .filter(|path| document_kind_at(app, path).is_some())
+        .collect();
+    held.sort();
+    held.into_iter().next()
+}
+
+/// Why the document at `held` stops the rename, and what to do about it.
+fn held_at_new_folder_reason(app: &Signex, held: &Path, new_dir: &Path) -> String {
+    let name = crate::app::state::sheet_refs::file_label(held);
+    let folder = new_dir.display();
+    let has_tab = (app.document_state.tabs.iter()).any(|tab| tab.path == held);
+    let standing = if has_tab {
+        "is open"
+    } else {
+        "has unsaved edits and no open tab,"
+    };
+    let way_out = way_out_of_new_folder(app, held, has_tab);
+    format!("{name} {standing} in the folder this rename would make ({folder}). {way_out}")
+}
+
+/// What frees the new folder of the document at `held`. A closed tab does not
+/// give up unsaved edits. Its file is gone with the folder, so without a tab
+/// only the project tree opens the document, and no save makes the folder.
+/// Closing its project is no way out: a board stays held then (#2149).
+fn way_out_of_new_folder(app: &Signex, held: &Path, has_tab: bool) -> &'static str {
+    use crate::app::state::scope::path_is_under;
+    let docs = &app.document_state;
+    let has_save_as = document_kind_at(app, held).is_some_and(|kind| kind.ask_save_as().is_some());
+    if !docs.is_document_dirty(held) {
+        return if has_save_as {
+            "Close it, or put it in another folder with Save As. Then rename this project."
+        } else {
+            "Close it, then rename this project."
+        };
+    }
+    let mut projects = docs.projects.iter();
+    let is_project_open = projects.any(|p| path_is_under(held, p.dir(), p.case_fold));
+    if has_save_as && has_tab {
+        "Put it in another folder with Save As, then rename this project."
+    } else if has_save_as && is_project_open {
+        "Open it from its project in the Projects panel and put it in another folder with Save \
+         As. Then rename this project."
+    } else {
+        "To keep its edits, put that folder back, choose Save All, and give this project another \
+         name. Or save your other documents, quit with Discard All, then rename this project: its \
+         unsaved edits are lost."
+    }
+}
+
 fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<Message> {
     if let Some(reason) = app.project_folder_busy_reason(&job) {
         crate::diagnostics::log_warning(format!(
@@ -704,6 +769,15 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
             job.old_stem
         ));
         app.set_rename_error(reason);
+        return Task::none();
+    }
+    if let Some(held) = document_held_at_new_folder(app, &job) {
+        let reason = held_at_new_folder_reason(app, &held, &job.new_dir);
+        crate::diagnostics::log_warning(format!(
+            "Rename of project {} refused: {reason}",
+            job.old_stem
+        ));
+        app.set_rename_error(&reason);
         return Task::none();
     }
     // A taken folder or project name is refused by the worker, right

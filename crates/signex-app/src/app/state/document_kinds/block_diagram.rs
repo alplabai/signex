@@ -13,8 +13,8 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts, NewPath,
-    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
+    AgentSteps, AskSaveAs, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts,
+    NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
     SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::block_diagram::view_of;
@@ -187,7 +187,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 

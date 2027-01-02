@@ -13,7 +13,7 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
     RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope, SpellingTwins,
     StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
@@ -204,8 +204,8 @@ impl OpenDocumentKind for SymbolKind {
         None
     }
 
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        ask_draft_save_as(app, tab, path)
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_draft_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -667,8 +667,8 @@ impl OpenDocumentKind for FootprintKind {
         None
     }
 
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        ask_draft_save_as(app, tab, path)
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_draft_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -1093,17 +1093,13 @@ fn begin_draft_tab_save(
 }
 
 /// The dialog of the draft's own editor tab, or of a Pin table's symbol.
-fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Task<Message> {
     let draft = match tab {
         TabKind::SymbolEditor(path) | TabKind::FootprintEditor(path) => path.clone(),
         _ => path.to_path_buf(),
     };
     let picker = app.ui_state.io.picker.clone();
-    Some(spawn_save_as_for_primitive(
-        picker,
-        &app.ui_state.i18n,
-        draft,
-    ))
+    spawn_save_as_for_primitive(picker, &app.ui_state.i18n, draft)
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to

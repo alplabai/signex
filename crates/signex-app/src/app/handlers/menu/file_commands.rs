@@ -288,7 +288,8 @@ impl Signex {
     pub(crate) fn save_as_dialog_for_active_tab(&mut self) -> Task<Message> {
         let docs = &self.document_state;
         let asked = docs.tabs.get(docs.active_tab).and_then(|tab| {
-            document_kind_shown(&tab.kind)?.ask_save_as(self, &tab.kind, &tab.path)
+            let ask = document_kind_shown(&tab.kind)?.ask_save_as()?;
+            Some(ask(self, &tab.kind, &tab.path))
         });
         asked.unwrap_or_else(|| {
             crate::diagnostics::log_warning(

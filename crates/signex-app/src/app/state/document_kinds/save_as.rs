@@ -13,7 +13,10 @@ use super::{kinds_claiming, sheet};
 use crate::app::document::DocumentKey;
 use crate::app::handlers::document_files::SaveRequest;
 use crate::app::state::CommitBytes;
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, TabKind};
+
+/// Ask where the document of a tab, at a path, is saved as.
+pub(crate) type AskSaveAs = fn(&Signex, &TabKind, &Path) -> Task<Message>;
 
 /// How a document of one kind is saved under another name.
 pub(crate) struct SaveAs {

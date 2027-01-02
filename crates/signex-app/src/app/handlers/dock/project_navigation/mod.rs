@@ -45,6 +45,8 @@ mod project_rename;
 mod project_rename_failing_move_tests;
 mod project_rename_fs;
 #[cfg(test)]
+mod project_rename_held_tests;
+#[cfg(test)]
 mod project_rename_inflight_tests;
 #[cfg(test)]
 mod project_rename_recovery_tests;

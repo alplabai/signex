@@ -18,6 +18,7 @@ use crate::app::state::document_kinds::{document_kind_shown, document_kinds, in_
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
+mod behaviour_matrix;
 mod claims;
 mod closes;
 mod copy_landing;

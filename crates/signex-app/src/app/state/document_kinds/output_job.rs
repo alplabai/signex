@@ -9,7 +9,7 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
     LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
     SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
     TrackedStates, WaitingSave,
@@ -153,7 +153,7 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -285,8 +285,8 @@ impl OpenDocumentKind for OutputJobKind {
         app.document_state.output_jobs.keys().cloned().collect()
     }
 
-    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.output_jobs.keys().cloned().collect()
     }
 
     fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {

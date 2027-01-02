@@ -75,7 +75,7 @@ pub(crate) use group_steps::{
 };
 pub(crate) use kept_revisions::{KeptRevisions, kept_revisions};
 pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
-pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
+pub(crate) use save_as::{AskSaveAs, LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saved_marks::{SavedMarks, saved_marks};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{
@@ -233,9 +233,9 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The Save As of a kind saved the way a sheet is; `None` for any other.
     fn save_as(&self) -> Option<&'static SaveAs>;
 
-    /// File ▸ Save As on `tab`, one this kind shows, at `path`: ask where the
-    /// document goes. `None` for a kind the menu has no Save As for.
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>>;
+    /// What File ▸ Save As does on a tab this kind shows. `None` for a kind
+    /// the menu has no Save As for.
+    fn ask_save_as(&self) -> Option<AskSaveAs>;
 
     /// Overwrite on the File Changed on Disk card: save the document over
     /// the file at `path`, and say why when the save cannot begin. `None`
@@ -357,8 +357,8 @@ pub(crate) trait OpenDocumentKind: Sync {
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf>;
 
     /// [`Self::keyed_paths`] for the rename of a project's folder, whose list
-    /// is another one: it takes the diagrams, and leaves the export jobs to
-    /// their tab or dirty mark.
+    /// is another one: it takes the diagrams too. What a kind holds with no
+    /// tab and no unsaved mark follows the folder only when named here.
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
 
     /// The files `is_gone` names were deleted, or excluded with their edits

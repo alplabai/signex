@@ -14,10 +14,10 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState,
+    InstallLoaded, InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -64,6 +64,10 @@ pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     begin: begin_schematic_save_checked,
     landed: apply_sheet_saved_as,
 };
+
+fn ask_sheet_save_as(app: &Signex, _tab: &TabKind, path: &Path) -> Task<Message> {
+    save_as_dialog(app, path.to_path_buf())
+}
 
 impl TrackedStates for SheetKind {
     fn states<'a>(
@@ -214,8 +218,8 @@ impl OpenDocumentKind for SheetKind {
         Some(&SHEET_SAVE_AS)
     }
 
-    fn ask_save_as(&self, app: &Signex, _tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        Some(save_as_dialog(app, path.to_path_buf()))
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_sheet_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

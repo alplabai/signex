@@ -586,7 +586,7 @@ fn delete_with_a_dirty_component_editor_is_refused() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.open_row_editor(address, preview);
+    f.app.open_row_editor(address.clone(), preview);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -595,6 +595,8 @@ fn delete_with_a_dirty_component_editor_is_refused() {
         "unsaved row edits dropped without asking"
     );
     assert!(f.app.document_view.error_notice.is_some());
+    let draft = f.app.document_state.row_drafts.get(&address);
+    assert!(draft.is_some_and(|draft| draft.dirty), "the edits are kept");
 }
 
 #[test]
