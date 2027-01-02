@@ -209,6 +209,7 @@ define_ids! {
     PCB_ROUTE_JOIN_GONE = "pcb-route-join-gone";
     PCB_ROUTE_ORDER_NO_LAYER = "pcb-route-order-no-layer";
     PCB_ROUTE_ORDER_LAYER = "pcb-route-order-layer";
+    PCB_BOARD_LAYER = "pcb-board-layer";
     PCB_ROUTE_ORDER_POINTS = "pcb-route-order-points";
     PCB_ROUTE_ORDER_LENGTH = "pcb-route-order-length";
     PCB_ROUTE_ORDER_RANGE = "pcb-route-order-range";

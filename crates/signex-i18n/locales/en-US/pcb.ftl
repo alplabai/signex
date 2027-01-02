@@ -337,6 +337,10 @@ pcb-route-join-gone = a pad the route joins is gone, or its net is no longer in 
 # $drill and $diameter lengths in mm, $why what the board said.
 pcb-route-order-no-layer = no copper of a net is under the start; name the copper layer with `layer`
 pcb-route-order-layer = { $layer } is not a copper layer of this board; its copper layers are { $layers }
+# A board command's layer operand that names no layer of the board (#4120):
+# $layer is the name as given, $layers every layer of the board in its own
+# order, comma separated.
+pcb-board-layer = { $layer } is not a layer of this board; its layers are { $layers }
 pcb-route-order-points = `through` lists the corners as x,y;x,y in mm, from the board origin with Y up
 pcb-route-order-length = `{ $operand }` takes a length in mm above zero that the board file can store
 pcb-route-order-range = A point lies outside what the board file can store

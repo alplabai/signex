@@ -3,43 +3,19 @@
 //! board's own order, so a command client can pick one without asking
 //! again. The route, via and area commands, `set_active_layer`,
 //! `filter_drc_results layer=` and the Rules reads' `layer` share it; the
-//! copper half is the core's (`state/commands/board_layers.rs`).
+//! layer refusals are the core's (`state/commands/board_layers.rs`), each
+//! one catalog text: every layer here, copper alone for the copper commands.
 
-use signex_renderer::pcb::board_layers;
-use signex_types::format::{parse_pcb_layer, pcb_layer_token};
-use signex_types::pcb::PcbBoard;
-use signex_types::pcb_layer::PcbLayer;
-
-pub(crate) use crate::app::state::commands::board_layers::board_copper_layer;
-
-/// The layers of `board` as a command names them, in its own order (the
-/// layer tabs'), comma separated: `TopCopper, BottomCopper, TopSilkscreen`.
-pub(crate) fn board_layer_names(board: &PcbBoard) -> String {
-    (board_layers(&board.layers).into_iter())
-        .map(pcb_layer_token)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The layer of `board` that `token` names; refused, naming the board's
-/// layers, when the name is no layer or one the board does not have.
-pub(crate) fn board_layer(board: &PcbBoard, token: &str) -> Result<PcbLayer, String> {
-    parse_pcb_layer(token.trim())
-        .filter(|layer| board_layers(&board.layers).contains(layer))
-        .ok_or_else(|| {
-            format!(
-                "{} is not a layer of this board; its layers are {}",
-                token.trim(),
-                board_layer_names(board)
-            )
-        })
-}
+pub(crate) use crate::app::state::commands::board_layers::{
+    board_copper_layer, board_layer_named as board_layer,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use signex_i18n::{RenderTranslatable, ids};
-    use signex_types::pcb::LayerDef;
+    use signex_types::format::parse_pcb_layer;
+    use signex_types::pcb::{LayerDef, PcbBoard};
     use signex_types::pcb_layer::CopperLayer;
 
     fn board(names: &[&str]) -> PcbBoard {
@@ -58,7 +34,8 @@ mod tests {
     }
 
     /// #4120: a layer the board lists is taken; a name that is no layer, or
-    /// a layer the board does not list, is refused naming the board's.
+    /// a layer the board does not list, is refused through the catalog
+    /// (`pcb-board-layer`), naming the board's layers.
     #[test]
     fn a_layer_the_board_lacks_is_refused_naming_the_boards_layers() {
         let b = board(&["TopCopper", "BottomCopper", "TopSilkscreen"]);
@@ -67,6 +44,8 @@ mod tests {
         let listed = "its layers are TopCopper, BottomCopper, TopSilkscreen";
         for name in ["Top Layer", "Inner1Copper", "BottomSilkscreen"] {
             let why = board_layer(&b, name).expect_err(name);
+            assert_eq!(why.id(), Some(ids::PCB_BOARD_LAYER), "{name}");
+            let why = why.render_en_us();
             assert!(why.starts_with(&format!("{name} is not a layer of this board")));
             assert!(why.ends_with(listed), "{why}");
         }

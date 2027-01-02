@@ -1,12 +1,14 @@
 //! `set_layer_stack document=.. stack=<json>` (#2401): the whole layer stack
 //! of a named board, as the Layer Stack manager stores it, in one undo step;
-//! and a board's copper layers as the refusals of the board commands list them.
+//! and a board's layers as the refusals of the board commands list them: the
+//! copper commands name its copper, the others every layer it has.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
 use signex_i18n_ids::{Translatable, ids};
+use signex_renderer::pcb::board_layers;
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -57,6 +59,32 @@ pub(crate) fn board_copper_layer(
                 .arg("layer", token.trim().to_string())
                 .arg("layers", board_copper_names(board))
         })
+}
+
+/// The layers of `board` as a command names them, in its own order (the
+/// layer tabs'), comma separated: `TopCopper, BottomCopper, TopSilkscreen`.
+fn board_layer_names(board: &PcbBoard) -> String {
+    (board_layers(&board.layers).into_iter())
+        .map(pcb_layer_token)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The refusal of `token` as a layer of `board`, through the catalog
+/// (`pcb-board-layer`), naming every layer the board has (#4120).
+pub(crate) fn board_layer_refusal(board: &PcbBoard, token: &str) -> Translatable {
+    Translatable::new(ids::PCB_BOARD_LAYER)
+        .arg("layer", token.trim().to_string())
+        .arg("layers", board_layer_names(board))
+}
+
+/// The layer of `board` that `token` names, copper or not; refused with
+/// [`board_layer_refusal`] when the name is no layer or one the board does
+/// not have.
+pub(crate) fn board_layer_named(board: &PcbBoard, token: &str) -> Result<PcbLayer, Translatable> {
+    parse_pcb_layer(token.trim())
+        .filter(|layer| board_layers(&board.layers).contains(layer))
+        .ok_or_else(|| board_layer_refusal(board, token))
 }
 
 /// The stack `raw` holds as JSON: a whole one, or its layers alone.
