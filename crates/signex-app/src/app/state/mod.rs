@@ -22,6 +22,7 @@ mod case_fold_tests;
 mod channel_views;
 mod checklist_runs;
 pub(crate) mod child_sheet_path;
+mod client_document;
 mod close_unsaved;
 mod command_refusal;
 pub(crate) mod command_registry;
@@ -195,6 +196,7 @@ pub(crate) mod variant_parts;
 mod version_commits;
 pub(crate) mod volume_case;
 mod waited_saves;
+mod window_commands;
 #[cfg(test)]
 mod window_fullscreen_tests;
 pub(crate) mod window_hierarchies;
@@ -224,6 +226,9 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use client_document::{
+    PersonHolds, check_client_close, check_plain_path, check_unnamed_document,
+};
 pub(crate) use close_unsaved::{
     AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, OfferedAnswer, ReadOnlyOffer,
     RefusedAnswer, SavedClose, ShownClose, ShownLibraryClose,
@@ -343,6 +348,9 @@ pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
 pub(crate) use unsaved_work::{TypedSheets, UnsavedDocuments};
 pub(crate) use waited_saves::{QueuedNext, land_then_queued};
+pub(crate) use window_commands::{
+    AskingWindow, NotInWindow, WindowClose, WindowCommand, WindowRun,
+};
 pub(crate) use write_start::{
     FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
 };

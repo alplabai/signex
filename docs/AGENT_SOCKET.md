@@ -797,7 +797,7 @@ holds, so a path with a `.` or `..` segment, a path outside every open
 project, a file the project does not list, a loose sheet and any other kind
 are refused before anything is read, and the open reads the resolved
 document's own path, never the client's spelling
-(`app::agent::document_gate`, `open_target`). It creates, saves and
+(`DocumentState::client_open_path`). It creates, saves and
 closes nothing; its catalog capability is `read`, so a permission mode
 classes it as a read. `behind` defaults to `true` on this channel (the
 channel adds it when the request leaves it out): the document loads with
