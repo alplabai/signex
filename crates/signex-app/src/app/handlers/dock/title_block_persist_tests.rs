@@ -790,6 +790,37 @@ fn a_field_typed_behind_the_close_prompt_is_saved_by_save_all() {
     );
 }
 
+/// A field typed while the Save All of the Close Project prompt writes is an
+/// edit of its sheet: the project stays open and asks about it, and the next
+/// Save All writes it.
+#[test]
+fn a_field_typed_while_the_close_saves_is_asked_about_and_saved() {
+    use crate::app::{ProjectCloseChoice, ProjectMsg};
+    let save_all = || Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::SaveAll));
+    let (mut app, sheet, id, recorder) = project_with_draft();
+    close_project_to_gate(&mut app, id);
+    let writes = app.update(save_all());
+    let typed = PanelMsg::TitleBlockTyping(TitleBlockField::DocumentNumber, "D-7".into());
+    let _ = app.update(Message::Dock(DockMessage::Panel(typed)));
+    let mut driver = crate::task_driver::TaskDriver::new();
+    driver.settle(&mut app, writes).expect("settled");
+
+    assert_eq!(written_drawn_by(&recorder).as_deref(), Some("X"), "saved");
+    assert!(app.document_state.project_by_id(id).is_some(), "still open");
+    let prompt = app.ui_state.project_close_confirm.as_ref();
+    let prompt = prompt.expect("the close asks again");
+    assert_eq!(prompt.dirty_paths, [sheet]);
+
+    driver.send(&mut app, save_all()).expect("settled");
+    let bytes = recorder.0.lock().unwrap().last().cloned().expect("a write");
+    let saved = signex_types::format::SnxSchematic::parse(&bytes)
+        .expect("reopens")
+        .sheet;
+    let number = saved.title_block.get("document_number");
+    assert_eq!(number.map(String::as_str), Some("D-7"));
+    assert!(app.document_state.project_by_id(id).is_none(), "closed");
+}
+
 /// A Discard All the prompt refuses (an unreadable sheet hides ownership)
 /// leaves the prompt up and a field typed behind it a draft: it must not have
 /// become an engine edit on the way.
