@@ -44,8 +44,8 @@ pub struct DrcRow {
     pub objects: usize,
     /// The note of its waiver, when the board waives it.
     pub waiver: Option<String>,
-    /// A courtyard finding's two parts and overlap (#4116), as
-    /// `signex_drc::courtyard_pair` measures them; `None` for any other.
+    /// A courtyard finding's two parts and overlap (#4116), as the check
+    /// found them (`Violation::courtyard`); `None` for any other.
     pub courtyard: Option<CourtyardParts>,
 }
 

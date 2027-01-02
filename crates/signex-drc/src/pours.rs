@@ -208,5 +208,6 @@ pub(crate) fn finding(
         keepout: None,
         rule,
         length_group: None,
+        courtyard: None,
     })
 }

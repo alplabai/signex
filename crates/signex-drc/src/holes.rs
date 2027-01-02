@@ -304,6 +304,7 @@ fn hole_to_hole(holes: &[Hole], rules: &DrcRules, found: &mut Vec<Violation>) {
             keepout: None,
             rule: Some(side.1.clone()),
             length_group: None,
+            courtyard: None,
         });
     }
 }
@@ -410,6 +411,7 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
             keepout: None,
             rule: Some(piece.rule.clone()),
             length_group: None,
+            courtyard: None,
         });
     }
 }

@@ -335,6 +335,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         keepout: None,
         rule: None,
         length_group: None,
+        courtyard: None,
     };
     let report = DrcReport {
         rules: DrcRules::new(RULE),

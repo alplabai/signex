@@ -376,6 +376,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
                     group: uuid,
                     member: Some(member.net.clone()),
                 }),
+                courtyard: None,
             });
         }
         // The group's own skew wins; else a written rule's, if one covers
@@ -407,6 +408,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
                 group: uuid,
                 member: None,
             }),
+            courtyard: None,
         });
     }
     found

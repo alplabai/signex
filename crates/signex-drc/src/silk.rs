@@ -105,6 +105,7 @@ fn between(
                 keepout: None,
                 rule: Some(rule.clone()),
                 length_group: None,
+                courtyard: None,
             },
         );
     }

@@ -80,6 +80,30 @@ fn a_courtyard_row_names_both_parts_and_the_overlap_depth() {
     );
 }
 
+/// The row reads the parts and depth the check found, not the board as it
+/// is now: C2 moved after the run, to overlap by 0.1 mm, leaves the row at
+/// the 0.5 mm its report measured, as the Messages line logged at the run.
+#[test]
+fn a_courtyard_row_reads_the_depth_its_finding_carries() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app_with(&dir, overlapping());
+    run_drc(&mut app);
+    let engine = app.document_state.board_engine_mut(&path).expect("open");
+    engine
+        .execute(signex_engine::pcb::BoardCommand::MoveFootprint {
+            footprint: Uuid::from_u128(0x3002),
+            to: signex_types::pcb::Point::new(1.9, 0.0),
+        })
+        .expect("C2 moves");
+    let row = courtyard_row(&app);
+    let parts = row.courtyard.expect("the two parts");
+    assert_eq!(parts.overlap_mm, "0.500", "{parts:?}");
+    let done = app.document_state.pcb_drc.done_for(&path).expect("ran");
+    let carried = done.report.violations[row.index].courtyard.as_ref();
+    assert_eq!(carried.map(|pair| pair.overlap_nm), Some(500_000));
+}
+
 /// An overlap under 1 µm still reads as an overlap, by the depth Messages
 /// gives, never as two parts that touch.
 #[test]

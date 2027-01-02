@@ -67,7 +67,7 @@ pub use check::{
     run_known, run_on, run_with_bodies,
 };
 pub use checklist::RuleResult;
-pub use courtyard::{CourtyardPair, courtyard_pair};
+pub use courtyard::CourtyardPair;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
@@ -207,6 +207,9 @@ pub struct Violation {
     /// The length-matching group (and member) of a length finding; `None`
     /// for every other kind.
     pub length_group: Option<LengthSubject>,
+    /// The two parts of a courtyard finding and their overlap, as the check
+    /// measured them (#4116); `None` for every other kind.
+    pub courtyard: Option<CourtyardPair>,
 }
 
 /// The result of one run.

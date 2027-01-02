@@ -139,6 +139,7 @@ impl Object {
             keepout: None,
             rule: Some(rule),
             length_group: None,
+            courtyard: None,
         });
     }
 }

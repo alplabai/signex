@@ -9,7 +9,7 @@ use signex_types::pcb::{FpGraphic, PcbBoard, Point};
 use signex_types::pcb_options::DrcWaiver;
 use signex_types::violation::Severity;
 
-use super::{describe_on, violations};
+use super::{describe, violations};
 use crate::findings::check_report;
 use crate::tests::{board, footprint};
 use crate::{DrcRules, Limit, NetScope, UserRule, fingerprint, run, waiver_key};
@@ -108,7 +108,7 @@ fn overlapping_courtyards_are_found_without_a_rule() {
     assert_eq!(found[0].required_nm, 0);
     assert_eq!(found[0].rule, None, "no written rule set it");
     assert_eq!(
-        describe_on(&b, &found[0]).as_deref(),
+        describe(&found[0]).as_deref(),
         Some("courtyards of U1 and U2 overlap by 0.5 mm")
     );
 }
@@ -160,7 +160,7 @@ fn courtyards_meeting_at_a_corner_pass_without_a_rule() {
     assert_eq!(gaps(&b), [0]);
     let found = violations(&b, &rules(&b));
     assert_eq!(
-        describe_on(&b, &found[0]).as_deref(),
+        describe(&found[0]).as_deref(),
         Some("courtyards of U1 and U2 touch")
     );
 }
@@ -173,10 +173,10 @@ fn courtyards_overlapping_at_a_corner_are_one_finding() {
     let found = violations(&b, &no_rule(&b));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(
-        describe_on(&b, &found[0]).as_deref(),
+        describe(&found[0]).as_deref(),
         Some("courtyards of U1 and U2 overlap by 0.5 mm")
     );
-    let pair = crate::courtyard_pair(&b, &found[0]).expect("a courtyard finding");
+    let pair = found[0].courtyard.as_ref().expect("a courtyard finding");
     assert_eq!(pair.parts, ["U1", "U2"]);
     assert_eq!(pair.overlap_nm, 500_000);
 }
@@ -189,7 +189,7 @@ fn a_rotated_pair_overlaps_by_its_turned_outlines() {
     let b = placed_pair(2.0, 0.0, 45.0);
     let found = violations(&b, &no_rule(&b));
     assert_eq!(found.len(), 1, "{found:?}");
-    let depth = crate::courtyard_pair(&b, &found[0])
+    let depth = (found[0].courtyard.as_ref())
         .expect("a courtyard finding")
         .overlap_nm;
     let expected = (2.0 * std::f64::consts::SQRT_2 - 2.0) * 1e6;

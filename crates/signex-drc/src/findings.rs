@@ -392,7 +392,7 @@ fn worded(
         crate::rooms::describe_on(pcb, v)
             .or_else(|| crate::bodies::describe_on(pcb, v))
             .or_else(|| crate::outside_board::describe_on(pcb, v))
-            .or_else(|| crate::courtyard::describe_on(pcb, v))
+            .or_else(|| crate::courtyard::describe(v))
             .or_else(|| crate::length_groups::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))

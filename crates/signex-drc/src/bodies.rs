@@ -282,6 +282,7 @@ fn too_tall(body: &PartBody, rules: &DrcRules) -> Option<Violation> {
         keepout: None,
         rule: Some(rule),
         length_group: None,
+        courtyard: None,
     })
 }
 
@@ -315,6 +316,7 @@ fn too_close(bodies: &[PartBody], rules: &DrcRules) -> Vec<Violation> {
             keepout: None,
             rule: Some(rule),
             length_group: None,
+            courtyard: None,
         });
     }
     found

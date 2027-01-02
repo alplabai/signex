@@ -500,6 +500,7 @@ pub(crate) fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Op
             keepout: None,
             rule: None,
             length_group: None,
+            courtyard: None,
         });
     }
     let gap = a.shape.separation(&b.shape);
@@ -515,6 +516,7 @@ pub(crate) fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Op
         keepout: None,
         rule,
         length_group: None,
+        courtyard: None,
     })
 }
 
@@ -562,6 +564,7 @@ fn unconnected(items: &[CopperItem], lines: &[RatLine]) -> Vec<Violation> {
                 keepout: None,
                 rule: None,
                 length_group: None,
+                courtyard: None,
             }
         })
         .collect()

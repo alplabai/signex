@@ -91,6 +91,7 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
                 keepout: None,
                 rule: Some(rule.clone()),
                 length_group: None,
+                courtyard: None,
             },
         );
     }

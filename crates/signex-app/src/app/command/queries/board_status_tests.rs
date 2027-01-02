@@ -26,6 +26,7 @@ fn finding(n: i64) -> Violation {
         keepout: None,
         rule: None,
         length_group: None,
+        courtyard: None,
     }
 }
 

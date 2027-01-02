@@ -103,6 +103,7 @@ pub(crate) fn violations(
                 keepout: None,
                 rule: Some(rule.clone()),
                 length_group: None,
+                courtyard: None,
             },
         );
     }
@@ -186,6 +187,7 @@ fn zone_violations(
                 keepout: None,
                 rule,
                 length_group: None,
+                courtyard: None,
             })
         })
         .collect()

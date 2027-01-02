@@ -210,6 +210,7 @@ fn clearance() -> Violation {
         keepout: None,
         rule: None,
         length_group: None,
+        courtyard: None,
     }
 }
 

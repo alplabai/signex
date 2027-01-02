@@ -371,6 +371,7 @@ impl<'a> Area<'a> {
             keepout: Some(self.keepout.uuid),
             rule: None,
             length_group: None,
+            courtyard: None,
         });
     }
 }
