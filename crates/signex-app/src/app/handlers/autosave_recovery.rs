@@ -115,7 +115,9 @@ impl Signex {
     /// The copy was read: load it into the open document as unsaved edits.
     /// Nothing is written to the real file.
     pub(super) fn restore_loaded(&mut self, loaded: RestoreLoaded) -> Task<Message> {
-        let (path, offer, mut restored) = match self.document_state.recovery_copy_read(loaded) {
+        let owed_sketch = self.board_sketch_owed();
+        let read = (self.document_state).recovery_copy_read(loaded, owed_sketch.as_deref());
+        let (path, offer, mut restored) = match read {
             CopyRead::Fits {
                 path,
                 offer,
@@ -154,7 +156,12 @@ impl Signex {
                 // The selection, a move pick and inline text point into the
                 // replaced engine, as on a History restore (#2667).
                 self.discard_state_of_replaced_engine();
-                self.apply_loaded_schematic(Some(*sheet), true, false, true);
+                if !self.apply_loaded_schematic(Some(*sheet), true, false, true) {
+                    // The sheet already open was kept; Messages says why.
+                    let text = self.document_state.copy_not_taken(&path, offer);
+                    self.report_recovery_failure(text);
+                    return Task::none();
+                }
                 // Undocked windows on this sheet select into the old engine too.
                 self.refresh_slots_from_engine(
                     &path,

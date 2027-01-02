@@ -231,7 +231,16 @@ impl DocumentState {
     /// The read of a copy chosen for Restore ended. A copy that does not go
     /// in is on offer again when it may still hold edits; one that holds none
     /// hands its place back to autosave.
-    pub(crate) fn recovery_copy_read(&mut self, loaded: RestoreLoaded) -> CopyRead {
+    ///
+    /// `owed_sketch` is the board whose open sketch holds changes it has not
+    /// taken, as the interface says at this moment; `None` says no board owes
+    /// one. Only the interface holds it, so it is no default here: a sketch
+    /// this is not told of would be dropped with the board.
+    pub(crate) fn recovery_copy_read(
+        &mut self,
+        loaded: RestoreLoaded,
+        owed_sketch: Option<&Path>,
+    ) -> CopyRead {
         let RestoreLoaded {
             path: read_at,
             mut offer,
@@ -262,7 +271,7 @@ impl DocumentState {
             self.autosave.allow_writes(&path);
             return CopyRead::Refused(restore_target_closed(&path));
         }
-        if self.has_edits_a_copy_would_drop(&path) {
+        if self.has_edits_a_copy_would_drop(&path, owed_sketch) {
             // Both versions are worth keeping: the edits live in the open
             // document, the earlier ones in the copy. Autosave stays off for
             // this document (the one sidecar is that copy) and the prompt
@@ -330,7 +339,12 @@ impl DocumentState {
     }
 
     /// Does the document at `path` hold edits its file or library does not?
-    fn has_edits_a_copy_would_drop(&self, path: &Path) -> bool {
+    /// The sketch a board owes is one: it goes with the board a copy replaces
+    /// (#4562).
+    fn has_edits_a_copy_would_drop(&self, path: &Path, owed_sketch: Option<&Path>) -> bool {
+        if owed_sketch == Some(path) {
+            return true;
+        }
         if self.never_saved(path) == Some(NeverSaved::TakesCopy) {
             return false;
         }
@@ -407,12 +421,13 @@ mod tests {
         let _writing = docs.document_saves.begin(path.clone(), Vec::new());
         assert!(!docs.is_document_dirty(&path));
 
-        let read = docs.recovery_copy_read(RestoreLoaded {
+        let loaded = RestoreLoaded {
             path: path.clone(),
             offer: offer(&path),
             looked_under: Default::default(),
             result: Ok(RestoredDocument::Symbol(Box::new(file))),
-        });
+        };
+        let read = docs.recovery_copy_read(loaded, None);
 
         assert!(matches!(read, CopyRead::Refused(_)));
         assert_eq!(docs.autosave.current_offer(), Some(&offer(&path)));

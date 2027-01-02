@@ -128,7 +128,9 @@ fn refusal(world: &mut World, path: &Path, copy: RestoredDocument) -> Option<Tra
         looked_under: Default::default(),
         result: Ok(copy),
     };
-    match world.app.document_state.recovery_copy_read(loaded) {
+    let owed_sketch = world.app.board_sketch_owed();
+    let docs = &mut world.app.document_state;
+    match docs.recovery_copy_read(loaded, owed_sketch.as_deref()) {
         CopyRead::Fits { .. } => None,
         CopyRead::Refused(why) => Some(why),
         CopyRead::LookAgain { path } => panic!("the copy of {} was read", path.display()),

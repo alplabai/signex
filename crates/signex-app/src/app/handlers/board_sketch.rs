@@ -787,3 +787,6 @@ mod refusal_draw_tests;
 #[cfg(test)]
 #[path = "board_sketch_refusal_tests.rs"]
 mod refusal_tests;
+#[cfg(test)]
+#[path = "board_sketch_restore_tests.rs"]
+mod restore_tests;
