@@ -151,6 +151,28 @@ fn a_path_outside_the_project_is_refused() {
     assert_eq!(app.document_state.tabs.len(), tabs, "no tab was added");
 }
 
+/// #4062: a library is refused on the channel with the headless run's
+/// reason, whether or not its file is there, and nothing opens.
+#[test]
+fn a_library_is_refused_with_why_and_opens_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_with_closed_documents(dir.path());
+    let there = dir.path().join("Here.SNXLIB");
+    std::fs::write(&there, "").expect("a library file");
+    let tabs = app.document_state.tabs.len();
+    for library in [dir.path().join("BenchLib").join("BenchLib.snxlib"), there] {
+        let reply = open(&mut app, &library, None);
+        assert_eq!(reply["status"], "refused", "{reply}");
+        let reason = reply["reason"].as_str().unwrap_or_default();
+        assert!(reason.contains("a library is not a document"), "{reply}");
+        assert!(reason.contains("`query_library`"), "{reply}");
+        assert!(!reason.contains("not an open or referenced"), "{reply}");
+        assert!(!app.library.pending_mounts.contains_key(&library));
+        assert!(app.library.library_at(&library).is_none());
+    }
+    assert_eq!(app.document_state.tabs.len(), tabs, "no tab was added");
+}
+
 /// A file the project does not list, in the project's own folder, is not one
 /// of its documents either.
 #[test]

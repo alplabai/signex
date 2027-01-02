@@ -388,6 +388,7 @@ define_ids! {
     LIBRARY_COMMAND_RECOVERY_MOUNTING = "library-command-recovery-mounting";
     LIBRARY_COMMAND_RECOVERY_READ_ONLY_FAILED = "library-command-recovery-read-only-failed";
     LIBRARY_COMMAND_RECOVERY_LOCATE_FAILED = "library-command-recovery-locate-failed";
+    LIBRARY_COMMAND_RECOVERY_LOCATE_NO_REASON = "library-command-recovery-locate-no-reason";
     LIBRARY_COMMAND_NEW_OPEN = "library-command-new-open";
     LIBRARY_COMMAND_NEW_LFS = "library-command-new-lfs";
     LIBRARY_COMMAND_NEW_NOT_REGISTERED = "library-command-new-not-registered";

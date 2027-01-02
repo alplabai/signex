@@ -211,14 +211,21 @@ fn open_library_at_as(
         tracing::warn!(target: "signex::library", error = %e, path = %path.display(), "open_library failed");
         // Recoverable failures open their recovery dialog; anything
         // else must still reach the user, so raise the error card.
-        if !route_open_error(&mut app.library, &path, &e) {
-            app.document_view.error_notice = Some(open_error_notice(
+        let reason = if route_open_error(&mut app.library, &path, &e) {
+            e.to_string()
+        } else {
+            let notice = open_error_notice(
                 &app.library,
                 &path,
                 signex_i18n::ids::NOTICE_LIBRARY_CANNOT_OPEN,
                 &e,
-            ));
-        }
+            );
+            let reason = notice.detail_line_en_us();
+            app.document_view.error_notice = Some(notice);
+            reason
+        };
+        // A command that armed for `path` answers with it (#4064).
+        app.note_command_refusal(&path, &reason);
     }
     Task::none()
 }

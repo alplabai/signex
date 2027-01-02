@@ -418,12 +418,13 @@ agent channel answers a closed sheet's read with `"revision": null`.
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. When no document results, the refusal gives the reason
 the open or create failed for that path (a read or parse error, a folder that
-refuses the project); only a failure that gave no reason still answers
-"Messages says why". `open_document` of a library (`.snxlib`) is refused
+refuses the project, a board file already in the project folder); a failure
+that gave no reason says so. `open_document` of a library (`.snxlib`) is refused
 before anything opens: a library is not a document, it opens with its
 project. Read it with `query_library`; `document_info` lists a project's
-libraries. File ▸ Open in the window still opens a library in the Library
-Browser. A wire or bus run from operands also answers (see "Wire intent").
+libraries. The agent channel refuses it with the same reason (#4062). File ▸
+Open in the window still opens a library in the Library Browser. A wire or
+bus run from operands also answers (see "Wire intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
 applies them to one sheet as one undo step, and `revert` takes that step back
@@ -1601,7 +1602,7 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   open; a library already open is answered at once, and one whose open is
   still preparing is refused (run it again once that has finished).
   `locate` is answered once the picked library is open and the entries
-  repointed, or refused when it did not open. `remove` and `skip` are
+  repointed, or refused with why it did not open (#4064). `remove` and `skip` are
   answered when done. It needs `save`, as Re-init writes the library's Git
   history.
 - `new_library` is the New Library dialog's Create Library (row 133). The

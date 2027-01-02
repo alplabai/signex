@@ -98,25 +98,30 @@ impl Signex {
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
     ) -> bool {
+        // Each late failure is also the reason a command request for `path`
+        // answers with (#4064).
         let Some(loaded) = self.document_state.project_by_id(project) else {
+            self.note_command_refusal(&path, "the project is no longer open");
             return false;
         };
         let named = Self::project_board(loaded);
         if named.as_ref().is_some_and(|named| *named != path) {
             // The project names another board since the check started.
-            crate::diagnostics::log_info(format!(
+            let line = format!(
                 "New PCB: the project now names another board; {} was not created",
                 path.display()
-            ));
+            );
+            crate::diagnostics::log_info(&line);
+            self.note_command_refusal(&path, &line);
             return false;
         }
         match exists {
             Err(why) => {
-                self.refuse_new_pcb(
-                    Translatable::new(ids::NEW_PCB_CHECK_FAILED)
-                        .arg("file", file_name(&path))
-                        .arg("why", why),
-                );
+                let why = Translatable::new(ids::NEW_PCB_CHECK_FAILED)
+                    .arg("file", file_name(&path))
+                    .arg("why", why);
+                self.note_command_refusal(&path, &why.render_en_us());
+                self.refuse_new_pcb(why);
                 return false;
             }
             Ok(true) => {
@@ -134,6 +139,7 @@ impl Signex {
         let changes_project = named.is_none() || fab.is_some();
         let edit = crate::extension::EditKind::Edit;
         if changes_project && let Some(line) = self.refuse_if_project_leased(project, edit) {
+            self.note_command_refusal(&path, &line);
             self.document_view.error_notice = Some(ErrorNotice::new(
                 ids::NEW_PCB_TITLE,
                 crate::app::state::untranslated(line),
@@ -335,6 +341,7 @@ fn refuse_new_pcb_taken(app: &mut Signex, path: &Path, named: bool) {
     } else {
         Translatable::new(ids::NEW_PCB_EXISTS).arg("file", file_name(path))
     };
+    app.note_command_refusal(path, &why.render_en_us());
     app.refuse_new_pcb(why);
 }
 

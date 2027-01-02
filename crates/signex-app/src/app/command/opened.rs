@@ -38,16 +38,23 @@ impl OpenSnapshot {
     /// `open_document` of a `.snxlib` would open a Library Browser, not a
     /// document (#4062). A person's File ▸ Open never reaches this.
     pub(crate) fn refused_up_front(&self, command: &AppCommandId) -> Option<CommandOutcome> {
-        let is_library = self
-            .asked
-            .as_deref()
-            .and_then(Path::extension)
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("snxlib"));
-        (command.as_str() == "open_document" && is_library).then(|| CommandOutcome::Disabled {
-            reason: Translatable::new(ids::LIBRARY_COMMAND_OPEN_NOT_A_DOCUMENT),
-        })
+        if command.as_str() != "open_document" {
+            return None;
+        }
+        let reason = library_open_refusal(self.asked.as_deref()?)?;
+        Some(CommandOutcome::Disabled { reason })
     }
+}
+
+/// Why a command client's `open_document` of `path` is refused by the kind
+/// of file it names, the same for a headless run and the command socket
+/// (#4062): a `.snxlib` is a library, not a document. Only the name is
+/// read, so the answer says nothing about whether the file exists.
+pub(crate) fn library_open_refusal(path: &Path) -> Option<Translatable> {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("snxlib"))
+        .then(|| Translatable::new(ids::LIBRARY_COMMAND_OPEN_NOT_A_DOCUMENT))
 }
 
 impl Signex {
@@ -168,11 +175,14 @@ fn settle_and_answer_new_document(
             "path": entry.path.as_ref().map(|p| p.display().to_string()),
             "kind": entry.kind.as_str(),
         })),
-        // The reason the chain gave for this request; today's pointer only
-        // for a failure that gave none (#4064).
+        // The reason the chain gave for this request; a failure that gave
+        // none says so (#4064).
         None => CommandOutcome::disabled(match refusal {
             Some(reason) => format!("`{}` made no document: {reason}", command.as_str()),
-            None => format!("`{}` made no document; Messages says why", command.as_str()),
+            None => format!(
+                "`{}` made no document and its open or create gave no reason",
+                command.as_str()
+            ),
         }),
     };
     (outcome, Task::none())
