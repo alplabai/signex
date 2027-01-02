@@ -609,6 +609,9 @@ pub struct TextFacts {
     /// The strings' own mirror (#4503): `Some(None)` when they all follow
     /// their layer's side; `None` where they differ.
     pub mirror: Option<Option<bool>>,
+    /// A footprint's free text (#4582): its words and place are the
+    /// footprint's and show read-only; its face and mirror are its own.
+    pub in_footprint: bool,
 }
 
 /// The face settings the selected strings share (#4383); `None` where they

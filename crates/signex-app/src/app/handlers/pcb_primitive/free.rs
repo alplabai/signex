@@ -5,6 +5,8 @@
 
 use pcb_geom::ItemRef;
 use signex_engine::pcb::BoardCommand;
+use signex_engine::pcb::footprint_text_edit::text_movable;
+use signex_engine::pcb::free_text_edit::{FreeTextRefusal, free_text_command};
 use signex_engine::pcb::primitive_edit::{
     ArcEdit, ArcSpan, DimensionEdit, PrimitiveEditRefusal, TextEdit, arc_edit_command,
     dimension_edit_command, free_pad_edit_command, text_edit_command,
@@ -143,6 +145,7 @@ pub(super) fn text_facts(
             inverted_box: shared(texts.iter().map(|t| t.face.inverted_box)),
         },
         mirror: shared(texts.iter().map(|t| t.mirrored)),
+        in_footprint: false,
         common,
     }
 }
@@ -237,6 +240,7 @@ fn free_primitive_facts(
             let common = with_locks(common, &locks);
             PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
         }
+        ItemRef::FreeText { .. } => free_text_facts(app, board, target)?,
         ItemRef::Dimension(_) => {
             let dimensions: Vec<&BoardDimension> = target
                 .items
@@ -276,6 +280,42 @@ fn free_primitive_facts(
     Some(facts)
 }
 
+/// The String rows of one footprint free text (#4582), read as the board
+/// string it draws as. A locked footprint, or one whose strings are
+/// locked, shows them locked. Several free texts show none: each is its
+/// own board step.
+fn free_text_facts(
+    app: &Signex,
+    board: &PcbBoard,
+    target: PrimitiveTarget,
+) -> Option<PcbPrimitiveFacts> {
+    let [ItemRef::FreeText { footprint, index }] = target.items[..] else {
+        return None;
+    };
+    let text = pcb_geom::placed_free_text(board, footprint, index)?;
+    let editability = match text_movable(board, footprint) {
+        Ok(_) => Editability::Editable,
+        Err(_) => Editability::Locked,
+    };
+    let common = app.primitive_common(board, target, editability)?;
+    let i18n = &*app.ui_state.i18n;
+    let mut facts = text_facts(board, common, &[&text], i18n);
+    facts.in_footprint = true;
+    Some(PcbPrimitiveFacts::Text(facts))
+}
+
+/// A free text's refusal as the panel shows it. Its words and place are
+/// the footprint's: the panel offers no field for them.
+fn free_text_refusal(refusal: FreeTextRefusal) -> PrimitiveEditRefusal {
+    match refusal {
+        FreeTextRefusal::Edit(edit) => edit,
+        FreeTextRefusal::Missing { .. } => PrimitiveEditRefusal::Gone,
+        FreeTextRefusal::Footprint(_) | FreeTextRefusal::NotAStyleField => {
+            PrimitiveEditRefusal::ItemLocked
+        }
+    }
+}
+
 /// The ids of the items of one kind that `pick` names.
 fn ids_of(items: &[ItemRef], pick: impl Fn(&ItemRef) -> Option<Uuid>) -> Vec<Uuid> {
     items.iter().filter_map(pick).collect()
@@ -310,6 +350,12 @@ pub(super) fn free_command(
                 None => Ok(None),
             }
         }
+        Some(ItemRef::FreeText { .. }) => match (items, text_edit(edit)) {
+            ([ItemRef::FreeText { footprint, index }], Some(e)) => {
+                free_text_command(board, *footprint, *index as usize, &e).map_err(free_text_refusal)
+            }
+            _ => Ok(None),
+        },
         Some(ItemRef::FreePad(_)) => {
             let ids = ids_of(items, |i| match i {
                 ItemRef::FreePad(id) => Some(*id),

@@ -182,7 +182,11 @@ fn pcb_primitive_facts(app: &Signex, path: &Path, board: &PcbBoard) -> Option<Pc
             facts.menu_open = panel.pour_menu_open && panel.is_showing(&facts.common.target);
             PcbPrimitiveFacts::Zone(facts)
         }
-        ItemRef::Text(_) | ItemRef::Arc(_) | ItemRef::FreePad(_) | ItemRef::Dimension(_) => {
+        ItemRef::Text(_)
+        | ItemRef::FreeText { .. }
+        | ItemRef::Arc(_)
+        | ItemRef::FreePad(_)
+        | ItemRef::Dimension(_) => {
             return app.free_primitive_facts(board, target);
         }
         ItemRef::Graphic { .. } => {
@@ -209,10 +213,8 @@ fn pcb_primitive_facts(app: &Signex, path: &Path, board: &PcbBoard) -> Option<Pc
         }
         // A room shows Room Properties (#2457); a footprint's copper
         // drawing (#2912) is edited in its footprint.
-        // A free text (#4582) shows no rows, as a designator shows none.
         ItemRef::Footprint(_)
         | ItemRef::FootprintText { .. }
-        | ItemRef::FreeText { .. }
         | ItemRef::FootprintGraphic { .. }
         | ItemRef::Room(_) => {
             return None;
@@ -360,11 +362,13 @@ fn item_on_board(board: &PcbBoard, item: ItemRef) -> bool {
         ItemRef::Arc(id) => board.free.arcs.iter().any(|a| a.uuid == id),
         ItemRef::FreePad(id) => board.free.pads.iter().any(|p| p.uuid == id),
         ItemRef::Dimension(id) => board.free.dimensions.iter().any(|d| d.uuid == id),
+        ItemRef::FreeText { footprint, index } => {
+            pcb_geom::placed_free_text(board, footprint, index).is_some()
+        }
         ItemRef::Footprint(_)
         | ItemRef::Zone { .. }
         | ItemRef::Graphic { .. }
         | ItemRef::FootprintText { .. }
-        | ItemRef::FreeText { .. }
         | ItemRef::FootprintGraphic { .. }
         | ItemRef::Room(_) => false,
     }

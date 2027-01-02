@@ -25,6 +25,8 @@ mod zone;
 #[cfg(test)]
 mod dimension_style_tests;
 #[cfg(test)]
+mod free_text_panel_tests;
+#[cfg(test)]
 mod keepout_kinds_tests;
 #[cfg(test)]
 mod layer_names_tests;
@@ -742,16 +744,19 @@ fn primitive_command(
             }
         }
         Some(ItemRef::Zone { .. }) => zone::zone_command(board, items, edit),
-        Some(ItemRef::Arc(_) | ItemRef::Text(_) | ItemRef::FreePad(_) | ItemRef::Dimension(_)) => {
-            free::free_command(board, items, edit)
-        }
+        Some(
+            ItemRef::Arc(_)
+            | ItemRef::Text(_)
+            | ItemRef::FreeText { .. }
+            | ItemRef::FreePad(_)
+            | ItemRef::Dimension(_),
+        ) => free::free_command(board, items, edit),
         Some(ItemRef::Graphic { .. }) => graphic::graphic_command(board, items, edit),
         // A room edits through Room Properties (#2457); a footprint's copper
         // drawing (#2912) in its footprint.
         Some(
             ItemRef::Footprint(_)
             | ItemRef::FootprintText { .. }
-            | ItemRef::FreeText { .. }
             | ItemRef::FootprintGraphic { .. }
             | ItemRef::Room(_),
         )

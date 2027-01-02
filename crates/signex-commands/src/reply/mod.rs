@@ -28,7 +28,7 @@ pub use board_limit::{BoardCoordinateLimitReply, BoardLimitItem, BoardLimitOutsi
 pub use board_objects::{
     BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
 };
-pub use board_string::{BoardStringFace, BoardStringReply};
+pub use board_string::{BoardStringBox, BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow, ListedDocument, SaveRefused};
 pub use job_gerber::{JobEditReply, JobGerberReply, JobGerberSettings};

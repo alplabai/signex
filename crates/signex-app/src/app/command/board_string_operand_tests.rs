@@ -17,11 +17,20 @@ const STRING: u128 = 7;
 
 /// A board with one string, in a project that names it, open in its tab.
 fn app_with_string(dir: &Path) -> (Signex, PathBuf) {
+    app_with_board(dir, string_board())
+}
+
+fn app_with_board(dir: &Path, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
-    let board: PcbBoard = serde_json::from_value(serde_json::json!({
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    (app, path)
+}
+
+fn string_board() -> PcbBoard {
+    serde_json::from_value(serde_json::json!({
         "uuid": Uuid::from_u128(1),
         "texts": [{
             "uuid": Uuid::from_u128(STRING),
@@ -31,9 +40,7 @@ fn app_with_string(dir: &Path) -> (Signex, PathBuf) {
             "font_size": 1.0,
         }],
     }))
-    .unwrap();
-    app.open_pcb_tab(path.clone(), "board".into(), board);
-    (app, path)
+    .unwrap()
 }
 
 fn set(app: &mut Signex, path: &Path, field: &str, value: &str) -> CommandOutcome {
@@ -85,6 +92,27 @@ fn an_agent_sets_each_face_field_of_a_string() {
     // `stroke` is the stroke font again.
     answered(set(&mut app, &path, "font", "stroke"));
     assert_eq!(self::face(&app, &path).font, None);
+}
+
+/// #4585 review: the answer carries the saved knockout box, `null` when
+/// none is saved, so a script sees the box the string is drawn with.
+#[test]
+fn the_answer_carries_the_saved_box_of_a_string() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_string(dir.path());
+    let none = answered(set(&mut app, &path, "inverted", "true"));
+    assert!(none["face"]["inverted_box"].is_null(), "{none}");
+    let mut board = string_board();
+    let saved = signex_types::pcb_text_face::InvertedBox {
+        width: 2.5,
+        height: 1.25,
+    };
+    board.texts[0].face.inverted_box = Some(saved);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path(), board);
+    let boxed = answered(set(&mut app, &path, "inverted", "true"));
+    assert_eq!(boxed["face"]["inverted_box"]["width"], 2.5, "{boxed}");
+    assert_eq!(boxed["face"]["inverted_box"]["height"], 1.25);
 }
 
 #[test]

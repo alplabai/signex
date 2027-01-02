@@ -35,4 +35,16 @@ pub struct BoardStringFace {
     /// How far the inverted box reaches past the text, mm; `null` for the
     /// default margin.
     pub inverted_margin: Option<f64>,
+    /// The saved knockout box (#4585) an inverted string draws in place of
+    /// the margin; `null` when none is saved.
+    pub inverted_box: Option<BoardStringBox>,
+}
+
+/// A saved knockout box's size, mm, along the string's own axes.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, JsonSchema)]
+pub struct BoardStringBox {
+    /// Along the line.
+    pub width: f64,
+    /// Across the line.
+    pub height: f64,
 }

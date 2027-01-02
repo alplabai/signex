@@ -37,6 +37,12 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
         false,
         None,
     );
+    if f.in_footprint {
+        free_text_facts(look, f, &mut s);
+        mirror_rows(look, f, &mut s);
+        face_rows(look, f, &mut s);
+        return s.finish();
+    }
     // The text first, across the full width and a step taller.
     let text = input(common, F::Text, f.text.clone(), look)
         .size(TS.label)
@@ -65,8 +71,76 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             any_layer_row(look, common, &f.layers, f.layer.as_ref()),
         ),
     );
-    // A fact, not a field, while the layer's side decides it (mockup row
-    // 100); the Mirror row below sets the string's own (#4503).
+    mirror_rows(look, f, &mut s);
+    // Where a string not placed yet goes is the pointer's.
+    if !common.target.is_placement() {
+        s.push(
+            common,
+            ids::PCB_PRIM_STRING_POSITION,
+            linked_row(
+                look,
+                common,
+                dt::POSITION,
+                ids::PCB_PRIM_STRING_POSITION,
+                two_fields(
+                    prefixed(look, common, F::X, f.x, ids::PCB_PRIM_X),
+                    prefixed(look, common, F::Y, f.y, ids::PCB_PRIM_Y),
+                    unit(look, ids::PCB_PRIM_UNIT_MM),
+                ),
+            ),
+        );
+    }
+    geometry_rows(look, f, &mut s);
+    // The face is a placed string's; the placement form keeps its fields.
+    if !common.target.is_placement() {
+        face_rows(look, f, &mut s);
+    }
+    s.finish()
+}
+
+/// A footprint's free text (#4582): its words, layer, position, height and
+/// rotation as the footprint places them, read-only.
+fn free_text_facts<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
+    let common = &f.common;
+    let shown = |v: Option<f64>| UserText::new(v.map(format_number).unwrap_or_default());
+    let fact = |id, value: UserText| labelled(look, id, sunken_value(look, value));
+    let words = UserText::new(f.text.clone().unwrap_or_default());
+    s.push(common, ids::PCB_PRIM_TEXT, fact(ids::PCB_PRIM_TEXT, words));
+    let label = f.layer.as_ref().map(|l| l.label.clone());
+    let label = UserText::new(label.unwrap_or_default());
+    let layer = fact(ids::PCB_PRIM_LAYER, label);
+    s.push(common, ids::PCB_PRIM_LAYER, layer);
+    let mm_unit = || unit(look, ids::PCB_PRIM_UNIT_MM);
+    let mm = |v: Option<f64>| with_unit(sunken_value(look, shown(v)), mm_unit());
+    s.push(
+        common,
+        ids::PCB_PRIM_STRING_POSITION,
+        labelled(
+            look,
+            ids::PCB_PRIM_STRING_POSITION,
+            row![mm(f.x), mm(f.y)].spacing(SP.s).boxed(),
+        ),
+    );
+    s.push(
+        common,
+        ids::PCB_PRIM_TEXT_HEIGHT,
+        labelled(look, ids::PCB_PRIM_TEXT_HEIGHT, mm(f.height)),
+    );
+    let degrees = with_unit(
+        sunken_value(look, shown(f.rotation)),
+        unit(look, ids::PCB_PRIM_UNIT_DEGREES),
+    );
+    s.push(
+        common,
+        ids::PCB_PRIM_ROTATION,
+        labelled(look, ids::PCB_PRIM_ROTATION, degrees),
+    );
+}
+
+/// The Mirrored fact while the layer's side decides it (mockup row 100)
+/// and, for a placed string, the Mirror row that sets its own (#4503).
+fn mirror_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
+    let common = &f.common;
     if f.is_mirrored_by_side() {
         s.push(
             common,
@@ -94,24 +168,11 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             ),
         );
     }
-    // Where a string not placed yet goes is the pointer's.
-    if !common.target.is_placement() {
-        s.push(
-            common,
-            ids::PCB_PRIM_STRING_POSITION,
-            linked_row(
-                look,
-                common,
-                dt::POSITION,
-                ids::PCB_PRIM_STRING_POSITION,
-                two_fields(
-                    prefixed(look, common, F::X, f.x, ids::PCB_PRIM_X),
-                    prefixed(look, common, F::Y, f.y, ids::PCB_PRIM_Y),
-                    unit(look, ids::PCB_PRIM_UNIT_MM),
-                ),
-            ),
-        );
-    }
+}
+
+/// A board string's Height and Rotation fields and the quick turns.
+fn geometry_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
+    let common = &f.common;
     s.push(
         common,
         ids::PCB_PRIM_TEXT_HEIGHT,
@@ -163,11 +224,6 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             ),
         ),
     );
-    // The face is a placed string's; the placement form keeps its fields.
-    if !common.target.is_placement() {
-        face_rows(look, f, &mut s);
-    }
-    s.finish()
 }
 
 /// Font, Bold and Italic (live only for a TrueType family), Inverted and,
@@ -231,6 +287,20 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
         ),
     );
     if face.inverted == Some(true) {
+        inverted_rows(look, f, s);
+    }
+}
+
+/// An inverted string's margin (#4383) and saved box size (#4585).
+fn inverted_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
+    let (common, face) = (&f.common, &f.face);
+    let own = face.margin.flatten().map(format_number);
+    // A saved box draws the knockout, so the margin is unused while one is
+    // saved (#4585): shown, not edited.
+    let margin = if matches!(face.inverted_box, Some(Some(_))) {
+        let drawn = own.or(face.default_margin.map(format_number));
+        sunken_value(look, UserText::new(drawn.unwrap_or_default()))
+    } else {
         // A margin that follows the default shows it greyed in the empty
         // box; an empty Enter returns to it.
         let hint = match (face.margin, face.default_margin) {
@@ -238,37 +308,36 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
             (Some(None), None) => Some(Label::from(UserText::new(String::new()))),
             _ => None,
         };
-        let own = face.margin.flatten().map(format_number);
-        let margin = input_hinted(common, F::InvertedMargin, own, hint, look)
+        input_hinted(common, F::InvertedMargin, own, hint, look)
             .style(form_look::text_input_style)
-            .boxed();
+            .boxed()
+    };
+    s.push(
+        common,
+        ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+        labelled(
+            look,
+            ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+            with_unit(margin, unit(look, ids::PCB_PRIM_UNIT_MM)),
+        ),
+    );
+    // A saved box (#4585) is shown, not edited: it is the file's.
+    if let Some(Some(saved)) = face.inverted_box {
+        let size = t!(
+            look.ctx.i18n,
+            ids::PCB_PRIM_STRING_INVERTED_BOX_SIZE,
+            "width" => format_number(saved.width),
+            "height" => format_number(saved.height)
+        );
         s.push(
             common,
-            ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+            ids::PCB_PRIM_STRING_INVERTED_BOX,
             labelled(
                 look,
-                ids::PCB_PRIM_STRING_INVERTED_MARGIN,
-                with_unit(margin, unit(look, ids::PCB_PRIM_UNIT_MM)),
+                ids::PCB_PRIM_STRING_INVERTED_BOX,
+                sunken_value(look, size),
             ),
         );
-        // A saved box (#4585) is shown, not edited: it is the file's.
-        if let Some(Some(saved)) = face.inverted_box {
-            let size = t!(
-                look.ctx.i18n,
-                ids::PCB_PRIM_STRING_INVERTED_BOX_SIZE,
-                "width" => format_number(saved.width),
-                "height" => format_number(saved.height)
-            );
-            s.push(
-                common,
-                ids::PCB_PRIM_STRING_INVERTED_BOX,
-                labelled(
-                    look,
-                    ids::PCB_PRIM_STRING_INVERTED_BOX,
-                    sunken_value(look, size),
-                ),
-            );
-        }
     }
 }
 
@@ -348,6 +417,7 @@ mod tests {
             layers: Vec::new(),
             face: Default::default(),
             mirror: Some(None),
+            in_footprint: false,
         }
     }
 
@@ -490,5 +560,54 @@ mod tests {
         )
         .into_string();
         assert!(shown.contains(&size), "{size}: {shown:?}");
+    }
+
+    /// The words of the strings the panel lays out as text: a field's
+    /// value is in its input, not a text.
+    fn laid_out(f: &TextFacts) -> Vec<String> {
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let section = properties(Look::of(&ctx), f).expect("the section");
+        (lay_out_texts(section, iced::Size::new(300.0, 1600.0)).into_iter())
+            .map(|t| t.text)
+            .collect()
+    }
+
+    /// #4585 review: while a box is saved the margin is unused, so it is
+    /// shown, not edited.
+    #[test]
+    fn the_margin_of_a_string_with_a_saved_box_is_read_only() {
+        let mut string = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
+        string.face.inverted = Some(true);
+        string.face.margin = Some(Some(0.25));
+        string.face.inverted_box = Some(None);
+        assert!(!laid_out(&string).contains(&"0.25".to_string()), "a field");
+        string.face.inverted_box = Some(Some(signex_types::pcb_text_face::InvertedBox {
+            width: 2.0,
+            height: 1.0,
+        }));
+        let shown = laid_out(&string);
+        assert!(shown.contains(&"0.25".to_string()), "a fact: {shown:?}");
+    }
+
+    /// #4582: a footprint's free text shows its words as a fact, and its
+    /// Mirror and face rows as a board string's.
+    #[test]
+    fn a_free_text_shows_its_words_read_only_and_its_face_rows() {
+        let (app, _boot) = crate::app::Signex::new();
+        let label = |id| t!(app.document_view.panel_ctx.i18n, id).into_string();
+        let mut string = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
+        let words = "SENSOR-NODE rev B".to_string();
+        assert!(!laid_out(&string).contains(&words), "a string's field");
+        string.in_footprint = true;
+        let shown = laid_out(&string);
+        assert!(shown.contains(&words), "{shown:?}");
+        for id in [
+            ids::PCB_PRIM_STRING_MIRROR,
+            ids::PCB_PRIM_STRING_FONT,
+            ids::PCB_PRIM_STRING_INVERTED,
+        ] {
+            assert!(shown.contains(&label(id)), "{}: {shown:?}", label(id));
+        }
     }
 }

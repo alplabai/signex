@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use serde_json::Value;
-use signex_commands::reply::{BoardStringFace, BoardStringReply, reply_data};
+use signex_commands::reply::{BoardStringBox, BoardStringFace, BoardStringReply, reply_data};
 use signex_engine::pcb::primitive_edit::{TextEdit, text_edit_command};
 use signex_i18n_ids::{MessageId, ids};
 use signex_types::pcb::BoardText;
@@ -91,6 +91,10 @@ fn string_answer(path: &Path, string: &BoardText, revision: u64, changed: bool) 
             italic: face.italic,
             inverted: face.inverted,
             inverted_margin: face.inverted_margin,
+            inverted_box: face.inverted_box.map(|saved| BoardStringBox {
+                width: saved.width,
+                height: saved.height,
+            }),
         },
         mirrored: string.mirrored,
     };
