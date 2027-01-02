@@ -12,7 +12,8 @@ use std::path::Path;
 
 use signex_i18n_ids::{Translatable, ids};
 use signex_library::{ComponentRow, FootprintFile, SymbolFile};
-use signex_notebook::{NotebookFile, NotebookLoad};
+use signex_notebook::{HeaderError, NotebookFile, NotebookFileError, NotebookLoad};
+use signex_types::format_version::FormatVersionError;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectData;
 
@@ -53,13 +54,21 @@ impl CopyNotTaken {
     /// Why `copy`, given back by the kind of its document, did not go in.
     pub(crate) fn of(copy: &RestoredDocument) -> Self {
         match copy {
-            RestoredDocument::Notebook(text)
-                if NotebookFile::parse(text).is_ok_and(|file| file.is_read_only()) =>
-            {
-                Self::NewerFormat
-            }
+            RestoredDocument::Notebook(text) if is_newer_notebook(text) => Self::NewerFormat,
             _ => Self::OfAnotherKind,
         }
+    }
+}
+
+/// Did a newer Signex write `text`, a notebook's file? One of a newer major
+/// does not parse here; one of a newer minor opens read-only.
+pub(crate) fn is_newer_notebook(text: &str) -> bool {
+    match NotebookFile::parse(text) {
+        Ok(file) => file.is_read_only(),
+        Err(NotebookFileError::Header(HeaderError::Version(error))) => {
+            matches!(error, FormatVersionError::Newer { .. })
+        }
+        Err(_) => false,
     }
 }
 

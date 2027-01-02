@@ -120,9 +120,15 @@ fn a_copy_that_did_not_go_in_says_which_reason_it_was() {
 #[test]
 fn a_copy_that_did_not_go_in_says_why() {
     let text = |token: &str| format!("+++\nformat = \"{token}\"\n+++\n= B\n");
-    let newer = RestoredDocument::Notebook(text("snxnbk/1.99"));
+    for token in ["snxnbk/1.99", "snxnbk/2"] {
+        let newer = RestoredDocument::Notebook(text(token));
+        assert_eq!(
+            CopyNotTaken::of(&newer),
+            CopyNotTaken::NewerFormat,
+            "{token}"
+        );
+    }
     let another = RestoredDocument::Symbol(Box::new(symbol_file(&["A"])));
-    assert_eq!(CopyNotTaken::of(&newer), CopyNotTaken::NewerFormat);
     assert_eq!(CopyNotTaken::of(&another), CopyNotTaken::OfAnotherKind);
 
     let path = Path::new("/w/notebook/design.snxnbk");

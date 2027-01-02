@@ -389,23 +389,30 @@ fn a_copy_that_is_no_notebook_leaves_the_open_one_as_it_is() {
     assert!(body(&app, id).starts_with("#import"));
 }
 
-/// The copy may hold what only that version knows, so it is kept.
+/// The copy may hold what only that version knows, so it is kept: text typed
+/// after the refusal is not written over it. A newer minor parses here, a
+/// newer major does not.
 #[test]
 fn a_copy_a_newer_signex_wrote_is_refused_for_that_reason_and_stays() {
-    let bench = Bench::holding(NOTEBOOK);
-    let newer = NOTEBOOK.replace("snxnbk/1", "snxnbk/1.99");
-    bench.leave_copy(&newer);
-    let (mut app, id) = bench.run();
-    answer(&mut app, RecoveryChoice::Restore);
-    tick(&mut app);
+    for token in ["snxnbk/1.99", "snxnbk/2"] {
+        let bench = Bench::holding(NOTEBOOK);
+        let newer = NOTEBOOK.replace("snxnbk/1", token);
+        bench.leave_copy(&newer);
+        let (mut app, id) = bench.run();
+        answer(&mut app, RecoveryChoice::Restore);
 
-    let notice = app.document_view.error_notice.as_ref().expect("a card");
-    let line = notice.detail_line_en_us();
-    assert!(line.contains("written by a newer Signex"), "{line}");
-    assert!(!line.contains("holds no"), "{line}");
-    assert!(!is_dirty(&app, id));
-    assert_eq!(read(&bench.copy()), newer);
-    assert_eq!(offered(&app), Some(bench.file()), "on offer again");
+        let notice = app.document_view.error_notice.as_ref().expect("a card");
+        let line = notice.detail_line_en_us();
+        assert!(line.contains("written by a newer Signex"), "{line}");
+        assert!(!line.contains("holds no"), "{line}");
+        assert!(!is_dirty(&app, id), "{token}");
+        assert_eq!(offered(&app), Some(bench.file()), "on offer again");
+
+        type_x(&mut app, id);
+        assert!(is_dirty(&app, id), "{token}: a tick has text to write");
+        tick(&mut app);
+        assert_eq!(read(&bench.copy()), newer, "{token}");
+    }
 }
 
 /// Nothing can be restored into a file that takes no edit: its copy stays
@@ -584,6 +591,7 @@ fn a_restored_cell_shows_its_stored_result_with_its_date_or_as_out_of_date() {
         let tab = &app.ui_state.notebook_tabs[&id];
         assert_eq!(tab.cells.generation, 0, "{typed}: no run was asked for");
         assert!(!tab.cells.is_running() && tab.cells.last_run.is_none());
+        assert!(tab.cells.asking.is_none(), "{typed}: nor a question");
         let page = tab.compile.last.as_ref().expect("the page is compiled");
         let summary = &page.cells.summary;
         let shown = (summary.cached, summary.out_of_date);

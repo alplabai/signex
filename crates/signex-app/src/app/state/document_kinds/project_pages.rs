@@ -27,7 +27,7 @@ use crate::app::handlers::document_files::{begin_page_save_asked, save_on_tab};
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::recovery_install::NotebookCopy;
+use crate::app::state::recovery_install::{NotebookCopy, is_newer_notebook};
 use crate::app::state::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -400,7 +400,11 @@ impl RecoveryCopies for NotebookKind {
         _document: CopiedDocument<'_>,
     ) -> Result<RestoredDocument, ReadRefusal> {
         let text = text_of(bytes)?;
-        NotebookFile::parse(text).map_err(ReadRefusal::malformed)?;
+        // A newer Signex's copy is refused when it would go in, which keeps
+        // it; refused here, autosave would resume and write over it.
+        if !is_newer_notebook(text) {
+            NotebookFile::parse(text).map_err(ReadRefusal::malformed)?;
+        }
         Ok(RestoredDocument::Notebook(text.to_owned()))
     }
 
