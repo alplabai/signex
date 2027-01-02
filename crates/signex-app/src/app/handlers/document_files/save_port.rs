@@ -27,7 +27,7 @@ use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::run_effect;
 use crate::app::state::document_kinds::{document_kind_at, resumed_save_of};
-use crate::app::state::{AdmittedSave, QueuedNext, SavePlan, land_then_queued};
+use crate::app::state::{AdmittedSave, QueuedNext, land_then_queued};
 pub(crate) use crate::app::state::{SavePlace, UnboundSave, no_store};
 use crate::app::{FileMsg, Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -77,15 +77,6 @@ impl From<PortSaveMsg> for Message {
     fn from(msg: PortSaveMsg) -> Self {
         Message::File(FileMsg::PortSave(msg))
     }
-}
-
-/// How a save asked by a subject goes.
-pub(super) enum SaveRoute {
-    /// Through the document store, under this stamp.
-    Store(Box<StoreSave>),
-    /// Not written now: queued behind a write, waiting for a bind, or read
-    /// first after a lost write.
-    Held(Task<Message>),
 }
 
 /// An admitted store save, before its job begins.
@@ -166,43 +157,12 @@ impl Signex {
         saves_after_bind(self)
     }
 
-    /// How the save to `path` asked by `asked_by` goes; `save_as_from` is the
-    /// sheet it writes when `path` is a Save As's target.
-    pub(super) fn store_route(
-        &mut self,
-        path: &Path,
-        save_as_from: Option<&Path>,
-        asked_by: Subject,
-    ) -> Result<SaveRoute> {
-        store_route(self, path, save_as_from, asked_by)
-    }
-
     /// Begin the job of `sheet` under the admitted `save` and run it: its
     /// token is taken now, and held with its file's order slot until the
     /// store answered.
     pub(super) fn begin_store_write(&mut self, save: StoreSave, sheet: SheetSave) -> Task<Message> {
         begin_store_write(self, save, sheet)
     }
-}
-
-fn store_route(
-    app: &mut Signex,
-    path: &Path,
-    save_as_from: Option<&Path>,
-    asked_by: Subject,
-) -> Result<SaveRoute> {
-    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    let binds = &app.agent.journal_binds_running;
-    let is_binding = |project| binds.contains(&project);
-    let plan = (app.document_state).plan_save(path, save_as_from, asked_by, is_binding)?;
-    Ok(match plan {
-        SavePlan::Write(save) => SaveRoute::Store(Box::new(StoreSave::new(ports, save))),
-        SavePlan::ReadFirst(save) => {
-            SaveRoute::Held(verify_after_lost(path, StoreSave::new(ports, save))?)
-        }
-        SavePlan::Queued => SaveRoute::Held(save_queued(path)),
-        SavePlan::WaitsForBind => SaveRoute::Held(save_waits_for_bind(path)),
-    })
 }
 
 /// The save of `path` runs again once the one still writing ends: said in

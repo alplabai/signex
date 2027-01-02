@@ -69,6 +69,7 @@ mod held_documents;
 mod history_restore;
 mod interaction;
 mod job_drafts;
+mod job_save;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
@@ -224,6 +225,7 @@ pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub(crate) use job_drafts::EditedJob;
+pub(crate) use job_save::{JobSaveStep, JobSaveWrite};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
@@ -285,7 +287,7 @@ pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ParentRewrite, ProjectWriteEnd, SaveEnd};
-pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
+pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace};
 pub(crate) use save_start::{Check, SaveStart, save_order};
 pub(crate) use save_step::{
     FileSaveAnswers, FileSaveRequest, LeftFolders, SaveRequest, SaveStep, SaveTurn, StoreAnswers,

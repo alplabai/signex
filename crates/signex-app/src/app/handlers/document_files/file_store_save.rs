@@ -1,6 +1,6 @@
 //! The other files a project's folder holds, written through the document
 //! store (write-ledger.md, Stage D): a block diagram's or an Export Job's
-//! save ([`begin_file_save`], routed as a sheet's save is), and a write a
+//! save ([`run_file_save`], planned as a sheet's save is), and a write a
 //! command or a run makes with no document open for it
 //! ([`begin_file_write`]). Each is admitted for the subject that asked. One
 //! store write of a file runs at a time; a write that must wait is kept in
@@ -17,7 +17,7 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
+    PortSaveMsg, StoreSave, UnboundSave, admit_save, land_and_run_queued, no_store,
     written_by_the_store,
 };
 use super::save_step::carry_out;
@@ -146,14 +146,6 @@ impl FileWriteEnd {
     }
 }
 
-/// How a document's save began.
-pub(crate) enum FileSave {
-    /// Its write runs; its end is told.
-    Begun(Task<Message>),
-    /// It waits, and is asked again by itself: nothing is told of this ask.
-    Held(Task<Message>),
-}
-
 /// The store answered a file's write, or lost it.
 #[derive(Debug, Clone)]
 pub struct FileStoreEnd {
@@ -165,12 +157,6 @@ pub struct FileStoreEnd {
 }
 
 impl Signex {
-    /// Begin the save of an open document at `write.path`, routed as a
-    /// sheet's save is. `Err` when it is refused: nothing is told then.
-    pub(crate) fn begin_file_save(&mut self, write: FileWrite) -> anyhow::Result<FileSave> {
-        begin_file_save(self, write)
-    }
-
     /// Begin a write no open document's save makes; `write.done` tells its
     /// end, a refusal included.
     pub(crate) fn begin_file_write(&mut self, write: FileWrite) -> Task<Message> {
@@ -191,13 +177,6 @@ impl Signex {
     /// Begin the writes that waited; one that still must wait is kept.
     pub(super) fn run_waiting_file_writes(&mut self) -> Task<Message> {
         run_waiting_file_writes(self)
-    }
-}
-
-fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSave> {
-    match app.store_route(&write.path, None, write.asked_by.clone())? {
-        SaveRoute::Held(task) => Ok(FileSave::Held(task)),
-        SaveRoute::Store(save) => Ok(FileSave::Begun(run_file_write(app, *save, write, true))),
     }
 }
 
