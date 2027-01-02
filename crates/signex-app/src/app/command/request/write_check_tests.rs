@@ -109,25 +109,33 @@ pub(super) fn app_running(
     row: &'static CommandMetadata,
     handler: OperandHandler,
 ) -> Signex {
-    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch", "b.snxsch"]);
-    for (name, id) in [
-        ("a.snxsch", 1),
-        ("b.snxsch", 2),
-        ("elsewhere/loose.snxsch", 3),
-    ] {
-        let sheet = SchematicSheet {
-            uuid: Uuid::from_u128(id),
-            paper_size: "A4".into(),
-            ..Default::default()
-        };
-        add_sheet_with(&mut app, &dir.join(name), sheet);
-    }
-    app.document_state.track_document_revisions();
+    let mut app = app_with_a(dir, SchematicSheet::default());
     let catalog = InstalledCatalog::new([row]).expect("one row");
     app.commands = CommandRegistryBuilder::new(catalog)
         .handlers([(row.id, handler)])
         .build()
         .expect("one id");
+    app
+}
+
+/// A project in `dir` with the open sheets `a`, holding what `a` holds, and
+/// `b`, and a sheet of no project, which is the one in view. The app runs its
+/// own commands.
+pub(super) fn app_with_a(dir: &Path, a: SchematicSheet) -> Signex {
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    for (name, id, holds) in [
+        ("a.snxsch", 1, a),
+        ("b.snxsch", 2, SchematicSheet::default()),
+        ("elsewhere/loose.snxsch", 3, SchematicSheet::default()),
+    ] {
+        let sheet = SchematicSheet {
+            uuid: Uuid::from_u128(id),
+            paper_size: "A4".into(),
+            ..holds
+        };
+        add_sheet_with(&mut app, &dir.join(name), sheet);
+    }
+    app.document_state.track_document_revisions();
     app
 }
 
@@ -371,8 +379,8 @@ fn no_journal_names_another_projects_document() {
     }
 }
 
-/// A built-in edit of the person's, whose row declares nothing yet: seen, and
-/// nothing said.
+/// A built-in edit of the person's, whose row declares the named document:
+/// seen to stay inside it, and nothing said.
 #[test]
 fn a_built_in_edit_in_the_window_says_nothing_new() {
     let mut app = app_at_work();
