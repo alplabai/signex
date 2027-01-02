@@ -323,6 +323,7 @@ fn handle_project_rename_submit(
     // A rename or delete still running under the project's folder (or of
     // the project file) would be moved from under its worker (#859).
     if let Err(refusal) = app
+        .document_state
         .refuse_rename_overlap(&state.target_path, &new_prj)
         .and_then(|()| {
             app.refuse_start_while_path_op(&dir, "renamed")

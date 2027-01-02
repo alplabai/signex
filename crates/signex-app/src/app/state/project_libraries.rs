@@ -18,6 +18,8 @@ use super::project_files::{FileListing, push_library};
 use super::{CaseFold, DocumentState, LoadedProject, ProjectId};
 use crate::app::core::pending_library::PendingLibrarySpec;
 use crate::app::core::project::paths::path_key_with;
+use crate::app::path_ops::{LibraryRenameRequest, RenameIoError};
+use crate::app::project_entry_disk::EntryPatch;
 
 impl DocumentState {
     /// Whether the project at `project` has a library to create at `library`
@@ -163,6 +165,74 @@ impl DocumentState {
         }
     }
 
+    /// The worker that renames a project's library ended, with `result` for
+    /// the saved project file. When the library moved, its files stay held
+    /// until [`Self::finish_rename`]: the app follows first.
+    pub(crate) fn library_rename_ended(
+        &mut self,
+        request: &LibraryRenameRequest,
+        result: Result<EntryPatch, RenameIoError>,
+    ) -> LibraryRenameEnd {
+        // Handled again, it would fail the re-point and roll the file back
+        // while memory already names the new path.
+        if !self.pending_path_ops.is_registered(request.id) {
+            return LibraryRenameEnd::Twice;
+        }
+        // The worker may have moved the library and rewritten the `.snxprj`.
+        self.note_document_written_behind_engines();
+        match result {
+            Ok(patch) => {
+                self.note_library_patch(&request.project_path, &patch);
+                LibraryRenameEnd::Moved(patch)
+            }
+            Err(error) => {
+                self.finish_rename(request.id);
+                LibraryRenameEnd::NotMoved(error)
+            }
+        }
+    }
+
+    /// Can project `id` follow its own library from `old` to `new`, where the
+    /// file is already?
+    pub(crate) fn check_library_follows(
+        &self,
+        id: ProjectId,
+        old: &Path,
+        new: &Path,
+    ) -> Result<(), String> {
+        let why = match self.project_owns_library(id, old) {
+            _ if new.file_name().is_none() => "the new library path has no file name",
+            None => "the owning project was closed while the library moved",
+            Some(false) => "the project no longer lists this library",
+            Some(true) => return Ok(()),
+        };
+        Err(why.to_owned())
+    }
+
+    /// The worker that undoes a library rename ended, with `result`;
+    /// `was_patched` when the rename had changed the saved project file.
+    pub(crate) fn library_rename_undone(
+        &mut self,
+        request: &LibraryRenameRequest,
+        was_patched: bool,
+        result: Result<EntryPatch, RenameIoError>,
+    ) -> LibraryUndone {
+        if let Ok(patch) = &result {
+            self.note_library_patch(&request.project_path, patch);
+        }
+        self.finish_rename(request.id);
+        // It moved the library back and un-patched the project file.
+        self.note_document_written_behind_engines();
+        LibraryUndone::of(request, was_patched, result)
+    }
+
+    /// The project's next save compares with the file as the worker left it.
+    fn note_library_patch(&mut self, project_file: &Path, patch: &EntryPatch) {
+        if let EntryPatch::Patched(bytes, read) = patch {
+            self.note_project_patched(project_file, bytes, *read);
+        }
+    }
+
     /// Run `change` with the entries of `library` in every open project that
     /// lists it and is not among `held`, then count each as unsaved.
     fn change_library_entries(
@@ -211,6 +281,56 @@ impl DocumentState {
     }
 }
 
+/// How the worker of a library rename ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LibraryRenameEnd {
+    /// This end was handled before; nothing changed now.
+    Twice,
+    /// The library keeps its old name.
+    NotMoved(RenameIoError),
+    /// The file is at the new name, and this became of the saved project.
+    Moved(EntryPatch),
+}
+
+/// How the undo of a library rename ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LibraryUndone {
+    /// The library is back at its old name, or why it is not.
+    pub(crate) moved_back: Result<(), String>,
+    /// The saved project that still lists the new name although the library
+    /// is back, with the text that says so.
+    pub(crate) stale: Option<(PathBuf, String)>,
+}
+
+impl LibraryUndone {
+    fn of(
+        request: &LibraryRenameRequest,
+        was_patched: bool,
+        result: Result<EntryPatch, RenameIoError>,
+    ) -> Self {
+        let stale = |why: &str| {
+            let text = format!(
+                "; the project file {} still lists {}: {why}. Save the project to fix it",
+                request.project_path.display(),
+                request.new.display()
+            );
+            Some((request.project_path.clone(), text))
+        };
+        let (moved_back, stale) = match result {
+            Ok(EntryPatch::Unreadable(why)) if was_patched => (Ok(()), stale(&why)),
+            Ok(_) => (Ok(()), None),
+            // The store put the library where the project file names it: at
+            // the new name. When it could not, the library is at the old one.
+            Err(RenameIoError::ProjectNotPatched {
+                reason,
+                moved_back: Err(_),
+            }) => (Ok(()), stale(&reason)),
+            Err(why) => (Err(why.to_string()), None),
+        };
+        Self { moved_back, stale }
+    }
+}
+
 fn lists(data: &ProjectData, library: &Path, library_id: Option<Uuid>, fold: CaseFold) -> bool {
     let wanted = path_key_with(library, fold);
     (data.libraries.iter()).any(|entry| match (entry.library_id, library_id) {
@@ -253,8 +373,11 @@ fn repoint_entries_to(project: &mut LoadedProject, hits: &[usize], library: &Pat
 
 #[cfg(test)]
 mod tests {
+    use signex_commands::admission::Subject;
+
     use super::*;
     use crate::app::handlers::menu::export::tests::app_workspace;
+    use crate::app::path_ops::PathOpKind;
 
     /// Project `/w/foo` with no library, its id and its file.
     fn project() -> (DocumentState, ProjectId, PathBuf) {
@@ -365,6 +488,94 @@ mod tests {
             assert_eq!(libraries[1].path, old);
             assert_eq!(docs.project_owns_library(id, old), Some(false));
             assert_eq!(docs.is_document_dirty(&file), !is_patched);
+        }
+    }
+
+    /// The registered rename of `/w/foo/a.snxlib`, which project `id` lists,
+    /// to `b.snxlib`.
+    fn rename(docs: &mut DocumentState, id: ProjectId, file: &Path) -> LibraryRenameRequest {
+        let (old, new) = ("/w/foo/a.snxlib", "/w/foo/b.snxlib");
+        let (old, new) = (PathBuf::from(old), PathBuf::from(new));
+        docs.list_library_file(id, &old, false);
+        let moved = [old.clone(), new.clone()];
+        let kind = PathOpKind::RenameLibrary;
+        let started = docs.register_rename(kind, id, moved, vec![file.to_path_buf()]);
+        LibraryRenameRequest {
+            id: started.id,
+            old,
+            new,
+            project: id,
+            project_path: file.to_path_buf(),
+            asked_by: Subject::person(signex_io::ActorId::default_local()),
+        }
+    }
+
+    #[test]
+    fn a_moved_library_holds_its_files_until_the_app_followed() {
+        let (mut docs, id, file) = project();
+        let request = rename(&mut docs, id, &file);
+        let end = docs.library_rename_ended(&request, Ok(EntryPatch::NotListed));
+        assert_eq!(end, LibraryRenameEnd::Moved(EntryPatch::NotListed));
+        assert!(docs.pending_path_ops.is_registered(request.id));
+
+        docs.finish_rename(request.id);
+        let again = docs.library_rename_ended(&request, Ok(EntryPatch::NotListed));
+        assert_eq!(again, LibraryRenameEnd::Twice);
+    }
+
+    #[test]
+    fn a_library_that_did_not_move_frees_its_files() {
+        let (mut docs, id, file) = project();
+        let request = rename(&mut docs, id, &file);
+        let end = docs.library_rename_ended(&request, Err(RenameIoError::TargetExists));
+        assert_eq!(end, LibraryRenameEnd::NotMoved(RenameIoError::TargetExists));
+        assert!(!docs.pending_path_ops.is_registered(request.id));
+    }
+
+    #[test]
+    fn a_library_follows_only_in_the_open_project_that_lists_it() {
+        let (mut docs, id, _) = project();
+        let (old, new) = (Path::new("/w/foo/a.snxlib"), Path::new("/w/foo/b.snxlib"));
+        let unlisted = docs.check_library_follows(id, old, new);
+        let why = "the project no longer lists this library";
+        assert_eq!(unlisted, Err(why.to_owned()));
+
+        docs.list_library_file(id, old, false);
+        assert_eq!(docs.check_library_follows(id, old, new), Ok(()));
+        let nameless = docs.check_library_follows(id, old, Path::new("/"));
+        let why = "the new library path has no file name";
+        assert_eq!(nameless, Err(why.to_owned()));
+
+        docs.projects.clear();
+        let closed = docs.check_library_follows(id, old, new);
+        let why = "the owning project was closed while the library moved";
+        assert_eq!(closed, Err(why.to_owned()));
+    }
+
+    #[test]
+    fn an_undone_library_names_the_saved_project_that_still_lists_the_new_name() {
+        let unreadable = || Ok(EntryPatch::Unreadable("damaged".into()));
+        let stuck = || {
+            Err(RenameIoError::ProjectNotPatched {
+                reason: "locked".into(),
+                moved_back: Err("gone".into()),
+            })
+        };
+        let cases = [
+            (true, unreadable(), true, true),
+            (false, unreadable(), true, false),
+            (true, Ok(EntryPatch::NotListed), true, false),
+            (true, stuck(), true, true),
+            (true, Err(RenameIoError::TargetExists), false, false),
+        ];
+        for (was_patched, result, is_back, is_stale) in cases {
+            let (mut docs, id, file) = project();
+            let request = rename(&mut docs, id, &file);
+            let undone = docs.library_rename_undone(&request, was_patched, result);
+            assert_eq!(undone.moved_back.is_ok(), is_back, "{undone:?}");
+            let stale = undone.stale.as_ref().map(|(project, _)| project);
+            assert_eq!(stale, is_stale.then_some(&file), "{undone:?}");
+            assert!(!docs.pending_path_ops.is_registered(request.id));
         }
     }
 

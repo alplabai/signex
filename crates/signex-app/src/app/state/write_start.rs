@@ -297,8 +297,9 @@ impl DocumentState {
 
     /// The stamp under which a run asked by `asked_by` reads the file at
     /// `path` that it will write. The admission answers first: its own
-    /// refusal stands, bind or no bind. Only an unbound folder whose bind
-    /// still runs is told to try again, as an admitted read is.
+    /// refusal stands, bind or no bind. An unbound folder whose bind still
+    /// runs is told to try again, as an admitted read is. So is a folder
+    /// already bound whose opening still runs: that read is refused too.
     pub(crate) fn admit_file_read(
         &self,
         path: &Path,

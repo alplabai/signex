@@ -66,6 +66,7 @@ mod exclude_saves;
 pub(crate) mod exclusion;
 mod extension_drafts;
 mod fast_grids;
+pub(crate) mod file_rename;
 pub(crate) mod file_stem;
 mod file_writes;
 mod first_reads;
@@ -323,6 +324,7 @@ pub(crate) use project_entries::{RenamedFile, SaveAsListing};
 #[cfg(test)]
 pub(crate) use project_files::register_sheet_entry;
 pub(crate) use project_files::{FileListHold, FileListing, MadeSheetPlan, project_entry_name};
+pub(crate) use project_libraries::{LibraryRenameEnd, LibraryUndone};
 pub(crate) use project_save::{
     LibraryEnd, LibraryLanding, ProjectEnd, ProjectLanding, ProjectLeft, ProjectSaveAnswers,
     ProjectSaveRequest, ProjectSaveWrite, ended_before_libraries,
