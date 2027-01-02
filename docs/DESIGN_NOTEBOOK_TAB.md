@@ -380,10 +380,12 @@ was refused keeps it.
 An earlier run's copy is looked for when the read that opens the notebook
 lands. One that differs from the file is offered as for a sheet, and so is
 the copy of a notebook that was never saved, which has no file to differ
-from and is filed by its project too. When such a notebook gets its file
+from and is filed by its project too. The copy of a notebook with a file is
+matched by its full path and kind. When such a notebook gets its file
 from elsewhere, the copy of the file is looked for then. A notebook that
 takes no edit (a newer Signex wrote it, or it cannot be read) is not offered
-its copy, and the copy stays. "Decide later" keeps the copy until the tab is
+its copy, and the copy stays. A copy a newer Signex wrote is refused with
+that reason, and stays too. "Decide later" keeps the copy until the tab is
 closed and opened again. Text typed before the answer stays: the restore is
 refused, and the copy is on offer again.
 

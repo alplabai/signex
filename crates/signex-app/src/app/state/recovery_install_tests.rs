@@ -115,6 +115,32 @@ fn a_copy_that_did_not_go_in_says_which_reason_it_was() {
     }
 }
 
+/// A newer Signex's notebook is not said to hold no notebook. Either way the
+/// copy is on offer again.
+#[test]
+fn a_copy_that_did_not_go_in_says_why() {
+    let text = |token: &str| format!("+++\nformat = \"{token}\"\n+++\n= B\n");
+    let newer = RestoredDocument::Notebook(text("snxnbk/1.99"));
+    let another = RestoredDocument::Symbol(Box::new(symbol_file(&["A"])));
+    assert_eq!(CopyNotTaken::of(&newer), CopyNotTaken::NewerFormat);
+    assert_eq!(CopyNotTaken::of(&another), CopyNotTaken::OfAnotherKind);
+
+    let path = Path::new("/w/notebook/design.snxnbk");
+    for (why, said) in [
+        (CopyNotTaken::NewerFormat, "written by a newer Signex"),
+        (CopyNotTaken::OfAnotherKind, "holds no notebook"),
+    ] {
+        let mut docs = state();
+        let offer = answered(&mut docs, path);
+        let line = docs.copy_not_taken(path, offer.clone(), why);
+        let line = line.render_en_us();
+        assert!(line.contains(said), "{why:?}: {line}");
+        let names_another = line.contains("holds no");
+        assert_eq!(names_another, why == CopyNotTaken::OfAnotherKind, "{line}");
+        assert_eq!(docs.autosave.current_offer(), Some(&offer), "{why:?}");
+    }
+}
+
 #[test]
 fn a_project_copy_needs_no_tab_and_drops_the_steps_of_the_old_data() {
     let mut docs = app_workspace("/w/foo", &[]).document_state;

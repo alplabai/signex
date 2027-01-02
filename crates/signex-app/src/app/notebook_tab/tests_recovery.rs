@@ -4,17 +4,31 @@
 //! and Reload from disk each do to the copy what they do for a sheet.
 //! Restoring runs no cell and gives no permission to run one.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use signex_cell_runtime::{InstalledRuntime, RuntimeManifest};
 use signex_notebook::Template;
-use signex_notebook::cell::{RunInputs, Trigger, TrustQuestion, TrustSession, cells_in};
+use signex_notebook::attachment::DesignValues;
+use signex_notebook::cell::{
+    CachedCell, CellCache, CellState, RunInputs, RunOutput, Trigger, TrustQuestion, TrustSession,
+    cells_in, helpers_hash, source_hash, state_of,
+};
 
 use super::tests::{NOTEBOOK, app_in, body, is_dirty, notebook_file, open, send};
 use super::{Load, NotebookMsg};
-use crate::app::notebook_cells::{NotebookCellsMsg, Running};
+use crate::app::notebook_cells::{
+    NewResults, NotebookCellsMsg, RecordUse, Running, RuntimeState, read_cells_on_disk,
+    result_record,
+};
 use crate::app::state::ProjectId;
 use crate::app::{Message, OverlayMsg, Signex};
 use crate::autosave::{AutosaveMsg, RecoveryChoice, sidecar};
+use crate::config_root::scoped::TestConfigRoot;
+
+/// When the stored result of a cell was made.
+const RAN_AT: &str = "2026-11-28T10:00";
 
 const WITH_CELL: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
     #import \"@signex/notebook:0.1.0\": *\n\
@@ -375,6 +389,25 @@ fn a_copy_that_is_no_notebook_leaves_the_open_one_as_it_is() {
     assert!(body(&app, id).starts_with("#import"));
 }
 
+/// The copy may hold what only that version knows, so it is kept.
+#[test]
+fn a_copy_a_newer_signex_wrote_is_refused_for_that_reason_and_stays() {
+    let bench = Bench::holding(NOTEBOOK);
+    let newer = NOTEBOOK.replace("snxnbk/1", "snxnbk/1.99");
+    bench.leave_copy(&newer);
+    let (mut app, id) = bench.run();
+    answer(&mut app, RecoveryChoice::Restore);
+    tick(&mut app);
+
+    let notice = app.document_view.error_notice.as_ref().expect("a card");
+    let line = notice.detail_line_en_us();
+    assert!(line.contains("written by a newer Signex"), "{line}");
+    assert!(!line.contains("holds no"), "{line}");
+    assert!(!is_dirty(&app, id));
+    assert_eq!(read(&bench.copy()), newer);
+    assert_eq!(offered(&app), Some(bench.file()), "on offer again");
+}
+
 /// Nothing can be restored into a file that takes no edit: its copy stays
 /// for a run that can.
 #[test]
@@ -465,4 +498,96 @@ fn a_restore_asks_for_no_worker_and_shows_its_cells_as_not_run() {
     let page = tab.compile.last.as_ref().expect("the page is compiled");
     let summary = &page.cells.summary;
     assert_eq!((summary.cells, summary.not_run), (1, 1), "{summary:?}");
+}
+
+/// A Python runtime as last checked; its folder holds no worker to start.
+fn runtime_ready(root: PathBuf) -> RuntimeState {
+    let manifest = RuntimeManifest {
+        format: String::new(),
+        python: "3.12.7".into(),
+        platform: String::new(),
+        worker: "worker".into(),
+        protocol: 0,
+        files: BTreeMap::new(),
+    };
+    RuntimeState::Ready(Arc::new(InstalledRuntime { root, manifest }))
+}
+
+/// Store the result the cell of [`WITH_CELL`] gave at [`RAN_AT`] in `id`'s
+/// project, as a run does.
+fn store_result(app: &Signex, id: ProjectId) {
+    let project = app.document_state.project_by_id(id).expect("the project");
+    let project_dir = project.dir().to_path_buf();
+    let mut cache = CellCache::default();
+    cache.insert(
+        "ripple",
+        CachedCell {
+            source_hash: source_hash(&cells_in("design.snxnbk", WITH_CELL).0[0].source),
+            runtime: "Python 3.12.7".into(),
+            inputs: Vec::new(),
+            output: RunOutput::default(),
+            ran_at: RAN_AT.into(),
+        },
+    );
+    let helpers = signex_cell_runtime::notebook_helpers(&project_dir).expect("the helpers");
+    let asker = app.window_subject();
+    let record = result_record(app, &asker, &project_dir, RecordUse::Save);
+    let results = NewResults {
+        project_dir,
+        cache,
+        helpers: helpers_hash(&helpers),
+    };
+    results.save(&record).expect("the results are stored");
+}
+
+/// The state of the notebook's one cell, from the result stored in the
+/// project.
+fn cell_state(app: &Signex, id: ProjectId) -> CellState {
+    let project = app.document_state.project_by_id(id).expect("the project");
+    let asker = app.window_subject();
+    let kept = result_record(app, &asker, project.dir(), RecordUse::Read).read();
+    let cells = cells_in("design.snxnbk", &body(app, id)).0;
+    let cache = read_cells_on_disk(project.dir(), &cells, &kept).cache;
+    let runtime = app.ui_state.notebook_tabs.cells.runtime.status();
+    state_of(&cells[0], &cache, &DesignValues::new(), &runtime)
+}
+
+/// A result an earlier run stored is shown for the cell it came from, with
+/// the date it had; for a cell the copy changed it is out of date. Neither
+/// runs the cell.
+#[test]
+fn a_restored_cell_shows_its_stored_result_with_its_date_or_as_out_of_date() {
+    let _data = TestConfigRoot::fresh();
+    let cached = CellState::Cached {
+        ran_at: RAN_AT.into(),
+    };
+    let out_of_date = CellState::OutOfDate {
+        source_changed: true,
+        runtime_changed: false,
+        changes: Vec::new(),
+    };
+    for (was, typed, state, counts) in [
+        ("= Ripple", "= Ripple, again", cached, (1, 0)),
+        ("print(1)", "print(2)", out_of_date, (0, 1)),
+    ] {
+        let bench = Bench::holding(WITH_CELL);
+        bench.leave_copy(WITH_CELL.replace(was, typed));
+        let (mut app, id) = bench.run();
+        store_result(&app, id);
+        let shared = &mut app.ui_state.notebook_tabs.cells;
+        shared.runs_here_as = Some(true);
+        shared.runtime = runtime_ready(bench.root.path().join("python"));
+
+        answer(&mut app, RecoveryChoice::Restore);
+
+        assert!(body(&app, id).contains(typed), "the copy is in");
+        let tab = &app.ui_state.notebook_tabs[&id];
+        assert_eq!(tab.cells.generation, 0, "{typed}: no run was asked for");
+        assert!(!tab.cells.is_running() && tab.cells.last_run.is_none());
+        let page = tab.compile.last.as_ref().expect("the page is compiled");
+        let summary = &page.cells.summary;
+        let shown = (summary.cached, summary.out_of_date);
+        assert_eq!(shown, counts, "{typed}: {summary:?}");
+        assert_eq!(cell_state(&app, id), state, "{typed}");
+    }
 }

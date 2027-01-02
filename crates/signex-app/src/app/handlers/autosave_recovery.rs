@@ -174,8 +174,8 @@ impl Signex {
                 );
                 self.mark_active_document_dirty();
             }
-            Err(_) => {
-                let why = CopyNotTaken::OfAnotherKind;
+            Err(copy) => {
+                let why = CopyNotTaken::of(&copy);
                 let text = self.document_state.copy_not_taken(&path, offer, why);
                 self.report_recovery_failure(text);
                 return Task::none();

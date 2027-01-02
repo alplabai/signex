@@ -12,7 +12,7 @@ use std::path::Path;
 
 use signex_i18n_ids::{Translatable, ids};
 use signex_library::{ComponentRow, FootprintFile, SymbolFile};
-use signex_notebook::NotebookLoad;
+use signex_notebook::{NotebookFile, NotebookLoad};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectData;
 
@@ -22,7 +22,7 @@ use super::sheet_refs::file_label;
 use super::{DocumentState, ProjectId, untranslated};
 use crate::app::core::recovery_names::CopyKey;
 use crate::app::{FootprintDocument, SymbolDocument, TabKind};
-use crate::autosave::RecoveryOffer;
+use crate::autosave::{RecoveryOffer, RestoredDocument};
 
 /// Whether a copy that was read and fits goes in now. One that does not is on
 /// offer again.
@@ -45,6 +45,22 @@ pub(crate) enum CopyNotTaken {
     OfAnotherKind,
     /// No engine could be started on it; the open document was kept.
     NotLoaded,
+    /// A newer Signex wrote it: this one would drop what it does not know.
+    NewerFormat,
+}
+
+impl CopyNotTaken {
+    /// Why `copy`, given back by the kind of its document, did not go in.
+    pub(crate) fn of(copy: &RestoredDocument) -> Self {
+        match copy {
+            RestoredDocument::Notebook(text)
+                if NotebookFile::parse(text).is_ok_and(|file| file.is_read_only()) =>
+            {
+                Self::NewerFormat
+            }
+            _ => Self::OfAnotherKind,
+        }
+    }
 }
 
 /// What a recovery copy did to the open notebook.
@@ -96,6 +112,10 @@ impl DocumentState {
             CopyNotTaken::OfAnotherKind => format!("the recovery copy of {file} holds no {noun}"),
             CopyNotTaken::NotLoaded => format!(
                 "the {noun} in the recovery copy of {file} could not be loaded; Messages says why"
+            ),
+            CopyNotTaken::NewerFormat => format!(
+                "the recovery copy of {file} was written by a newer Signex, and this one cannot \
+                 edit such a {noun}: restore it in that version"
             ),
         };
         Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason)
