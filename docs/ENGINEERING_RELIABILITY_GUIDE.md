@@ -26,6 +26,7 @@ Read the upper arrows from left to right and the lower arrows back to the caller
 |---|---|---|
 | [Run a board check](#one-failed-pour-three-consumers) | Geometry → DRC → report and manufacturing output | Remove one required fill while another succeeds. Can a recipient still infer that the whole board passed? |
 | [Export selected pages](#one-missing-sheet-three-requests) | Request → page selection → file and exit status | Leave yesterday’s PDF at the destination. Can automation mistake it for today’s export? |
+| [Edit two sheets](#check-the-outcome-of-each-command) | Target selection → permission → edit → reply and undo | Refuse the same request twice. Does the second reply claim success because nothing changed? |
 | [Convert a coordinate](#when-rounding-changes-connectivity) | Model → connectivity key | Put a point just below a rounding boundary. Does an intermediate conversion move it across? |
 | [Save during an edit](#a-successful-write-can-leave-unsaved-work) | Core → storage port → completion → editor | Hold the reply until the next edit. Which revision does the editor claim is saved? |
 
@@ -39,6 +40,16 @@ Start with the action someone might take. For example, an engineer might send a 
 | All requested checks ran and reported a clearance violation. | A valid analysis can establish that the design fails that requirement. |
 | No violations were found, but one required copper pour could not be evaluated. | The assessed subset has no findings. Do not mark the board clean. Identify the pour and the affected checks. |
 | The report describes an earlier board revision. | It describes that revision only. Reassess it before approving the current board. |
+
+### When a change needs a decision
+
+Check the [recorded decisions](DECISIONS.md) and the relevant architecture decision record (ADR) for the command, caller and scope. If they already settle the behaviour, cite the decision and test it. If several behaviours satisfy the doctrine, explain the choice that remains, who would see a change and what existing work could be affected. Keep that choice separate from fixes that already have an agreed outcome. Take the question in the last column to the recorded decisions first.
+
+| Situation | What the doctrine settles | What still needs a decision if the contract is silent |
+|---|---|---|
+| A required sheet cannot be read (principles 2 and 7). | The caller must learn which sheet was missed. The result cannot establish full coverage. | Can this caller use a partial result, or must the operation stop? |
+| A sheet symbol refers outside the project folder (principles 8 and 9). | Check authority for each target before changing either sheet. A refusal must preserve both. | May this operation use a file outside the folder? A rule recorded for one operation does not by itself decide another. |
+| A checklist command identifies a project through a sheet (principles 8 and 9). | Preserve the text the user has typed. A refused or failed command leaves the design as it was. | Should the command end the typing group for Undo? Check the window and command client contracts separately. |
 
 ### One failed pour, three consumers
 
@@ -148,6 +159,23 @@ An unreadable document must never turn into an empty document that a later save 
 - Preserve atomic document replacement under [ADR-0006](architecture/adr-0006-application-core.md) and the [write ledger](architecture/write-ledger.md). Follow the [IO census](architecture/io-census.md) during migration. In particular, an edit to an existing counted IO call must move it behind a port. Keep direct filesystem calls out of the core. Atomic replacement of one file does not guarantee atomic publication of a package.
 - Report a lost result and reclaim the worker slot under ADR-0003 D5. An `Overdue` notice leaves the slot open. A `Lost` reply ends the wait for a result. Neither proves that the backend stopped.
 - Apply the ledger guarantees as their stages land. B2 keeps a storage key reserved until completion, confirmed cessation, or fencing followed by reconciliation. B5 keeps recovery saves running while disk state is unverified, as long as the subject's authority and any shared-session lease remain valid. B6 states the limits of native replacement. [ADR-0008 D11 and D21](architecture/adr-0008-shared-sessions.md) define the additional shared-session obligations. Check the stage before claiming a guarantee has shipped.
+
+### Check the outcome of each command
+
+**Target.** For a command that accepts an explicit target, select an object on sheet A and request an edit on sheet B. Change the selection while the request waits. Verify that only the authorised target changes, or that the request is refused if the target is stale. Where the window supplies a missing target from the selection, test that path separately. An explicit target still needs permission.
+
+**Undo.** Type `A`, run the command, type `B`, then undo once in the sheet editor. If the typing group (a typing run in the recorded decisions) continues, both letters disappear. If the command ends the group, only `B` disappears. Check the command's own history too. In a run from the window, a command that edits the sheet can end the typing group even when refused. A command that only uses the sheet to find its project can leave the group intact. A request from the command line or a command client ends the open typing groups before and after it runs.
+
+**Reply.** Exercise these cases through each affected caller. Compare the reply for that request with the document contents, unsaved markers and undo history. A zero change count alone cannot distinguish the outcomes.
+
+| Test case | Evidence the caller needs |
+|---|---|
+| All requested parts already have the requested numbers. | Numbering completed and no changes were necessary. |
+| The same synchronisation request is refused twice. | Each call returns its own refusal and reason, even if the UI shows the message once. Neither sheet changes. |
+| Numbering fails after the first edit and rollback succeeds. | The call reports failure and confirms rollback. The original numbers and undo steps are intact. Any lost redo history is stated. |
+| An external write loses its reply. | Identify which effect remains uncertain. Verify the destination before retrying an action that could run twice. |
+
+For a grouped edit, make the first change succeed and the last one fail. Check the whole group after rollback. If restoration cannot be confirmed, report the uncertainty and protect newer work (principle 9).
 
 ### A successful write can leave unsaved work
 
