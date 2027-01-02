@@ -214,6 +214,72 @@ fn an_edit_of_the_marked_pour_or_of_a_zone_over_it_touches_it() {
     assert_eq!(source_fills_touched(&beside, &over), [Uuid::from_u128(1)]);
 }
 
+/// A named edit of a board.
+type BoardEdit = (&'static str, fn(&mut PcbBoard));
+
+/// #4575: what the fill does not read reaches no marked pour: a DRC
+/// waiver, a room, a dimension, a guide, a grid and a layer colour.
+#[test]
+fn a_change_the_fill_does_not_read_touches_no_marked_pour() {
+    use signex_types::pcb::{Room, RoomOutline};
+    use signex_types::pcb_dimension::BoardDimension;
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    use signex_types::pcb_options::{BoardGrid, BoardGuide, DrcWaiver, GuideKind, MARK_COLORS};
+    let board = marked_board();
+    let edits: [BoardEdit; 6] = [
+        ("grid", |b| {
+            b.options.grids.push(BoardGrid {
+                uuid: Uuid::from_u128(93),
+                name: "fine".into(),
+                step_mm: 0.1,
+                origin: Point::new(0.0, 0.0),
+                color: MARK_COLORS[1],
+                components: true,
+                non_components: true,
+            })
+        }),
+        ("waiver", |b| {
+            b.options.drc_waivers.push(DrcWaiver {
+                key: "k".into(),
+                rule: "builtin::clearance".into(),
+                note: String::new(),
+                fingerprint: String::new(),
+                author: String::new(),
+            })
+        }),
+        ("room", |b| {
+            let outline = RoomOutline::Rect {
+                x_mm: 0.0,
+                y_mm: 0.0,
+                w_mm: 10.0,
+                h_mm: 10.0,
+            };
+            let room = Room::drawn(Uuid::from_u128(90), "r".into(), "#A058C8", outline);
+            b.rooms.push(room);
+        }),
+        ("dimension", |b| {
+            let (start, end) = (Point::new(0.0, 5.0), Point::new(10.0, 5.0));
+            let dimension = BoardDimension::new(Uuid::from_u128(91), start, end, 3.0);
+            b.free.dimensions.push(dimension);
+        }),
+        ("guide", |b| {
+            let at = Point::new(5.0, 0.0);
+            let guide = BoardGuide::new(Uuid::from_u128(92), GuideKind::Vertical, at);
+            b.options.guides.push(guide);
+        }),
+        ("layer colour", |b| {
+            let top = PcbLayer::Copper(CopperLayer::Top);
+            b.options.set_layer_color(top, Some(MARK_COLORS[0]));
+        }),
+    ];
+    for (what, edit) in edits {
+        let mut after = board.clone();
+        edit(&mut after);
+        assert_ne!(board, after, "{what}");
+        assert!(source_fills_touched(&board, &after).is_empty(), "{what}");
+    }
+}
+
 /// A change every pour reads reaches every marked pour, the others not
 /// being marked.
 #[test]

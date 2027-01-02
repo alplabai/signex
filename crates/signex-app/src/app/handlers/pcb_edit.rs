@@ -154,7 +154,7 @@ fn step_board_history(app: &mut Signex, path: &Path, undo: bool) -> bool {
 
 fn step_board_once(app: &mut Signex, path: &Path, undo: bool) -> bool {
     let held = app.refuse_if_leased(path, step_kind(undo)).is_some();
-    let before = app.drc_waiver_step_start(path);
+    let before = app.drc_history_step_start(path);
     match (app.document_state).take_board_step(path, undo, StepLease::of(!held)) {
         Ok(true) => {
             app.carry_drc_over_waiver_step(path, before);

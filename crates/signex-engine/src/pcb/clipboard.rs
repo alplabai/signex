@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use signex_types::pcb::{Footprint, PadNet, PcbBoard, Point, Segment, Via};
+use signex_types::pcb::{Footprint, PadNet, PcbBoard, Point, Segment, Via, Zone};
 use signex_types::pcb_options::GridUse;
 use signex_types::pcb_pad_rings::retain_on;
 use signex_types::pcb_stack::board_copper_layers;
@@ -76,6 +76,12 @@ impl BoardClipboard {
                 // would be a second following the same blanket (#2664),
                 // also of a link only a later build reads (#3549).
                 BoardItem::Zone(zone) if zone.may_follow_a_blanket() => {}
+                // A stored source fill is copper at the copied place: the
+                // pasted pour fills here instead (#4575).
+                BoardItem::Zone(zone) => copy.others.push(BoardItem::Zone(Zone {
+                    source_fill: None,
+                    ..zone
+                })),
                 other => copy.others.push(other),
             }
         }

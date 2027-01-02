@@ -125,6 +125,70 @@ fn repour_drops_the_stored_fill_of_a_locked_pour_in_one_step() {
     assert_eq!(*engine.board(), b, "each was a single step");
 }
 
+/// #4575: a DRC waiver is not read by the fill, so the step that stores it
+/// keeps every stored fill.
+#[test]
+fn a_drc_waiver_keeps_every_stored_fill() {
+    let mut engine = BoardEngine::new(marked(), 1);
+    let mut options = engine.board().options.clone();
+    let waiver = signex_types::pcb_options::DrcWaiver {
+        key: "k".into(),
+        rule: "builtin::clearance".into(),
+        note: "accepted".into(),
+        fingerprint: String::new(),
+        author: String::new(),
+    };
+    options.drc_waivers.push(waiver);
+    let options = Box::new(options);
+    let command = BoardCommand::SetBoardOptions { options };
+    engine.execute(command).expect("applies");
+    assert_eq!(marks(&engine), [true, true]);
+}
+
+/// A copy of the marked pour pasted `at` onto `target`, and the pasted pour.
+fn pasted_pour(target: &PcbBoard, at: Point) -> (PcbBoard, signex_types::pcb::Zone) {
+    let source = marked();
+    let items = [BoardItemId::Zone(source.zones[0].uuid)];
+    let copy = crate::pcb::BoardClipboard::copy(&source, &items, 0.0)
+        .expect("copies")
+        .expect("holds the pour");
+    let mut next = 0x900_u128;
+    let mut new_id = || {
+        next += 1;
+        Uuid::from_u128(next)
+    };
+    let (command, ids) = copy
+        .paste_command(target, at, &mut new_id, &mut |_: &str| None)
+        .expect("pastes");
+    let mut engine = BoardEngine::new(target.clone(), 1);
+    engine.execute(command).expect("applies");
+    let [BoardItemId::Zone(pasted)] = ids[..] else {
+        panic!("one pour pasted: {ids:?}");
+    };
+    let board = engine.board().clone();
+    let zone = (board.zones.iter().find(|z| z.uuid == pasted)).expect("on the board");
+    let zone = zone.clone();
+    (board, zone)
+}
+
+/// #4575: a pasted pour never brings the stored copper of the place it was
+/// copied from, on the same board or on one with no marked pour.
+#[test]
+fn a_pasted_pour_carries_no_stored_fill() {
+    let (board, pasted) = pasted_pour(&marked(), Point::new(20.0, 10.0));
+    assert!(pasted.source_fill.is_none(), "same board");
+    let kept = (board.zones.iter()).filter(|z| z.source_fill.is_some());
+    assert_eq!(kept.count(), 2, "the copied pours keep theirs");
+    let (_, pasted) = pasted_pour(&board_without_marks(), Point::new(20.0, 10.0));
+    assert!(pasted.source_fill.is_none(), "a board with no marked pour");
+}
+
+fn board_without_marks() -> PcbBoard {
+    let mut b = marked();
+    b.zones.iter_mut().for_each(|z| z.source_fill = None);
+    b
+}
+
 /// Repour does not pour a shelved pour, so it keeps its stored fill.
 #[test]
 fn repour_leaves_a_shelved_marked_pour_as_it_is() {

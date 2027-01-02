@@ -1282,7 +1282,10 @@ pours before it in the fill order.
 tracks, free arcs, vias, drawings, strings, by id). Anything else that
 differs fills every pour: the outline, any zone, the sketch, the stack,
 the rules, a changed part with a cutout or pocket, a repeated id, or
-unchanged items in another order. Otherwise `zones_affected_by` takes:
+unchanged items in another order. What the fill does not read changes no
+pour (#4575): the dimensions, the rooms and the board options (DRC
+waivers, guides, grids, layer colours and the rest). Otherwise
+`zones_affected_by` takes:
 
 - (a) every pour whose outline box, grown by its clearance, meets the box
   of the changed copper, at its old or its new place, grown by the same
@@ -1331,11 +1334,15 @@ and keeps it:
   copper that changed near the pour or a pad of its net (rules (a) to (c)
   above), a change to the pour itself or to a zone whose outline meets
   it, and any change the fill reads across the board (the outline, a
-  rule, the stack, the sketch, the board options), which reaches every
-  marked pour. A lock, the stored copper itself, the Net Blanket link and
-  keys this build does not know reach nothing. Every other marked pour
-  keeps its stored copper. One Undo puts the edit and the stored copper
-  back together.
+  rule, the stack, the sketch), which reaches every marked pour. A lock,
+  the stored copper itself, the Net Blanket link, keys this build does
+  not know, and what the fill does not read (a DRC waiver, a room, a
+  dimension, a guide, a grid, a layer colour or any other board option,
+  #4575) reach nothing. Every other marked pour keeps its stored copper.
+  One Undo puts the edit and the stored copper back together.
+- A copy of a marked pour does not carry the stored copper (#4575): the
+  pasted pour fills here, on the same board or another one, so its copper
+  is always inside its outline.
 
 ## String
 

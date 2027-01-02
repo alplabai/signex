@@ -12,6 +12,7 @@ use signex_drc_dsl::table::catalog::Domain;
 use signex_engine::pcb::{BoardPatch, BoardPatchKind};
 use signex_i18n::{ids, t};
 use signex_types::format::pcb_layer_token;
+use signex_types::pcb::Zone;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_options::BoardOptions;
 
@@ -99,18 +100,26 @@ impl Signex {
 
     /// What [`Self::carry_drc_over_waiver_step`] and
     /// [`Self::keep_drc_over_run`] need from before a step of `board`: its
-    /// revision and options.
-    pub(crate) fn drc_waiver_step_start(&self, board: &Path) -> Option<(u64, BoardOptions)> {
+    /// revision, options and pours.
+    pub(crate) fn drc_waiver_step_start(&self, board: &Path) -> Option<DrcStepStart> {
         drc_waiver_step_start(self, board)
+    }
+
+    /// [`Self::drc_waiver_step_start`] for an undo or redo, which makes no
+    /// patches: it keeps the pours too, for
+    /// [`Self::carry_drc_over_waiver_step`].
+    pub(crate) fn drc_history_step_start(&self, board: &Path) -> Option<DrcStepStart> {
+        drc_history_step_start(self, board)
     }
 
     /// A run on `board` that made `patches` and changed at most its waivers or
     /// its layout plan keeps the DRC results current, since the check reads
-    /// neither. A waiver stored again as it was does too.
+    /// neither. A waiver stored again as it was does too. A run that changed
+    /// a pour never does (#4575).
     pub(crate) fn keep_drc_over_run(
         &mut self,
         board: &Path,
-        before: Option<(u64, BoardOptions)>,
+        before: Option<DrcStepStart>,
         patches: &[BoardPatch],
     ) {
         keep_drc_over_run(self, board, before, patches)
@@ -118,12 +127,12 @@ impl Signex {
 
     /// An undo or redo of `board` that changed its waivers or its layout
     /// plan (#2942) and nothing else of its options keeps the DRC results
-    /// current, as the waiver and plan steps themselves do. Each such step
-    /// holds that one options command alone.
+    /// current, as the waiver and plan steps themselves do, unless it changed
+    /// a pour (#4575). Each such step holds that one options command alone.
     pub(crate) fn carry_drc_over_waiver_step(
         &mut self,
         board: &Path,
-        before: Option<(u64, BoardOptions)>,
+        before: Option<DrcStepStart>,
     ) {
         carry_drc_over_waiver_step(self, board, before)
     }
@@ -408,48 +417,72 @@ fn set_drc_waiver(
     Ok(())
 }
 
-fn drc_waiver_step_start(app: &Signex, board: &Path) -> Option<(u64, BoardOptions)> {
-    let from = app.document_state.pcb_revisions.get(board).copied()?;
-    let options = app
-        .document_state
-        .board_engine(board)?
-        .board()
-        .options
-        .clone();
-    Some((from, options))
+/// A board before a step, for the DRC carry: the revision its results are
+/// of and its options. An undo or redo, which makes no patches, keeps its
+/// pours too: a step that changed a pour (its stored fill included)
+/// changed copper the check reads (#4575).
+pub(crate) struct DrcStepStart {
+    from: u64,
+    options: BoardOptions,
+    zones: Option<Vec<Zone>>,
 }
 
-fn carry_drc_over_waiver_step(app: &mut Signex, board: &Path, before: Option<(u64, BoardOptions)>) {
-    let Some((from, options)) = before else {
+fn drc_waiver_step_start(app: &Signex, board: &Path) -> Option<DrcStepStart> {
+    let from = app.document_state.pcb_revisions.get(board).copied()?;
+    let now = app.document_state.board_engine(board)?.board();
+    Some(DrcStepStart {
+        from,
+        options: now.options.clone(),
+        zones: None,
+    })
+}
+
+fn drc_history_step_start(app: &Signex, board: &Path) -> Option<DrcStepStart> {
+    let start = drc_waiver_step_start(app, board)?;
+    let now = app.document_state.board_engine(board)?.board();
+    let zones = now.zones.clone();
+    Some(DrcStepStart {
+        zones: Some(zones),
+        ..start
+    })
+}
+
+fn carry_drc_over_waiver_step(app: &mut Signex, board: &Path, before: Option<DrcStepStart>) {
+    let Some(start) = before else {
         return;
     };
-    let Some(now) = app.document_state.pcb_board(board).map(|b| &b.options) else {
+    let Some(now) = app.document_state.pcb_board(board) else {
         return;
     };
-    if *now != options && checks_alike(options, now) {
-        carry_drc_from(app, board, from);
+    let same_pours = (start.zones).is_some_and(|zones| zones == now.zones);
+    let options = start.options;
+    if same_pours && now.options != options && checks_alike(options, &now.options) {
+        carry_drc_from(app, board, start.from);
     }
 }
 
 fn keep_drc_over_run(
     app: &mut Signex,
     board: &Path,
-    before: Option<(u64, BoardOptions)>,
+    before: Option<DrcStepStart>,
     patches: &[BoardPatch],
 ) {
-    let Some((from, options)) = before else {
+    let Some(DrcStepStart { from, options, .. }) = before else {
         return;
     };
     let Some(now) = app.document_state.pcb_board(board).map(|b| &b.options) else {
         return;
     };
+    // A run that also changed an item (a pour's stored fill among them)
+    // changed what the check reads (#4575).
     let options_only = (patches.iter()).all(|p| p.kind == BoardPatchKind::OptionsChanged);
     let is_same_plan = now.layout_plan == options.layout_plan;
-    let is_kept = if *now == options {
-        !patches.is_empty() && options_only
-    } else {
-        checks_alike(options, now)
-    };
+    let is_kept = options_only
+        && if *now == options {
+            !patches.is_empty()
+        } else {
+            checks_alike(options, now)
+        };
     if !is_kept {
         return;
     }

@@ -80,8 +80,9 @@ fn wound(mut polygon: Polygon) -> Polygon {
 /// that changed reaches the pours its old and its new outline meet, itself
 /// among them. A change to a zone's lock or stored fill reaches nothing. A
 /// change the fill reads across the board (the outline, a rule, the stack,
-/// the board sketch or options, a zone order the boards cannot compare)
-/// reaches every one.
+/// the board sketch, a zone order the boards cannot compare) reaches every
+/// one; what it does not read (the dimensions, the rooms, the board
+/// options) reaches none (#4575).
 pub fn source_fills_touched(before: &PcbBoard, after: &PcbBoard) -> Vec<Uuid> {
     let marked = (after.zones.iter().enumerate()).filter(|(_, zone)| zone.has_source_fill());
     let marked: Vec<(usize, Uuid)> = marked.map(|(index, zone)| (index, zone.uuid)).collect();

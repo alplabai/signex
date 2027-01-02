@@ -189,3 +189,93 @@ fn a_held_and_a_read_only_board_refuse_in_their_own_words() {
     );
     assert_eq!(refusal(&read_only), expected);
 }
+
+/// A pour far from the rest holding its source file's fill.
+fn marked_pour() -> signex_types::pcb::Zone {
+    use signex_types::pcb::Point;
+    let square = |x0: f64, y0: f64, side: f64| {
+        let (x1, y1) = (x0 + side, y0 + side);
+        vec![
+            Point::new(x0, y0),
+            Point::new(x1, y0),
+            Point::new(x1, y1),
+            Point::new(x0, y1),
+        ]
+    };
+    let mut zone: signex_types::pcb::Zone = serde_json::from_value(json!({
+        "uuid": "00000000-0000-0000-0000-000000004575", "net": 0, "layer": "TopCopper",
+        "fill_type": "pour", "clearance": 0.5,
+        "outline": square(80.0, 80.0, 10.0),
+    }))
+    .expect("a pour");
+    zone.source_fill = Some(vec![signex_types::zone_source_fill::SourceFillPiece {
+        outline: square(81.0, 81.0, 4.0),
+        holes: Vec::new(),
+    }]);
+    zone
+}
+
+/// #4575: a waiver is not read by the fill, so it keeps the stored fill of
+/// a marked pour, and the results stay current.
+#[test]
+fn a_waiver_keeps_a_stored_fill_and_the_results_current() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut marked = board();
+    marked.zones.push(marked_pour());
+    let (mut app, path) = board_app_with(&dir, marked);
+    run_drc(&mut app);
+    let key = key_of(&app, "builtin::short");
+    let (steps, _) = last_step(&app, &path);
+
+    answer(run_on(&mut app, WAIVE, &path, &key, &["text=reviewed"]));
+
+    let board = app.document_state.pcb_board(&path).expect("the board");
+    let kept = (board.zones.iter()).filter(|z| z.source_fill.is_some());
+    assert_eq!(kept.count(), 1, "the stored fill stays");
+    assert!(!panel_is_stale(&app));
+    assert_eq!(last_step(&app, &path).0, steps + 1, "one step");
+}
+
+/// #4575: a step that stores a waiver and also changes a pour changed
+/// copper the check reads, so the results go stale, and so they do after
+/// its undo.
+#[test]
+fn a_waiver_step_that_changes_a_pour_makes_the_results_stale() {
+    use crate::app::{EditMsg, Message};
+    use signex_engine::pcb::{BoardCommand, BoardItemId};
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut marked = board();
+    let pour = marked_pour();
+    let pour_id = BoardItemId::Zone(pour.uuid);
+    marked.zones.push(pour);
+    let (mut app, path) = board_app_with(&dir, marked);
+    run_drc(&mut app);
+    let mut options = app.document_state.pcb_board(&path).unwrap().options.clone();
+    let waiver = signex_types::pcb_options::DrcWaiver {
+        key: key_of(&app, "builtin::short"),
+        rule: "builtin::short".into(),
+        note: String::new(),
+        fingerprint: String::new(),
+        author: String::new(),
+    };
+    options.drc_waivers.push(waiver);
+    let commands = vec![
+        BoardCommand::SetBoardOptions {
+            options: Box::new(options),
+        },
+        BoardCommand::DeleteItems {
+            items: vec![pour_id],
+        },
+    ];
+
+    let before = app.drc_waiver_step_start(&path);
+    let patches = (app.execute_board_commands(&path, commands, None)).expect("applies");
+    app.keep_drc_over_run(&path, before, &patches);
+    assert!(app.pcb_drc_panel().unwrap().stale, "the step");
+
+    run_drc(&mut app);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert!(app.pcb_drc_panel().unwrap().stale, "its undo");
+}

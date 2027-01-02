@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use signex_types::pcb::{BoardText, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::{FreePrimitives, free_pad_frame};
+use signex_types::pcb_options::BoardOptions;
 use uuid::Uuid;
 
 use crate::bare_hole::{is_unplated, landless_layers};
@@ -165,9 +166,12 @@ pub(super) fn copper_changes(before: &PcbBoard, after: &PcbBoard) -> Option<Chan
     Some(out)
 }
 
-/// Whether everything of the two boards but their copper items and zones
-/// is the same. Every field is named, so a new one is a compile error until
-/// it is sorted into the frame or the items.
+/// Whether everything the fill reads of the two boards but their copper
+/// items and zones is the same. The dimensions, the rooms and the board
+/// options (waivers, guides, grids, layer colours and the rest) are not
+/// read by the fill, so a change to them reaches no pour (#4575). Every
+/// field is named, so a new one is a compile error until it is sorted into
+/// the frame, the items or what the fill does not read.
 fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
     let PcbBoard {
         uuid,
@@ -188,14 +192,15 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         sketch,
         options,
         stackup,
-        rooms,
+        rooms: _,
         unknown,
     } = a;
     let FreePrimitives {
         arcs: _,
         pads: _,
-        dimensions,
+        dimensions: _,
     } = free;
+    options_not_read(options);
     *uuid == b.uuid
         && *version == b.version
         && *generator == b.generator
@@ -204,12 +209,33 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         && *layers == b.layers
         && *setup == b.setup
         && *nets == b.nets
-        && *dimensions == b.free.dimensions
         && *sketch == b.sketch
-        && *options == b.options
         && *stackup == b.stackup
-        && *rooms == b.rooms
         && *unknown == b.unknown
+}
+
+/// The board options, none of which the fill reads: each is named, so a
+/// new option is a compile error until it is sorted here or into
+/// [`same_frame`].
+fn options_not_read(options: &BoardOptions) {
+    let BoardOptions {
+        guides: _,
+        grids: _,
+        sheet: _,
+        polygon_naming: _,
+        designator_display: _,
+        origin: _,
+        drc_waivers: _,
+        panel: _,
+        layer_colors: _,
+        length_groups: _,
+        teardrops: _,
+        layout_plan: _,
+        mask_expansion: _,
+        angle_step: _,
+        mechanical_pairs: _,
+        legend_clip: _,
+    } = options;
 }
 
 /// The items of `before` and `after` that the other does not hold the same
