@@ -91,6 +91,7 @@ fn change_l1(reason: ChangeReason) -> EcoRow {
             reason,
             with: Box::new(lib.footprint),
             moved_pads: 0,
+            lost_looks: 0,
         },
     )
 }

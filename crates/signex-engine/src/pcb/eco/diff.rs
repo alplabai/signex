@@ -14,7 +14,9 @@ use super::change::{
     ChangeReason, EcoBlock, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoNote, EcoRow,
 };
 use super::{EcoInput, EcoPart, duplicate_designators, is_under, stable_uuid};
-use crate::pcb::footprint_content::{carry_owned_keepouts, carry_would_lose, unmatched_pads};
+use crate::pcb::footprint_content::{
+    carry_owned_keepouts, carry_would_lose, lost_free_text_looks, unmatched_pads,
+};
 
 const REFERENCE_KEY: &str = "Reference";
 const VALUE_KEY: &str = "Value";
@@ -351,6 +353,7 @@ fn change_row(
             to: resolved.source.clone(),
             reason,
             moved_pads: moved_pads(fp, &with, reason),
+            lost_looks: lost_free_text_looks(fp, &with, pairs),
             with: Box::new(with),
         },
         default_on,

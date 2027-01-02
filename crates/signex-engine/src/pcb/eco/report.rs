@@ -84,15 +84,17 @@ fn describe(change: &EcoChange) -> String {
             to,
             reason,
             moved_pads,
+            lost_looks,
             ..
         } => {
             let why = match reason {
                 ChangeReason::Footprint => "",
                 ChangeReason::OtherVersion => " (other library version)",
             };
-            let moves = pads_move_text(*moved_pads)
+            let moves = (pads_move_text(*moved_pads).into_iter())
+                .chain(text_looks_lost_text(*lost_looks))
                 .map(|text| format!("; {text}"))
-                .unwrap_or_default();
+                .collect::<String>();
             format!("Change {reference}: {from} -> {to}{why}{moves}")
         }
         EcoChange::SetDesignator { from, to, .. } => format!("Rename {from} -> {to}"),
@@ -150,6 +152,19 @@ fn pads_move_text(moved_pads: usize) -> Option<String> {
     };
     Some(format!(
         "{pads} with this version: the copper changes, so a routed board needs rerouting and a new DRC run"
+    ))
+}
+
+/// What a footprint row that drops free text looks says (#4582), as the
+/// report words it; `None` when it keeps every look.
+fn text_looks_lost_text(lost_looks: usize) -> Option<String> {
+    let looks = match lost_looks {
+        0 => return None,
+        1 => "1 free text look is lost".to_string(),
+        n => format!("{n} free text looks are lost"),
+    };
+    Some(format!(
+        "{looks}: the new footprint has no text of the same words on the same layer"
     ))
 }
 

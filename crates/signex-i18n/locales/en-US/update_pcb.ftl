@@ -72,6 +72,16 @@ update-pcb-pads-move = { $count ->
         [one] 1 pad moves with this version: the copper changes, so a routed board needs rerouting and a new DRC run.
        *[other] { $count } pads move with this version: the copper changes, so a routed board needs rerouting and a new DRC run.
     }
+# The caption under a footprint row whose replace drops the look (face,
+# own mirror) the board gave free texts of the part (#4582): the new
+# footprint has no text of the same words on the same layer. $count: how
+# many texts.
+update-pcb-text-looks-lost = { $count ->
+        [one] 1 free text look is lost: the new footprint has no text of the same words on the same layer.
+       *[other] { $count } free text looks are lost: the new footprint has no text of the same words on the same layer.
+    }
+# Both captions of one footprint row, one after the other.
+update-pcb-caption-pair = { $first } { $second }
 
 # A row's status icon (its words are the tooltip); a problem in short, as
 # the Problems card's reason pill.

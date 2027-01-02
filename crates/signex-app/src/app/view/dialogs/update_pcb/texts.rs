@@ -142,6 +142,31 @@ pub(super) fn pads_move(i18n: &I18n, change: &EcoChange) -> Option<Localized> {
     }
 }
 
+/// The caption of a footprint row whose replace drops free text looks the
+/// board gave (#4582), counted. `None` for any other row.
+pub(super) fn text_looks_lost(i18n: &I18n, change: &EcoChange) -> Option<Localized> {
+    match change {
+        EcoChange::ChangeFootprint { lost_looks, .. } if *lost_looks > 0 => {
+            Some(t!(i18n, ids::UPDATE_PCB_TEXT_LOOKS_LOST, "count" => *lost_looks))
+        }
+        _ => None,
+    }
+}
+
+/// A row's caption under its detail: the pads that move ([`pads_move`])
+/// and the free text looks lost ([`text_looks_lost`]), both when both.
+pub(super) fn caption(i18n: &I18n, change: &EcoChange) -> Option<Localized> {
+    match (pads_move(i18n, change), text_looks_lost(i18n, change)) {
+        (Some(first), Some(second)) => Some(t!(
+            i18n,
+            ids::UPDATE_PCB_CAPTION_PAIR,
+            "first" => first.into_string(),
+            "second" => second.into_string()
+        )),
+        (first, second) => first.or(second),
+    }
+}
+
 /// Why a row cannot be ticked, in a few words for its Status column.
 pub(super) fn problem(i18n: &I18n, why: &EcoBlock) -> Localized {
     match why {

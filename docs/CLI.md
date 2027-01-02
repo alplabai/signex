@@ -3768,7 +3768,8 @@ The answer:
   `other_version`; another library version starts unticked, and one whose
   pads move adds `pads_move`, the count of pad numbers at another place,
   added or removed, #4244; [UPDATE_PCB.md](UPDATE_PCB.md), "Another library
-  version whose pads move"),
+  version whose pads move"; one that drops free text looks the board gave
+  adds `text_looks_lost`, how many, #4582),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
   `rename_net` (with the board `net` number), `pad_net` (a pad's net,
   with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net

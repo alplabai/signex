@@ -85,6 +85,10 @@ pub(crate) struct Change {
     /// numbers sit elsewhere, are added or removed. Absent when none does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pads_move: Option<usize>,
+    /// A footprint change that drops free text looks the board gave
+    /// (#4582): how many. Absent when it keeps every look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) text_looks_lost: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) locked: Option<bool>,
     pub(crate) ticked: bool,
@@ -157,6 +161,7 @@ fn change(list: &EcoChangeList, row: &EcoRow) -> Change {
         to: None,
         reason: None,
         pads_move: None,
+        text_looks_lost: None,
         locked: None,
         ticked: row.on,
         applies: list.applies(row),
@@ -195,10 +200,12 @@ fn describe(change: &EcoChange, out: &mut Change) {
             to,
             reason,
             moved_pads,
+            lost_looks,
             ..
         } => {
             out.kind = "change_footprint";
             out.pads_move = (*moved_pads > 0).then_some(*moved_pads);
+            out.text_looks_lost = (*lost_looks > 0).then_some(*lost_looks);
             out.object = reference.clone();
             out.footprint = Some(*footprint);
             out.from = Some(Some(from.clone()));

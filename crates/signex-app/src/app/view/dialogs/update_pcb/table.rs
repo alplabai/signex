@@ -184,7 +184,7 @@ fn row_view<'a>(
                 state.table.focused.as_ref() == Some(&r.key),
                 tokens,
             ),
-            caption: texts::pads_move(i18n, &r.change).map(|words| (words, ti(tokens.warning))),
+            caption: texts::caption(i18n, &r.change).map(|words| (words, ti(tokens.warning))),
             status,
             status_tip: Some(status_tip),
             sentence: Some(texts::change(i18n, copper, &r.change)),

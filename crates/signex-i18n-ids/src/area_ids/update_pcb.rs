@@ -96,4 +96,8 @@ define_ids! {
     UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART = "update-pcb-blocked-placed-without-part";
     // #4244: another library version whose pads move
     UPDATE_PCB_PADS_MOVE = "update-pcb-pads-move";
+    // #4582: a footprint change that drops free text looks
+    UPDATE_PCB_TEXT_LOOKS_LOST = "update-pcb-text-looks-lost";
+    // A footprint row with two captions, both shown
+    UPDATE_PCB_CAPTION_PAIR = "update-pcb-caption-pair";
 }

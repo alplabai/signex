@@ -723,8 +723,7 @@ fn a_pad_row_between_two_same_name_nets_names_the_net_numbers() {
 /// any other row, has none.
 #[test]
 fn a_footprint_row_whose_pads_move_says_so_under_its_detail() {
-    use signex_engine::pcb::eco::{ChangeReason, EcoChange};
-    use signex_types::part::FootprintSourceRef;
+    use signex_engine::pcb::eco::EcoChange;
     use signex_types::pcb::Footprint;
 
     let i18n = signex_i18n::I18n::en_us();
@@ -734,19 +733,7 @@ fn a_footprint_row_whose_pads_move_says_so_under_its_detail() {
         "rotation": 0.0, "layer": "TopCopper", "pads": [], "properties": []
     }))
     .unwrap();
-    let row = |moved_pads| EcoChange::ChangeFootprint {
-        footprint: uuid::Uuid::from_u128(1),
-        reference: "U1".into(),
-        from: "SOIC-8".into(),
-        to: FootprintSourceRef {
-            library: uuid::Uuid::from_u128(2),
-            footprint: uuid::Uuid::from_u128(3),
-            version: "0.0.2".into(),
-        },
-        reason: ChangeReason::OtherVersion,
-        with: Box::new(with.clone()),
-        moved_pads,
-    };
+    let row = |moved_pads| looks_lost_row(&with, moved_pads, 0);
     let caption = |moved_pads| {
         super::texts::pads_move(&i18n, &row(moved_pads))
             .map(|words| words.into_string().replace(['\u{2068}', '\u{2069}'], ""))
@@ -765,4 +752,63 @@ fn a_footprint_row_whose_pads_move_says_so_under_its_detail() {
         ),
     };
     assert!(super::texts::pads_move(&i18n, &link).is_none());
+}
+
+/// U1's Change row to another version that moves `moved_pads` pads and
+/// drops `lost_looks` free text looks.
+fn looks_lost_row(
+    with: &signex_types::pcb::Footprint,
+    moved_pads: usize,
+    lost_looks: usize,
+) -> signex_engine::pcb::eco::EcoChange {
+    use signex_engine::pcb::eco::{ChangeReason, EcoChange};
+    use signex_types::part::FootprintSourceRef;
+    EcoChange::ChangeFootprint {
+        footprint: uuid::Uuid::from_u128(1),
+        reference: "U1".into(),
+        from: "SOIC-8".into(),
+        to: FootprintSourceRef {
+            library: uuid::Uuid::from_u128(2),
+            footprint: uuid::Uuid::from_u128(3),
+            version: "0.0.2".into(),
+        },
+        reason: ChangeReason::OtherVersion,
+        with: Box::new(with.clone()),
+        moved_pads,
+        lost_looks,
+    }
+}
+
+/// #4582: a footprint row whose replace drops free text looks says how
+/// many under its detail; with pads that move too, the row says both.
+#[test]
+fn a_footprint_row_that_drops_free_text_looks_says_so_under_its_detail() {
+    let i18n = signex_i18n::I18n::en_us();
+    let with: signex_types::pcb::Footprint = serde_json::from_value(serde_json::json!({
+        "uuid": uuid::Uuid::from_u128(0xfeed), "reference": "", "value": "",
+        "footprint_id": "SOIC-8", "position": {"x": 0.0, "y": 0.0},
+        "rotation": 0.0, "layer": "TopCopper", "pads": [], "properties": []
+    }))
+    .unwrap();
+    let caption = |moved_pads, lost_looks| {
+        super::texts::caption(&i18n, &looks_lost_row(&with, moved_pads, lost_looks))
+            .map(|words| words.into_string().replace(['\u{2068}', '\u{2069}'], ""))
+    };
+    let looks = "the new footprint has no text of the same words on the same layer.";
+    assert_eq!(
+        caption(0, 1),
+        Some(format!("1 free text look is lost: {looks}"))
+    );
+    assert_eq!(
+        caption(0, 2),
+        Some(format!("2 free text looks are lost: {looks}"))
+    );
+    assert_eq!(caption(0, 0), None);
+    assert_eq!(
+        caption(1, 1),
+        Some(format!(
+            "1 pad moves with this version: the copper changes, so a routed board \
+             needs rerouting and a new DRC run. 1 free text look is lost: {looks}"
+        ))
+    );
 }

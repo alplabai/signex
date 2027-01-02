@@ -183,6 +183,20 @@ is not missed on a routed board, for example the stock SOIC-8 going from
 [STOCK_LIBRARY.md](STOCK_LIBRARY.md), "Multi-pad lands are drawn as seen
 from the top (0.0.2)").
 
+### A footprint change that drops free text looks
+
+A replaced footprint's free texts keep the look the board gave them (face,
+own mirror) only where the new footprint has a text of the same words on
+the same layer (#4582). A Change row counts the texts with a look of their
+own that have no such text, with the same rule a footprint swap uses
+(`lost_free_text_looks` in `signex-engine` `pcb/footprint_content.rs`), and
+says so in a caption under its detail, in the warning ink: "1 free text
+look is lost: the new footprint has no text of the same words on the same
+layer." A row whose pads move as well shows both captions. The Report...
+text adds the same words after the row, and the command's answer gives the
+count as `text_looks_lost` on the row (absent when every look is kept).
+Undo brings the looks back.
+
 ## New PCB
 
 `new_pcb_document` (File ▸ New ▸ PCB, Projects ▸ Add New ▸ PCB, Create PCB in

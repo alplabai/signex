@@ -97,6 +97,8 @@ mod swap_tests;
 mod sync_guard_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_looks_tests;
 
 pub use pcb_geom::Staging;
 use signex_net::DesignPart;

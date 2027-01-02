@@ -112,6 +112,10 @@ pub enum EcoChange {
         /// (`PadPlaces::moved_numbers`, #4244). Not zero means the copper
         /// changes, so a routed board needs rerouting and a new DRC run.
         moved_pads: usize,
+        /// How many free texts with a look of their own the replace drops:
+        /// `with` has no text of the same words on the same layer
+        /// (`lost_free_text_looks`, #4582).
+        lost_looks: usize,
     },
     SetDesignator {
         footprint: Uuid,
