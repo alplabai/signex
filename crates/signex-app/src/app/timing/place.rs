@@ -97,7 +97,7 @@ fn timing_target(app: &mut Signex) -> Option<PathBuf> {
         crate::diagnostics::log_warning(reason);
         return None;
     }
-    app.document_state.active_path.clone()
+    app.sheet_in_view().map(std::path::Path::to_path_buf)
 }
 
 fn timing_place_requested(app: &mut Signex) {

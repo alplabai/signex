@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::tests::{answered, app_in, empty_sheet, images, png, refusal, run_id, undo, write};
 use super::{ImagesMsg, RelinkRead, RelinkScope};
+use crate::app::handlers::editing_commands::net_color_driver::{activate, add_sheet_with};
 use crate::app::{EditMsg, Message};
 
 /// A sheet with two images naming `old.png` and one naming `keep.png`.
@@ -163,4 +164,25 @@ fn a_relink_read_that_lands_after_an_edit_is_dropped() {
     })));
 
     assert_eq!(files(&app)[0], "assets/images/old.png");
+}
+
+/// Two open sheets hold an image with the same id: the one `document` names
+/// is changed, not the one in view.
+#[test]
+fn replace_on_a_named_sheet_leaves_the_same_image_on_the_sheet_in_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let new = write(&dir.path().join("assets/images/new.png"), &png(200, 100));
+    let (mut app, named) = app_in(dir.path(), sheet_with_three("aa"));
+    let shown = dir.path().join("shown.snxsch");
+    add_sheet_with(&mut app, &shown, sheet_with_three("aa"));
+    let path = format!("path={}", new.display());
+    let id = format!("id={}", Uuid::from_u128(2));
+    let document = format!("document={}", named.display());
+
+    let answer = answered(run_id(&mut app, "relink_image", &[&path, &id, &document]));
+
+    assert_eq!(answer["relinked"], 1);
+    assert_eq!(files(&app)[1], "assets/images/old.png", "the one in view");
+    activate(&mut app, &named);
+    assert_eq!(files(&app)[1], "assets/images/new.png");
 }

@@ -32,6 +32,7 @@ mod disk_reload;
 pub(crate) mod disk_watch;
 mod document;
 mod document_close;
+mod document_identity;
 pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
@@ -54,6 +55,8 @@ mod extension_drafts;
 mod fast_grids;
 mod file_writes;
 mod footprint_owner;
+mod footprint_steps;
+mod held_documents;
 mod history_restore;
 mod interaction;
 mod keymap_recorder;
@@ -62,6 +65,7 @@ mod keymap_writing;
 mod lane_nets;
 pub(crate) mod library_entry;
 mod link_policy;
+mod loose_documents;
 mod machine_rules;
 #[cfg(test)]
 mod machine_rules_tests;
@@ -70,13 +74,17 @@ pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod output_job_saves;
 mod output_jobs;
+pub(crate) mod owed_pictures;
 mod owed_sketch;
 pub(crate) mod ownership_index;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
+pub(crate) mod parent_references;
 mod pasted_pictures;
+mod path_op_cover;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
@@ -94,16 +102,21 @@ mod placement;
 pub(crate) mod placement_checks;
 pub(crate) mod pour_report;
 mod preview;
+mod primitive_saves;
 mod profile_update;
 mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
+mod project_entries;
 mod project_extension_data;
+mod project_files;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod project_libraries;
 mod project_modules;
 pub(crate) mod project_names;
+mod project_steps;
 mod project_task;
 pub(crate) mod queries;
 mod quit_profile_writes;
@@ -115,24 +128,32 @@ mod reference_policy;
 mod revisions;
 mod root_binds;
 mod row_retable;
+mod row_saves;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 mod save_all;
 mod save_landing;
 mod save_plan;
+mod save_start;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
 pub(crate) mod sheet_group;
 #[cfg(test)]
 mod sheet_in_view_tests;
+pub(crate) mod sheet_prefixes;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
+mod sheet_steps;
+mod spelling_save;
+mod step_lease;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod text_widths;
+mod typed_rules_text;
+mod typed_sheet_values;
 mod ui;
 pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
@@ -144,10 +165,12 @@ pub(crate) mod window_hierarchies;
 mod window_scales;
 mod window_sizes;
 mod window_tab;
+mod write_start;
 
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
+pub(crate) use crate::app::core::output_job_saves::WaitedJobSave;
 pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::CallSteps;
@@ -166,6 +189,7 @@ pub use bom_columns::{
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
+pub(crate) use document_identity::{WaiverFollow, give_read_project_an_id};
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -177,8 +201,12 @@ pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
+pub use page_saves::PageExpect;
+pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
+pub(crate) use pasted_pictures::AfterPastedRead;
+pub(crate) use path_op_cover::names_one_of;
 #[cfg(test)]
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
@@ -201,8 +229,14 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
+pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
+pub(crate) use project_entries::{RenamedFile, SaveAsListing};
+#[cfg(test)]
+pub(crate) use project_files::register_sheet_entry;
+pub(crate) use project_files::{FileListing, project_entry_name};
+pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
 };
@@ -212,11 +246,20 @@ pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
 pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
+pub(crate) use save_start::{Check, SaveStart, save_order};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
+pub(crate) use sheet_steps::typed_value_was_the_step;
 pub use signex_types::path_key::CaseFold;
+pub(crate) use spelling_save::{SpellingGuard, WaitedSave, waited_save};
+pub(crate) use step_lease::StepLease;
 pub use tab_placements::{TabPlacements, default_placement};
+pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
+pub(crate) use typed_sheet_values::{DrawingValueEnd, lands_timing_source_first};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
+pub(crate) use write_start::{
+    FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,
+};
 
 pub struct Signex {
     pub ui_state: UiState,
@@ -828,6 +871,8 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, signex_notebook::generate::GeneratedNotebook>,
     /// Export Jobs open as tabs, or closed with unsaved edits (#1299).
     pub output_jobs: std::collections::BTreeMap<PathBuf, signex_types::output_job::OutputJob>,
+    /// The writes of Export Jobs that run, and the saves that wait for them.
+    pub(crate) output_job_saves: crate::app::core::output_job_saves::OutputJobSaves,
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,

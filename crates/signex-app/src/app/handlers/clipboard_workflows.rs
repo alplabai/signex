@@ -5,6 +5,7 @@ use iced::Task;
 use signex_i18n::RenderTranslatable;
 
 use super::super::*;
+use crate::app::sheet_in_view::engine_in_view;
 
 /// Fixed offset of a Duplicate, and the fallback of Smart Paste.
 pub(crate) const DEFAULT_PASTE_OFFSET_MM: f64 = 5.08;
@@ -111,7 +112,7 @@ fn handle_selection_cut_requested(app: &mut Signex) -> Task<Message> {
     let (carriable, mut kept) = signex_engine::partition_cuttable(&selected);
     // Delete skips locked symbols; Cut must too, or Copy would overwrite
     // the clipboard with a symbol that then stays on the sheet (#1250).
-    let (cuttable, skipped) = match app.document_state.active_engine() {
+    let (cuttable, skipped) = match engine_in_view(app) {
         Some(engine) => {
             let (command, skipped) =
                 engine.without_locked(signex_engine::Command::DeleteSelection {
@@ -191,7 +192,7 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
 
 /// Copy the selection for `verb`, the command its Messages line names.
 fn copy_selection_for(app: &mut Signex, verb: &str) -> CopyOutcome {
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return CopyOutcome::Failed;
     };
     let selected = &app.interaction_state.active_canvas().selected;
@@ -296,7 +297,7 @@ fn prepared_paste(
         return None;
     }
     let copied = app.interaction_state.clipboard.clone()?;
-    let target = app.document_state.active_path.clone()?;
+    let target = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
     let sheet = app.document_state.engines.get(&target)?.document();
     if sheet.unknown.newer_minor_source.is_some() {
         let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PASTE_READ_ONLY)
@@ -472,7 +473,7 @@ fn open_smart_paste(app: &mut Signex) {
         );
         return;
     };
-    let Some(target) = app.document_state.active_path.clone() else {
+    let Some(target) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return;
     };
     let step = app.smart_paste_step_mm(copied.payload.fragment());
@@ -606,7 +607,7 @@ fn handle_smart_paste_message(
     let target = app.ui_state.smart_paste.as_ref().map(|s| s.target.clone());
     let moved = target
         .as_ref()
-        .is_some_and(|t| Some(t) != app.document_state.active_path.as_ref());
+        .is_some_and(|t| Some(t.as_path()) != app.sheet_in_view());
     // The dialog paints in the main window; asked from an undocked
     // window, its events act on that window's sheet (#1910).
     if moved

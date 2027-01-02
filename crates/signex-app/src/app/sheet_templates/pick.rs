@@ -13,6 +13,7 @@ use signex_types::schematic::{PageFormatMode, SchematicSheet, SheetFrameSettings
 use super::ResolvedTemplate;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 use crate::panels::PageTemplateMsg;
 
@@ -104,7 +105,7 @@ impl Signex {
     /// Apply the pick of `id` to the active sheet through the engine, one
     /// undo step. A missing id changes nothing.
     fn apply_page_template(&mut self, id: Option<String>) {
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return;
         };
         let sheet = engine.document();

@@ -1,16 +1,18 @@
 //! What the save path all kinds share asks a kind once a save is on its way:
 //! how one that waited goes on, and what a finished write leaves behind.
 //!
-//! Both go by the file's name, not by what is held: the document may have
-//! been closed meanwhile. A name no kind claims is a sheet's, as Open and
-//! Save As take it.
+//! What is held decides first: a sheet that already has another kind's name
+//! is saved as the sheet it is. With nothing held the file's name decides, as
+//! the document may have been closed meanwhile. A name no kind claims is a
+//! sheet's, as Open and Save As take it. A name of a kind that is not saved
+//! this way has no answer: it is never taken for a sheet's.
 
 use std::path::Path;
 
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{kinds_claiming, sheet};
+use super::{OpenDocumentKind, kinds_claiming, sheet};
 use crate::app::path_ops::PathOpId;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
@@ -24,16 +26,46 @@ pub(crate) type WaitingSave =
 /// still what the document holds, so that it is saved.
 pub(crate) type SaveLanded = fn(&mut DocumentState, &Path, u64) -> bool;
 
-/// How a waiting save of `path` goes on.
-pub(crate) fn waiting_save_of(path: &Path) -> WaitingSave {
-    kinds_claiming(path)
-        .find_map(|kind| kind.waiting_save())
-        .unwrap_or(sheet::begin_waiting_save)
+/// How a waiting save of `path` goes on; `None` for a kind whose saves never
+/// wait there.
+pub(crate) fn waiting_save_of(docs: &DocumentState, path: &Path) -> Option<WaitingSave> {
+    let sheets: WaitingSave = sheet::begin_waiting_save;
+    of_holding_kind(docs, path, sheets, |kind| kind.waiting_save())
 }
 
-/// What a finished write of `path` leaves behind.
-pub(crate) fn save_landed_of(path: &Path) -> SaveLanded {
-    kinds_claiming(path)
-        .find_map(|kind| kind.save_landed())
-        .unwrap_or(DocumentState::sheet_save_landed)
+/// What a finished write of `path` leaves behind; `None` for a kind whose own
+/// slice takes the answer of its writes.
+pub(crate) fn save_landed_of(docs: &DocumentState, path: &Path) -> Option<SaveLanded> {
+    let sheets: SaveLanded = DocumentState::sheet_save_landed;
+    of_holding_kind(docs, path, sheets, |kind| kind.save_landed())
+}
+
+/// The sheet's answer `sheets` when a sheet is held at `path`, whatever its
+/// name, else [`of_claiming_kind`]. A document held by the kind that claims
+/// the name goes first, so a sheet never takes the answer of its write.
+pub(super) fn of_holding_kind<T>(
+    docs: &DocumentState,
+    path: &Path,
+    sheets: T,
+    ask: impl Fn(&'static dyn OpenDocumentKind) -> Option<T>,
+) -> Option<T> {
+    let is_held_by_claimer = || kinds_claiming(path).any(|kind| kind.status(docs, path).is_some());
+    if docs.engines.contains_key(path) && !is_held_by_claimer() {
+        return Some(sheets);
+    }
+    of_claiming_kind(path, sheets, ask)
+}
+
+/// What `ask` answers for the kind that claims `path`, or the sheet's answer
+/// `sheets` for a name no kind claims.
+pub(super) fn of_claiming_kind<T>(
+    path: &Path,
+    sheets: T,
+    ask: impl Fn(&'static dyn OpenDocumentKind) -> Option<T>,
+) -> Option<T> {
+    let mut claiming = kinds_claiming(path).peekable();
+    if claiming.peek().is_none() {
+        return Some(sheets);
+    }
+    claiming.find_map(ask)
 }

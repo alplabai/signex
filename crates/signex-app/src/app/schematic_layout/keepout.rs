@@ -49,9 +49,7 @@ impl Signex {
     /// a sheet of a project.
     pub(crate) fn start_keepout_tool(&mut self) -> Task<Message> {
         let on_project_sheet = self
-            .document_state
-            .active_path
-            .as_deref()
+            .sheet_in_view()
             .filter(|path| self.document_state.engines.contains_key(*path))
             .and_then(|path| self.document_state.document_project(path))
             .is_some();
@@ -95,7 +93,7 @@ impl Signex {
     /// of the sheet's rule, one step of the project's rule history.
     pub(crate) fn add_drawn_keepout(&mut self, a: Point, b: Point) {
         let i18n = self.ui_state.i18n.clone();
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(path) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return;
         };
         let Some(border) = self.sheet_inner_border(&path) else {
@@ -179,7 +177,7 @@ fn shown_keepout_marks(app: &Signex, path: &Path) -> Vec<MarkInput> {
 /// on the sheet in view while its first corner is down and placement runs.
 fn drawn_keepout_mark(app: &Signex, path: &Path) -> Option<MarkInput> {
     let state = &app.interaction_state;
-    let on_this_sheet = app.document_state.active_path.as_deref() == Some(path);
+    let on_this_sheet = app.sheet_in_view() == Some(path);
     if state.current_tool != Tool::SheetKeepout || !on_this_sheet {
         return None;
     }

@@ -19,6 +19,7 @@ use crate::app::core::schematic::timing_diagrams::{
     TimingEdit, template_named, timing_diagram_in, unknown_template,
 };
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 use crate::panels::{TimingField, TimingPanelState, TimingReadOnly, TimingSource};
 
@@ -197,7 +198,12 @@ fn timing_row_edited(app: &mut Signex, id: Uuid, msg: TimingPanelMsg) {
         }
         _ => return,
     };
-    let outcome = result.and_then(|edit| app.edit_timing_diagram(id, &edit));
+    let outcome = result.and_then(|edit| {
+        // The row acts on the sheet of its window.
+        let sheet = app.sheet_in_view().ok_or("no schematic is open")?;
+        let sheet = sheet.to_path_buf();
+        app.edit_timing_diagram(&sheet, id, &edit)
+    });
     if let Err(reason) = outcome {
         crate::diagnostics::log_warning(reason);
     }
@@ -211,10 +217,7 @@ fn timing_field_edit(app: &mut Signex, id: Uuid, field: TimingField) -> Result<T
     let value = signex_types::numeric::parse_finite_f64(typed.trim())
         .map_err(|_| format!("`{typed}` is not a number"))?;
     app.timing_panel_mut().field = None;
-    let engine = app
-        .document_state
-        .active_engine()
-        .ok_or("no schematic is open")?;
+    let engine = engine_in_view(app).ok_or("no schematic is open")?;
     let sheet = engine.document();
     let diagram = timing_diagram_in(sheet, id).ok_or("the diagram is gone")?;
     let at = diagram.position;

@@ -19,7 +19,7 @@ use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CommitBytes;
-use crate::app::state::document_kinds::{document_kinds, recovery_kinds};
+use crate::app::state::document_kinds::{document_kind_at, document_kinds, recovery_kinds};
 use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
@@ -574,12 +574,7 @@ fn library_under_project_folder(app: &Signex, idx: usize) -> Option<PathBuf> {
 }
 
 fn path_is_in_moving_project(app: &Signex, path: &Path) -> bool {
-    let ds = &app.document_state;
-    !ds.project_folder_renames.is_empty()
-        && ds.projects.iter().any(|p| {
-            ds.project_folder_renames.contains(&p.id)
-                && crate::app::state::scope::path_is_under(path, p.dir(), p.case_fold)
-        })
+    app.document_state.is_in_moving_project(path)
 }
 
 fn begin_project_write(app: &mut Signex, target: &Path) {
@@ -593,21 +588,28 @@ fn end_project_write(app: &mut Signex, target: &Path) {
     }
 }
 
-fn refuse_while_project_moves(app: &Signex, path: &Path, what: &str) -> anyhow::Result<()> {
+/// The folder a finished rename moved away from `path`, for the core to
+/// decide on: the one place that looks at the disk for it. While a rename
+/// still runs that is the answer, and nothing is looked at.
+pub(crate) fn folder_moved_away<'app>(
+    app: &'app Signex,
+    path: &Path,
+) -> Option<&'app crate::app::state::MovedProjectDir> {
     if app.path_is_in_moving_project(path) {
-        anyhow::bail!(
-            "Cannot {what} {} while its project folder is being renamed. Try again once the rename has finished.",
-            path.display()
-        );
+        return None;
     }
     if let Some(moved) = app.moved_project_dir_holding(path) {
-        anyhow::bail!(
-            "Cannot {what} {}: its project folder was renamed to {}. Choose the location again.",
-            path.display(),
-            moved.new.display()
-        );
+        return Some(moved);
     }
-    Ok(())
+    None
+}
+
+fn refuse_while_project_moves(app: &Signex, path: &Path, what: &str) -> anyhow::Result<()> {
+    let moved_away = folder_moved_away(app, path);
+    match app.document_state.folder_moves(path, moved_away) {
+        Some(moves) => Err(anyhow::anyhow!(moves.line(path, what))),
+        None => Ok(()),
+    }
 }
 
 fn refuse_with_notice_while_project_moves(
@@ -628,18 +630,12 @@ fn moved_project_dir_holding<'app>(
     app: &'app Signex,
     path: &Path,
 ) -> Option<&'app crate::app::state::MovedProjectDir> {
-    use crate::app::state::scope::path_is_under;
     let ds = &app.document_state;
-    ds.moved_project_dirs
-        .iter()
-        .filter(|m| path_is_under(path, &m.old, m.fold))
-        .find(|m| {
-            !ds.projects
-                    .iter()
-                    .any(|p| path_is_under(p.dir(), &m.old, m.fold))
-                    // One stat, cheap enough for the update thread.
-                    && !m.old.is_dir()
-        })
+    ds.moved_project_dirs.iter().find(|m| {
+        ds.is_left_by_rename(m, path)
+            // One stat, cheap enough for the update thread.
+            && !m.old.is_dir()
+    })
 }
 
 fn record_moved_project_dir(
@@ -697,6 +693,58 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
     )
 }
 
+/// The document the rename `job` would replace (the core decides); asks the
+/// kinds which paths are held.
+fn document_held_at_new_folder(app: &Signex, job: &ProjectRenameJob) -> Option<PathBuf> {
+    let (from, to) = (&job.old_dir, &job.new_dir);
+    (app.document_state).document_held_at_new_folder(job.project_id, from, to, |path| {
+        document_kind_at(app, path).is_some()
+    })
+}
+
+/// Why the document at `held` stops the rename, and what to do about it.
+fn held_at_new_folder_reason(app: &Signex, held: &Path, new_dir: &Path) -> String {
+    let name = crate::app::state::sheet_refs::file_label(held);
+    let folder = new_dir.display();
+    let has_tab = (app.document_state.tabs.iter()).any(|tab| tab.path == held);
+    let standing = if has_tab {
+        "is open"
+    } else {
+        "has unsaved edits and no open tab,"
+    };
+    let way_out = way_out_of_new_folder(app, held, has_tab);
+    format!("{name} {standing} in the folder this rename would make ({folder}). {way_out}")
+}
+
+/// What frees the new folder of the document at `held`. A closed tab does not
+/// give up unsaved edits. Its file is gone with the folder, so without a tab
+/// only the project tree opens the document, and no save makes the folder.
+/// Closing its project is no way out: a board stays held then (#2149).
+fn way_out_of_new_folder(app: &Signex, held: &Path, has_tab: bool) -> &'static str {
+    use crate::app::state::scope::path_is_under;
+    let docs = &app.document_state;
+    let has_save_as = document_kind_at(app, held).is_some_and(|kind| kind.ask_save_as().is_some());
+    if !docs.is_document_dirty(held) {
+        return if has_save_as {
+            "Close it, or put it in another folder with Save As. Then rename this project."
+        } else {
+            "Close it, then rename this project."
+        };
+    }
+    let mut projects = docs.projects.iter();
+    let is_project_open = projects.any(|p| path_is_under(held, p.dir(), p.case_fold));
+    if has_save_as && has_tab {
+        "Put it in another folder with Save As, then rename this project."
+    } else if has_save_as && is_project_open {
+        "Open it from its project in the Projects panel and put it in another folder with Save \
+         As. Then rename this project."
+    } else {
+        "To keep its edits, put that folder back, choose Save All, and give this project another \
+         name. Or save your other documents, quit with Discard All, then rename this project: its \
+         unsaved edits are lost."
+    }
+}
+
 fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<Message> {
     if let Some(reason) = app.project_folder_busy_reason(&job) {
         crate::diagnostics::log_warning(format!(
@@ -704,6 +752,15 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
             job.old_stem
         ));
         app.set_rename_error(reason);
+        return Task::none();
+    }
+    if let Some(held) = document_held_at_new_folder(app, &job) {
+        let reason = held_at_new_folder_reason(app, &held, &job.new_dir);
+        crate::diagnostics::log_warning(format!(
+            "Rename of project {} refused: {reason}",
+            job.old_stem
+        ));
+        app.set_rename_error(&reason);
         return Task::none();
     }
     // A taken folder or project name is refused by the worker, right

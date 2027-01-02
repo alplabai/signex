@@ -8,7 +8,12 @@
 //! and the user is told in plain language why, instead of seeing a
 //! permission error or nothing at all.
 
+use std::collections::HashMap;
+
 use super::*;
+use crate::app::core::document_key::DocumentKey;
+use crate::app::core::save_refusal::{LibraryRefusal, ReadOnlyMount};
+use crate::library::server_gate::ServerFeature;
 
 impl Signex {
     /// Refuse an edit aimed at the library at `library_path` (its tables and
@@ -40,6 +45,29 @@ impl Signex {
         read_only_write_error(self, path)
     }
 
+    /// Why the library of the symbol or footprint file `path` takes no save
+    /// of it: the check the save runs, which `save_refused` reports. It
+    /// resolves the path names on disk and reads no file.
+    pub(crate) fn library_save_refusal(&self, path: &std::path::Path) -> Option<LibraryRefusal> {
+        library_save_refusal(self, path)
+    }
+
+    /// `refusal` as the error a save fails with.
+    pub(crate) fn library_refusal_error(&self, refusal: LibraryRefusal) -> anyhow::Error {
+        library_refusal_error(self, refusal)
+    }
+
+    /// Why the library of the document held under `key` takes no save of it.
+    pub(crate) fn library_refusal_of(&self, key: &DocumentKey) -> Option<LibraryRefusal> {
+        library_refusal_of(self, key)
+    }
+
+    /// [`Self::library_refusal_of`] for every held symbol, footprint and row
+    /// that has one.
+    pub(crate) fn library_refusals(&self) -> HashMap<DocumentKey, LibraryRefusal> {
+        library_refusals(self)
+    }
+
     /// Why a write is refused into `library`, open read-only because its
     /// Git history is missing, in the UI language.
     pub(crate) fn history_missing_reason(&self, library: &str) -> String {
@@ -62,18 +90,14 @@ fn refuse_library_write_during_switch(app: &mut Signex, library_path: &std::path
 }
 
 fn refuse_read_only_mount(app: &mut Signex, library_path: &std::path::Path) -> bool {
-    if !app.library.is_read_only(library_path) {
+    let Some(mount) = read_only_mount_at(app, library_path) else {
         return false;
-    }
-    let name = app
-        .library
-        .library_at(library_path)
-        .map(|lib| lib.display_name.clone())
-        .unwrap_or_else(|| library_path.display().to_string());
+    };
+    let name = mount.library;
     crate::diagnostics::log_warning(format!(
         "[library] write refused: {name} is mounted read-only"
     ));
-    let notice = if app.library.is_history_missing(library_path) {
+    let notice = if mount.is_history_missing {
         crate::app::state::ErrorNotice::history_missing(&name)
     } else {
         crate::app::state::ErrorNotice::read_only(&name)
@@ -82,14 +106,80 @@ fn refuse_read_only_mount(app: &mut Signex, library_path: &std::path::Path) -> b
     true
 }
 
-fn read_only_write_error(app: &Signex, path: &std::path::Path) -> Option<anyhow::Error> {
-    let name = app.library.read_only_library_name_containing(path)?;
-    if app.library.is_history_missing_target(path) {
-        return Some(anyhow::anyhow!(app.history_missing_reason(&name)));
+/// The library at `library_path`, when it is mounted read-only.
+fn read_only_mount_at(app: &Signex, library_path: &std::path::Path) -> Option<ReadOnlyMount> {
+    let library = (app.library.library_at(library_path))
+        .filter(|_| app.library.is_read_only(library_path))?;
+    Some(ReadOnlyMount {
+        library: library.display_name.clone(),
+        is_history_missing: app.library.is_history_missing(library_path),
+    })
+}
+
+/// The read-only library that holds the file `path`.
+fn read_only_mount_containing(app: &Signex, path: &std::path::Path) -> Option<ReadOnlyMount> {
+    let library = app.library.read_only_library_name_containing(path)?;
+    Some(ReadOnlyMount {
+        library,
+        is_history_missing: app.library.is_history_missing_target(path),
+    })
+}
+
+fn library_save_refusal(app: &Signex, path: &std::path::Path) -> Option<LibraryRefusal> {
+    if let Some(mount) = read_only_mount_containing(app, path) {
+        return Some(LibraryRefusal::ReadOnly(mount));
     }
-    Some(anyhow::Error::new(signex_library::LibraryError::ReadOnly {
-        library: name,
-    }))
+    let server = (app.library).server_library_owning(path, app.identity_fold_for(path))?;
+    let label = app.library.library_label(&server.root);
+    Some(LibraryRefusal::OnServer(label))
+}
+
+/// A sheet, a board or a project beside a library's files is not the
+/// library's, and its save asks nothing of it.
+fn library_refusal_of(app: &Signex, key: &DocumentKey) -> Option<LibraryRefusal> {
+    match key {
+        DocumentKey::Symbol(path) | DocumentKey::Footprint(path) => library_save_refusal(app, path),
+        DocumentKey::Row(address) => {
+            read_only_mount_at(app, &address.library_path).map(LibraryRefusal::ReadOnly)
+        }
+        DocumentKey::Schematic(_)
+        | DocumentKey::Pcb(_)
+        | DocumentKey::BlockDiagram(_)
+        | DocumentKey::Project(_) => None,
+    }
+}
+
+fn library_refusals(app: &Signex) -> HashMap<DocumentKey, LibraryRefusal> {
+    let docs = &app.document_state;
+    let symbols = docs.symbol_editors.keys().cloned().map(DocumentKey::Symbol);
+    let footprints = (docs.footprint_editors.keys().cloned()).map(DocumentKey::Footprint);
+    let rows = docs.row_drafts.keys().cloned().map(DocumentKey::Row);
+    symbols
+        .chain(footprints)
+        .chain(rows)
+        .filter_map(|key| library_refusal_of(app, &key).map(|refusal| (key, refusal)))
+        .collect()
+}
+
+fn read_only_write_error(app: &Signex, path: &std::path::Path) -> Option<anyhow::Error> {
+    read_only_mount_containing(app, path).map(|mount| read_only_mount_error(app, mount))
+}
+
+fn read_only_mount_error(app: &Signex, mount: ReadOnlyMount) -> anyhow::Error {
+    let library = mount.library;
+    if mount.is_history_missing {
+        return anyhow::anyhow!(app.history_missing_reason(&library));
+    }
+    anyhow::Error::new(signex_library::LibraryError::ReadOnly { library })
+}
+
+fn library_refusal_error(app: &Signex, refusal: LibraryRefusal) -> anyhow::Error {
+    match refusal {
+        LibraryRefusal::ReadOnly(mount) => read_only_mount_error(app, mount),
+        LibraryRefusal::OnServer(library) => {
+            anyhow::anyhow!(app.server_refusal_named(&library, ServerFeature::PrimitiveFiles))
+        }
+    }
 }
 
 fn history_missing_reason(app: &Signex, library: &str) -> String {

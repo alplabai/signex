@@ -109,6 +109,28 @@ const BULK: &str = concat!(
     r#""3": {"electrical": "input", "length": 5.08, "hidden": true}}"#
 );
 
+/// A file repaired as it opened takes no edit until the person saves it
+/// (#3129); a dry run says so too.
+#[test]
+fn a_repaired_symbol_takes_no_pin_edit() {
+    let runs: [&[&str]; 3] = [&[BULK], &[BULK, "dry_run=true"], &["paste=4  INB  I"]];
+    for operands in runs {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, path) = app_with(dir.path(), opamp());
+        let editor = app.document_state.symbol_editors.get_mut(&path).unwrap();
+        editor.draft.open_repaired(SymbolDocument::HISTORY_DEPTH);
+        let held = editor.draft.clone();
+
+        let reason = refusal(edit(&mut app, &path, operands));
+
+        assert!(reason.contains("repaired when it opened"), "{reason}");
+        let draft = &app.document_state.symbol_editors[&path].draft;
+        assert_eq!(draft.file, held.file, "{operands:?}");
+        assert_eq!(draft.revision(), held.revision(), "{operands:?}");
+        assert_eq!(draft.history.undo_len(), 0, "{operands:?}");
+    }
+}
+
 #[test]
 fn headless_rows_set_the_pins_as_one_undo_step() {
     let dir = tempfile::tempdir().expect("tempdir");

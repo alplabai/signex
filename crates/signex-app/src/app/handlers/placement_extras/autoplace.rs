@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::{Planned, RunShown, run_on_target};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::autoplace_fields::autoplace_command;
 
 impl Signex {
@@ -14,7 +15,7 @@ impl Signex {
     /// stands for its part.
     fn selected_part_ids(&self) -> Vec<Uuid> {
         // A parameter text stands for its part too (#4070).
-        let sheet = self.document_state.active_engine().map(|e| e.document());
+        let sheet = engine_in_view(self).map(|e| e.document());
         let mut ids: Vec<Uuid> = self
             .interaction_state
             .active_canvas()
@@ -36,7 +37,7 @@ impl Signex {
     /// `ids` split into the parts the lock rule lets Autoplace Fields edit and
     /// the references of those it holds, by the engine's own lock rule.
     fn unlocked_parts(&self, ids: Vec<Uuid>) -> (Vec<Uuid>, Vec<String>) {
-        let Some(engine) = self.document_state.edit_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return (ids, Vec::new());
         };
         let mut held = Vec::new();

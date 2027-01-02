@@ -206,12 +206,12 @@ fn a_running_folder_rename_refuses_the_save() {
     assert!(!is_dirty(&s), "saved once the rename ended");
 }
 
-fn report_of(s: &Scene) -> PathBuf {
+pub(super) fn report_of(s: &Scene) -> PathBuf {
     s.dir.path().join("notebook/generated/design-report.snxnbk")
 }
 
 /// `s` with a report generated from the dialog, held unsaved in its tab.
-fn generated(mut s: Scene) -> Scene {
+pub(super) fn generated(mut s: Scene) -> Scene {
     use NotebookGenerateMsg as G;
     for msg in [G::DialogOpened, G::GenerateClicked] {
         let task = s.app.update(Message::from(msg));

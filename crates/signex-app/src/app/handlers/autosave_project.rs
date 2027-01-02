@@ -15,12 +15,6 @@ use signex_types::project::{ProjectData, encode_project};
 use crate::app::Signex;
 
 impl Signex {
-    /// Does the project at `path` hold edits that are not on disk? A save
-    /// clears the mark when it lands, so a write in flight still counts.
-    pub(in crate::app) fn is_dirty_project(&self, path: &Path) -> bool {
-        is_dirty_project(self, path)
-    }
-
     /// The bytes a save of the project at `path` would write. `None` when
     /// no loaded project has that path.
     pub(in crate::app) fn project_autosave_bytes(
@@ -67,10 +61,4 @@ impl Signex {
         self.refresh_panel_ctx();
         true
     }
-}
-
-fn is_dirty_project(app: &Signex, path: &Path) -> bool {
-    let document = &app.document_state;
-    document.is_project_loaded(path)
-        && (document.is_document_dirty(path) || document.document_saves.is_saving(path))
 }

@@ -20,7 +20,7 @@ use super::state::{DiagramItem, has_item};
 use crate::app::Signex;
 pub(crate) use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::engine_ids::app_ids;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, StepLease};
 use crate::extension::EditKind;
 
 fn to_json<T: serde::Serialize>(value: &T) -> Value {
@@ -214,27 +214,27 @@ impl Signex {
         path: &Path,
         undo: bool,
     ) -> Result<bool, Refusal> {
-        let Some(editor) = self.document_state.block_diagrams.editors.get(path) else {
-            return Ok(false);
-        };
-        if editor.is_read_only() || !editor.can_step(undo) {
+        if !self.document_state.has_block_diagram_step(path, undo) {
             return Ok(false);
         }
         let kind = crate::app::document_lease::step_kind(undo);
-        if let Some(line) = self.refuse_if_leased(path, kind) {
+        let refused = self.refuse_if_leased(path, kind);
+        let lease = StepLease::of(refused.is_none());
+        if !lease.is_held()
+            && let Some(editor) = self.document_state.block_diagrams.editors.get(path)
+        {
+            let view = super::view_of(&mut self.document_view.block_diagrams, path);
+            view.camera.hold(&editor.diagram);
+        }
+        let moved = (self.document_state).take_block_diagram_step(path, undo, lease);
+        if let Some(line) = refused {
             return Err(Refusal::Leased { line });
         }
-        let Some(editor) = self.document_state.block_diagrams.editors.get_mut(path) else {
-            return Ok(false);
-        };
-        let view = super::view_of(&mut self.document_view.block_diagrams, path);
-        view.camera.hold(&editor.diagram);
-        if !editor.step(undo) {
-            return Ok(false);
+        if moved && let Some(editor) = self.document_state.block_diagrams.editors.get(path) {
+            let view = super::view_of(&mut self.document_view.block_diagrams, path);
+            view.prune(&editor.diagram);
         }
-        view.prune(&editor.diagram);
-        self.document_state.sync_block_diagram_dirty(path);
-        Ok(true)
+        Ok(moved)
     }
 }
 

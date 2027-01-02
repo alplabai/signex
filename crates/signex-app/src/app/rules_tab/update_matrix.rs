@@ -328,7 +328,8 @@ fn apply_previewed_preset(app: &mut Signex, id: ProjectId) {
     let Some(preview) = app.rules_tab_mut(id).preview.clone() else {
         return;
     };
-    let result = app.apply_preset(id, &preview);
+    let waits = app.rules_text_unapplied(id);
+    let result = app.apply_preset(id, &preview, waits);
     if app.note_rules_result(id, result).is_some() {
         app.rules_tab_mut(id).preview = None;
     }

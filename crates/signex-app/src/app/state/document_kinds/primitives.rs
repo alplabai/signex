@@ -13,13 +13,12 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
-    RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
+    ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
-use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_primitive_row;
@@ -30,7 +29,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveCause, StepLease, draft_saved_on};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -94,9 +93,17 @@ impl OpenDocumentKind for SymbolKind {
 
     /// Read-only while its file was repaired as it was read and not saved.
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
-        let is_read_only = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let is_repaired = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let read_only = is_repaired.then_some(ReadOnly::Repaired);
+        let save_refused = docs.symbol_save_refusal(path);
         let key = DocumentKey::Symbol(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     /// The Pin table tab is a page of its symbol.
@@ -106,6 +113,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsym"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "symbol"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -189,7 +200,7 @@ impl OpenDocumentKind for SymbolKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+        begin_draft_tab_save(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -204,8 +215,8 @@ impl OpenDocumentKind for SymbolKind {
         None
     }
 
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        ask_draft_save_as(app, tab, path)
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_draft_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -221,9 +232,8 @@ impl OpenDocumentKind for SymbolKind {
         Some(open_primitive_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxsym")
-            .then_some(open_primitive_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_primitive_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -311,8 +321,8 @@ impl OpenDocumentKind for SymbolKind {
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.keep_owed_cascade(path);
-        app.document_state.symbol_editors.remove(path);
-        close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
+        let tab = app.document_state.discard_symbol_draft(path);
+        close_draft_tab(app, tab)
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
@@ -339,8 +349,8 @@ impl OpenDocumentKind for SymbolKind {
         }
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        self.held(&app.document_state)
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -472,7 +482,8 @@ impl RecoveryCopies for SymbolKind {
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.document_state.symbol_editors.contains_key(path) && app.is_dirty_primitive_editor(path)
+        app.document_state.symbol_editors.contains_key(path)
+            && app.document_state.is_primitive_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -481,10 +492,6 @@ impl RecoveryCopies for SymbolKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "symbol"
     }
 
     fn read_copy(
@@ -559,11 +566,13 @@ impl OpenDocumentKind for FootprintKind {
         matches!(key, Some(DocumentKey::Footprint(_)))
     }
 
-    /// Never read-only: a footprint draft takes edits however it was read.
+    /// How a footprint was read never makes it read-only nor refuses its save.
+    /// Its library can: the mounts are not in `docs`, so the shell asks for
+    /// that (`library_save_refusal`).
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         docs.footprint_editors.get(path)?;
         let key = DocumentKey::Footprint(path.to_path_buf());
-        Some(DocumentStatus::of_held(docs, &key, path, false))
+        Some(DocumentStatus::of_held(docs, &key, path, None, None))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -572,6 +581,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxfpt"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "footprint"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -653,7 +666,7 @@ impl OpenDocumentKind for FootprintKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+        begin_draft_tab_save(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -668,8 +681,8 @@ impl OpenDocumentKind for FootprintKind {
         None
     }
 
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        ask_draft_save_as(app, tab, path)
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_draft_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -685,9 +698,8 @@ impl OpenDocumentKind for FootprintKind {
         Some(open_primitive_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxfpt")
-            .then_some(open_primitive_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_primitive_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -771,8 +783,8 @@ impl OpenDocumentKind for FootprintKind {
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.keep_owed_cascade(path);
-        app.document_state.footprint_editors.remove(path);
-        close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
+        let tab = app.document_state.discard_footprint_draft(path);
+        close_draft_tab(app, tab)
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
@@ -800,8 +812,8 @@ impl OpenDocumentKind for FootprintKind {
         }
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        self.held(&app.document_state)
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -866,7 +878,7 @@ impl RecoveryCopies for FootprintKind {
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
         app.document_state.footprint_editors.contains_key(path)
-            && app.is_dirty_primitive_editor(path)
+            && app.document_state.is_primitive_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -875,10 +887,6 @@ impl RecoveryCopies for FootprintKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "footprint"
     }
 
     fn read_copy(
@@ -958,9 +966,9 @@ impl StepHistory for SymbolKind {
         let DocumentKey::Symbol(path) = key else {
             return None;
         };
-        let moved = app.editor_step_allowed(path, undo)
-            && (app.document_state.symbol_editors.get_mut(path))
-                .is_some_and(|e| if undo { e.undo() } else { e.redo() });
+        // A library being deleted refuses it too, in its own words.
+        let lease = StepLease::of(app.editor_step_allowed(path, undo));
+        let moved = (app.document_state).take_symbol_step(path, undo, lease);
         if moved {
             app.refresh_panel_ctx();
         }
@@ -1019,20 +1027,19 @@ impl StepHistory for FootprintKind {
         let DocumentKey::Footprint(path) = key else {
             return None;
         };
-        if app.footprint_dxf_holds(path) {
-            return Some((false, false));
-        }
-        let editor = app.document_state.footprint_editors.get(path);
-        Some(editor.map_or((false, false), |e| {
-            (e.draft.history.can_undo(), e.draft.history.can_redo())
-        }))
+        let card_is_open = app.footprint_dxf_holds(path);
+        let steps = app.document_state.footprint_steps(path, card_is_open);
+        Some(steps.unwrap_or((false, false)))
     }
 
     fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
         let DocumentKey::Footprint(path) = key else {
             return None;
         };
-        let moved = !app.footprint_dxf_holds(path)
+        let card_is_open = app.footprint_dxf_holds(path);
+        let steps = app.document_state.footprint_steps(path, card_is_open);
+        // A step is tried even with none recorded: it settles an owed solve.
+        let moved = steps.is_some()
             && app.editor_step_allowed(path, undo)
             && (app.document_state.footprint_editors.get_mut(path))
                 .is_some_and(|e| if undo { e.undo() } else { e.redo() });
@@ -1081,65 +1088,43 @@ impl StepHistory for FootprintKind {
     }
 }
 
-/// Ctrl+S on the tab at `tab_path`: save the draft at `editor`, or at the
-/// tab's own path when the tab is a page of it (the Pin table).
+/// Ctrl+S on `tab`, at `tab_path`: save the draft it is of.
 fn begin_draft_tab_save(
     app: &mut Signex,
+    tab: &TabKind,
     tab_path: &Path,
-    editor: Option<&PathBuf>,
     asked_by: Subject,
 ) -> anyhow::Result<Task<Message>> {
     refuse_tab_save(app, tab_path)?;
-    let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
+    let path = draft_saved_on(tab, tab_path).to_path_buf();
     Ok(app.save_primitive_document(path, asked_by))
 }
 
 /// The dialog of the draft's own editor tab, or of a Pin table's symbol.
-fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-    let draft = match tab {
-        TabKind::SymbolEditor(path) | TabKind::FootprintEditor(path) => path.clone(),
-        _ => path.to_path_buf(),
-    };
+fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Task<Message> {
+    let draft = draft_saved_on(tab, path).to_path_buf();
     let picker = app.ui_state.io.picker.clone();
-    Some(spawn_save_as_for_primitive(
-        picker,
-        &app.ui_state.i18n,
-        draft,
-    ))
+    spawn_save_as_for_primitive(picker, &app.ui_state.i18n, draft)
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to
 /// close a dirty one: that draft is parked with its dirty marker, so Save
-/// All can still write it. A dropped draft takes its marker with it: a stale
-/// mark with no editor behind it would make quit's Save All fail on a file
-/// nobody can save.
+/// All can still write it.
 fn release_editor(app: &mut Signex, path: &Path, park_dirty: bool) {
-    if park_dirty && app.document_state.is_document_dirty(path) {
+    if app.document_state.outlives_its_tab(path, park_dirty) {
         return;
     }
     app.keep_owed_cascade(path);
-    app.document_state.symbol_editors.remove(path);
     let pending = &mut app.library.pending_symbol_delete;
     if pending.as_ref().is_some_and(|delete| delete.path == path) {
         *pending = None;
     }
-    app.document_state.footprint_editors.remove(path);
-    app.document_state.mark_document_clean(path);
+    app.document_state.drop_primitive_draft(path);
 }
 
-/// Close the tab at `path` that `is_editor` accepts, so a discarded draft
-/// cannot linger as a clean-looking editor that a later edit would re-dirty
-/// and Ctrl+S would write. Such a tab can have `project_id: None` (a library
-/// nested under the project), so the project-close sweep by `project_id`
-/// would never reach it.
-fn close_draft_tab(
-    app: &mut Signex,
-    path: &Path,
-    is_editor: fn(&TabKind) -> bool,
-) -> Task<Message> {
-    let tab =
-        (app.document_state.tabs.iter()).position(|tab| tab.path == path && is_editor(&tab.kind));
-    match tab {
+/// Close the tab at `idx` of a draft just discarded, if it has one.
+fn close_draft_tab(app: &mut Signex, idx: Option<usize>) -> Task<Message> {
+    match idx {
         Some(idx) => app.close_tab_now(idx),
         None => Task::none(),
     }

@@ -57,7 +57,7 @@ impl Signex {
 }
 
 fn edit_sheet_variables(app: &mut Signex, edit: SheetVariableMsg) {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return;
     };
     let drafts = &app.document_view.drafts;
@@ -177,7 +177,7 @@ fn commit_sheet_variable_drafts_where(
     matches: impl Fn(&std::path::Path) -> bool,
 ) {
     let picked = app.document_view.drafts.take_sheet_variables_where(matches);
-    let active = app.document_state.active_path.clone();
+    let active = app.sheet_in_view().map(std::path::Path::to_path_buf);
     for draft in picked {
         let Some(name) = draft.name else {
             continue;

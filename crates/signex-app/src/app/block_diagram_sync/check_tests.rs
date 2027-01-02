@@ -214,7 +214,8 @@ fn focusing_the_tab_checks_it() {
     app.ui_state.main_window_id = Some(main);
     let index = app.block_diagram_tab(&file).expect("its tab");
     // Another diagram comes to the front; the sheets change behind it.
-    app.new_block_diagram(Some("Other")).expect("made");
+    app.new_block_diagram_in(app.document_state.projects[0].id, Some("Other"))
+        .expect("made");
     write_hierarchy(
         dir.path(),
         &[
@@ -238,7 +239,8 @@ fn picking_the_tab_from_the_overflow_menu_checks_it() {
     let main = iced::window::Id::unique();
     app.ui_state.main_window_id = Some(main);
     let index = app.block_diagram_tab(&file).expect("its tab");
-    app.new_block_diagram(Some("Other")).expect("made");
+    app.new_block_diagram_in(app.document_state.projects[0].id, Some("Other"))
+        .expect("made");
     write_hierarchy(
         dir.path(),
         &[
@@ -333,7 +335,9 @@ fn the_empty_state_line_waits_for_the_fill() {
     let dir = tempfile::tempdir().expect("dir");
     write_hierarchy(dir.path(), &[("Alpha", "a.snxsch"), ("Beta", "b.snxsch")]);
     let mut app = app_on(dir.path());
-    let path = app.new_block_diagram(None).expect("made");
+    let path = app
+        .new_block_diagram_in(app.document_state.projects[0].id, None)
+        .expect("made");
     let empty = "No blocks yet. Re-sync builds them from the sheet hierarchy.";
     // The fill's Re-sync started and has not landed.
     let running = app.update(Message::from(BlockDiagramMsg::Tab {

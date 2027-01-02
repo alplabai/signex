@@ -1,7 +1,6 @@
 //! A Component row: a draft of its library's table, addressed by library,
 //! table and row, and never a file of its own.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,7 +11,7 @@ use signex_types::format_version::FormatVersion;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
     ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_automatically,
@@ -26,7 +25,7 @@ use crate::app::restore_job::RestoreKind;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, RowWork};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
-use crate::library::state::{EditorAddress, RowEditorView, row_editor_mut};
+use crate::library::state::{EditorAddress, has_typed_text};
 
 pub(super) struct RowKind;
 
@@ -47,6 +46,10 @@ impl OpenDocumentKind for RowKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn noun(&self) -> &'static str {
+        "component row"
     }
 
     /// None: the row is saved in its library's table.
@@ -152,7 +155,7 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -169,7 +172,7 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
@@ -245,15 +248,16 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
-    /// Drop the row's editor, unless the user asked to close a dirty one:
-    /// that draft is parked (it stays in `document_state.row_drafts`, where
-    /// Save All / Close Library find it).
+    /// Drop the row's editor, unless its draft stays (it is parked in
+    /// `document_state.row_drafts`).
     fn release_closing_tab(&self, app: &mut Signex, _idx: usize, tab: &TabKind, park_dirty: bool) {
         let Some(row) = tab.as_component_editor() else {
             return;
         };
         let address = EditorAddress::new(row.library_path.clone(), row.table.clone(), row.row_id);
-        if park_dirty && app.row_has_unsaved_edits(&address) {
+        let has_typed_text = has_typed_text(&app.library.editors, &address);
+        let draft = app.document_state.row_drafts.get(&address);
+        if draft.is_some_and(|draft| draft.stays_after_its_tab(park_dirty, has_typed_text)) {
             return;
         }
         app.close_row_editor(&address);
@@ -288,7 +292,7 @@ impl OpenDocumentKind for RowKind {
     /// Nothing: a row is addressed by its library, not by a file.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -326,18 +330,24 @@ impl KeptRevisions for RowKind {
     fn restore(
         &self,
         docs: &mut DocumentState,
-        views: &mut HashMap<EditorAddress, RowEditorView>,
         key: &DocumentKey,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {
         let DocumentKey::Row(address) = key else {
             return None;
         };
-        let mut editor = row_editor_mut(&mut docs.row_drafts, views, address)?;
-        Some(editor.restore_revision(revision))
+        Some((docs.row_drafts.get_mut(address)?).restore_revision(revision))
     }
 
-    fn restored(&self, _app: &mut Signex, _key: &DocumentKey) {}
+    /// The view drops what was typed or picked against the row before.
+    fn restored(&self, app: &mut Signex, key: &DocumentKey) {
+        let DocumentKey::Row(address) = key else {
+            return;
+        };
+        if let Some(view) = app.library.editors.get_mut(address) {
+            view.clear_edit_buffers();
+        }
+    }
 }
 
 impl StepHistory for RowKind {
@@ -394,12 +404,7 @@ fn row_work(app: &Signex, at: &EditorAddress) -> Option<RowWork> {
     let typed = (app.library.editors.get(at))
         .map(|view| view.params_edit_buf.clone())
         .unwrap_or_default();
-    Some(RowWork {
-        edit_epoch: draft.edit_epoch,
-        row: draft.row.clone(),
-        sim: draft.sim.clone(),
-        typed,
-    })
+    Some(RowWork::of(draft, typed))
 }
 
 /// A row's copy is keyed by the made-up path of its tab.
@@ -429,10 +434,6 @@ impl RecoveryCopies for RowKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         EditorAddress::is_synthetic_tab_path(path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "component row"
     }
 
     fn read_copy(

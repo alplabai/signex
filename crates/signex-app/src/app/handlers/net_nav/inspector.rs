@@ -208,9 +208,7 @@ fn hover_net_row(app: &mut Signex, net: Option<String>) {
 }
 
 fn inspected_project(app: &Signex) -> Option<ProjectId> {
-    app.document_state
-        .active_path
-        .as_deref()
+    app.sheet_in_view()
         .and_then(|path| app.project_of_sheet(path))
 }
 
@@ -241,7 +239,7 @@ fn net_inspector_stamp(app: &Signex, gaps: Option<&pcb_geom::EdgeGaps>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     app.net_nav_stamp().hash(&mut hasher);
-    app.document_state.active_path.hash(&mut hasher);
+    app.sheet_in_view().hash(&mut hasher);
     app.ui_state.net_inspector.hash(&mut hasher);
     // A board in view lists its own nets, read again at each edit and
     // each change of the edge gaps its pours keep.

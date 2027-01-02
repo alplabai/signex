@@ -46,11 +46,9 @@ pub(super) fn place_from_payload<T>(
     plan: impl FnOnce(&mut Signex, &Path) -> Result<(Vec<Command>, T), String>,
 ) -> Result<(HashSet<Uuid>, T), String> {
     let (placed, sheet, kept) =
-        run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
-            let sheet = app.document_state.edit_path();
-            let sheet = sheet.ok_or("no schematic is open")?.to_path_buf();
-            let (commands, kept) = plan(app, &sheet)?;
-            let kept = (placed_symbols(&commands), sheet, kept);
+        run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app, sheet| {
+            let (commands, kept) = plan(app, sheet)?;
+            let kept = (placed_symbols(&commands), sheet.to_path_buf(), kept);
             Ok(Planned {
                 commands,
                 kept,

@@ -154,8 +154,8 @@ fn drop_zone_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
 }
 
 fn drop_zone_drafts_of_closed_sheets(app: &mut Signex) {
-    let engines = &app.document_state.engines;
-    let closed = |sheet: &Path| !engines.contains_key(sheet);
+    let held = &app.document_state;
+    let closed = |sheet: &Path| !held.takes_typed_values(sheet);
     let docs = &mut app.document_view;
     let windows = docs.window_panel_ctx.values_mut();
     std::iter::once(&mut docs.panel_ctx.document_options)
@@ -219,7 +219,7 @@ fn write_zone_edit(app: &mut Signex, sheet: &Path, edit: SheetFrameEdit) {
         app.say_zone_dropped(sheet);
         return;
     };
-    if app.document_state.active_path.as_deref() == Some(sheet) {
+    if app.sheet_in_view() == Some(sheet) {
         app.apply_sheet_frame_edit(edit);
         return;
     }

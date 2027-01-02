@@ -19,6 +19,7 @@ use crate::app::Signex;
 use crate::app::agent::as_step_events;
 use crate::app::core::event::{ChangeCause, DocumentChanged};
 use crate::app::core::mutation_outcome::MutationOutcome;
+use crate::app::core::person_work::sheet_held_by_person;
 use crate::app::projector::RefreshScope;
 
 impl Signex {
@@ -104,7 +105,7 @@ impl Signex {
     /// the Properties panel's selection fields follow the edit, as the
     /// gateway's own refresh does for an edit of the active sheet.
     pub(crate) fn refresh_selection_on(&mut self, path: &Path) {
-        if self.document_state.active_path.as_deref() != Some(path) {
+        if self.sheet_in_view() != Some(path) {
             return;
         }
         self.interaction_state
@@ -119,7 +120,7 @@ impl Signex {
     /// sheet at `path`, which the main window shows.
     pub(crate) fn is_drawing_on(&self, path: &Path) -> bool {
         let interaction = &self.interaction_state;
-        self.document_state.active_path.as_deref() == Some(path)
+        self.sheet_in_view() == Some(path)
             && (interaction.wire_drawing
                 || !interaction.arc_points.is_empty()
                 || !interaction.polyline_points.is_empty()
@@ -131,37 +132,35 @@ impl Signex {
     /// `undo` or `redo` must not cut under: drawing, typing into an item of
     /// the sheet, or a move armed (#2178, #2548).
     pub(crate) fn person_busy_on(&self, path: &Path) -> Option<&'static str> {
-        let windows = &self.ui_state.windows;
-        let undocked = self.interaction_state.canvases.iter().filter(|(id, _)| {
-            matches!(
-                windows.get(id),
-                Some(crate::app::state::WindowKind::UndockedTab { path: shown, .. })
-                    if shown == path
-            )
-        });
-        let main_shows = self.document_state.active_path.as_deref() == Some(path);
-        let slots: Vec<&crate::canvas::CanvasSlot> = undocked
-            .map(|(_, slot)| slot)
-            .chain(main_shows.then_some(&self.interaction_state.canvas))
-            .collect();
-        let drawing = |slot: &crate::canvas::CanvasSlot| {
-            slot.drawing_mode
-                || !slot.wire_preview.is_empty()
-                || !slot.arc_points.is_empty()
-                || !slot.polyline_points.is_empty()
-                || slot.shape_anchor.is_some()
-        };
-        if self.is_drawing_on(path) || slots.iter().copied().any(drawing) {
-            return Some("the person is drawing on this sheet; try again when the wire is done");
-        }
-        if self.text_edit_targets_sheet_at(path) {
-            return Some("the person is typing into an item of this sheet; try again when done");
-        }
-        // A move is armed on the slot of the window it was armed from
-        // (`arm_move_pick`); `ui_state.move_pick` is one for the whole app.
-        if slots.iter().any(|slot| slot.move_pick.is_some()) {
-            return Some("the person has a move armed on this sheet; try again when it is done");
-        }
-        None
+        person_busy_on(self, path)
     }
+}
+
+fn person_busy_on(app: &Signex, path: &Path) -> Option<&'static str> {
+    let windows = &app.ui_state.windows;
+    let undocked = app.interaction_state.canvases.iter().filter(|(id, _)| {
+        matches!(
+            windows.get(id),
+            Some(crate::app::state::WindowKind::UndockedTab { path: shown, .. })
+                if shown == path
+        )
+    });
+    let main_shows = app.sheet_in_view() == Some(path);
+    let slots: Vec<&crate::canvas::CanvasSlot> = undocked
+        .map(|(_, slot)| slot)
+        .chain(main_shows.then_some(&app.interaction_state.canvas))
+        .collect();
+    let drawing = |slot: &crate::canvas::CanvasSlot| {
+        slot.drawing_mode
+            || !slot.wire_preview.is_empty()
+            || !slot.arc_points.is_empty()
+            || !slot.polyline_points.is_empty()
+            || slot.shape_anchor.is_some()
+    };
+    let is_drawing = app.is_drawing_on(path) || slots.iter().copied().any(drawing);
+    let is_typing = app.text_edit_targets_sheet_at(path);
+    // A move is armed on the slot of the window it was armed from
+    // (`arm_move_pick`); `ui_state.move_pick` is one for the whole app.
+    let is_move_armed = slots.iter().any(|slot| slot.move_pick.is_some());
+    sheet_held_by_person(is_drawing, is_typing, is_move_armed)
 }

@@ -5,7 +5,7 @@ use signex_engine::ProjectGeneralCommand;
 
 use super::{ProjectSection, ProjectTabMsg};
 use crate::app::Signex;
-use crate::app::state::ProjectId;
+use crate::app::state::{ProjectId, StepLease};
 use crate::extension::EditKind;
 
 impl Signex {
@@ -128,63 +128,44 @@ impl Signex {
     }
 
     /// `(can_undo, can_redo)` of a Project tab's history.
+    #[cfg(test)]
     pub(crate) fn project_tab_history_available(&self, project_id: ProjectId) -> (bool, bool) {
-        project_tab_history_available(self, project_id)
+        self.document_state.general_steps(project_id)
     }
 
     /// Ctrl+Z / Ctrl+Y in a Project tab. Returns whether a step moved.
     pub(crate) fn step_project_tab_history(&mut self, project_id: ProjectId, undo: bool) -> bool {
         let kind = crate::app::document_lease::step_kind(undo);
-        if self.refuse_if_project_leased(project_id, kind).is_some() {
-            return false;
-        }
-        let document = &mut self.document_state;
-        let document_view = &mut self.document_view;
-        let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {
+        let held = self.refuse_if_project_leased(project_id, kind).is_some();
+        let lease = StepLease::of(!held);
+        let Some(step) = (self.document_state).take_general_step(project_id, undo, lease) else {
             return false;
         };
-        let tab = document_view.project_tabs.get_mut(&project_id);
-        let history = document.general_history.get_mut(&project_id);
-        if tab.is_none() && history.is_none() {
+        let tab = self.document_view.project_tabs.get_mut(&project_id);
+        if tab.is_none()
+            && !self
+                .document_state
+                .general_history
+                .contains_key(&project_id)
+        {
             return false;
         }
-        let defaults_before = project.data.schematic_defaults.clone();
-        let pages_before = project.data.sheet_order();
-        let rules_before = project.data.rules.clone();
-        let requirements_before = project.data.requirements.clone();
-        let fonts_before = project.data.project_fonts_raw().cloned();
-        let moved = history.is_some_and(|history| {
-            if undo {
-                history.undo(&mut project.data)
-            } else {
-                history.redo(&mut project.data)
-            }
-        });
-        // Redraw the sheets when their defaults or page numbers moved.
-        let defaults_moved = project.data.schematic_defaults != defaults_before
-            || project.data.sheet_order() != pages_before;
-        // A fab tier step (#2311) puts the rules back too.
-        let rules_moved = project.data.rules != rules_before;
-        let fonts_moved = project.data.project_fonts_raw() != fonts_before.as_ref();
         // The boxes show the stored values again.
         if let Some(tab) = tab {
             tab.clear_drafts();
             // Requirement drafts are by id: only a stepped entry's go (#2547).
-            tab.requirements
-                .follow_step(&requirements_before, &project.data.requirements);
+            if let Some(project) = self.document_state.project_by_id(project_id) {
+                tab.requirements
+                    .follow_step(&step.requirements_before, &project.data.requirements);
+            }
             tab.checklist.clear_drafts();
         }
+        let moved = step.moved;
         if moved {
-            // Dirty unless the step landed back on the saved state.
-            document.sync_project_history_dirty(project_id, true);
-            // A step of the font list reads the files, as the edit did (#4383).
-            if fonts_moved {
-                document.owe_font_read(project_id);
-            }
-            if rules_moved {
+            if step.rules_moved {
                 self.invalidate_pending_profile_update();
             }
-            self.after_project_general_change(defaults_moved);
+            self.after_project_general_change(step.defaults_moved);
             // A toast of a step now undone closes (#3051).
             if let Some(history) = self.document_state.general_history.get(&project_id) {
                 let position = history.position();
@@ -605,15 +586,6 @@ fn after_project_general_change(app: &mut Signex, defaults_moved: bool) {
         app.clear_schematic_content_caches();
     }
     app.refresh_panel_ctx();
-}
-
-fn project_tab_history_available(app: &Signex, project_id: ProjectId) -> (bool, bool) {
-    app.document_state
-        .general_history
-        .get(&project_id)
-        .map_or((false, false), |history| {
-            (history.can_undo(), history.can_redo())
-        })
 }
 
 impl Signex {

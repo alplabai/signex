@@ -4,6 +4,7 @@ use iced::Task;
 use signex_engine::DesignatorScope;
 
 use super::super::super::*;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::find_replace::FindMatch;
 
 impl Signex {
@@ -37,7 +38,7 @@ impl Signex {
 }
 
 fn active_designator_scope(app: &Signex) -> DesignatorScope {
-    let active = app.document_state.active_path.as_deref();
+    let active = app.sheet_in_view();
     let Some(placement) = active.and_then(|path| app.shown_placement(path)) else {
         return DesignatorScope::default();
     };
@@ -93,10 +94,8 @@ fn refresh_active_sheet_matches(app: &mut Signex) {
     };
 
     let scope = app.active_designator_scope();
-    let path = app.document_state.active_path.clone();
-    let mut hits = app
-        .document_state
-        .active_engine()
+    let path = app.sheet_in_view().map(std::path::Path::to_path_buf);
+    let mut hits = engine_in_view(app)
         .map(|engine| signex_engine::scan_sheet(engine.document(), &query, &scope))
         .unwrap_or_default();
     // With no placement known, a designator hit would write the shared
@@ -120,19 +119,18 @@ fn refresh_active_sheet_matches(app: &mut Signex) {
             ));
         }
     }
-    let matches: Vec<FindMatch> =
-        hits.into_iter()
-            .map(|hit| {
-                let placement_label = app.document_state.active_engine().and_then(|engine| {
-                    signex_engine::value_part_name(engine.document(), &hit, &scope)
-                });
-                FindMatch {
-                    sheet: path.clone(),
-                    hit,
-                    placement_label,
-                }
-            })
-            .collect();
+    let matches: Vec<FindMatch> = hits
+        .into_iter()
+        .map(|hit| {
+            let placement_label = engine_in_view(app)
+                .and_then(|engine| signex_engine::value_part_name(engine.document(), &hit, &scope));
+            FindMatch {
+                sheet: path.clone(),
+                hit,
+                placement_label,
+            }
+        })
+        .collect();
 
     app.ui_state.find_replace.selected_index = if matches.is_empty() {
         None

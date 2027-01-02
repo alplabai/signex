@@ -4,6 +4,7 @@
 //! active project.
 
 use super::*;
+use crate::app::state::FileListing;
 use crate::persist::SaveClaim;
 
 impl Signex {
@@ -130,12 +131,8 @@ impl Signex {
         if self.refuse_if_leased(&project_path, edit).is_some() {
             return Task::none();
         }
-        let Some(loaded) = self
-            .document_state
-            .projects
-            .iter_mut()
-            .find(|p| p.path == project_path)
-        else {
+        let mut open = self.document_state.projects.iter();
+        let Some(id) = open.find(|p| p.path == project_path).map(|p| p.id) else {
             tracing::warn!(
                 target: "signex::library",
                 path = %project_path.display(),
@@ -150,24 +147,21 @@ impl Signex {
             use_lfs,
         ) {
             Ok((library_id, spec)) => {
-                loaded.pending_libraries.insert(library_id, spec);
+                self.document_state
+                    .list_pending_library(id, library_id, spec);
                 tracing::info!(
                     target: "signex::library",
-                    project = %loaded.path.display(),
+                    project = %project_path.display(),
                     library = %lib_path.display(),
                     library_id = %library_id,
                     use_lfs,
                     "registered pending library — disk write deferred to project save"
                 );
-                // Mark the project file dirty so the user is prompted
-                // to persist the new library entry in the `.snxprj`.
-                let project_path = loaded.path.clone();
-                self.document_state.mark_document_dirty(&project_path);
             }
             Err(e) => {
                 tracing::warn!(
                     target: "signex::library",
-                    project = %loaded.path.display(),
+                    project = %project_path.display(),
                     library = %lib_path.display(),
                     use_lfs,
                     error = %e,
@@ -311,50 +305,23 @@ impl Signex {
         project_id: crate::app::state::ProjectId,
         path: &std::path::Path,
     ) {
-        use signex_types::project::LibraryEntry;
         // Held since the write started (#3076): the file stays, unlisted.
         let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            crate::diagnostics::log_warning(format!(
+        let held = self.refuse_if_project_leased(project_id, edit).is_some();
+        match (self.document_state).list_library_file(project_id, path, held) {
+            FileListing::Listed => self.refresh_panel_ctx(),
+            FileListing::Held => crate::diagnostics::log_warning(format!(
                 "New library file {} is on disk but not listed in the project",
                 path.display()
-            ));
-            return;
-        }
-        let target_idx = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project_id);
-        let Some(idx) = target_idx else {
-            crate::diagnostics::log_warning(format!(
+            )),
+            FileListing::ProjectClosed => crate::diagnostics::log_warning(format!(
                 "New library file {}: its project ({project_id}) was closed before the write \
                  finished. The file is already on disk but is not in any project; use Add \
                  Existing from inside the project to add it.",
                 path.display()
-            ));
-            return;
-        };
-        let Some(loaded) = self.document_state.projects.get_mut(idx) else {
-            return;
-        };
-        let project_dir = std::path::PathBuf::from(&loaded.data.dir);
-        use crate::app::state::library_entry::{is_library_listed, library_entry_location};
-        let fold = loaded.case_fold;
-        let (entry_path, entry_kind) = library_entry_location(&project_dir, path, fold);
-        // Skip if the same path is already on the list.
-        if is_library_listed(&loaded.data, path, fold) {
-            return;
+            )),
+            _ => {}
         }
-        loaded.data.libraries.push(LibraryEntry {
-            path: entry_path,
-            kind: entry_kind,
-            library_id: None,
-            unknown: Default::default(),
-        });
-        let project_path = loaded.path.clone();
-        self.document_state.mark_document_dirty(&project_path);
-        self.refresh_panel_ctx();
     }
 }
 
@@ -482,21 +449,7 @@ fn library_waits_to_be_created(
     project_path: &std::path::Path,
     lib_path: &std::path::Path,
 ) -> bool {
-    use crate::app::state::scope::path_key_with;
-    let Some(loaded) = app
-        .document_state
-        .projects
-        .iter()
-        .find(|p| p.path == project_path)
-    else {
-        return false;
-    };
-    let fold = loaded.case_fold;
-    let key = path_key_with(lib_path, fold);
-    loaded
-        .pending_libraries
-        .values()
-        .any(|spec| path_key_with(&spec.lib_path, fold) == key)
+    (app.document_state).library_awaits_creation(project_path, lib_path)
 }
 
 fn handle_library_create_options_open_existing(app: &mut Signex) -> Task<Message> {

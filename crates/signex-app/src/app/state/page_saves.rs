@@ -1,15 +1,166 @@
-//! What a save of a Design Notebook file through the document store
-//! (`handlers/document_files/page_save.rs`) leaves in the document state.
+//! A save of a Design Notebook file through the document store
+//! (`handlers/document_files/page_save.rs`): what it writes and may replace,
+//! and what it leaves in the document state.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::NotebookFileError;
+use signex_notebook::{
+    DesignIndex, NotebookFileError, NotebookLoad, references, resolve_references,
+};
 
 use super::{DocumentState, ProjectId};
 use crate::persist::{ContentHash, DocumentSaveJob, QueuedAfter, SeenVersion};
 
+/// What a page's write expects to find at its file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageExpect {
+    /// Nothing: a file found there is kept.
+    New,
+    /// These bytes, last read or saved, or a file that is gone: it is
+    /// written again.
+    AsRead(ContentHash),
+    /// These bytes and nothing else: a file that is gone is a change too.
+    Exactly(ContentHash),
+    /// What the File Changed on Disk card showed and the person chose to
+    /// replace.
+    Shown(SeenVersion),
+    /// Whatever a read right before the write finds.
+    Found,
+}
+
+/// What a page save writes, and what it may replace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PagePlan {
+    pub(crate) text: String,
+    pub(crate) expect: PageExpect,
+}
+
+/// The document a page save that waited is begun again for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HeldPage {
+    Notebook,
+    Report,
+}
+
+/// What Save on a design report tab does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReportTabSave {
+    /// The held report is written here.
+    Held(PathBuf),
+    /// Nothing is held: the report is in its file.
+    AlreadySaved,
+}
+
+/// Where a held notebook's file is now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NotebookPlace {
+    pub(crate) path: PathBuf,
+    /// Its project folder moved since the notebook last had its path.
+    pub(crate) has_moved: bool,
+}
+
 impl DocumentState {
+    /// Follow a project folder that moved: `id`'s notebook and its dirty
+    /// mark take the path the project puts it at now, so a save never writes
+    /// into the old folder. `None` when the project or the notebook is
+    /// closed.
+    pub(crate) fn follow_notebook_folder(&mut self, id: ProjectId) -> Option<NotebookPlace> {
+        let path = self.notebook_path_of(id)?;
+        let doc = self.notebooks.get_mut(&id)?;
+        let has_moved = doc.path != path;
+        if has_moved {
+            let old = std::mem::replace(&mut doc.path, path.clone());
+            self.rekey_document_dirty(&old, &path);
+        }
+        Some(NotebookPlace { path, has_moved })
+    }
+
+    /// Before a save, the header of `id`'s notebook keeps the id of every
+    /// reference found in `design`, the project's last notebook read
+    /// (mockup row 196). With no design read, nothing changes.
+    pub(crate) fn store_notebook_reference_ids(&mut self, id: ProjectId, design: &DesignIndex) {
+        if design.parts().is_empty() && design.nets().is_empty() {
+            return;
+        }
+        let Some(doc) = self.notebooks.get_mut(&id) else {
+            return;
+        };
+        let (Some(body), Some(file)) = (&doc.body, &mut doc.file) else {
+            return;
+        };
+        let report = resolve_references(&references(body), &file.header, design);
+        let _changed = report.store_ids(&mut file.header);
+    }
+
+    /// The save of `id`'s notebook to `path`, or why there is none: one save
+    /// runs at a time, and a file a newer Signex wrote is refused. It expects
+    /// the file as it was read or saved; the first save of a new notebook
+    /// expects none; `replaces_shown` (Overwrite on the File Changed on Disk
+    /// card) replaces what the card showed.
+    pub(crate) fn plan_notebook_save(
+        &mut self,
+        id: ProjectId,
+        path: &Path,
+        replaces_shown: bool,
+    ) -> Result<PagePlan, String> {
+        let shown = (replaces_shown)
+            .then(|| self.document_saves.seen_version(path))
+            .flatten();
+        let doc = (self.notebooks.get_mut(&id))
+            .ok_or_else(|| "the notebook is no longer open".to_string())?;
+        if doc.saving {
+            return Err("a save of the notebook is already running".to_string());
+        }
+        let text = match doc.written_text() {
+            Some(Ok(text)) => text,
+            Some(Err(error)) => {
+                let why = error.to_string();
+                doc.save_error = Some(why.clone());
+                return Err(why);
+            }
+            None => return Err(format!("{} has no text to save", path.display())),
+        };
+        let expect = match (shown, &doc.disk_text) {
+            (Some(shown), _) => PageExpect::Shown(shown),
+            (None, Some(was)) => PageExpect::AsRead(ContentHash::of(was.as_bytes())),
+            (None, None) => PageExpect::New,
+        };
+        Ok(PagePlan { text, expect })
+    }
+
+    /// The save of the report held at `path`, and its project: it replaces
+    /// the report made before, whatever that is.
+    pub(crate) fn plan_report_save(&self, path: &Path) -> Option<(ProjectId, PagePlan)> {
+        let id = self.generated_report_at(path)?;
+        let text = self.generated_reports.get(&id)?.text.clone();
+        let expect = PageExpect::Found;
+        Some((id, PagePlan { text, expect }))
+    }
+
+    /// What is held at `path` for a page save that waited and is asked
+    /// again. `None` when it was closed meanwhile, or asked twice while it
+    /// waited: the other one runs.
+    pub(crate) fn page_to_save_again(&self, path: &Path) -> Option<HeldPage> {
+        if self.document_saves.is_store_writing(path) {
+            return None;
+        }
+        if self.notebook_at_path(path).is_some() {
+            return Some(HeldPage::Notebook);
+        }
+        (self.generated_report_at(path)).map(|_| HeldPage::Report)
+    }
+
+    /// The notebook to read again, and from where, when the file at `path`
+    /// changed: a clean one, so Save never writes the old text over the new
+    /// file (#3019). Not while it is being saved or read.
+    pub(crate) fn notebook_to_read_again(&self, path: &Path) -> Option<(ProjectId, PathBuf)> {
+        let id = self.notebook_at_path(path)?;
+        let doc = self.notebooks.get(&id)?;
+        let is_busy = doc.is_unsaved() || doc.saving || doc.load == NotebookLoad::Reading;
+        (!is_busy).then(|| (id, doc.path.clone()))
+    }
+
     /// The notebook file of project `id`.
     pub(crate) fn notebook_path_of(&self, id: ProjectId) -> Option<PathBuf> {
         let project = self.project_by_id(id)?;
@@ -37,6 +188,47 @@ impl DocumentState {
         let is_at = |id| (self.generated_report_path(id)).is_some_and(|at| at == path);
         let mut held = self.generated_reports.keys().copied();
         held.find(|id| is_at(*id))
+    }
+
+    /// Where `id`'s design report tab saves, which is the tab's path.
+    pub(crate) fn report_tab_path(&self, id: ProjectId) -> Option<PathBuf> {
+        let project = self.project_by_id(id)?;
+        Some(
+            project
+                .dir()
+                .join(signex_notebook::generate::generated_path()),
+        )
+    }
+
+    /// The index of `id`'s design report tab, if it is open.
+    pub(crate) fn report_tab_index(&self, id: ProjectId) -> Option<usize> {
+        (self.tabs.iter()).position(|tab| tab.kind.as_design_report() == Some(id))
+    }
+
+    /// Whether `id` holds a report that is not saved: closing its tab by hand
+    /// asks first.
+    pub(crate) fn is_report_unsaved(&self, id: ProjectId) -> bool {
+        self.generated_reports.contains_key(&id)
+    }
+
+    /// What Save on `id`'s design report tab writes. `None` once the project
+    /// is closed.
+    pub(crate) fn report_tab_save(&self, id: ProjectId) -> Option<ReportTabSave> {
+        let path = self.report_tab_path(id)?;
+        Some(if self.generated_report_at(&path) == Some(id) {
+            ReportTabSave::Held(path)
+        } else {
+            ReportTabSave::AlreadySaved
+        })
+    }
+
+    /// Take the design report tab at `idx` off the strip; its project. A
+    /// report still held stays for Save All and the close and quit prompts,
+    /// as any closed document with unsaved work does.
+    pub(crate) fn take_report_tab(&mut self, idx: usize) -> Option<ProjectId> {
+        let id = self.tabs.get(idx)?.kind.as_design_report()?;
+        self.take_tab(idx);
+        Some(id)
     }
 
     /// Begin the store write of `bytes` to `path`, made from the file as
@@ -137,3 +329,7 @@ impl DocumentState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "page_saves_tests.rs"]
+mod tests;

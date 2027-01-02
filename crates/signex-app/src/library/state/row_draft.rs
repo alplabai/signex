@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use signex_library::{ComponentRow, PdfAsset, SimModel};
 
+use super::EditorAddress;
 use super::preview_history::RowHistory;
 
 #[derive(Debug)]
@@ -97,6 +98,20 @@ impl RowDraft {
         }
     }
 
+    /// The one answer to "does this row hold unsaved work": its dirty flag,
+    /// or text typed into its view that has not parsed yet (`has_typed_text`,
+    /// #2132).
+    pub(crate) fn has_unsaved_work(&self, has_typed_text: bool) -> bool {
+        self.dirty || has_typed_text
+    }
+
+    /// Whether the draft stays held once its tab closes: with unsaved work,
+    /// unless the person gave that up (not `parks_unsaved`). Save All and
+    /// Close Library then find it.
+    pub(crate) fn stays_after_its_tab(&self, parks_unsaved: bool, has_typed_text: bool) -> bool {
+        parks_unsaved && self.has_unsaved_work(has_typed_text)
+    }
+
     /// The staged PDFs the row still pins, for the save to write. A PDF
     /// that was picked and then replaced or removed is not written.
     pub fn staged_assets_in_use(&self) -> Vec<PdfAsset> {
@@ -148,5 +163,93 @@ impl RowDraft {
     /// already being written, or half-typed text.
     pub fn note_edit(&mut self) {
         self.edit_epoch += 1;
+    }
+}
+
+/// The rows `include` accepts that hold unsaved work, sorted by address.
+/// `has_typed_text` as in [`RowDraft::has_unsaved_work`].
+pub(super) fn unsaved_rows(
+    drafts: &HashMap<EditorAddress, RowDraft>,
+    has_typed_text: impl Fn(&EditorAddress) -> bool,
+    include: impl Fn(&EditorAddress) -> bool,
+) -> Vec<EditorAddress> {
+    let mut rows: Vec<EditorAddress> = (drafts.iter())
+        .filter(|(at, draft)| draft.has_unsaved_work(has_typed_text(at)) && include(at))
+        .map(|(at, _)| at.clone())
+        .collect();
+    rows.sort_by(|a, b| {
+        a.library_path
+            .cmp(&b.library_path)
+            .then_with(|| a.table.cmp(&b.table))
+            .then_with(|| a.row_id.cmp(&b.row_id))
+    });
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use signex_library::RowId;
+
+    use super::{RowDraft, unsaved_rows};
+    use crate::library::component_preview::test_row;
+    use crate::library::state::EditorAddress;
+
+    #[test]
+    fn the_rows_with_unsaved_work_are_listed_in_address_order() {
+        let id = RowId::from_uuid(test_row().row_id);
+        let at = |table: &str| EditorAddress::new(PathBuf::from("/lib/t.snxlib"), table.into(), id);
+        let mut drafts: HashMap<_, _> = ["d", "c", "b", "a"]
+            .map(|table| (at(table), RowDraft::from_row(test_row())))
+            .into();
+        for table in ["d", "b"] {
+            drafts.get_mut(&at(table)).expect("open").mark_dirty();
+        }
+        let typed = at("c");
+        let listed = unsaved_rows(&drafts, |row| *row == typed, |row| row.table != "d");
+        assert_eq!(listed, [at("b"), at("c")]);
+    }
+
+    #[test]
+    fn typed_text_alone_is_unsaved_work() {
+        let mut draft = RowDraft::from_row(test_row());
+        assert!(!draft.has_unsaved_work(false));
+        assert!(draft.has_unsaved_work(true));
+        draft.mark_dirty();
+        assert!(draft.has_unsaved_work(false));
+    }
+
+    #[test]
+    fn a_row_outlives_its_tab_only_with_unsaved_work_the_person_keeps() {
+        let draft = RowDraft::from_row(test_row());
+        assert!(draft.stays_after_its_tab(true, true));
+        assert!(!draft.stays_after_its_tab(true, false), "nothing unsaved");
+        assert!(!draft.stays_after_its_tab(false, true), "given up");
+    }
+
+    #[test]
+    fn typed_text_is_dropped_by_an_undo_and_holds_back_a_redo() {
+        let mut draft = RowDraft::from_row(test_row());
+        assert_eq!(draft.steps(false), (false, false));
+        assert_eq!(draft.steps(true), (true, false));
+
+        let scope = draft.begin_edit();
+        draft.row.description = "changed".to_string();
+        draft.mark_dirty();
+        draft.finish_edit(scope);
+        assert!(draft.step(true, true), "the text goes");
+        assert_eq!(draft.row.description, "changed", "the edit stays");
+
+        assert!(draft.step(true, false));
+        assert_ne!(draft.row.description, "changed");
+        assert_eq!(draft.steps(false), (false, true));
+        assert_eq!(draft.steps(true), (true, false));
+        let edits = draft.edit_epoch;
+        assert!(!draft.step(false, true), "the text waits");
+        assert_eq!(draft.edit_epoch, edits);
+        assert!(draft.step(false, false));
+        assert_eq!(draft.row.description, "changed");
     }
 }

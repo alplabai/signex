@@ -11,7 +11,7 @@ use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
     ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, TrackedStates, WaitingSave,
@@ -24,8 +24,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::rules_tab::TEXT_UNAPPLIED;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, ProjectStep, QuitWaitUnsaved, TEXT_UNAPPLIED};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -54,11 +53,20 @@ impl OpenDocumentKind for ProjectKind {
         matches!(key, Some(DocumentKey::Project(_)))
     }
 
+    /// Never read-only: a project of a newer format takes most edits of its
+    /// settings. Its save is refused (`refuse_project_save`), and so are
+    /// adding a font and changing its file list.
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let project = docs.projects.iter().find(|held| held.path == path)?;
-        let is_read_only = project.data.is_from_newer_minor();
         let key = DocumentKey::Project(project.id);
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        let save_refused = docs.project_save_refusal(project.id);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            None,
+            save_refused,
+        ))
     }
 
     /// The project tab and every page that edits the project file.
@@ -75,6 +83,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxprj"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "project"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -190,7 +202,7 @@ impl OpenDocumentKind for ProjectKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -206,7 +218,7 @@ impl OpenDocumentKind for ProjectKind {
         Some(open_project)
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
@@ -314,7 +326,7 @@ impl OpenDocumentKind for ProjectKind {
     /// Nothing: the project's rename sets the loaded project's own path.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -364,18 +376,21 @@ impl StepHistory for ProjectKind {
         let DocumentKey::Project(id) = key else {
             return None;
         };
-        Some(app.project_history_available(*id))
+        Some(app.document_state.project_history_available(*id))
     }
 
     fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
         let DocumentKey::Project(id) = key else {
             return None;
         };
-        Some(if app.project_step_is_rules(*id, undo) {
-            app.step_rules_history(*id, undo)
-        } else {
-            app.step_project_tab_history(*id, undo)
-        })
+        let text_waits = app.rules_text_unapplied(*id);
+        Some(
+            match app.document_state.project_step(*id, undo, text_waits) {
+                ProjectStep::General => app.step_project_tab_history(*id, undo),
+                // While text waits the Rules tab says so.
+                ProjectStep::Rules | ProjectStep::TextWaits => app.step_rules_history(*id, undo),
+            },
+        )
     }
 
     fn step_by_command(
@@ -391,15 +406,17 @@ impl StepHistory for ProjectKind {
         if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
             return Some(refusal);
         }
-        if !app.project_step_is_rules(*id, undo) {
-            app.step_project_tab_history(*id, undo);
-            return Some((CommandOutcome::Ran, Task::none()));
-        }
-        // The step would replace what the person typed in the text view.
-        if app.rules_text_unapplied(*id) {
-            return Some(refused(TEXT_UNAPPLIED));
-        }
-        Some((CommandOutcome::Ran, app.step_rules_tab(*id, undo)))
+        let text_waits = app.rules_text_unapplied(*id);
+        Some(
+            match app.document_state.project_step(*id, undo, text_waits) {
+                ProjectStep::General => {
+                    app.step_project_tab_history(*id, undo);
+                    (CommandOutcome::Ran, Task::none())
+                }
+                ProjectStep::TextWaits => refused(TEXT_UNAPPLIED),
+                ProjectStep::Rules => (CommandOutcome::Ran, app.step_rules_tab(*id, undo)),
+            },
+        )
     }
 
     fn stamp_steps_after(
@@ -436,18 +453,12 @@ impl RecoveryCopies for ProjectKind {
             .collect()
     }
 
-    /// Not a read-only project (newer minor): it cannot be encoded, and its
-    /// banner already says so; autosave stays quiet (#2904).
     fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        (app.document_state.projects.iter())
-            .filter(|project| app.is_dirty_project(&project.path))
-            .filter(|project| !project.data.is_from_newer_minor())
-            .map(|project| project.path.clone())
-            .collect()
+        app.document_state.projects_due_a_copy()
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.is_dirty_project(path)
+        app.document_state.is_project_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -457,10 +468,6 @@ impl RecoveryCopies for ProjectKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "project"
     }
 
     /// As the project the copy is of: its folder is the project file's.

@@ -342,7 +342,9 @@ fn write_timing_draft(app: &mut Signex, draft: &TimingSource) -> Landed {
         return Landed::Gone;
     }
     let id = draft.diagram;
-    match app.on_edit_target(&draft.sheet, |app| app.edit_timing_diagram(id, &edit)) {
+    match app.on_edit_target(&draft.sheet, |app| {
+        app.edit_timing_diagram(&draft.sheet, id, &edit)
+    }) {
         Ok(()) => Landed::Written,
         Err(reason) => Landed::Refused(reason),
     }

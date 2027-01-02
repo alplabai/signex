@@ -9,6 +9,7 @@ use crate::app::command_palette::{
     MAX_RESULTS, build_catalog, catalog_stamp, group_for_display, rank_results_in,
 };
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
+use crate::app::sheet_in_view::engine_in_view;
 
 impl Signex {
     pub(super) fn dispatch_command_palette_message(
@@ -297,10 +298,7 @@ fn reveal_item_on_active_sheet(
     };
     // Any kind with a point (a Messages row's Show names labels and
     // wires too, mockup row 86); a symbol's point is its position.
-    let position = app
-        .document_state
-        .active_engine()
-        .and_then(|engine| engine.document().item_anchor(&item));
+    let position = engine_in_view(app).and_then(|engine| engine.document().item_anchor(&item));
     let Some(position) = position else {
         crate::diagnostics::log_info(format!(
             "Search: that item is no longer on {}.",
@@ -355,7 +353,7 @@ fn palette_sheet_path(
 ) -> Option<std::path::PathBuf> {
     match window.and_then(|w| app.ui_state.windows.get(&w)) {
         Some(crate::app::state::WindowKind::UndockedTab { path, .. }) => Some(path.clone()),
-        _ => app.document_state.active_path.clone(),
+        _ => app.sheet_in_view().map(std::path::Path::to_path_buf),
     }
 }
 

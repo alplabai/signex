@@ -12,7 +12,7 @@ use signex_commands::admission::Subject;
 use signex_io::OriginClass;
 use signex_types::path_key::order_key;
 
-use super::store_saves::{AskedSave, QueuedAfter, SeenVersion};
+use super::store_saves::{AskedSave, FileWriteTicket, QueuedAfter, SeenVersion};
 use super::{DocumentSaves, InFlight, relock};
 use crate::persist::ContentHash;
 
@@ -190,6 +190,19 @@ impl DocumentSaves {
     /// Every save waiting for a bind; one whose bind still runs waits again.
     pub fn take_after_bind(&mut self) -> Vec<(AskedSave, Option<PathBuf>)> {
         std::mem::take(&mut self.port.after_bind)
+    }
+
+    /// Keep one file write until another write or a bind ends.
+    pub fn hold_file_write(&mut self) -> FileWriteTicket {
+        self.port.last_file_write += 1;
+        let ticket = FileWriteTicket(self.port.last_file_write);
+        self.port.file_writes.push(ticket);
+        ticket
+    }
+
+    /// Every file write that waits, in the order they were asked.
+    pub fn take_file_writes(&mut self) -> Vec<FileWriteTicket> {
+        std::mem::take(&mut self.port.file_writes)
     }
 }
 

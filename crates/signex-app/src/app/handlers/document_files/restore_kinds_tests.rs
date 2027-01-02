@@ -275,7 +275,7 @@ fn a_library_draft_version_that_does_not_parse_is_written_and_said() {
 const STORED: [&str; 4] = ["flow.snxsch", "flow.txt", "flow.snxpcb", "flow.snxblk"];
 
 /// A version of the file `name` its reader takes.
-fn stored_text(s: &Scene, name: &str) -> String {
+pub(super) fn stored_text(s: &Scene, name: &str) -> String {
     match name {
         "flow.snxsch" | "flow.txt" => String::from_utf8(s.on_disk()).expect("text"),
         "flow.snxpcb" => {
@@ -288,7 +288,12 @@ fn stored_text(s: &Scene, name: &str) -> String {
 
 /// The document `name` open and clean over `second`, with `first` committed
 /// before it: the sha of `first`, and the file.
-fn stored_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
+pub(super) fn stored_file(
+    s: &mut Scene,
+    name: &str,
+    first: &str,
+    second: &str,
+) -> (String, PathBuf) {
     let (sha, path) = two_versions(s, name, first, second);
     match name {
         "flow.snxsch" | "flow.txt" => {

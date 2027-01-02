@@ -115,7 +115,7 @@ fn holds(area: &Aabb, at: Point) -> bool {
 }
 
 fn keepout_at(app: &Signex, at: Point) -> Option<KeepoutPick> {
-    let path = app.document_state.active_path.as_deref()?;
+    let path = app.sheet_in_view()?;
     let (border, rule) = shown_rule(app, path)?;
     let hit = (rule.keepouts.iter().rev()).find(|k| holds(&placed_area(&border, k), at))?;
     Some(KeepoutPick {
@@ -134,7 +134,7 @@ fn is_picked_keepout(app: &Signex, path: &Path, scope: &SheetRuleScope, name: &s
 /// are shown, the rule that applies to the sheet is the pick's and holds
 /// its name.
 fn is_shown_in_view(app: &Signex, pick: &KeepoutPick) -> bool {
-    let in_view = app.document_state.active_path.as_deref() == Some(pick.path.as_path());
+    let in_view = app.sheet_in_view() == Some(pick.path.as_path());
     in_view
         && shown_rule(app, &pick.path).is_some_and(|(_, rule)| {
             rule.applies == pick.scope && rule.keepouts.iter().any(|k| k.name == pick.name)

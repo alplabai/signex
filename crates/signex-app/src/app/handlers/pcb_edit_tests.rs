@@ -325,6 +325,55 @@ fn undo_is_offered_when_the_board_has_a_step_and_not_otherwise() {
     assert_eq!(live(&app, &path), before);
 }
 
+/// What the person is in the middle of on a board, each in its own words; of
+/// several the first is named: drawing, typing, a move.
+#[test]
+fn the_person_is_busy_on_a_board_with_the_first_of_what_they_do() {
+    use super::pcb_footprint_text::PcbFootprintDraft;
+    use super::pcb_tool::BoardToolSession;
+    use crate::pcb_canvas::{CarryKind, PcbCarry};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    assert_eq!(app.person_busy_on_board(&path), None);
+
+    let state = &mut app.interaction_state;
+    let nothing = std::collections::BTreeSet::new();
+    let carry = PcbCarry::new(CarryKind::Move, path.clone(), None, nothing);
+    state.pcb_carry = Some(carry);
+    assert_eq!(
+        app.person_busy_on_board(&path),
+        Some("the person has a move armed on this board; try again when it is done")
+    );
+    app.interaction_state.pcb_footprint_draft = Some(PcbFootprintDraft {
+        board: path.clone(),
+        footprint: id(FP_A),
+        designator: Some("U9".into()),
+        value: None,
+    });
+    assert_eq!(
+        app.person_busy_on_board(&path),
+        Some("the person is typing into an item of this board; try again when done")
+    );
+    app.interaction_state.pcb_tool = Some(BoardToolSession {
+        tool: crate::app::pcb_tools::BoardPlaceTool::Track,
+        path: path.clone(),
+        window: None,
+        points: vec![Point::new(1.0, 1.0)],
+        points_on_copper: false,
+        cursor: None,
+        route: None,
+        router: None,
+        paused: None,
+        note: None,
+    });
+    assert_eq!(
+        app.person_busy_on_board(&path),
+        Some("the person is drawing on this board; try again when the shape is done")
+    );
+    assert_eq!(app.person_busy_on_board(Path::new("/w/x.snxpcb")), None);
+}
+
 #[test]
 fn an_agent_step_is_labelled_and_a_stale_revision_is_refused_whole() {
     let dir = tempfile::tempdir().unwrap();

@@ -19,6 +19,7 @@ use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::engine_ids::{app_ids, next_app_id};
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::harness::{
     connector_from_clicks, entry_command, harness_entry_at, harness_wire_commands, new_connector,
 };
@@ -173,7 +174,7 @@ fn harness_connector_click(app: &mut Signex, at: Point) {
 
 fn harness_entry_click(app: &mut Signex, at: Point) {
     let definitions = app.harness_definitions_in_view();
-    let Some(command) = app.document_state.edit_engine().and_then(|e| {
+    let Some(command) = engine_in_view(app).and_then(|e| {
         harness_entry_at(e.document(), at, &definitions, next_app_id())
             .map(|(c, entry, index)| entry_command(c.uuid, entry, index))
     }) else {
@@ -226,12 +227,12 @@ fn rename_harness_entry(
     done
 }
 
-/// The harness connector `id` of the sheet being edited, with that sheet.
+/// The harness connector `id` of the sheet in view, with that sheet.
 pub(crate) fn edited_connector(
     app: &Signex,
     id: uuid::Uuid,
 ) -> Option<(PathBuf, HarnessConnector)> {
-    let sheet = app.document_state.edit_path()?;
+    let sheet = app.sheet_in_view()?;
     let engine = app.document_state.engines.get(sheet)?;
     let connector = engine.document().harness.connector(id)?;
     Some((sheet.to_path_buf(), connector.clone()))

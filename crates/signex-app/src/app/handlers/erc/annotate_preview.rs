@@ -23,6 +23,7 @@ use super::annotate_sheet_prefix::{StoredSheetPrefixes, hash_sheet_prefixes};
 
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::state::{DocumentState, LoadedProject};
 use crate::app::{AnnotateMsg, Message, Signex};
 
 /// One row of the project-wide proposed change list.
@@ -456,11 +457,15 @@ fn preview_blocks<'a>(
 /// tab list and, per open document, its engine's revision. Changes on any edit,
 /// undo/redo, open or close, whichever path made it: every change of a sheet
 /// moves its revision, and revisions are unique across engines, so no symbol
-/// is read on the updates the dialog stays open for (#3734).
-fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
-    let project = state.active_document_project();
+/// is read on the updates the dialog stays open for (#3734). `project` and
+/// `sheet` are those the preview is loaded for ([`preview_inputs`]).
+fn fingerprint(
+    state: &DocumentState,
+    project: Option<&LoadedProject>,
+    sheet: Option<&Path>,
+) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    state.active_path.hash(&mut h);
+    sheet.hash(&mut h);
     // A scheme picked, or undone, reloads the pages it numbers by (#1292).
     numbering_scheme(project).hash(&mut h);
     // So does a sheet prefix set, or undone (#3458).
@@ -613,7 +618,11 @@ fn begin_annotate_preview_load(app: &mut Signex) -> Option<(u64, AnnotatePreview
     if !(app.ui_state.annotate_dialog_open || app.ui_state.annotate_reset_confirm) {
         return None;
     }
-    let fp = fingerprint(&app.document_state);
+    let fp = fingerprint(
+        &app.document_state,
+        project_of_sheet_in_view(app),
+        app.sheet_in_view(),
+    );
     if app.ui_state.annotate_preview.fingerprint == Some(fp) {
         return None;
     }

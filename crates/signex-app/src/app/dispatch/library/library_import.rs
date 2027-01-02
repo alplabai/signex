@@ -12,7 +12,7 @@ use signex_i18n::{Translatable, ids};
 
 use super::*;
 use crate::app::converter_port::converter_access;
-use crate::app::state::ErrorNotice;
+use crate::app::state::{ErrorNotice, FileListing};
 use crate::ignore::IgnoreResult as _;
 use crate::library::import_dialog::result::{Mounted, RequiredLibrary};
 use crate::library::messages::LibraryImportMsg;
@@ -177,38 +177,24 @@ impl Signex {
             log::warn!("Library import: {} has no readable id", file.display());
             return None;
         };
-        if self
-            .refuse_if_leased(project, crate::extension::EditKind::Edit)
-            .is_some()
-        {
-            return None;
+        let edit = crate::extension::EditKind::Edit;
+        let held = self.refuse_if_leased(project, edit).is_some();
+        let listing = (self.document_state).list_imported_library(project, file, library_id, held);
+        match listing {
+            FileListing::Held => None,
+            FileListing::ProjectClosed => {
+                log::warn!(
+                    "Library import: project {} closed before the import finished",
+                    project.display()
+                );
+                None
+            }
+            _ => {
+                let mut open = self.document_state.projects.iter();
+                let listed_on = open.find(|p| p.path == project);
+                listed_on.map(|p| p.data.name.clone())
+            }
         }
-        let Some(loaded) = self
-            .document_state
-            .projects
-            .iter_mut()
-            .find(|p| p.path == project)
-        else {
-            log::warn!(
-                "Library import: project {} closed before the import finished",
-                project.display()
-            );
-            return None;
-        };
-        let name = loaded.data.name.clone();
-        if loaded
-            .data
-            .libraries
-            .iter()
-            .any(|entry| entry.library_id == Some(library_id))
-        {
-            return Some(name);
-        }
-        let fold = loaded.case_fold;
-        crate::library::commands::register_library_entry(&mut loaded.data, file, library_id, fold);
-        let project_path = loaded.path.clone();
-        self.document_state.mark_document_dirty(&project_path);
-        Some(name)
     }
 
     /// Log a written library; a partial import raises a notice unless the

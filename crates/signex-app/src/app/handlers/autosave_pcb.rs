@@ -19,16 +19,6 @@ impl Signex {
         open_pcb_paths(self)
     }
 
-    /// Does the open PCB at `path` hold edits that are not on disk? A save
-    /// clears the flags when it lands, so a write in flight still counts.
-    pub(in crate::app) fn is_dirty_pcb(&self, path: &Path) -> bool {
-        is_dirty_pcb(self, path)
-    }
-
-    pub(in crate::app) fn dirty_pcb_paths(&self) -> Vec<PathBuf> {
-        dirty_pcb_paths(self)
-    }
-
     /// The bytes a save of the PCB at `path` would write. `None` when it
     /// holds no board to protect: a board dropped by a failed History
     /// restore is stale, and one opened read-only (newer format) is never
@@ -53,19 +43,6 @@ impl Signex {
 
 fn open_pcb_paths(app: &Signex) -> Vec<PathBuf> {
     app.document_state.held_pcb_paths()
-}
-
-fn is_dirty_pcb(app: &Signex, path: &Path) -> bool {
-    let document = &app.document_state;
-    document.holds_pcb(path)
-        && (document.is_document_dirty(path) || document.document_saves.is_saving(path))
-}
-
-fn dirty_pcb_paths(app: &Signex) -> Vec<PathBuf> {
-    app.open_pcb_paths()
-        .into_iter()
-        .filter(|path| app.is_dirty_pcb(path))
-        .collect()
 }
 
 fn pcb_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, String>> {

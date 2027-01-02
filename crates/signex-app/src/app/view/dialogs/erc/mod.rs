@@ -10,6 +10,7 @@ use signex_i18n::{UserText, ids, t};
 
 use super::rule_editor::{RuleEditor, rule_editor_columns, shipped_rules};
 use super::widgets::fit_modal_size;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 mod footer;
 mod layout_page;
@@ -58,9 +59,7 @@ fn view_erc_dialog_body_inner(app: &Signex, draggable: bool) -> Element<'_, Mess
 
     // A project that stores its own rules shows (and edits) those; the
     // machine preferences only back a project without a rule set.
-    let stored = app
-        .document_state
-        .active_document_project()
+    let stored = project_of_sheet_in_view(app)
         .and_then(|p| p.data.rules.as_ref())
         .map(|rules| signex_erc::project_rules::resolve(&rules.erc));
     let (severity_map, pin_map) = match &stored {

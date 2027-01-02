@@ -52,7 +52,8 @@ pub(crate) type QueryAnswer = Result<QueryData, QueryRefusal>;
 pub(crate) struct QueryData {
     pub(crate) data: Value,
     /// The catalog texts inside `data`, each with the JSON pointer of the
-    /// slot it goes to, which `data` holds as `null`. The router writes them.
+    /// slot it goes to, which `data` holds as `null` or empty. The router
+    /// writes them.
     pub(crate) texts: Vec<(String, Translatable)>,
 }
 
@@ -99,6 +100,9 @@ pub(crate) struct CoreQuery {
     /// Whether the router reads the heads of referenced files that were never
     /// read once it answered, so the next answer names them.
     pub(crate) reads_heads: bool,
+    /// Whether the router tells it which held documents their library takes
+    /// no save of (`CallContext::library_refusals`).
+    pub(crate) asks_libraries: bool,
 }
 
 impl CoreQuery {
@@ -107,6 +111,7 @@ impl CoreQuery {
         Self {
             answer,
             reads_heads: false,
+            asks_libraries: false,
         }
     }
 
@@ -115,6 +120,15 @@ impl CoreQuery {
         Self {
             answer,
             reads_heads: true,
+            asks_libraries: false,
+        }
+    }
+
+    /// This query, told what the open libraries refuse.
+    const fn asking_libraries(self) -> Self {
+        Self {
+            asks_libraries: true,
+            ..self
         }
     }
 }
@@ -124,7 +138,7 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     ("describe", CoreQuery::reading_heads(describe::describe)),
     (
         "list_documents",
-        CoreQuery::reading_heads(documents::list_documents),
+        CoreQuery::reading_heads(documents::list_documents).asking_libraries(),
     ),
     ("resolve", CoreQuery::reading_heads(find::resolve_id)),
     ("find_items", CoreQuery::reading_heads(find::find_items)),

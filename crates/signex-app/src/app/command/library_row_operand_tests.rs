@@ -410,6 +410,39 @@ fn a_read_only_library_is_refused_and_nothing_is_written() {
     assert_eq!(on_disk(&root, "R", &row_id).description, "");
 }
 
+/// An open row has no file of its own: the list says what the save of its
+/// editor meets.
+#[test]
+fn an_open_row_says_its_save_is_refused_only_in_a_read_only_library() {
+    use crate::library::messages::EditorMsg;
+    use crate::library::state::{ComponentPreviewState, EditorAddress};
+    for (is_read_only, cause) in [
+        (false, Value::Null),
+        (true, Value::from("library_read_only")),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, root, id) = mounted(&dir, is_read_only);
+        let (row_id, _) = queried(&mut app, &named(id), "R-1");
+        let row = on_disk(&root, "R", &row_id);
+        let row_id = RowId::from_uuid(row.row_id);
+        let address = EditorAddress::new(root.clone(), "R".into(), row_id);
+        app.open_row_editor(address, ComponentPreviewState::from_row(row));
+
+        let list = answer(headless(&mut app, "list_documents", &["kind=component"]));
+        let said = &list["documents"][0]["save_refused"];
+        assert_eq!(said["cause"], cause, "{list}");
+
+        let _ = app.update(Message::Library(LibraryMessage::EditorEvent {
+            library_path: root,
+            table: "R".into(),
+            row_id,
+            msg: EditorMsg::SaveDraft,
+        }));
+        let is_refused = app.document_view.error_notice.is_some();
+        assert_eq!(is_refused, is_read_only, "the save");
+    }
+}
+
 #[test]
 fn a_table_being_renamed_is_refused_and_nothing_is_written() {
     let dir = tempfile::tempdir().unwrap();

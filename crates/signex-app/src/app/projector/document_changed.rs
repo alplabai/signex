@@ -87,6 +87,8 @@ impl Signex {
 
     /// The windows and tile pane showing `path`; when it is the main
     /// window's active sheet the same refresh keeps that canvas current.
+    /// Properties follows by the caller: a client's request in
+    /// `agent::keeping_typed_text`, a person's edit in its own handler.
     fn repaint_sheet(&mut self, path: &Path, patch: DocumentPatch) {
         let is_active = self.document_state.active_path.as_deref() == Some(path);
         self.refresh_slots_from_engine(path, is_active, patch.into(), false);

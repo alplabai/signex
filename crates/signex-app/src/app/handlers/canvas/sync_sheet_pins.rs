@@ -12,6 +12,7 @@ use crate::app::Signex;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::projector::log_notices;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::pin_sync::PendingFileSync;
 
 impl Signex {
@@ -51,7 +52,7 @@ fn sync_selected_sheet_pins(app: &mut Signex) {
         }
         return;
     }
-    let Some(engine) = app.document_state.edit_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return;
     };
     for sync in &syncs {
@@ -63,7 +64,7 @@ fn sync_selected_sheet_pins(app: &mut Signex) {
 /// action reads the file here; `sync_sheet_pins` has it read off the UI
 /// thread first (#2199).
 fn prepare_file(app: &Signex, filename: &str) -> Result<PendingFileSync, String> {
-    let parent = (app.document_state.edit_engine()).ok_or("no active schematic to sync")?;
+    let parent = (engine_in_view(app)).ok_or("no active schematic to sync")?;
     let child = app.resolve_child_sheet_path(filename);
     let load =
         |path: &std::path::Path| crate::app::project_sheets::load_sheet(&app.document_state, path);

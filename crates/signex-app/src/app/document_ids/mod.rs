@@ -24,7 +24,6 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod waivers;
-pub(crate) use waivers::Follow;
 
 pub(crate) use confine::{
     NotReadable, confined_read, inside_or_not_there, open_sheets_inside, readable_file,

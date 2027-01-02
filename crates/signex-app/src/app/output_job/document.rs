@@ -8,11 +8,9 @@
 //! writes nothing over a change made outside it: the File Changed on Disk
 //! card then offers Overwrite or Reload (`disk.rs`, #3749).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::Subject;
 use signex_i18n::ids;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, OutputJob};
 
@@ -21,44 +19,18 @@ use super::draft_save::DraftSave;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
 use crate::app::output_job::file::{RecordWrite, read_output_job_hashed};
-use crate::app::output_job::tab::OutputJobUi;
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
-/// One job's write in flight, and whether the draft changed since.
+/// The calls that wait on the writes of one job. Which write follows which
+/// is the core's (`state/output_job_saves.rs`).
 #[derive(Debug, Default)]
-pub(crate) struct SaveSlot {
-    pub(crate) in_flight: bool,
-    /// The draft is written again after it, for the subject that asked first,
-    /// or for the person once a person asked too.
-    pub(crate) again: Option<Subject>,
+pub(crate) struct SaveCalls {
     /// Calls answered once the write in flight lands.
     pub(crate) waiting: Vec<WaitingCommand>,
     /// Calls that asked while it ran: the write after it carries their
     /// changes, so they are answered when that one lands.
     pub(crate) queued: Vec<WaitingCommand>,
-    /// The write after it overwrites an outside change: the person chose
-    /// Overwrite on the File Changed on Disk card.
-    pub(crate) overwrite: bool,
-}
-
-pub(crate) type SaveSlots = HashMap<PathBuf, SaveSlot>;
-
-impl OutputJobUi {
-    /// A run record's write to `job` starts.
-    pub(crate) fn begin_recording(&mut self, job: &Path) {
-        *self.recording.entry(job.to_path_buf()).or_default() += 1;
-    }
-
-    /// A run record's write to `job` ended.
-    fn end_recording(&mut self, job: &Path) {
-        if let Some(count) = self.recording.get_mut(job) {
-            *count -= 1;
-            if *count == 0 {
-                self.recording.remove(job);
-            }
-        }
-    }
 }
 
 /// Why a job's files are listed.
@@ -313,12 +285,6 @@ impl Signex {
         close_output_job_tab(self, idx, park_dirty, keep_session)
     }
 
-    /// A discard of `job`'s edits: a draft parked with no tab goes, so the
-    /// next open reads the file.
-    pub(crate) fn discard_parked_output_job(&mut self, job: &Path) {
-        discard_parked_output_job(self, job)
-    }
-
     /// A job file was renamed or saved under a new name: its draft, view
     /// state and dirty mark follow it.
     pub(crate) fn rekey_output_job(&mut self, from: &Path, to: &Path) {
@@ -477,7 +443,7 @@ fn output_job_loaded(
     // While a record is still being written, the read waits for it
     // (`read_after_record`) instead of repeating back to back.
     let held = app.document_state.output_jobs.contains_key(&path);
-    let recording = app.output_jobs().recording.contains_key(&path);
+    let recording = app.document_state.is_output_job_recording(&path);
     let ui = app.output_jobs_mut().tabs.entry(path.clone()).or_default();
     let raced = std::mem::take(&mut ui.record_landed);
     if recording && result.is_ok() && !held {
@@ -572,9 +538,10 @@ fn output_job_written(
         _ => None,
     };
     let result = app.job_save_result(result);
-    let slot = app
+    let ended = app.document_state.output_job_save_ended(&path);
+    let calls = app
         .output_jobs_mut()
-        .saves
+        .save_calls
         .remove(&path)
         .unwrap_or_default();
     if let Err(why) = &result {
@@ -606,18 +573,14 @@ fn output_job_written(
     // A draft dropped above was written whole: its queued calls are
     // answered by this write.
     let is_held = app.document_state.output_jobs.contains_key(&path);
-    let again = slot.again.filter(|_| result.is_ok() && is_held);
-    let follows = again.is_some();
-    let mut tasks = vec![app.answer_job_write(&path, slot.waiting, &result)];
-    if let Some(asked_by) = again {
-        let save = DraftSave {
-            waiting: slot.queued,
-            overwrite: slot.overwrite,
-            ..DraftSave::asked_by(asked_by)
-        };
+    let next = ended.next(result.is_ok(), is_held);
+    let follows = next.is_some();
+    let mut tasks = vec![app.answer_job_write(&path, calls.waiting, &result)];
+    if let Some(next) = next {
+        let save = DraftSave::waited(next, calls.queued);
         tasks.push(app.write_job_draft_for(&path, save));
     } else {
-        tasks.push(app.answer_job_write(&path, slot.queued, &result));
+        tasks.push(app.answer_job_write(&path, calls.queued, &result));
     }
     // A run asked for before the save starts once the last write lands;
     // a failed write drops it.
@@ -668,7 +631,7 @@ fn output_job_recorded(
 }
 
 fn read_after_record(app: &mut Signex, job: &Path) -> Task<Message> {
-    if app.output_jobs().recording.contains_key(job) {
+    if app.document_state.is_output_job_recording(job) {
         return Task::none();
     }
     let Some(ui) = app.output_jobs_mut().tabs.get_mut(job) else {
@@ -686,7 +649,7 @@ fn settle_run_record(
     job: PathBuf,
     result: Result<RecordWrite, String>,
 ) -> Task<Message> {
-    app.output_jobs_mut().end_recording(&job);
+    app.document_state.output_job_record_ended(&job);
     if let Some(ui) = app.output_jobs_mut().tabs.get_mut(&job)
         && ui.loading
     {
@@ -702,22 +665,11 @@ fn settle_run_record(
             job.display()
         )),
     }
-    if app.output_jobs().recording.contains_key(&job) {
-        return Task::none();
-    }
-    let saves = &mut app.output_jobs_mut().saves;
-    let Some(slot) = saves.get_mut(&job).filter(|slot| !slot.in_flight) else {
+    let Some(next) = app.document_state.take_save_after_records(&job) else {
         return Task::none();
     };
-    let Some(asked_by) = slot.again.take() else {
-        return Task::none();
-    };
-    let save = DraftSave {
-        waiting: std::mem::take(&mut slot.queued),
-        overwrite: slot.overwrite,
-        ..DraftSave::asked_by(asked_by)
-    };
-    saves.remove(&job);
+    let calls = app.output_jobs_mut().save_calls.remove(&job);
+    let save = DraftSave::waited(next, calls.unwrap_or_default().queued);
     app.write_job_draft_for(&job, save)
 }
 
@@ -727,20 +679,14 @@ fn close_output_job_tab(
     park_dirty: bool,
     keep_session: bool,
 ) -> Task<Message> {
-    let path = app.document_state.tabs.remove(idx).path;
+    let Some(TabInfo { path, .. }) = app.document_state.take_tab(idx) else {
+        return Task::none();
+    };
     app.output_jobs_mut().tabs.remove(&path);
     // A card still waiting its turn goes with the tab; one that is up
     // stays, and the next save asks again either way.
     app.document_view.drop_queued_disk_cards(&path);
-    let dirty = app.document_state.is_document_dirty(&path);
-    if !(park_dirty && dirty) {
-        app.document_state.output_jobs.remove(&path);
-    }
-    let len = app.document_state.tabs.len();
-    let active = app.document_state.active_tab;
-    if active > 0 && (idx < active || active >= len) {
-        app.document_state.active_tab = active - 1;
-    }
+    (app.document_state).release_closed_output_job(&path, park_dirty);
     if keep_session {
         app.settle_document_tiling();
     } else {
@@ -748,12 +694,6 @@ fn close_output_job_tab(
     }
     app.refresh_panel_ctx();
     Task::none()
-}
-
-fn discard_parked_output_job(app: &mut Signex, job: &Path) {
-    if !app.has_output_job_tab(job) {
-        app.document_state.set_output_job(job.to_path_buf(), None);
-    }
 }
 
 fn rekey_output_job(app: &mut Signex, from: &Path, to: &Path) {

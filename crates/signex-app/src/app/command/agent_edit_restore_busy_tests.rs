@@ -1,6 +1,6 @@
 //! #3933: `restore_revisions` refuses, before anything changes and
-//! `allow_dirty` or not, while an open symbol or block diagram has work
-//! under way that no undo step holds; with nothing under way the restore
+//! `allow_dirty` or not, while an open symbol, block diagram or component row
+//! has work under way that no undo step holds; with nothing under way the restore
 //! goes ahead as before. The footprint cases reach the editor's state, so
 //! they live in the footprint slice
 //! (`library/editor/footprint/restore_refusal_tests.rs`) and run the command
@@ -10,12 +10,17 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
+use signex_library::LifecycleState;
 use signex_types::document_id::DocumentId;
+use signex_types::quantity::SiPrefix;
 
 use super::queries::tests::app_with;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::keymap::AppCommandId;
+use crate::library::component_preview::{apply_inline_edit, test_row};
+use crate::library::messages::EditorMsg;
+use crate::library::state::{ComponentPreviewState, EditorAddress, PinMapInlineState};
 
 /// An app with no sheet, built as the other restore tests build theirs.
 pub(crate) fn empty_app() -> Signex {
@@ -202,8 +207,7 @@ fn a_restore_without_the_check_drops_the_typed_block_diagram_text() {
     view.pick(Some(DiagramItem::Group(group)), false);
     view.drafts.insert(PropertyField::GroupName, "Typed".into());
     let key = DocumentKey::BlockDiagram(path.clone());
-    let docs = &mut app.document_state;
-    let restored = docs.restore_library_revision(&key, &mut app.library.editors, before);
+    let restored = (app.document_state).restore_library_revision(&key, before);
     assert!(matches!(restored, Some(Ok(true))), "back to the revision");
     let diagram = app.document_state.block_diagrams.editors[&path]
         .diagram
@@ -232,4 +236,87 @@ fn a_block_diagram_with_nothing_under_way_is_restored() {
     let answer = answered(restore(&mut app, &id, before));
     assert_eq!(answer["restored"], true, "{answer}");
     assert_eq!(diagram_now(&app).0, 0, "back to the revision");
+}
+
+/// A component row open in its editor and released after `before` as one
+/// undo step; its address and id.
+fn released_row() -> (Signex, EditorAddress, String, u64) {
+    let mut app = empty_app();
+    let row = test_row();
+    let id = DocumentId::from_uuid(row.row_id).expect("a row id");
+    let address = EditorAddress::new(
+        PathBuf::from("/lib/t.snxlib"),
+        "t".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
+    let before = signex_engine::latest_revision();
+    edit_row(
+        &mut app,
+        &address,
+        EditorMsg::SetLifecycle(LifecycleState::Released),
+    );
+    (app, address, id.to_string(), before)
+}
+
+fn edit_row(app: &mut Signex, address: &EditorAddress, edit: EditorMsg) {
+    let mut editor = app.row_editor_mut(address).expect("open");
+    apply_inline_edit(&mut editor, edit);
+}
+
+fn row_state(app: &Signex, address: &EditorAddress) -> LifecycleState {
+    app.document_state.row_drafts[address].row.state
+}
+
+/// Text that does not parse yet is in no step, and the restore drops it.
+#[test]
+fn a_component_row_with_typed_text_is_not_restored() {
+    let (mut app, address, id, before) = released_row();
+    let editor = app.row_editor_mut(&address).expect("open");
+    let typed = &mut editor.gui.params_edit_buf;
+    typed.insert("r".into(), "4.".into());
+    let reason = refusal(restore(&mut app, &id, before));
+    let want = "has text typed and not entered; nothing was changed";
+    assert!(reason.ends_with(want), "{reason}");
+    assert_eq!(row_state(&app, &address), LifecycleState::Released);
+    let editor = app.row_editor(&address).expect("open");
+    assert_eq!(editor.gui.params_edit_buf["r"], "4.", "the text is kept");
+}
+
+/// An SI prefix picked with no number typed and an open pin-map override are
+/// no typed text, so they do not refuse the restore. They were set against
+/// the row before it: kept, they would be applied to the row put back.
+#[test]
+fn a_restored_component_row_forgets_a_picked_prefix_and_an_open_override() {
+    let (mut app, address, id, before) = released_row();
+    let pin = "1".to_string();
+    edit_row(
+        &mut app,
+        &address,
+        EditorMsg::PinMapOpenOverrideEdit(pin.clone()),
+    );
+    let value = "7".to_string();
+    edit_row(
+        &mut app,
+        &address,
+        EditorMsg::PinMapOverrideBufChanged { pin, value },
+    );
+    let picked = EditorMsg::ParamPrefixPicked {
+        name: "r".into(),
+        unit: "ohm".into(),
+        prefix: SiPrefix::Kilo,
+        slot: None,
+    };
+    edit_row(&mut app, &address, picked);
+    let view = app.row_editor(&address).expect("open").gui;
+    assert!(view.params_edit_buf.is_empty(), "nothing typed");
+    assert_eq!(view.params_prefix.get("r"), Some(&SiPrefix::Kilo));
+    assert_eq!(view.pin_map_state.override_buf, "7");
+
+    let answer = answered(restore(&mut app, &id, before));
+    assert_eq!(answer["restored"], true, "{answer}");
+    assert_ne!(row_state(&app, &address), LifecycleState::Released);
+    let view = app.row_editor(&address).expect("open").gui;
+    assert!(view.params_prefix.is_empty(), "the prefix is forgotten");
+    assert_eq!(view.pin_map_state, PinMapInlineState::default());
 }

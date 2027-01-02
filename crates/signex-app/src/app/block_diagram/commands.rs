@@ -14,6 +14,7 @@ use super::refusal::Refusal;
 use super::state::BlockDiagramEditor;
 use super::{BLOCK_DIAGRAM_EXTENSION, file_name};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::sheet_in_view::last_active_project;
 use crate::app::{Message, Signex};
 
 /// What running one command did, and any follow-up task.
@@ -39,12 +40,6 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 impl Signex {
     fn diagram_at(&self, path: &Path) -> Option<&BlockDiagram> {
         diagram_at(self, path)
-    }
-
-    /// Make an empty diagram in the active project's folder and open it,
-    /// unsaved: [`Self::new_block_diagram_in`].
-    pub(crate) fn new_block_diagram(&mut self, name: Option<&str>) -> Result<PathBuf, Refusal> {
-        new_block_diagram_body(self, name)
     }
 
     /// Make an empty diagram named `name` in `project`'s folder and open it,
@@ -77,14 +72,6 @@ fn diagram_at<'app>(app: &'app Signex, path: &Path) -> Option<&'app BlockDiagram
         .editors
         .get(path)
         .map(|editor| &editor.diagram)
-}
-
-fn new_block_diagram_body(app: &mut Signex, name: Option<&str>) -> Result<PathBuf, Refusal> {
-    let project = app
-        .document_state
-        .active_project
-        .ok_or(Refusal::NoProject)?;
-    app.new_block_diagram_in(project, name)
 }
 
 fn new_block_diagram_in(
@@ -151,12 +138,17 @@ fn free_diagram_path(
         })
 }
 
-/// `new_block_diagram [name=]`.
+/// `new_block_diagram [name=]`, in the project last active: the command has
+/// no operand that names one.
 pub(crate) fn new_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let made = app.new_block_diagram(text(args, "name")).map(|path| {
-        let id = app.diagram_at(&path).map(|diagram| diagram.id.to_string());
-        json!({ "id": id, "path": path.display().to_string(), "kind": "block_diagram" })
-    });
+    let project = last_active_project(app).map(|project| project.id);
+    let made = project
+        .ok_or(Refusal::NoProject)
+        .and_then(|project| app.new_block_diagram_in(project, text(args, "name")))
+        .map(|path| {
+            let id = app.diagram_at(&path).map(|diagram| diagram.id.to_string());
+            json!({ "id": id, "path": path.display().to_string(), "kind": "block_diagram" })
+        });
     answered(made)
 }
 

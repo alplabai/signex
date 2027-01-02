@@ -10,6 +10,12 @@ use crate::library::recovery::{GitMissingChoice, RecoveryDialog};
 use crate::library::server_gate_tests::{mount_local_library, mount_server_library, unique_name};
 use crate::library::stock_copy::{StockCopyMsg, StockCopyState, StockPrimitiveKind};
 use crate::test_scope::OwnLines;
+use signex_library::SymbolFile;
+
+const PIN_NAME_CR: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../signex-library/tests/fixtures/snxsym/pin_name_cr.snxsym"
+));
 
 /// An app with a mounted library-server library and a mounted local one,
 /// each under a name no other test's Messages lines carry.
@@ -153,6 +159,27 @@ fn a_symbol_file_save_into_a_server_library_folder_is_refused() {
         !error.to_string().contains("library-server library"),
         "{error}"
     );
+}
+
+/// What its library refuses is said first, whoever saves: the person's own
+/// Save, which writes a repair, would not write this one either.
+#[test]
+fn a_repaired_symbol_in_a_server_library_folder_is_refused_for_its_library() {
+    let mut fx = Fixture::new();
+    let path = fx.server.parent().unwrap().join("symbols").join("a.snxsym");
+    let (file, repairs) = SymbolFile::from_bytes_repairing(PIN_NAME_CR).expect("opens");
+    fx.app.open_symbol_editor_tab(path.clone(), file);
+    fx.app.open_repaired_symbol(&path, &repairs);
+    let line = refusal("Saving a symbol or footprint file", &fx.server_name);
+    for save in [
+        fx.app.save_primitive_tab_at(&path),
+        fx.app.save_primitive_tab_explicitly(&path),
+    ] {
+        let error = save.expect_err("the save is refused");
+        assert!(error.to_string().contains(&line), "{error}");
+    }
+    let editor = &fx.app.document_state.symbol_editors[&path];
+    assert!(editor.draft.is_read_only(), "the repair is still owed");
 }
 
 #[test]

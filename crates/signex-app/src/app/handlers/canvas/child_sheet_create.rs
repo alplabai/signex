@@ -20,7 +20,8 @@ use crate::app::command::RunShown;
 use crate::app::contracts::CreateChildSheetConfirmState;
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
-use crate::app::state::{NoticeAction, ProjectId, untranslated};
+use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::{FileListing, NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
 use signex_i18n::{Translatable, ids};
 
@@ -213,33 +214,19 @@ impl Signex {
     /// outside the project folder, or a project closed during the write, is
     /// left unlisted and the Messages panel says so.
     fn register_child_sheet_in_project(&mut self, project_id: ProjectId, path: &std::path::Path) {
-        let Some(project) = self.document_state.project_by_id_mut(project_id) else {
-            crate::diagnostics::log_warning(format!(
+        match self.document_state.list_child_sheet(project_id, path) {
+            FileListing::Listed => self.refresh_panel_ctx(),
+            FileListing::ProjectClosed => crate::diagnostics::log_warning(format!(
                 "Child sheet {} was created, but its project was closed first, so it is not \
                  listed in any project",
                 path.display()
-            ));
-            return;
-        };
-        let fold = crate::app::state::project_case::fold_of(Some(&*project));
-        let Some(relative) = project
-            .path
-            .parent()
-            .and_then(|dir| relative_within(dir, path, fold))
-        else {
-            crate::diagnostics::log_warning(format!(
+            )),
+            FileListing::Outside => crate::diagnostics::log_warning(format!(
                 "Child sheet {} is outside the project folder, so it is not listed in the project",
                 path.display()
-            ));
-            return;
-        };
-        let filename = relative.to_string_lossy().replace('\\', "/");
-        if !super::super::dock::project_navigation::register_sheet_entry(project, &filename) {
-            return;
+            )),
+            _ => {}
         }
-        let project_path = project.path.clone();
-        self.document_state.mark_document_dirty(&project_path);
-        self.refresh_panel_ctx();
     }
 
     /// A child sheet is listed in its project, so a held project file
@@ -294,7 +281,7 @@ fn create_child_sheet_from_symbol(app: &mut Signex, symbol_id: Uuid) -> Task<Mes
 }
 
 fn sheet_symbol_identity(app: &Signex, symbol: Uuid) -> Option<(String, String)> {
-    let engine = app.document_state.active_engine()?;
+    let engine = engine_in_view(app)?;
     let found = engine
         .document()
         .child_sheets

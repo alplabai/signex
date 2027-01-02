@@ -22,7 +22,8 @@ pub(super) fn default_repeat() -> ChannelRepeat {
 }
 
 impl Signex {
-    /// The sheet symbol `id` on the sheet being edited.
+    /// The sheet symbol `id` on the sheet in view, which the Repeat rows
+    /// show and edit.
     pub(super) fn edited_sheet_symbol(&self, id: Uuid) -> Option<&ChildSheet> {
         edited_sheet_symbol(self, id)
     }
@@ -65,11 +66,15 @@ impl Signex {
 }
 
 fn edited_sheet_symbol(app: &Signex, id: Uuid) -> Option<&ChildSheet> {
-    sheet_symbol_on(app, app.document_state.edit_path()?, id)
+    sheet_symbol_on(app, app.sheet_in_view()?, id)
 }
 
 /// The sheet symbol `id` on the open sheet at `sheet`.
-fn sheet_symbol_on<'a>(app: &'a Signex, sheet: &Path, id: Uuid) -> Option<&'a ChildSheet> {
+pub(super) fn sheet_symbol_on<'a>(
+    app: &'a Signex,
+    sheet: &Path,
+    id: Uuid,
+) -> Option<&'a ChildSheet> {
     let document = app.document_state.engines.get(sheet)?.document();
     document.child_sheets.iter().find(|cs| cs.uuid == id)
 }
@@ -86,11 +91,12 @@ fn write_designator(app: &mut Signex, sheet: &Path, id: Uuid, designator: String
 }
 
 fn toggle_repeat(app: &mut Signex, id: Uuid, on: bool) {
-    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+    let Some(sheet) = app.sheet_in_view().map(Path::to_path_buf) else {
         return;
     };
-    let Some(is_repeated) =
-        sheet_symbol_on(app, &sheet, id).map(|cs| ChannelRepeat::parse(&cs.name).is_some())
+    let Some(is_repeated) = app
+        .edited_sheet_symbol(id)
+        .map(|cs| ChannelRepeat::parse(&cs.name).is_some())
     else {
         return;
     };
@@ -144,7 +150,7 @@ fn type_repeat_field(app: &mut Signex, id: Uuid, field: RepeatField, text: Strin
 }
 
 fn submit_repeat_fields(app: &mut Signex, id: Uuid) {
-    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+    let Some(sheet) = app.sheet_in_view().map(Path::to_path_buf) else {
         return;
     };
     let Some(current) =

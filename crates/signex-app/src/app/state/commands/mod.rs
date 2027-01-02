@@ -11,12 +11,13 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_engine::Command;
-use signex_i18n_ids::Translatable;
+use signex_i18n_ids::{Translatable, ids};
 use signex_library::{Symbol, SymbolGraphic};
 use signex_types::project::ProjectRules;
 use uuid::Uuid;
 
 use super::{DocumentState, ProjectId};
+use crate::app::SymbolDraft;
 use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::event::Notice;
@@ -722,6 +723,16 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
 /// The document the call names, or why it names none.
 fn named(call: &CommandCall) -> Result<&DocumentEntry, String> {
     call.target.as_ref().map_err(Clone::clone)
+}
+
+/// Refuse an edit of a symbol file that opened repaired, until the person's
+/// own Save has written the repair (`docs/DECISIONS.md`, #3129).
+fn refuse_repaired(draft: &SymbolDraft) -> Result<(), PlanRefusal> {
+    if draft.is_read_only() {
+        let reason = Translatable::new(ids::EDITORS_SYMBOL_READ_ONLY_REPAIRED);
+        return Err(PlanRefusal::Named(reason));
+    }
+    Ok(())
 }
 
 /// The text operand `name`.

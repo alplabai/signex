@@ -316,6 +316,30 @@ fn a_preview_committed_after_its_sheet_was_leased_is_put_back() {
     assert!(!app.document_state.engines[&sheet].can_undo());
 }
 
+/// A recovery copy taken while a value is being typed holds the sheet without
+/// it, and the next keystroke alone owes no other copy (#2768).
+#[test]
+fn a_recovery_copy_leaves_the_value_being_typed_out() {
+    let (mut app, sheet, _id, _recorder) = typing_in_project();
+    let recovery = tempfile::tempdir().expect("tempdir");
+    let folder = recovery.path().to_path_buf();
+    app.document_state.autosave.set_dir(Some(folder));
+    // Another edit of the sheet is not saved yet.
+    app.document_state.mark_document_dirty(&sheet);
+
+    let copy = app.autosave_snapshot_task(&sheet).expect("a copy is due");
+    settle(&mut app, copy);
+
+    let mut files = std::fs::read_dir(recovery.path()).expect("the folder");
+    let file = files.next().expect("one copy").expect("its entry").path();
+    let text = std::fs::read_to_string(file).expect("the copy");
+    let kept = signex_types::format::SnxSchematic::parse(&text).expect("reopens");
+    assert_eq!(rect_width(&kept.sheet), SAVED_WIDTH);
+    assert_eq!(width_in_engine(&app, &sheet), 45.0, "the typing goes on");
+    type_width(&mut app, "46");
+    assert!(app.autosave_snapshot_task(&sheet).is_none(), "none is due");
+}
+
 /// Quit counts a sheet whose only change is the preview as unsaved.
 #[test]
 fn the_quit_prompt_counts_a_preview_only_sheet() {

@@ -190,7 +190,7 @@ fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
         DocumentKey::Pcb(path) => board_busy(app, path, name),
         // Typed text is in no undo step: putting the row back would drop it.
         DocumentKey::Row(address) => (app.row_editor(address))
-            .filter(|editor| !editor.gui.params_edit_buf.is_empty())
+            .filter(|editor| editor.gui.has_typed_text())
             .map(|_| format!("{name} has text typed and not entered; nothing was changed")),
         key => unfinished(app, key, name),
     }
@@ -344,11 +344,7 @@ fn restore_sheets(app: &mut Signex, named: &[Named]) -> Ran {
 
 /// Put back the one document `named`, not a sheet.
 fn restore_one(app: &mut Signex, named: &Named) -> Ran {
-    let restored = app.document_state.restore_library_revision(
-        &named.key,
-        &mut app.library.editors,
-        named.revision,
-    );
+    let restored = (app.document_state).restore_library_revision(&named.key, named.revision);
     let changed = match restored {
         None => return refused(format!("{} is not open", named.name)),
         Some(Err(_)) => return refused(dropped(named)),

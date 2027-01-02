@@ -15,9 +15,9 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
     InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
     SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
@@ -68,8 +68,16 @@ impl OpenDocumentKind for BoardKind {
         }
         let key = DocumentKey::Pcb(path.to_path_buf());
         let board = docs.pcb_board(path);
-        let is_read_only = board.is_some_and(|board| board.unknown.newer_minor_source.is_some());
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        let token = board.and_then(|board| board.unknown.newer_minor_source.clone());
+        let read_only = token.map(ReadOnly::NewerFormat);
+        let save_refused = docs.board_save_refusal(path);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     /// The Layer Stack, Polygon Manager and Length Matching tabs are pages
@@ -83,6 +91,10 @@ impl OpenDocumentKind for BoardKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxpcb"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "PCB"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -194,7 +206,7 @@ impl OpenDocumentKind for BoardKind {
     }
 
     /// None: File ▸ Save As has nothing for a board.
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -210,9 +222,8 @@ impl OpenDocumentKind for BoardKind {
         Some(open_pcb_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxpcb")
-            .then_some(open_board_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_board_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -344,17 +355,12 @@ impl OpenDocumentKind for BoardKind {
         app.rekey_copper_checks(old, new, moved);
     }
 
-    /// Open and parked boards, their save revisions, and the two modes.
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        let docs = &app.document_state;
-        let modes = &app.interaction_state;
-        let sketch = modes.board_sketch.as_ref().map(|s| &s.board_path);
-        let scene = modes.board_3d.as_ref().map(|s| &s.board_path);
+    /// Open and parked boards, and their save revisions. The shell names the
+    /// board of the sketch mode and of the 3D view itself.
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         (docs.boards.keys())
             .chain(docs.parked_pcb_boards.keys())
             .chain(docs.pcb_revisions.keys())
-            .chain(sketch)
-            .chain(scene)
             .cloned()
             .collect()
     }
@@ -601,11 +607,11 @@ impl RecoveryCopies for BoardKind {
     }
 
     fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.dirty_pcb_paths()
+        app.document_state.unsaved_board_paths()
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.is_dirty_pcb(path)
+        app.document_state.is_board_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -614,10 +620,6 @@ impl RecoveryCopies for BoardKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "PCB"
     }
 
     fn read_copy(

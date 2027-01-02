@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{Translatable, ids};
 
 use crate::app::Signex;
-use crate::app::state::document_kinds::recorded_members;
 use crate::extension::{EditKind, EditRequest};
 
 impl Signex {
@@ -163,16 +162,6 @@ impl Signex {
             .find_map(|path| self.refuse_if_leased(path, kind))
     }
 
-    /// The gateway's ask: the sheet an edit acts on (an agent's target
-    /// during its edit list, else the active sheet).
-    pub(crate) fn refuse_edit_path_if_leased(&mut self) -> Option<String> {
-        if self.extensions.is_empty() {
-            return None;
-        }
-        let path = self.document_state.edit_path()?.to_path_buf();
-        self.refuse_if_leased(&path, EditKind::Edit)
-    }
-
     /// The ask of a grouped undo or redo (`undo`) of `group`: the active
     /// sheet and every member the group moves.
     pub(crate) fn refuse_if_group_leased(
@@ -183,10 +172,8 @@ impl Signex {
         if self.extensions.is_empty() {
             return None;
         }
-        let mut paths: Vec<PathBuf> = self.document_state.active_path.iter().cloned().collect();
-        if let Some(recorded) = self.document_state.undo_groups.get(&group) {
-            paths.extend(recorded_members(recorded));
-        }
+        let in_view = self.document_state.active_path.as_deref();
+        let paths = (self.document_state).documents_of_group_step(in_view, group);
         self.refuse_if_any_leased(&paths, step_kind(undo))
     }
 }

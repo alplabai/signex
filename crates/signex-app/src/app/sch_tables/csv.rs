@@ -10,6 +10,7 @@ use signex_i18n::ids;
 use signex_types::schematic::{SchDrawing, SchTable};
 
 use super::TablesMsg;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 
 /// Largest CSV file an import reads (bytes).
@@ -105,7 +106,7 @@ fn csv_export_picked(
 impl Signex {
     /// The selected typed table on the active sheet, by id.
     fn typed_table(&self, id: uuid::Uuid) -> Option<SchTable> {
-        let engine = self.document_state.active_engine()?;
+        let engine = engine_in_view(self)?;
         engine.document().drawings.iter().find_map(|d| match d {
             SchDrawing::Table(t) if t.uuid == id && !t.source.is_bound() => Some(t.clone()),
             _ => None,
@@ -116,7 +117,7 @@ impl Signex {
         if self.typed_table(table).is_none() {
             return Task::none();
         }
-        let Some(sheet) = self.document_state.active_path.clone() else {
+        let Some(sheet) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return Task::none();
         };
         let i18n = &self.ui_state.i18n;

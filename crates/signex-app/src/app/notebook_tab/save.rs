@@ -19,14 +19,14 @@ use std::time::SystemTime;
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_notebook::{NotebookDocument, references, resolve_references};
+use signex_notebook::NotebookDocument;
 
 use crate::app::handlers::document_files::{
-    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_page_save,
+    PageFile, PageLanded, PageRefused, PageRoute, begin_page_save,
 };
-use crate::app::state::ProjectId;
+use crate::app::state::{PagePlan, ProjectId};
 use crate::app::{Message, Signex};
-use crate::persist::{ContentHash, DiskDrift};
+use crate::persist::DiskDrift;
 
 /// The file text Save writes for `doc`: its file (or a new one) with the
 /// body as typed. `None` when there is nothing to write.
@@ -35,12 +35,10 @@ pub(super) fn written_text(doc: &NotebookDocument) -> Option<Result<String, Stri
         .map(|written| written.map_err(|error| error.to_string()))
 }
 
-/// A write to start: the text and where it goes.
+/// A write to start: what the core planned and where it goes.
 struct Write {
     path: PathBuf,
-    text: String,
-    /// What the document store must find at `path`.
-    expect: PageExpect,
+    plan: PagePlan,
 }
 
 /// Whether a write first checks the file is still as it was read: every
@@ -63,13 +61,6 @@ impl Signex {
     /// `path`; `None` when the notebook was read from or saved to it.
     fn notebook_appeared_reason(&self, id: ProjectId, path: &Path) -> Option<String> {
         notebook_appeared_reason(self, id, path)
-    }
-
-    /// The header keeps the id of every reference the project's last
-    /// notebook read resolved (mockup row 196): with no design read,
-    /// nothing changes.
-    fn store_reference_ids(&mut self, id: ProjectId) {
-        store_reference_ids(self, id)
     }
 
     /// Start the write of `id`'s notebook for the person at the window. A
@@ -132,35 +123,13 @@ fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<W
         .ok_or_else(|| "the project is no longer open".to_string())?;
     app.refuse_during_branch_switch(&path)
         .map_err(|why| why.to_string())?;
-    app.store_reference_ids(id);
+    let design = app.notebook_design(id);
+    (app.document_state).store_notebook_reference_ids(id, &design);
     settle_lost_write(app, id, &path);
 
-    let shown = (check == DiskCheck::Overwrite)
-        .then(|| app.document_state.document_saves.seen_version(&path))
-        .flatten();
-    let doc = app
-        .document_state
-        .notebooks
-        .get_mut(&id)
-        .ok_or_else(|| "the notebook is no longer open".to_string())?;
-    if doc.saving {
-        return Err("a save of the notebook is already running".to_string());
-    }
-    let text = match written_text(doc) {
-        Some(Ok(text)) => text,
-        Some(Err(why)) => {
-            doc.save_error = Some(why.clone());
-            return Err(why);
-        }
-        None => return Err(format!("{} has no text to save", path.display())),
-    };
-    let expect = match (shown, &doc.disk_text) {
-        (Some(shown), _) => PageExpect::Shown(shown),
-        (None, Some(was)) => PageExpect::AsRead(ContentHash::of(was.as_bytes())),
-        (None, None) => PageExpect::New,
-    };
-
-    Ok(Write { path, text, expect })
+    let replaces_shown = check == DiskCheck::Overwrite;
+    let plan = (app.document_state).plan_notebook_save(id, &path, replaces_shown)?;
+    Ok(Write { path, plan })
 }
 
 /// A save whose answer was lost and which the read after it found on disk:
@@ -185,7 +154,8 @@ fn begin_write(
     write: Write,
     asked_by: Subject,
 ) -> anyhow::Result<Task<Message>> {
-    let Write { path, text, expect } = write;
+    let Write { path, plan } = write;
+    let PagePlan { text, expect } = plan;
     let file = PageFile {
         path,
         bytes: text.clone().into_bytes(),
@@ -224,25 +194,6 @@ fn notebook_appeared_reason(app: &Signex, id: ProjectId, path: &Path) -> Option<
             .localized(&app.ui_state.i18n)
             .into_string()
     })
-}
-
-fn store_reference_ids(app: &mut Signex, id: ProjectId) {
-    let design = app.notebook_design(id);
-    if design.parts().is_empty() && design.nets().is_empty() {
-        return;
-    }
-    let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
-        return;
-    };
-    let Some(body) = doc.body.clone() else {
-        return;
-    };
-    let Some(file) = doc.file.as_mut() else {
-        return;
-    };
-    let found = references(&body);
-    let report = resolve_references(&found, &file.header, &design);
-    let _changed = report.store_ids(&mut file.header);
 }
 
 fn start_notebook_save(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Task<Message> {
@@ -334,12 +285,10 @@ fn notebook_saved(
 }
 
 fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {
-    let Some(id) = app.notebook_at_path(path) else {
+    let Some(id) = app.document_state.discard_notebook(path) else {
         return Task::none();
     };
-    app.document_state.notebooks.remove(&id);
     app.ui_state.notebook_tabs.remove(&id);
-    app.document_state.clear_document_dirty(path);
     match app.notebook_tab_index(id) {
         Some(idx) => app.close_notebook_tab(idx, false),
         None => Task::none(),

@@ -29,6 +29,7 @@ mod tests;
 
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 
 impl From<TablesMsg> for Message {
@@ -135,7 +136,7 @@ impl Signex {
             return Some(false);
         };
         let command = signex_engine::Command::UpdateSchDrawing { drawing: next };
-        if self.document_state.active_path.as_deref() == Some(sheet) {
+        if self.sheet_in_view() == Some(sheet) {
             return Some(row_edit(self, RunShown::ONE_EDIT, vec![command]));
         }
         // A refusal is said in Messages by `execute_on_sheet`.
@@ -149,7 +150,7 @@ impl Signex {
         id: uuid::Uuid,
         edit: &AnnotationEdit,
     ) -> bool {
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return false;
         };
         let Some(next) = engine

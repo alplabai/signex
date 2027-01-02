@@ -430,14 +430,18 @@ fn a_case_variant_of_a_listed_sheet_is_not_listed_twice() {
     project.case_fold = crate::app::state::scope::CaseFold::FOLD;
     project.data.sheets.clear();
     project.data.schematic_root = None;
-    assert!(super::super::dock::project_navigation::register_sheet_entry(project, "Sheet1.snxsch"));
+    assert!(crate::app::state::register_sheet_entry(
+        project,
+        "Sheet1.snxsch"
+    ));
     assert_eq!(
         project.data.schematic_root.as_deref(),
         Some("Sheet1.snxsch")
     );
-    assert!(
-        !super::super::dock::project_navigation::register_sheet_entry(project, "sheet1.snxsch")
-    );
+    assert!(!crate::app::state::register_sheet_entry(
+        project,
+        "sheet1.snxsch"
+    ));
     assert_eq!(project.data.sheets.len(), 1);
 }
 
@@ -1079,12 +1083,10 @@ fn reuse_warning(app: &Signex) -> Option<String> {
 fn a_file_that_is_already_a_page_of_the_project_warns_that_using_it_makes_a_copy() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _top, id) = parent_with_symbol(dir.path());
-    assert!(
-        super::super::dock::project_navigation::register_sheet_entry(
-            &mut app.document_state.projects[0],
-            "mcu.snxsch",
-        )
-    );
+    assert!(crate::app::state::register_sheet_entry(
+        &mut app.document_state.projects[0],
+        "mcu.snxsch",
+    ));
     std::fs::write(dir.path().join("mcu.snxsch"), "mcu").expect("existing page");
     dialog_with(&mut app, id, "mcu.snxsch");
     assert!(app.plan_child_sheet_from_dialog().is_none());
@@ -1132,12 +1134,10 @@ fn a_file_another_open_sheet_places_warns_without_a_page_number() {
 fn use_existing_file_still_links_a_file_that_is_already_a_page() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, id) = parent_with_symbol(dir.path());
-    assert!(
-        super::super::dock::project_navigation::register_sheet_entry(
-            &mut app.document_state.projects[0],
-            "mcu.snxsch",
-        )
-    );
+    assert!(crate::app::state::register_sheet_entry(
+        &mut app.document_state.projects[0],
+        "mcu.snxsch",
+    ));
     std::fs::write(dir.path().join("mcu.snxsch"), "mcu").expect("existing page");
     dialog_with(&mut app, id, "mcu.snxsch");
     assert!(app.plan_child_sheet_from_dialog().is_none());

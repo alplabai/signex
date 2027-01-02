@@ -20,6 +20,7 @@ use iced::Task;
 
 use super::super::contracts::Message;
 use super::super::state::Signex;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::library::drift::{
     ApplyInput, DriftJob, DriftReport, MountedLibrary, SheetEntries, instance_stamps, part_stamps,
 };
@@ -275,10 +276,10 @@ fn update_symbol_from_library(
     uuid: uuid::Uuid,
     only_this: bool,
 ) -> Task<Message> {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return Task::none();
     };
     let Some(lib_id) = engine

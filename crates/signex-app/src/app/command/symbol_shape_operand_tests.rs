@@ -443,6 +443,30 @@ fn a_pin_reference_or_another_document_is_refused() {
     assert!(graphics(&app, &path).is_empty());
 }
 
+/// A file repaired as it opened takes no edit until the person saves it
+/// (#3129), from a command as from the canvas.
+#[test]
+fn a_repaired_symbol_takes_no_shape() {
+    for case in cases() {
+        let (mut app, path) = symbol_app();
+        let editor = app.document_state.symbol_editors.get_mut(&path).unwrap();
+        editor.draft.open_repaired(SymbolDocument::HISTORY_DEPTH);
+        let held = editor.draft.clone();
+
+        let outcome = headless(&mut app, &path, case.id, &case.operands());
+
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{}: {outcome:?}", case.id);
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains("repaired when it opened"), "{reason}");
+        let draft = &app.document_state.symbol_editors[&path].draft;
+        assert_eq!(draft.file, held.file, "{}", case.id);
+        assert_eq!(draft.revision(), held.revision(), "{}", case.id);
+        assert_eq!(draft.history.undo_len(), 0, "{}", case.id);
+    }
+}
+
 /// The gate: a symbol editor tab. A key, the palette or a menu row gives no
 /// operands, so the command says where the tools are.
 #[test]

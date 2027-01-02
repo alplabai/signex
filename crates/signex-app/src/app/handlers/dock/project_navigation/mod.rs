@@ -4,9 +4,10 @@ use super::super::super::*;
 
 mod add;
 pub(crate) mod add_io;
-pub(crate) use add::register_sheet_entry;
 #[cfg(test)]
 mod add_library_tests;
+#[cfg(test)]
+mod add_listing_tests;
 #[cfg(test)]
 mod add_subdir_tests;
 #[cfg(test)]
@@ -22,6 +23,8 @@ mod exclude_dirty_tests;
 mod lease_tests;
 #[cfg(test)]
 mod library_row_tests;
+#[cfg(test)]
+mod listed_changes_tests;
 mod missing_child;
 #[cfg(test)]
 mod nested_row_incomplete_tests;
@@ -41,9 +44,12 @@ mod project_actions;
 #[cfg(test)]
 mod project_file_rename_tests;
 mod project_rename;
+pub(crate) use project_rename::folder_moved_away;
 #[cfg(test)]
 mod project_rename_failing_move_tests;
 mod project_rename_fs;
+#[cfg(test)]
+mod project_rename_held_tests;
 #[cfg(test)]
 mod project_rename_inflight_tests;
 #[cfg(test)]
@@ -83,6 +89,8 @@ mod tree_history;
 mod tree_history_tests;
 #[cfg(test)]
 mod tree_key_tests;
+#[cfg(test)]
+mod tree_open_tests;
 pub(crate) mod unsaved_names;
 mod version_control;
 
@@ -165,8 +173,7 @@ fn handle_dock_project_navigation_panel_message(
                 return Some(app.select_room_from_tree(project, room));
             }
             let selected_node = get_node(app.document_view.panel_ctx.project_tree.as_slice(), path);
-            let is_openable = selected_node.is_some_and(tree_row_opens);
-            if !is_openable {
+            if !row_takes_open(app, path) {
                 app.interaction_state.last_tree_click.clear();
                 // `follow` is still its initial `Task::none()` here —
                 // nothing between the `let mut follow` above and this
@@ -329,7 +336,7 @@ fn handle_project_tree_action(
             use signex_widgets::tree_view::{get_node, key_of};
             let tree = app.document_view.panel_ctx.project_tree.as_slice();
             let label = get_node(tree, &tree_path)
-                .filter(|node| tree_row_opens(node))
+                .filter(|_| row_takes_open(app, &tree_path))
                 .map(|node| node.label.clone());
             let key = key_of(tree, &tree_path);
             app.interaction_state.last_tree_click.clear();
@@ -494,8 +501,33 @@ fn handle_project_tree_action(
     Task::none()
 }
 
-/// Recursively set every node's `expanded` state — used by
-/// Expand all / Collapse all menu items.
+/// Whether the row at `path` takes an open: it names a document the tree can
+/// open, or the project lists its file, so an open that is refused says why.
+fn row_takes_open(app: &Signex, path: &[usize]) -> bool {
+    let tree = app.document_view.panel_ctx.project_tree.as_slice();
+    signex_widgets::tree_view::get_node(tree, path)
+        .is_some_and(|node| tree_row_opens(node) || is_listed_document(app, path, &node.key))
+}
+
+/// Whether the row at `path`, keyed `key`, stands for a file the project
+/// lists as a sheet or as its board, whatever its extension.
+fn is_listed_document(app: &Signex, path: &[usize], key: &str) -> bool {
+    if app
+        .sheet_info_at(path)
+        .is_some_and(|sheet| sheet.in_project_list)
+    {
+        return true;
+    }
+    // The board's row is under Source Documents, beside the sheets.
+    let &[project, branch, _] = path else {
+        return false;
+    };
+    let panel = &app.document_view.panel_ctx;
+    signex_widgets::tree_view::get_node(&panel.project_tree, &[project, branch])
+        .is_some_and(|branch| branch.label == "Source Documents")
+        && (panel.projects.get(project)).is_some_and(|p| p.pcb_file.as_deref() == Some(key))
+}
+
 /// Whether a row names a document the tree can open.
 fn tree_row_opens(node: &signex_widgets::tree_view::TreeNode) -> bool {
     use signex_widgets::tree_view::TreeIcon;
@@ -517,6 +549,8 @@ fn tree_row_opens(node: &signex_widgets::tree_view::TreeNode) -> bool {
         || crate::app::notebook_project::is_notebook_row(&node.label)
 }
 
+/// Recursively set every node's `expanded` state — used by
+/// Expand all / Collapse all menu items.
 fn set_expanded_recursive(nodes: &mut [signex_widgets::tree_view::TreeNode], expanded: bool) {
     for node in nodes {
         node.expanded = expanded;

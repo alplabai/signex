@@ -6,6 +6,7 @@
 //! (`Signex::settle_owed_note_drafts`). Nothing here writes a document.
 
 use super::super::*;
+use crate::app::sheet_in_view::engine_in_view;
 
 impl Signex {
     pub(super) fn sync_placed_panel(&mut self) {
@@ -19,46 +20,45 @@ fn sync_placed_panel(app: &mut Signex) {
         [one] => Some(*one),
         _ => None,
     };
-    let (item, geometry, locked, end, note) =
-        match (selected.as_slice(), app.document_state.active_engine()) {
-            ([one], Some(engine)) => {
-                let sheet = engine.document();
-                let item = sheet.selection_unit(*one);
-                let geometry = signex_engine::placed_geometry(sheet, &item);
-                // The lock's own words, as a move would be refused with.
-                let locked = geometry
-                    .and_then(|g| {
-                        signex_engine::move_to_command(
-                            sheet,
-                            &item,
-                            g.position,
-                            false,
-                            Default::default(),
-                        )
-                    })
-                    .and_then(|command| engine.lock_refusal(&command));
-                let end = Signex::run_end(sheet, &item);
-                let is_note = item.kind == signex_types::schematic::SelectedKind::TextNote;
-                let note = (sheet.text_notes.iter())
-                    .find(|n| is_note && n.uuid == item.uuid)
-                    .map(|n| {
-                        // A rich note's sheet written for another Typst (#3029).
-                        let other = (!n.format.is_plain())
-                            .then(|| sheet.other_typst_release().map(str::to_string))
-                            .flatten();
-                        let style = crate::panels::NoteOwnStyle {
-                            fill: n.fill,
-                            border_color: n.border_color,
-                            text_color: n.text_color,
-                            author: n.author.clone(),
-                        };
-                        (item, n.text.clone(), n.font_size, n.rich, other, style)
-                    });
-                (geometry.map(|_| item), geometry, locked, end, note)
-            }
-            _ => (None, None, None, None, None),
-        };
-    let sheet_path = app.document_state.active_path.clone();
+    let (item, geometry, locked, end, note) = match (selected.as_slice(), engine_in_view(app)) {
+        ([one], Some(engine)) => {
+            let sheet = engine.document();
+            let item = sheet.selection_unit(*one);
+            let geometry = signex_engine::placed_geometry(sheet, &item);
+            // The lock's own words, as a move would be refused with.
+            let locked = geometry
+                .and_then(|g| {
+                    signex_engine::move_to_command(
+                        sheet,
+                        &item,
+                        g.position,
+                        false,
+                        Default::default(),
+                    )
+                })
+                .and_then(|command| engine.lock_refusal(&command));
+            let end = Signex::run_end(sheet, &item);
+            let is_note = item.kind == signex_types::schematic::SelectedKind::TextNote;
+            let note = (sheet.text_notes.iter())
+                .find(|n| is_note && n.uuid == item.uuid)
+                .map(|n| {
+                    // A rich note's sheet written for another Typst (#3029).
+                    let other = (!n.format.is_plain())
+                        .then(|| sheet.other_typst_release().map(str::to_string))
+                        .flatten();
+                    let style = crate::panels::NoteOwnStyle {
+                        fill: n.fill,
+                        border_color: n.border_color,
+                        text_color: n.text_color,
+                        author: n.author.clone(),
+                    };
+                    (item, n.text.clone(), n.font_size, n.rich, other, style)
+                });
+            (geometry.map(|_| item), geometry, locked, end, note)
+        }
+        _ => (None, None, None, None, None),
+    };
+    let sheet_path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let run_net = match (item, sheet_path.as_deref()) {
         (Some(run), Some(sheet))
             if matches!(

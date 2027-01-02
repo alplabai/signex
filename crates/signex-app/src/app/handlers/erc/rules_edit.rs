@@ -8,11 +8,10 @@ use signex_types::project::{ErcRules, ProjectRules};
 
 use crate::ignore::IgnoreResult;
 
-use super::super::super::state::rules_history::{RuleState, RulesHistory};
+use super::super::super::state::rules_history::RuleState;
 use super::super::super::*;
 use crate::app::sheet_in_view::project_of_sheet_in_view;
-
-type HistoryStep = fn(&mut RulesHistory, RuleState) -> Option<RuleState>;
+use crate::app::state::StepLease;
 
 impl Signex {
     /// Whether the project the ERC dialog edits stores its own rule set.
@@ -241,25 +240,11 @@ fn step_project_rules(app: &mut Signex, undo: bool) -> bool {
 }
 
 fn step_rules_of(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
-    let step: HistoryStep = if undo {
-        RulesHistory::undo
-    } else {
-        RulesHistory::redo
-    };
     // The rules are the project file's: a lease on it holds them (#3076).
     let kind = crate::app::document_lease::step_kind(undo);
-    if app.refuse_if_project_leased(id, kind).is_some() {
-        return false;
-    }
-    let Some(current) = app.rule_state_of(id) else {
-        return false;
-    };
-    let Some(restored) = app
-        .document_state
-        .rules_history
-        .get_mut(&id)
-        .and_then(|history| step(history, current))
-    else {
+    let held = app.refuse_if_project_leased(id, kind).is_some();
+    let lease = StepLease::of(!held);
+    let Some(restored) = (app.document_state).take_rule_step(id, undo, lease) else {
         return false;
     };
     // A step (`record` false) is never refused there: it was asked above.
@@ -267,12 +252,7 @@ fn step_rules_of(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
 }
 
 fn rule_state_of(app: &Signex, id: ProjectId) -> Option<RuleState> {
-    let data = &app.document_state.project_by_id(id)?.data;
-    Some(RuleState {
-        rules: data.rules.clone(),
-        router_tool_diameter: data.router_tool_diameter(),
-        router_tool_unread: RuleState::router_tool_unread_of(data),
-    })
+    app.document_state.rule_state_of(id)
 }
 
 fn replace_project_rules(

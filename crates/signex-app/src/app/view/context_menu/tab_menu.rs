@@ -7,6 +7,7 @@
 use super::*;
 
 use super::items::{command_text, dd_disabled, dd_msg, text};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::icons as ic;
 use iced::widget::svg::Handle;
 use signex_i18n::{I18n, menu_ids};
@@ -107,9 +108,7 @@ fn tab_strip_marks<'p>(
         read_only_paths,
         // A tooltip hangs below the tab and would cover an open menu.
         tooltips_enabled: app.interaction_state.tab_context_menu.is_none() && !overflow_open,
-        project_name: document
-            .active_document_project()
-            .map(|p| p.data.name.as_str()),
+        project_name: project_of_sheet_in_view(app).map(|p| p.data.name.as_str()),
         i18n: &ui.i18n,
         projects: &document.projects,
         ui_font: crate::fonts::iced_font_for_family(&document_view.panel_ctx.ui_font_name),

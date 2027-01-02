@@ -10,11 +10,12 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs,
     SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
     TrackedStates, WaitingSave, not_saved_by_path,
 };
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -48,13 +49,17 @@ impl OpenDocumentKind for NotebookKind {
         let notebook = docs.notebooks.get(&docs.notebook_at_path(path)?)?;
         let recorded = SaveStatus::recorded(docs, path);
         let own_failure = || notebook.save_error.clone();
+        let newer = notebook.file.as_ref().filter(|file| file.is_read_only());
+        let token = newer.map(|file| file.token().to_owned());
+        let read_only = token.clone().map(ReadOnly::NewerFormat);
         Some(DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus {
                 is_running: recorded.is_running || notebook.saving,
                 last_failure: recorded.last_failure.or_else(own_failure),
             },
-            is_read_only: notebook.is_read_only(),
+            read_only,
+            save_refused: token.map(SaveRefusal::NewerFormat),
         })
     }
 
@@ -65,6 +70,10 @@ impl OpenDocumentKind for NotebookKind {
     /// Claimed by the design report too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
+    }
+
+    fn noun(&self) -> &'static str {
+        "notebook"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -172,7 +181,7 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -190,7 +199,7 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
@@ -301,7 +310,7 @@ impl OpenDocumentKind for NotebookKind {
     /// (`app/notebook_tab/open`).
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -347,7 +356,8 @@ impl OpenDocumentKind for DesignReportKind {
         Some(DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
-            is_read_only: false,
+            read_only: None,
+            save_refused: None,
         })
     }
 
@@ -358,6 +368,10 @@ impl OpenDocumentKind for DesignReportKind {
     /// Claimed by the notebook too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
+    }
+
+    fn noun(&self) -> &'static str {
+        "notebook"
     }
 
     /// The notebook's: a report is saved as one.
@@ -465,7 +479,7 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -483,7 +497,7 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
@@ -573,7 +587,7 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// The held report goes; its tab stays open.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
-        app.discard_generated_report_at(path);
+        app.document_state.discard_generated_report(path);
         Task::none()
     }
 
@@ -594,7 +608,7 @@ impl OpenDocumentKind for DesignReportKind {
     /// Nothing: held by project, its path follows the project's folder.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

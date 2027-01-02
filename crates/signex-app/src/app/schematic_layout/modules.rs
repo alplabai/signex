@@ -10,6 +10,8 @@ use signex_types::project::{MovedPart, ProjectLayout};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::state::ModulesMsg;
+use crate::app::sheet_in_view::engine_in_view;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -189,7 +191,7 @@ impl Signex {
 
     /// The project of the sheet in view.
     fn modules_project(&self) -> Option<ProjectId> {
-        self.document_state.active_document_project().map(|p| p.id)
+        project_of_sheet_in_view(self).map(|p| p.id)
     }
 
     fn project_modules(&self) -> ProjectLayout {
@@ -212,9 +214,7 @@ impl Signex {
 
     /// The parts selected on the sheet in view, by designator.
     pub(crate) fn selected_part_designators(&self) -> Vec<String> {
-        let Some(engine) = (self.document_state.active_path.as_ref())
-            .and_then(|path| self.document_state.engines.get(path))
-        else {
+        let Some(engine) = engine_in_view(self) else {
             return Vec::new();
         };
         designators_of(
@@ -290,9 +290,7 @@ impl Signex {
         let Some(parts) = self.selected_parts_or_say() else {
             return;
         };
-        let core = (self.document_state.active_path.as_ref())
-            .and_then(|path| self.document_state.engines.get(path))
-            .and_then(|engine| most_pins(engine.document(), &parts));
+        let core = engine_in_view(self).and_then(|engine| most_pins(engine.document(), &parts));
         let i18n = self.ui_state.i18n.clone();
         let title = fresh_title(&self.project_modules(), |n| {
             i18n.message_plain(ids::PANELS_MODULES_NEW_TITLE, &[("n", n.into())])
@@ -312,9 +310,7 @@ impl Signex {
     /// Select the parts of module `id` on the sheet in view.
     fn select_module_members(&mut self, id: &str) {
         let members = self.module_members(id);
-        let Some(engine) = (self.document_state.active_path.as_ref())
-            .and_then(|path| self.document_state.engines.get(path))
-        else {
+        let Some(engine) = engine_in_view(self) else {
             return;
         };
         let items: Vec<SelectedItem> = engine

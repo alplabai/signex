@@ -2,6 +2,7 @@
 //! "Call context and origin").
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,6 +10,9 @@ use std::sync::Arc;
 use signex_commands::catalog::InstalledCatalog;
 use signex_types::object_id::IdSource;
 use uuid::Uuid;
+
+use crate::app::core::document_key::DocumentKey;
+use crate::app::core::save_refusal::LibraryRefusal;
 
 /// The call a core command plans for, or a core query answers.
 ///
@@ -38,6 +42,11 @@ pub(crate) struct CallContext<Target = PathBuf> {
     /// The catalog rows the app was built with, for a query that answers
     /// about a command (`describe`).
     pub(crate) catalog: Arc<InstalledCatalog>,
+    /// The held symbols, footprints and rows whose library takes no save of
+    /// them. The router fills it in for a query that asks
+    /// (`CoreQuery::asks_libraries`) and leaves it empty for every other
+    /// call. It goes away once the core holds the open libraries.
+    pub(crate) library_refusals: HashMap<DocumentKey, LibraryRefusal>,
 }
 
 impl<Target> CallContext<Target> {

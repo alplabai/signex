@@ -11,6 +11,7 @@ use signex_i18n::{ids, t};
 
 use super::super::super::*;
 use crate::app::project_sheets::{self, OpenSheets};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::scope::CaseFold;
 use crate::find_similar::{FindSimilarMsg, ProjectMatches, SimilarMatch, shown_seed};
 
@@ -62,9 +63,11 @@ impl Signex {
     /// Start the search; `None` when the document is in no project, which is
     /// the cue to search the sheet alone.
     pub(super) fn start_project_search(&mut self) -> Option<Task<Message>> {
-        let ds = &self.document_state;
-        let root = project_sheets::resolve_netlist_root(ds)?;
-        ds.active_document_project()?;
+        let root = project_sheets::resolve_netlist_root(&self.document_state)?;
+        let project = Some(project_of_sheet_in_view(self)?);
+        let pages = project_sheets::project_pages(project);
+        let fold = crate::app::state::project_case::fold_of(project);
+        let active = self.sheet_in_view().map(std::path::Path::to_path_buf);
         self.ui_state.find_similar_generation += 1;
         let generation = self.ui_state.find_similar_generation;
         let state = self.ui_state.find_similar.as_mut()?;
@@ -72,12 +75,10 @@ impl Signex {
         let inputs = SearchInputs {
             criteria: state.criteria(),
             open: project_sheets::open_sheets_snapshot(&self.document_state),
-            pages: project_sheets::declared_pages(&self.document_state),
+            pages,
             root,
-            active: self.document_state.active_path.clone(),
-            fold: crate::app::state::project_case::fold_of(
-                self.document_state.active_document_project(),
-            ),
+            active,
+            fold,
         };
         Some(Task::perform(
             async move {
@@ -99,7 +100,8 @@ impl Signex {
     /// Whether the active document is in a project a search can reach.
     pub(super) fn in_a_project(&self) -> bool {
         let ds = &self.document_state;
-        project_sheets::resolve_netlist_root(ds).is_some() && ds.active_document_project().is_some()
+        project_sheets::resolve_netlist_root(ds).is_some()
+            && project_of_sheet_in_view(self).is_some()
     }
 
     /// A finished count: shown in the dialog unless the dialog was closed,
@@ -127,10 +129,7 @@ impl Signex {
     /// each on its own Messages row, which names its sheet and object so the
     /// row's Show opens it (mockup row 68).
     pub(super) fn report_other_sheets(&self, found: &ProjectMatches) {
-        let dir = self
-            .document_state
-            .active_document_project()
-            .map(|p| p.dir().to_path_buf());
+        let dir = project_of_sheet_in_view(self).map(|p| p.dir().to_path_buf());
         let total: usize = found.elsewhere.iter().map(|(_, n)| n).sum();
         if total == 0 {
             crate::diagnostics::log_info(format!(

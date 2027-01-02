@@ -9,14 +9,18 @@
 //! or selection. Which documents have a window of their own, and whether an
 //! agent asks, comes in with the call ([`CallContext`]).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_commands::reply::{DocumentProject, DocumentRow};
+use signex_i18n_ids::Translatable;
 use signex_types::document_id::DocumentId;
 
 use crate::app::core::call_context::CallContext;
+use crate::app::core::save_refusal::{LibraryRefusal, SaveRefusal};
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::document_status;
 use crate::app::state::scope::path_key_with;
@@ -112,9 +116,27 @@ pub(crate) struct DocumentEntry {
     pub saving: bool,
     /// Shown in a window of its own. Informational: never a default target.
     pub open_in_window: bool,
+    /// Why its save is refused, its library left out: see
+    /// [`Self::save_refusal`].
+    pub save_refused: Option<SaveRefusal>,
 }
 
 impl DocumentEntry {
+    /// Why a save of it to its own place will be refused, when `library` is
+    /// what its library says. The library comes first, as the save asks it.
+    pub(crate) fn save_refusal(&self, library: Option<LibraryRefusal>) -> Option<SaveRefusal> {
+        library
+            .map(SaveRefusal::Library)
+            .or_else(|| self.save_refused.clone())
+    }
+
+    /// `refusal` in words. The file is named, not its path.
+    pub(crate) fn save_refusal_reason(&self, refusal: &SaveRefusal) -> Translatable {
+        let file = self.path.as_deref().and_then(Path::file_name);
+        let name = file.map_or(Cow::Borrowed(self.name.as_str()), OsStr::to_string_lossy);
+        refusal.reason(&name)
+    }
+
     /// The entry as a reply names it.
     pub(crate) fn row(&self) -> DocumentRow {
         DocumentRow {
@@ -217,8 +239,9 @@ impl DocumentState {
             id: self.held_document_id(&key),
             kind: DocumentKind::of_key(&key),
             dirty: (status.as_ref()).map_or_else(|| self.is_held_dirty(&key), |s| s.is_unsaved),
-            read_only: lists_read_only(&key) && status.as_ref().is_some_and(|s| s.is_read_only),
-            saving: status.is_some_and(|s| s.save.is_running),
+            read_only: status.as_ref().is_some_and(|s| s.read_only.is_some()),
+            saving: status.as_ref().is_some_and(|s| s.save.is_running),
+            save_refused: status.and_then(|s| s.save_refused),
             key: Some(key),
             path,
             name,
@@ -332,9 +355,10 @@ impl DocumentState {
                 project,
                 loaded: true,
                 dirty: status.is_unsaved,
-                read_only: status.is_read_only,
+                read_only: status.read_only.is_some(),
                 saving: status.save.is_running,
                 open_in_window: false,
+                save_refused: status.save_refused,
                 path: Some(path.clone()),
             });
         }
@@ -364,6 +388,7 @@ impl DocumentState {
             read_only: false,
             saving: false,
             open_in_window: false,
+            save_refused: None,
             path: Some(path.to_path_buf()),
         })
     }
@@ -400,22 +425,13 @@ impl DocumentState {
                     read_only: false,
                     saving: self.document_saves.is_saving(&path),
                     open_in_window: false,
+                    // A board that was not read again after a History restore
+                    // keeps its tab, and its save is refused.
+                    save_refused: document_status(self, &path).and_then(|s| s.save_refused),
                     path: Some(path),
                 });
             }
         }
-    }
-}
-
-/// Does the list say when the document under `key` is read-only? A symbol, a
-/// footprint and a project are always listed as if they could be edited.
-fn lists_read_only(key: &DocumentKey) -> bool {
-    match key {
-        DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::BlockDiagram(_) => true,
-        DocumentKey::Symbol(_)
-        | DocumentKey::Footprint(_)
-        | DocumentKey::Project(_)
-        | DocumentKey::Row(_) => false,
     }
 }
 

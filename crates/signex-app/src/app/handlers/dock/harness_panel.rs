@@ -433,7 +433,7 @@ fn type_harness_field(
 
 fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
     let definitions = app.harness_definitions_in_view();
-    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+    let Some(sheet) = app.sheet_in_view().map(Path::to_path_buf) else {
         return false;
     };
     let Some((entry, index)) = app.document_state.engines.get(&sheet).and_then(|e| {

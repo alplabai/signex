@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use signex_library::{ComponentRow, SimModel};
 use signex_sketch::SketchData;
 
-use crate::library::state::EditorAddress;
+use crate::library::state::{EditorAddress, RowDraft};
 
 /// The unsaved work at one moment, with each file's revision.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -37,6 +37,18 @@ pub struct RowWork {
     pub(crate) row: ComponentRow,
     pub(crate) sim: Option<SimModel>,
     pub(crate) typed: HashMap<String, String>,
+}
+
+impl RowWork {
+    /// The work of `draft`, with the text `typed` into its view.
+    pub(crate) fn of(draft: &RowDraft, typed: HashMap<String, String>) -> Self {
+        Self {
+            edit_epoch: draft.edit_epoch,
+            row: draft.row.clone(),
+            sim: draft.sim.clone(),
+            typed,
+        }
+    }
 }
 
 impl QuitWaitUnsaved {

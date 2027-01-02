@@ -7,6 +7,7 @@ use signex_types::schematic::{DimensionDirection, Point, SchDimension, SchDrawin
 use super::super::super::*;
 use crate::app::dispatch::input::ESCAPE_KEY;
 use crate::app::sch_tables::{AnnotationEdit, apply_annotation_edit};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::dimensions::SheetDimensionStyle;
 use crate::panels::{AnnotationField, AnnotationPanelMsg, DimensionToolForm};
 
@@ -199,7 +200,7 @@ fn armed_dimension_tool(app: &Signex) -> Option<Tool> {
     let tool = app.interaction_state.current_tool;
     (matches!(tool, Tool::LinearDimension | Tool::AlignedDimension)
         && !app.has_active_pcb()
-        && app.document_state.active_engine().is_some())
+        && engine_in_view(app).is_some())
     .then_some(tool)
 }
 
@@ -278,7 +279,7 @@ fn handle_dimension_tool_panel(app: &mut Signex, msg: AnnotationPanelMsg) -> Tas
     let id = uuid::Uuid::nil();
     match msg {
         AnnotationPanelMsg::FieldTyped(field, text) => {
-            let edit = app.document_state.active_engine().and_then(|engine| {
+            let edit = engine_in_view(app).and_then(|engine| {
                 let sheet = engine.document();
                 field.edit(&text, |y| sheet.page_y(y))
             });
@@ -352,7 +353,7 @@ fn dimension_form_draft_reads(app: &Signex) -> bool {
     draft
         .filter(|(id, _, _)| id.is_nil())
         .is_none_or(|(_, field, text)| {
-            app.document_state.active_engine().is_some_and(|engine| {
+            engine_in_view(app).is_some_and(|engine| {
                 let sheet = engine.document();
                 field.edit(text, |y| sheet.page_y(y)).is_some()
             })

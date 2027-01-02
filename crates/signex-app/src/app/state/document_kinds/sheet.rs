@@ -14,10 +14,10 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstallLoaded,
-    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
+    AgentSteps, AskSaveAs, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState,
+    InstallLoaded, InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded, SavedMarks,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -65,6 +65,10 @@ pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     landed: apply_sheet_saved_as,
 };
 
+fn ask_sheet_save_as(app: &Signex, _tab: &TabKind, path: &Path) -> Task<Message> {
+    save_as_dialog(app, path.to_path_buf())
+}
+
 impl TrackedStates for SheetKind {
     fn states<'a>(
         &self,
@@ -89,10 +93,17 @@ impl OpenDocumentKind for SheetKind {
     }
 
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
-        let sheet = docs.engines.get(path)?.document();
+        docs.engines.get(path)?;
         let key = DocumentKey::Schematic(path.to_path_buf());
-        let is_read_only = sheet.is_read_only();
-        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+        let read_only = docs.sheet_read_only_at(path).map(ReadOnly::of_sheet);
+        let save_refused = docs.sheet_save_refusal(path);
+        Some(DocumentStatus::of_held(
+            docs,
+            &key,
+            path,
+            read_only,
+            save_refused,
+        ))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -101,6 +112,10 @@ impl OpenDocumentKind for SheetKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsch"]
+    }
+
+    fn noun(&self) -> &'static str {
+        "schematic"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -153,10 +168,7 @@ impl OpenDocumentKind for SheetKind {
     /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
     /// save writes the sheet as it is (#2172).
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
-        if let SettleFor::Close {
-            keep_session: false,
-        } = why
-        {
+        if why.lands_typed_values() {
             app.commit_title_block_drafts_where(|sheet| sheet == path);
         }
         Ok(())
@@ -214,8 +226,8 @@ impl OpenDocumentKind for SheetKind {
         Some(&SHEET_SAVE_AS)
     }
 
-    fn ask_save_as(&self, app: &Signex, _tab: &TabKind, path: &Path) -> Option<Task<Message>> {
-        Some(save_as_dialog(app, path.to_path_buf()))
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
+        Some(ask_sheet_save_as)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -230,9 +242,8 @@ impl OpenDocumentKind for SheetKind {
         Some(open_schematic_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxsch")
-            .then_some(open_sheet_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_sheet_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -241,8 +252,7 @@ impl OpenDocumentKind for SheetKind {
 
     /// Only with unsaved edits: a clean one is read from its file.
     fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
-        let docs = &app.document_state;
-        if !(docs.engines.contains_key(path) && docs.is_document_dirty(path)) {
+        if !app.document_state.holds_unsaved_sheet(path) {
             return false;
         }
         let (path, title) = (path.to_path_buf(), title.to_string());
@@ -358,30 +368,19 @@ impl OpenDocumentKind for SheetKind {
         app.document_view.drafts.rekey(old, new);
         app.rekey_zone_drafts(old, new);
         app.rekey_note_drafts(old, new);
-        // The channel the sheet shows goes with it (#2737).
-        app.document_state.rekey_channel_view(old, new);
         app.rekey_timing_drafts(old, new);
-        // So do a power rail rename waiting on its reads and a drawing value
-        // still being typed: left at the old path, the rename would be refused
-        // and the typed value would not be committed on the sheet (#3320).
-        app.document_state.rekey_rail_renames(old, new);
+        // So does a drawing value still being typed: left at the old path, it
+        // would not be committed on the sheet (#3320).
         if let Some(live) = app.document_view.live_drawing_edit.as_mut()
             && live.path == old
         {
             live.path = new.to_path_buf();
         }
-        // Before the engine moves: dropping it at the old path drops its preview.
-        app.document_state.rekey_preview(old, new);
-        if let Some(mut engine) = app.document_state.remove_engine(old) {
-            // `Engine::save` writes to its own path; leaving the old one
-            // would write the renamed sheet back under its old filename.
-            engine.set_path(Some(new.to_path_buf()));
-            app.document_state.insert_engine(new.to_path_buf(), engine);
-        }
+        app.document_state.rekey_sheet(old, new);
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.document_state.engines.keys().cloned().collect()
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -478,9 +477,10 @@ impl StepHistory for SheetKind {
         let DocumentKey::Schematic(path) = key else {
             return None;
         };
+        let docs = &app.document_state;
         Some((
-            app.sheet_has_step(path, true),
-            app.sheet_has_step(path, false),
+            docs.sheet_has_step(path, true),
+            docs.sheet_has_step(path, false),
         ))
     }
 
@@ -643,7 +643,7 @@ impl RecoveryCopies for SheetKind {
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
+        app.document_state.holds_unsaved_sheet(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -652,10 +652,6 @@ impl RecoveryCopies for SheetKind {
 
     fn reads_copy_of(&self, path: &Path) -> bool {
         super::claims(self, path)
-    }
-
-    fn copy_name(&self) -> &'static str {
-        "schematic"
     }
 
     fn read_copy(

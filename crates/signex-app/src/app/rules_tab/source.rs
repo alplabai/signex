@@ -12,16 +12,11 @@ use signex_types::project::DrcRuleSet;
 use super::RulesText;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
-use crate::app::state::ProjectId;
 use crate::app::state::commands::drc_rules::set_rule_text;
 pub(crate) use crate::app::state::queries::rules::RulesOrigin;
 use crate::app::state::rules_history::RuleState;
+use crate::app::state::{ProjectId, ProjectStep, TEXT_UNAPPLIED};
 use crate::app::{Message, Signex};
-
-/// Why an undo, redo or a switch to the table waits: the text view holds
-/// typed text not applied, which it would drop.
-pub(crate) const TEXT_UNAPPLIED: &str =
-    "the text view holds typed text that is not applied: Apply or Discard it first";
 
 #[cfg(test)]
 thread_local! {
@@ -208,7 +203,7 @@ fn rules_text_unapplied(app: &Signex, id: ProjectId) -> bool {
 }
 
 fn step_rules_history(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
-    if app.rules_text_unapplied(id) {
+    if ProjectStep::of_rules(app.rules_text_unapplied(id)) == ProjectStep::TextWaits {
         app.rules_tab_mut(id).refused = Some(TEXT_UNAPPLIED.to_string());
         return false;
     }
@@ -236,7 +231,9 @@ fn step_rules_tab(app: &mut Signex, id: ProjectId, undo: bool) -> Task<Message> 
 fn step_main_window_history(app: &mut Signex, undo: bool) -> Task<Message> {
     match app.undo_target(None) {
         UndoTarget::RulesTab(id) => return app.step_rules_tab(id, undo),
-        UndoTarget::Document(DocumentKey::Project(id)) if app.project_step_is_rules(id, undo) => {
+        UndoTarget::Document(DocumentKey::Project(id))
+            if app.document_state.project_step_is_rules(id, undo) =>
+        {
             app.close_text_edit(if undo {
                 "the document was undone"
             } else {

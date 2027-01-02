@@ -25,7 +25,7 @@ fn app_with_empty_sheet() -> Signex {
         kind: TabKind::Schematic,
     });
     app.document_state.active_tab = 0;
-    app.document_state.active_path = Some(path);
+    app.set_sheet_in_view(Some(path));
     app
 }
 

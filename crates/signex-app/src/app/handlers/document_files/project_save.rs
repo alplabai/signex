@@ -19,8 +19,9 @@ use signex_commands::admission::Subject;
 
 use super::project_store_save::begin_project_store_write;
 use super::save_port::SaveRoute;
+use super::save_start::may_save_start;
 
-use crate::app::state::{CommitBytes, DiskCheck, ProjectId, ProjectWriteEnd};
+use crate::app::state::{CommitBytes, DiskCheck, ProjectId, ProjectWriteEnd, save_order};
 use crate::app::{Message, Signex};
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 use crate::persist::{LibraryCreated, ProjectSaveDone, SaveOutcome};
@@ -206,7 +207,7 @@ fn begin_project_save(
     if !app.document_state.document_saves.is_store_writing(&path) {
         // The write would race a project folder move: it can land in the old
         // folder before the re-key and never reach the new one.
-        app.refuse_while_project_moves(&path, "save")?;
+        may_save_start(app, &path, save_order::PROJECT, None)?;
         app.document_state.refuse_project_save(project_id)?;
     }
     let store = match app.store_route(&path, None, asked_by)? {

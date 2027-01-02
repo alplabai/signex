@@ -264,3 +264,22 @@ fn an_edit_waits_for_the_bind_and_is_refused_without_one() {
     assert_eq!(end.recv().expect("told").landed(), Ok(()));
     assert_eq!(std::fs::read(&file).expect("the file"), b"start one");
 }
+
+/// Two edits that wait for the bind at once: each runs with its own content,
+/// in the order they were asked.
+#[test]
+fn edits_that_wait_for_the_bind_keep_their_order() {
+    let mut s = unbound_scene();
+    let file = s.dir.path().join("notes.txt");
+    std::fs::write(&file, "start").expect("the file");
+    let bind = s.app.bind_project_root(s.project, s.dir.path());
+    let (first, first_end) = write(&mut s.app, &file, append(" one"));
+    let (second, second_end) = write(&mut s.app, &file, append(" two"));
+    assert!(first_end.try_recv().is_err(), "it waits");
+    assert!(second_end.try_recv().is_err(), "it waits");
+
+    settle(&mut s.app, Task::batch([bind, first, second]));
+    assert_eq!(std::fs::read(&file).expect("the file"), b"start one two");
+    assert_eq!(first_end.recv().expect("told").landed(), Ok(()));
+    assert_eq!(second_end.recv().expect("told").landed(), Ok(()));
+}

@@ -415,7 +415,7 @@ fn refresh_highlight_from(app: &mut Signex, project: ProjectId, data: &ProjectNe
 fn sync_net_highlight_to_canvases(app: &mut Signex) {
     // A hovered timing lane's net shows in its place (#3522).
     let highlight = super::named::shown_highlight(&app.document_view.net_nav);
-    let main_path = app.document_state.active_path.clone();
+    let main_path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let mut per_window: Vec<(iced::window::Id, Option<std::path::PathBuf>)> = Vec::new();
     for id in app.interaction_state.canvases.keys() {
         let path = match app.ui_state.windows.get(id) {

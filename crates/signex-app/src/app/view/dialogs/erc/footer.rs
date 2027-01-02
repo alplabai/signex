@@ -9,6 +9,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, tooltip};
 
 use crate::app::document::UndoTarget;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{ErcMsg, Message, Signex};
 use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{card, floating_shadow, hover_row, outline_button, ti};
@@ -124,8 +125,7 @@ fn view_erc_footer<'a>(
     let mut extras: Vec<Element<'a, Message>> = vec![app.view_erc_profile_button(theme_tokens)];
     if stores_rules {
         let (can_undo, can_redo) = app.undo_availability(
-            &app.document_state
-                .active_document_project()
+            &project_of_sheet_in_view(app)
                 .map_or(UndoTarget::None, |p| UndoTarget::ProjectRules(p.id)),
         );
         let theme = app.ui_state.effective_theme_id();

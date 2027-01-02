@@ -17,7 +17,10 @@ A sheet symbol whose file does not exist opens the **Create Sheet** dialog:
   such as `power/regulator.snxsch` is fine; "Browse..." opens the native save
   dialog in the parent's folder. The path must end in `.snxsch` and resolve
   inside the project folder (`..` and absolute paths that leave it are refused
-  with an inline error and nothing is written). Missing sub-folders are created.
+  with an inline error and nothing is written). A name with the extension of
+  another kind of document (`sub.snxsym`) is refused with the kind named, here
+  and in every other place that names a sheet file. Missing sub-folders are
+  created.
 - **Create.** Writes a blank sheet plus one Hierarchical label per entry on
   the symbol (`signex_engine::child_document_for_symbol`), on a worker thread
   with a temp file, fsync and a no-clobber rename. The file is listed

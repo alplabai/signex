@@ -17,6 +17,8 @@ use signex_types::block_diagram::{BlockDiagram, BlockPort, ReadBlockDiagram, SNX
 use signex_types::document_id::DocumentId;
 use uuid::Uuid;
 
+use crate::app::core::save_refusal::SaveRefusal;
+
 /// Every open block diagram, and the paths being read or written.
 #[derive(Debug, Default)]
 pub struct BlockDiagrams {
@@ -90,6 +92,11 @@ impl BlockDiagramEditor {
     /// From a newer minor of the format: shown, never saved.
     pub fn is_read_only(&self) -> bool {
         SNXBLK_VERSION.is_newer_minor(&self.token)
+    }
+
+    /// What refuses every save of the diagram to its file.
+    pub(crate) fn save_refusal(&self) -> Option<SaveRefusal> {
+        (self.is_read_only()).then(|| SaveRefusal::NewerFormat(self.token.clone()))
     }
 
     /// Never saved: its file may not exist, and a save must not replace one

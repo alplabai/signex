@@ -7,10 +7,10 @@
 //! start and adds none here.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
-use signex_io::{OriginClass, StoreKey};
+use signex_io::StoreKey;
 
 use super::root_binding::{folder_key, release_owed_before_binding, run_effect, run_release};
 use crate::app::core::ports::admission::{BindCompletion, BindHolder};
@@ -73,69 +73,31 @@ fn sync_loose_folder_binds(app: &mut Signex) -> Task<Message> {
     Task::batch(tasks)
 }
 
-/// Note each loose sheet the person sees now, in the main window or one of
-/// its own. An agent's update notes none: what it opens is not the person's
-/// until they show it.
+/// Tell the core which sheets the person sees now, in the main window or one
+/// of its own; it notes the loose ones.
 fn note_shown_loose_sheets(app: &mut Signex) {
-    if app.command_subject().origin() != OriginClass::Person {
-        return;
-    }
     let docs = &app.document_state;
     let undocked = app.undocked_sheet_paths();
-    let shown: Vec<PathBuf> = (docs.tabs.iter().enumerate())
+    let shown: Vec<&Path> = (docs.tabs.iter().enumerate())
         .filter(|(at, tab)| *at == docs.active_tab || undocked.contains(&tab.path))
         .filter(|(_, tab)| {
             document_kind_shown(&tab.kind).is_some_and(|kind| kind.grants_loose_folder(&tab.kind))
         })
-        .map(|(_, tab)| &tab.path)
-        .filter(|path| !docs.person_loose_documents.contains(*path))
-        .filter(|path| docs.project_owning(path).is_none())
-        .cloned()
+        .map(|(_, tab)| tab.path.as_path())
         .collect();
+    let shown = docs.newly_shown_loose(&app.command_subject().origin(), &shown);
     app.document_state.note_loose_documents(shown);
 }
 
-/// Forget each sheet nothing holds any more, or that an open project owns
-/// now. One still being saved keeps its folder until its write ended.
+/// Forget the loose sheets the core finds closed.
 fn drop_closed_loose_sheets(app: &mut Signex) {
-    if app.document_state.person_loose_documents.is_empty() {
-        return;
-    }
-    let docs = &app.document_state;
-    let closed: Vec<PathBuf> = (docs.person_loose_documents.iter())
-        .filter(|path| {
-            let is_held = app.document_is_held_open(path)
-                || docs.engines.contains_key(*path)
-                || docs.holds_pcb(path)
-                || docs.document_saves.waits_for_bind(path)
-                || docs.document_saves.is_saving(path);
-            let is_done = !is_held || docs.project_owning(path).is_some();
-            is_done && !is_written_into_beside(app, path) && !is_read_beside(app, path)
-        })
-        .cloned()
-        .collect();
+    let copying_into = app.ui_state.save_project_as.as_deref();
+    let copying_into = copying_into
+        .and_then(|state| state.saving.as_deref())
+        .and_then(|project_file| project_file.parent()?.parent());
+    let undocked = app.undocked_sheet_paths();
+    let closed = (app.document_state).closed_loose_documents(&undocked, copying_into);
     app.document_state.forget_loose_documents(&closed);
-}
-
-/// Whether a New Project or Save Project As still writes into the folder
-/// `path` stands in: it holds that folder until its write ended.
-fn is_written_into_beside(app: &Signex, path: &Path) -> bool {
-    if app.document_state.new_project_writes.contains(path) {
-        return true;
-    }
-    let copy = app.ui_state.save_project_as.as_deref();
-    copy.and_then(|state| state.saving.as_deref())
-        .and_then(|project_file| project_file.parent()?.parent())
-        .is_some_and(|location| path.parent() == Some(location))
-}
-
-/// Whether a document below the folder `path` stands in is still being read:
-/// its read may be admitted under that folder (the first sheet of a project
-/// just written there), so the folder is held until the read ended.
-fn is_read_beside(app: &Signex, path: &Path) -> bool {
-    let reads = &app.document_state.pending_opens;
-    path.parent()
-        .is_some_and(|folder| reads.find_under(folder).is_some())
 }
 
 fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {

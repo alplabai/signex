@@ -43,7 +43,7 @@ impl Signex {
             self.ui_state.increment_step,
             self.document_state.settings.paste_designators,
             copied.payload.item_count(),
-            self.document_state.active_path.clone(),
+            self.sheet_in_view().map(std::path::Path::to_path_buf),
         );
         dialog.id = self.ui_state.paste_array_opens;
         // The preview draws the copy's extent on the sheet grid and its
@@ -113,7 +113,7 @@ impl Signex {
         let request = PasteRequest {
             intent: PasteIntent::ArraySeed,
             epoch: self.interaction_state.placement_epoch,
-            path: self.document_state.active_path.clone(),
+            path: self.sheet_in_view().map(std::path::Path::to_path_buf),
             dialog: self.ui_state.paste_array.as_ref().map_or(0, |d| d.id),
             from_agent: false,
         };
@@ -131,7 +131,7 @@ impl Signex {
             .ui_state
             .paste_array
             .as_ref()
-            .is_some_and(|s| s.origin != self.document_state.active_path);
+            .is_some_and(|s| s.origin.as_deref() != self.sheet_in_view());
         if moved {
             self.ui_state.paste_array = None;
             crate::diagnostics::log_info("Paste Array closed: the active sheet changed");

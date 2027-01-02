@@ -1,178 +1,45 @@
-//! The one place a document is given an id it does not have (#2172).
-//!
-//! Every loaded document reads its id from its own file. A file can hold none
-//! (a hand-made or old one: the nil uuid) or the id of another document (a
-//! file copied outside Signex). Both are repaired here and nowhere else: the
-//! first document seen keeps its id, a later one gets a new id and Messages
-//! says so. The new id lives in the document, so its next save writes it;
-//! the repair itself is not an edit and does not mark the document dirty.
+//! The one place a document is given an id it does not have (#2172). Which
+//! documents those are, and what each gets, is decided in
+//! `state/document_identity.rs`; here Messages names every repeated id, and
+//! the project's waivers follow a sheet's new one.
 
-use std::collections::HashMap;
-
-use signex_types::document_id::DocumentId;
-
-use super::entries::DocumentEntry;
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
-use crate::app::state::scope::path_key_with;
+use crate::app::engine_ids::app_ids;
+use crate::app::state::WaiverFollow;
 
 impl Signex {
     /// Make every loaded document's id present and unique. Returns the
     /// documents that were given a new id.
     pub(crate) fn reconcile_document_ids(&mut self) -> Vec<DocumentKey> {
-        let mut held: Vec<DocumentEntry> = self
-            .all_document_entries()
-            .into_iter()
-            .filter(|entry| entry.loaded && entry.key.is_some())
-            .collect();
-        // Documents are first seen in tab order, then whatever is held with
-        // no tab (a parked draft, a project, a diagram opened for a command),
-        // so the order a copy was opened in decides who keeps the id.
-        let tab_keys: Vec<DocumentKey> = self
-            .document_state
-            .tabs
-            .iter()
-            .filter_map(DocumentKey::of)
-            .collect();
-        let ids = &mut self.document_state.document_ids;
-        ids.forget_unheld_orders(
-            tab_keys
-                .iter()
-                .chain(held.iter().filter_map(|e| e.key.as_ref())),
-        );
-        for key in tab_keys
-            .iter()
-            .chain(held.iter().filter_map(|e| e.key.as_ref()))
-        {
-            ids.seen_order(key);
-        }
-        held.sort_by_key(|entry| {
-            entry
-                .key
-                .as_ref()
-                .map_or(u64::MAX, |key| ids.seen_order(key))
-        });
-        let mut first: HashMap<DocumentId, (String, Option<std::path::PathBuf>)> = HashMap::new();
-        let mut repaired = Vec::new();
-        let mut minted: Vec<(std::path::PathBuf, DocumentId)> = Vec::new();
-        for entry in held {
-            let Some(target) = entry.key.clone() else {
-                continue;
-            };
-            let label = entry
-                .path
-                .as_deref()
-                .and_then(|path| path.file_name())
-                .map_or_else(|| entry.name.clone(), |n| n.to_string_lossy().into_owned());
-            match entry.id {
-                Some(id) if !first.contains_key(&id) => {
-                    first.insert(id, (label, entry.path.clone()));
-                }
-                Some(id) => {
-                    let (owner, owner_path) = first.get(&id).cloned().unwrap_or_default();
-                    // The same file held under another spelling of its path
-                    // (a case variant) is one document, not a copy.
-                    let same_file = entry
-                        .path
-                        .as_deref()
-                        .zip(owner_path.as_deref())
-                        .is_some_and(|(a, b)| {
-                            let fold = self.identity_fold_for(a);
-                            path_key_with(a, fold) == path_key_with(b, fold)
-                        });
-                    if same_file {
-                        continue;
-                    }
-                    crate::diagnostics::log_warning(format!(
-                        "{label} has the same document id as {owner}; it was given a new id, \
-                         which its next save writes"
-                    ));
-                    self.give_new_id(&target, DocumentId::new());
-                    repaired.push(target);
-                }
-                None => {
-                    // Two spellings of one file are one document: they get
-                    // the one id, so both encode alike.
-                    let same_file = |path: &std::path::Path, other: &std::path::Path| {
-                        let fold = self.identity_fold_for(path);
-                        path_key_with(path, fold) == path_key_with(other, fold)
-                    };
-                    let shared = entry.path.as_deref().and_then(|path| {
-                        let held = first.iter().filter_map(|(id, (_, other))| {
-                            other.as_deref().map(|other| (other, *id))
-                        });
-                        held.chain(minted.iter().map(|(other, id)| (other.as_path(), *id)))
-                            .find(|(other, _)| same_file(path, other))
-                            .map(|(_, id)| id)
-                    });
-                    let id = shared.unwrap_or_else(DocumentId::new);
-                    if let Some(path) = &entry.path {
-                        minted.push((path.clone(), id));
-                    }
-                    self.give_new_id(&target, id);
-                    repaired.push(target);
-                }
-            }
-        }
-        repaired
+        reconcile_document_ids(self)
     }
+}
 
-    /// Store `id` in the document `key` holds.
-    fn give_new_id(&mut self, key: &DocumentKey, id: DocumentId) {
-        let docs = &mut self.document_state;
-        match key {
-            DocumentKey::Schematic(path) => {
-                let old = docs.engines.get_mut(path).map(|engine| {
-                    let old = engine.document().uuid;
-                    engine.reassign_document_id(id.as_uuid());
-                    old
-                });
-                // The id moves no revision: the recovery copy is rewritten.
-                docs.autosave.copy_outdated(path);
-                // Net waivers name their sheet by id: they move with it.
-                if let Some(old) = old.filter(|old| !old.is_nil()) {
-                    let owner = self.waiver_owner_of(path);
-                    self.follow_waivers(owner, old, id.as_uuid(), super::waivers::Follow::Copy);
-                }
-            }
-            DocumentKey::Pcb(path) => {
-                let at_path: Vec<usize> = (docs.tabs.iter().enumerate())
-                    .filter(|(_, tab)| &tab.path == path)
-                    .map(|(idx, _)| idx)
-                    .collect();
-                for idx in at_path {
-                    if let Some(engine) = docs.tab_board_engine_mut(idx) {
-                        engine.reassign_document_id(id.as_uuid());
-                    }
-                }
-                if let Some(engine) = docs.parked_pcb_boards.get_mut(path) {
-                    engine.reassign_document_id(id.as_uuid());
-                }
-                // The id moves no revision: the recovery copy is rewritten.
-                docs.autosave.copy_outdated(path);
-            }
-            DocumentKey::Symbol(path) => {
-                if let Some(editor) = docs.symbol_editors.get_mut(path) {
-                    editor.draft.file.file_uuid = id.as_uuid();
-                    editor.draft.baseline.file_uuid = id.as_uuid();
-                }
-            }
-            DocumentKey::Footprint(path) => {
-                if let Some(editor) = docs.footprint_editors.get_mut(path) {
-                    editor.draft.file.file_uuid = id.as_uuid();
-                    editor.draft.baseline.file_uuid = id.as_uuid();
-                }
-            }
-            // The saved copy and every undo and redo state take it too, so
-            // the diagram stays clean and no step brings the old id back.
-            DocumentKey::BlockDiagram(path) => docs.reassign_block_diagram_id(path, id),
-            DocumentKey::Project(project) => {
-                if let Some(project) = docs.project_by_id_mut(*project) {
-                    project.data.document_id = Some(id);
-                }
-            }
-            // A row's id is its library identity; the library never repeats one.
-            DocumentKey::Row(_) => {}
+fn reconcile_document_ids(app: &mut Signex) -> Vec<DocumentKey> {
+    // Documents are first seen in tab order, so the order a copy was opened
+    // in decides who keeps the id.
+    let opened: Vec<DocumentKey> = (app.document_state.tabs.iter())
+        .filter_map(DocumentKey::of)
+        .collect();
+    let mut repaired = Vec::new();
+    for repair in app
+        .document_state
+        .repair_document_ids(&opened, &mut app_ids())
+    {
+        if let Some(repeated) = &repair.repeated {
+            let (label, owner) = (&repeated.document, &repeated.owner);
+            crate::diagnostics::log_warning(format!(
+                "{label} has the same document id as {owner}; it was given a new id, \
+                 which its next save writes"
+            ));
         }
+        // Net waivers name their sheet by id: they move with it.
+        if let (DocumentKey::Schematic(path), Some(old)) = (&repair.key, repair.sheet_was) {
+            let owner = app.waiver_owner_of(path);
+            app.follow_waivers(owner, old, repair.id.as_uuid(), WaiverFollow::Copy);
+        }
+        repaired.push(repair.key);
     }
+    repaired
 }

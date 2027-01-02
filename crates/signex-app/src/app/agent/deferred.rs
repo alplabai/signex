@@ -775,7 +775,11 @@ fn run_waiting(
     let socket = app.agent.waiting.contains_key(&ticket);
     let watch = app.watch_run();
     let label = app.client_step_label(command, args);
-    let (outcome, task) = run(app);
+    let (outcome, task) = if origin.is_agent() {
+        super::keeping_typed_text(app, run)
+    } else {
+        run(app)
+    };
     // #4075: a socket request that waited for its reads names the group its
     // run made and records it as the client's step, as one that did not
     // wait. One that waits again keeps waiting.

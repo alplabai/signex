@@ -19,7 +19,7 @@ use signex_types::output_job::{
 };
 
 use super::auto::AutoRuns;
-use super::document::SaveSlots;
+use super::document::SaveCalls;
 use super::pipeline::RunBook;
 use crate::app::{Message, Signex};
 
@@ -76,14 +76,13 @@ pub struct JobTabUi {
 }
 
 /// Everything the Export Job slice keeps outside the documents: the tabs'
-/// view state, the runs, the writes in flight and the automation.
+/// view state, the runs, the calls that wait on a write and the automation.
 #[derive(Default)]
 pub struct OutputJobUi {
     pub tabs: HashMap<PathBuf, JobTabUi>,
     pub runs: RunBook,
-    pub(crate) saves: SaveSlots,
-    /// Run records being added to job files, per job: a save waits for them.
-    pub(crate) recording: HashMap<PathBuf, usize>,
+    /// The calls that wait on the writes of a job.
+    pub(crate) save_calls: HashMap<PathBuf, SaveCalls>,
     pub auto: AutoRuns,
 }
 
@@ -291,7 +290,7 @@ impl Signex {
 
     /// Whether an Export Job tab shows `job`.
     pub(crate) fn has_output_job_tab(&self, job: &Path) -> bool {
-        has_output_job_tab(self, job)
+        self.document_state.has_output_job_tab(job)
     }
 
     /// A run of `job` started: its tab shows the flow.
@@ -335,13 +334,6 @@ fn output_jobs(app: &Signex) -> &OutputJobUi {
 
 fn output_jobs_mut(app: &mut Signex) -> &mut OutputJobUi {
     &mut app.ui_state.output_jobs
-}
-
-fn has_output_job_tab(app: &Signex, job: &Path) -> bool {
-    app.document_state
-        .tabs
-        .iter()
-        .any(|tab| tab.kind.is_output_job() && tab.path == job)
 }
 
 fn show_run_flow(app: &mut Signex, job: &Path) {

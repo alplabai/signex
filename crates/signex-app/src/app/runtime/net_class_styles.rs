@@ -418,18 +418,14 @@ fn apply_net_class_styles(app: &mut Signex, result: &Result<ResolvedStyles, Reso
 
 fn active_class_styles(app: &Signex) -> &std::collections::HashMap<Uuid, NetClassStyle> {
     let placement = app
-        .document_state
-        .active_path
-        .as_deref()
+        .sheet_in_view()
         .and_then(|path| app.shown_placement(path));
     app.ui_state.net_class_styles.styles_in(placement.as_ref())
 }
 
 fn active_class_revision(app: &Signex) -> u64 {
     let placement = app
-        .document_state
-        .active_path
-        .as_deref()
+        .sheet_in_view()
         .and_then(|path| app.shown_placement(path));
     app.ui_state
         .net_class_styles
@@ -441,9 +437,7 @@ fn active_wire_widths(app: &Signex) -> crate::schematic_runtime::WireWidths<'_> 
         class_styles: Some(app.active_class_styles()),
         defaults: app.document_state.active_schematic_defaults(),
         designator_standard: app
-            .document_state
-            .active_path
-            .as_deref()
+            .sheet_in_view()
             .and_then(|path| app.document_state.designator_standard_for(path)),
         special_strings: app
             .interaction_state

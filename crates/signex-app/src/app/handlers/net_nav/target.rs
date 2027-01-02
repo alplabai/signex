@@ -296,7 +296,7 @@ fn target_under_cursor(app: &Signex) -> Option<NetTarget> {
 
 fn target_at(app: &Signex, x: f64, y: f64) -> Option<NetTarget> {
     let item = app.item_hit_at(x, y).filter(|i| is_net_kind(i.kind))?;
-    let sheet = app.document_state.active_path.clone()?;
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
     Some(NetTarget {
         sheet,
         item,
@@ -313,7 +313,7 @@ fn target_from_selection(app: &Signex) -> Option<NetTarget> {
         return None;
     }
     let at = canvas.active_snapshot()?.item_anchor(item)?;
-    let sheet = app.document_state.active_path.clone()?;
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
     Some(NetTarget {
         sheet,
         item: *item,

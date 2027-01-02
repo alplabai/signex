@@ -42,7 +42,7 @@ use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::autosave::RestoredDocument;
 
 mod block_diagram;
@@ -62,6 +62,7 @@ mod saved_marks;
 mod saves;
 mod settle;
 mod sheet;
+mod sheet_names;
 mod spellings;
 mod status;
 mod steps;
@@ -75,14 +76,19 @@ pub(crate) use group_steps::{
 };
 pub(crate) use kept_revisions::{KeptRevisions, kept_revisions};
 pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
-pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
+pub(crate) use save_as::{
+    AskSaveAs, LandedSaveAs, SaveAs, claimed_save_as, save_as_from, save_as_of,
+};
 pub(crate) use saved_marks::{SavedMarks, saved_marks};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{
     SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
 };
+#[cfg(test)]
+pub(crate) use sheet_names::names_of_other_kinds;
+pub(crate) use sheet_names::{has_sheet_extension, refuse_other_kinds_name};
 pub(crate) use spellings::{SpellingTwins, spelling_revision, spellings_agree};
-pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
+pub(crate) use status::{DocumentStatus, ReadOnly, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
@@ -120,6 +126,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Of the kinds that claim one, at most one has a [`Self::file_reader`].
     /// Empty for a kind with no file of its own.
     fn file_extensions(&self) -> &'static [&'static str];
+
+    /// What a refusal calls a document of this kind. Kinds that claim one
+    /// extension have one name: a file name alone cannot tell them apart.
+    fn noun(&self) -> &'static str;
 
     /// The version policy of this kind's files, with the format token it
     /// claims. `None` for a kind with no file of its own. The parsers check
@@ -233,9 +243,9 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The Save As of a kind saved the way a sheet is; `None` for any other.
     fn save_as(&self) -> Option<&'static SaveAs>;
 
-    /// File ▸ Save As on `tab`, one this kind shows, at `path`: ask where the
-    /// document goes. `None` for a kind the menu has no Save As for.
-    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>>;
+    /// What File ▸ Save As does on a tab this kind shows. `None` for a kind
+    /// the menu has no Save As for.
+    fn ask_save_as(&self) -> Option<AskSaveAs>;
 
     /// Overwrite on the File Changed on Disk card: save the document over
     /// the file at `path`, and say why when the save cannot begin. `None`
@@ -249,10 +259,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// not take. Of the kinds that claim one extension, at most one has it.
     fn opens(&self) -> Option<OpenFile>;
 
-    /// How a double click opens the project tree's row `name`, the file name
-    /// as it is written there; `None` for a row this kind does not open. The
-    /// tree opens fewer names than Open takes. At most one kind opens a row.
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile>;
+    /// How a row of the project tree opens a file this kind claims; `None`
+    /// for a kind the tree does not open, a project among them. Of the kinds
+    /// that claim one extension, at most one has it.
+    fn opens_tree_row(&self) -> Option<OpenFile>;
 
     /// How a document the project tree, a library or a link just read goes
     /// into its first tab; `None` for a kind that is not read on that route.
@@ -354,11 +364,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The paths this kind keeps what it holds by, with or without a tab: a
     /// library folder's rename re-keys those inside it. Empty for a kind it
     /// moves only by what every kind shares (tab, dirty mark, save records).
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf>;
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
 
     /// [`Self::keyed_paths`] for the rename of a project's folder, whose list
-    /// is another one: it takes the diagrams, and leaves the export jobs to
-    /// their tab or dirty mark.
+    /// is another one: it takes the diagrams too. What a kind holds with no
+    /// tab and no unsaved mark follows the folder only when named here.
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
 
     /// The files `is_gone` names were deleted, or excluded with their edits
@@ -388,7 +398,7 @@ pub(crate) trait OpenDocumentKind: Sync {
 }
 
 /// Autosave's side of a kind that keeps recovery copies.
-pub(crate) trait RecoveryCopies: Sync {
+pub(crate) trait RecoveryCopies: OpenDocumentKind {
     /// The paths of every held document, open or parked: an earlier run's
     /// copy of any of them stays on offer.
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;
@@ -407,9 +417,6 @@ pub(crate) trait RecoveryCopies: Sync {
     /// Is the document at `path`, held or not, one of this kind? At most one
     /// kind answers yes; for a path none does, see [`copy_kind`].
     fn reads_copy_of(&self, path: &Path) -> bool;
-
-    /// What the refusal of a copy calls the document.
-    fn copy_name(&self) -> &'static str;
 
     /// The document the `bytes` of a copy hold. It is given the bytes and
     /// touches no file: a sheet that names its library symbol bodies in its
@@ -538,6 +545,22 @@ pub(crate) fn show_parked_document(
 /// Gerber Viewer, which show no document.
 pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
     document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// The file the History panel lists for `tab`: what its kind names, or the
+/// library a Library Browser shows, unless `is_on_server`, which keeps no git
+/// history. No kind shows a Gerber Viewer: its files are read, never written,
+/// so there is nothing to restore.
+pub(crate) fn history_file_of(
+    tab: &TabInfo,
+    is_on_server: impl FnOnce(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let TabKind::LibraryBrowser(library) = &tab.kind {
+        return (!is_on_server(library)).then(|| library.clone());
+    }
+    document_kind_shown(&tab.kind)?
+        .history_file(&tab.kind, &tab.path)
+        .map(Path::to_path_buf)
 }
 
 /// Does `tab` show a document that follows its file on disk, itself or as one

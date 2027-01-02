@@ -86,7 +86,7 @@ fn image_target(app: &mut Signex) -> Option<PathBuf> {
         crate::diagnostics::log_warning(reason);
         return None;
     }
-    app.document_state.active_path.clone()
+    app.sheet_in_view().map(std::path::Path::to_path_buf)
 }
 
 fn place_image_dialog(app: &mut Signex) -> Task<Message> {
@@ -166,8 +166,8 @@ fn picked_file_read(
     if app.dialog_took_pick(target, &read, picked_name) {
         return;
     }
-    let current = epoch == app.interaction_state.placement_epoch
-        && app.document_state.active_path.as_deref() == Some(target);
+    let current =
+        epoch == app.interaction_state.placement_epoch && app.sheet_in_view() == Some(target);
     if !current {
         crate::diagnostics::log_info(t!(app.ui_state.i18n, ids::IMAGES_CANCELLED).into_string());
         return;
@@ -248,11 +248,5 @@ fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
 
 /// Wait `copy` for the next save, unless the same file is already waiting.
 pub(super) fn queue_image_copy(app: &mut Signex, copy: PendingImageCopy) {
-    let copies = &mut app.document_state.image_copies;
-    if !copies
-        .iter()
-        .any(|known| known.writes(&copy.root, &copy.file, &copy.hash))
-    {
-        copies.push(copy);
-    }
+    app.document_state.owe_image_copy(copy);
 }

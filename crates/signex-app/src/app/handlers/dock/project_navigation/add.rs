@@ -6,7 +6,7 @@
 use super::*;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::project_entry_disk::EntryPatch;
-use crate::app::state::ProjectId;
+use crate::app::state::{FileListing, ProjectId, project_entry_name};
 use signex_i18n::ids;
 
 impl Signex {
@@ -76,6 +76,9 @@ impl Signex {
         let Some(path) = path else {
             return iced::Task::none();
         };
+        if refuse_new_sheet_named_as_other_kind(self, &path) {
+            return iced::Task::none();
+        }
         // Force the .snxsch extension so users typing "Foo" don't end up
         // with a bare `Foo` file the directory probe / extension match
         // ignores.
@@ -123,8 +126,8 @@ impl Signex {
         else {
             return iced::Task::none();
         };
-        let Ok(entry) = Self::project_entry_name(&project_dir, &path, fold) else {
-            Self::log_outside_project_refusal(&path);
+        let Ok(entry) = project_entry_name(&project_dir, &path, fold) else {
+            log_outside_project_refusal(&path);
             return iced::Task::none();
         };
         // The worker re-reads and rewrites the saved `.snxprj` to list the
@@ -265,16 +268,16 @@ impl Signex {
         // memory then follows so the two agree.
         let edit = crate::extension::EditKind::Edit;
         let held = self.refuse_if_project_leased(project_id, edit).is_some();
-        if held && !matches!(patch, EntryPatch::Patched(..)) {
+        let (listing, is_unsaved) =
+            (self.document_state).list_written_sheet(project_id, &path, &patch, held);
+        if listing == FileListing::Held {
             crate::diagnostics::log_warning(format!(
                 "Add New: {name} was written in the project folder but not listed in the project"
             ));
             return;
         }
-        if let EntryPatch::Patched(bytes, read) = patch {
-            self.document_state
-                .note_project_patched(&project_path, &bytes, read);
-            self.register_project_file(project_id, &path);
+        say_listing(&path, &listing);
+        if let EntryPatch::Patched(bytes, _) = patch {
             if held {
                 // Nor is the held file committed to project git.
                 crate::diagnostics::log_warning(format!(
@@ -295,33 +298,16 @@ impl Signex {
                     },
                 );
             }
-        } else if self.register_project_file(project_id, &path) {
+        } else if is_unsaved {
             let why = match &patch {
                 EntryPatch::NoProjectFile => "the project has not been saved yet",
-                EntryPatch::Unreadable(_) => "the saved project file could not be read",
-                // The saved project already lists it: nothing is left to save.
-                _ => {
-                    self.refresh_panel_ctx();
-                    return;
-                }
+                _ => "the saved project file could not be read",
             };
-            self.document_state.mark_document_dirty(&project_path);
             crate::diagnostics::log_warning(format!(
                 "Save the project to list the new sheet {name}; {why}."
             ));
         }
         self.refresh_panel_ctx();
-    }
-
-    /// The entry string a file inside the project is listed under: its path
-    /// below the project with forward slashes on every platform. `Err` is the
-    /// refusal to log (outside the project, or not valid UTF-8).
-    fn project_entry_name(
-        project_dir: &std::path::Path,
-        file_path: &std::path::Path,
-        fold: crate::app::CaseFold,
-    ) -> Result<String, fn(&std::path::Path)> {
-        project_entry_name(project_dir, file_path, fold)
     }
 
     pub(crate) fn handle_add_existing_file_picked(
@@ -352,37 +338,30 @@ impl Signex {
                 Err(e) => crate::diagnostics::log_error("Add Existing", &anyhow::anyhow!("{e}")),
             }
         }
-        let Some((_, project_path)) =
-            self.project_dir_and_path(project_id, "Add Existing", &landed)
-        else {
+        if self
+            .project_dir_and_path(project_id, "Add Existing", &landed)
+            .is_none()
+        {
             return iced::Task::none();
-        };
+        }
         // Held since the copy started (#3076): the copies stay, unlisted.
         let edit = crate::extension::EditKind::Edit;
-        if !landed.is_empty() && self.refuse_if_project_leased(project_id, edit).is_some() {
+        let held = !landed.is_empty() && self.refuse_if_project_leased(project_id, edit).is_some();
+        let listings = (self.document_state).list_added_files(project_id, &landed, held);
+        let Some(listings) = listings else {
             crate::diagnostics::log_warning(format!(
                 "Add Existing: {} file(s) copied into the project folder but not listed in \
                  the project",
                 landed.len()
             ));
             return iced::Task::none();
-        }
-        let mut any_added = false;
+        };
         let mut new_libraries = Vec::new();
-        for path in landed {
-            if self.register_project_file(project_id, &path) {
-                any_added = true;
-                if add_io::is_snxlib(&path) {
-                    new_libraries.push(path);
-                }
+        for (path, listing) in landed.into_iter().zip(&listings) {
+            say_listing(&path, listing);
+            if *listing == FileListing::Listed && add_io::is_snxlib(&path) {
+                new_libraries.push(path);
             }
-        }
-        if any_added {
-            // Mark the .snxprj dirty so the user knows to save. The
-            // file copy already touched disk (irreversible) but the
-            // project's *list* of children only persists once Save
-            // writes the JSON .snxprj.
-            self.document_state.mark_document_dirty(&project_path);
         }
         self.refresh_panel_ctx();
         self.mount_added_libraries(new_libraries)
@@ -418,25 +397,6 @@ impl Signex {
         project_dir_and_path(self, project_id, action, on_disk)
     }
 
-    fn log_already_listed(file_path: &std::path::Path, entry: &str) {
-        log_already_listed(file_path, entry)
-    }
-
-    fn entry_or_refuse(
-        filename: Result<String, fn(&std::path::Path)>,
-        file_path: &std::path::Path,
-    ) -> Option<String> {
-        entry_or_refuse(filename, file_path)
-    }
-
-    fn log_outside_project_refusal(file_path: &std::path::Path) {
-        log_outside_project_refusal(file_path)
-    }
-
-    fn log_non_utf8_refusal(file_path: &std::path::Path) {
-        log_non_utf8_refusal(file_path)
-    }
-
     /// Push a freshly added file into the project's in-memory model so
     /// the tree picks it up. Returns `true` when something was actually
     /// inserted (the caller flips the project dirty bit on `true`).
@@ -447,105 +407,44 @@ impl Signex {
         project_id: ProjectId,
         file_path: &std::path::Path,
     ) -> bool {
-        let Some(loaded) = self.document_state.project_by_id_mut(project_id) else {
-            return false;
-        };
-        if file_path.file_name().and_then(|s| s.to_str()).is_none() {
-            Self::log_non_utf8_refusal(file_path);
-            return false;
-        }
-        // A file picked from a project subdirectory is registered by its path
-        // below the project (forward slashes on every platform), because
-        // `SheetEntry.filename` / `pcb_file` are joined onto the project
-        // directory. A file at the project root, or one copied in (it lands
-        // at the root), stays a bare name. A sheet or PCB outside the project
-        // has no such entry and is refused; `Err` names the refusal to log.
-        let filename = Self::project_entry_name(loaded.dir(), file_path, loaded.case_fold);
-        let fold = loaded.case_fold;
-        let project_dir = loaded.dir().to_path_buf();
-        let is_listed = |entry: &str| {
-            crate::app::state::library_entry::entry_resolves_to(
-                &project_dir,
-                entry,
-                file_path,
-                fold,
-            )
-        };
-        let ext = file_path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        match ext.as_str() {
-            "snxsch" => {
-                let Some(filename) = Self::entry_or_refuse(filename, file_path) else {
-                    return false;
-                };
-                if let Some(listed) = loaded.data.sheets.iter().find(|s| is_listed(&s.filename)) {
-                    Self::log_already_listed(file_path, &listed.filename);
-                    return false;
-                }
-                register_sheet_entry(loaded, &filename)
-            }
-            "snxpcb" => {
-                let Some(filename) = Self::entry_or_refuse(filename, file_path) else {
-                    return false;
-                };
-                if let Some(listed) = loaded.data.pcb_file.as_deref().filter(|e| is_listed(e)) {
-                    Self::log_already_listed(file_path, listed);
-                    return false;
-                }
-                if loaded.data.pcb_file.is_some() {
-                    crate::diagnostics::log_error(
-                        "Add Existing: project already has a PCB file",
-                        &anyhow::anyhow!(
-                            "kept existing {:?}, ignoring {}",
-                            loaded.data.pcb_file,
-                            filename,
-                        ),
-                    );
-                    return false;
-                }
-                loaded.data.pcb_file = Some(filename);
-                true
-            }
-            "snxlib" => {
-                // Inside the project: stored relative to it. Outside: absolute
-                // and Shared. Either way it resolves to the picked path
-                // (#1215); duplicates are judged on the resolved path.
-                use crate::app::state::library_entry::{is_library_listed, library_entry_location};
-                let project_dir = std::path::PathBuf::from(&loaded.data.dir);
-                let fold = loaded.case_fold;
-                if is_library_listed(&loaded.data, file_path, fold) {
-                    return false;
-                }
-                let (entry_path, kind) = library_entry_location(&project_dir, file_path, fold);
-                loaded
-                    .data
-                    .libraries
-                    .push(signex_types::project::LibraryEntry {
-                        path: entry_path,
-                        kind,
-                        library_id: None,
-                        unknown: Default::default(),
-                    });
-                true
-            }
-            _ => {
-                // .snxsym / .snxfpt are owned by a library; adding them
-                // direct to a project doesn't fit the data model. Log
-                // and skip — the user should add the parent .snxlib.
-                crate::diagnostics::log_error(
-                    "Add Existing: unsupported file type for project tree",
-                    &anyhow::anyhow!(
-                        ".{} files belong inside a .snxlib library, not the project root",
-                        ext,
-                    ),
-                );
-                false
-            }
-        }
+        let listing = self.document_state.list_file(project_id, file_path);
+        say_listing(file_path, &listing);
+        listing == FileListing::Listed
     }
+}
+
+/// Say in Messages why `file_path` was not listed in its project.
+fn say_listing(file_path: &std::path::Path, listing: &FileListing) {
+    match listing {
+        FileListing::AlreadyListed(Some(entry)) => log_already_listed(file_path, entry),
+        FileListing::Outside => log_outside_project_refusal(file_path),
+        FileListing::NotUtf8 => log_non_utf8_refusal(file_path),
+        FileListing::OtherBoard { kept, refused } => crate::diagnostics::log_error(
+            "Add Existing: project already has a PCB file",
+            &anyhow::anyhow!("kept existing {:?}, ignoring {refused}", Some(kept)),
+        ),
+        FileListing::OtherKind(ext) => crate::diagnostics::log_error(
+            "Add Existing: unsupported file type for project tree",
+            &anyhow::anyhow!(".{ext} files belong inside a .snxlib library, not the project root"),
+        ),
+        // Said by the caller, or nothing to say.
+        FileListing::Listed
+        | FileListing::AlreadyListed(None)
+        | FileListing::Held
+        | FileListing::ProjectClosed => {}
+    }
+}
+
+/// Whether the new sheet's `path` has another kind's extension: said in the
+/// Messages panel and on a card, before anything is written.
+fn refuse_new_sheet_named_as_other_kind(app: &mut Signex, path: &std::path::Path) -> bool {
+    let Err(why) = crate::app::state::document_kinds::refuse_other_kinds_name(path) else {
+        return false;
+    };
+    crate::diagnostics::log_warning(format!("Add New Schematic refused: {why}"));
+    let detail = crate::app::state::untranslated(why);
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::create(detail));
+    true
 }
 
 /// A new sheet of a project and its entry there.
@@ -810,24 +709,6 @@ fn handle_add_new_schematic_written(
     }
 }
 
-fn project_entry_name(
-    project_dir: &std::path::Path,
-    file_path: &std::path::Path,
-    fold: crate::app::CaseFold,
-) -> Result<String, fn(&std::path::Path)> {
-    use crate::app::state::library_entry::library_entry_location;
-    let (rel, kind) = library_entry_location(project_dir, file_path, fold);
-    match kind {
-        signex_types::project::LibraryEntryKind::ProjectLocal => rel
-            .components()
-            .map(|c| c.as_os_str().to_str())
-            .collect::<Option<Vec<&str>>>()
-            .map(|parts| parts.join("/"))
-            .ok_or(Signex::log_non_utf8_refusal),
-        _ => Err(Signex::log_outside_project_refusal),
-    }
-}
-
 fn handle_add_existing_file_picked(
     app: &mut Signex,
     project_id: ProjectId,
@@ -1004,13 +885,6 @@ fn log_already_listed(file_path: &std::path::Path, entry: &str) {
     ));
 }
 
-fn entry_or_refuse(
-    filename: Result<String, fn(&std::path::Path)>,
-    file_path: &std::path::Path,
-) -> Option<String> {
-    filename.map_err(|refuse| refuse(file_path)).ok()
-}
-
 fn log_outside_project_refusal(file_path: &std::path::Path) {
     crate::diagnostics::log_warning(format!(
         "Add Existing: not added, {} is not inside the project directory",
@@ -1041,14 +915,4 @@ fn unique_name_in(dir: &std::path::Path, base: &str, ext: &str) -> String {
         }
     }
     primary
-}
-
-/// List the schematic `filename` (relative to the project folder) among the
-/// project's sheets: the one place a sheet is registered. Compared under the
-/// project's case rules, so `Sheet1.snxsch` and `sheet1.snxsch` are one sheet
-/// on a case-insensitive volume. The first sheet listed becomes the root when
-/// the project has none. `true` when something was added.
-pub(crate) fn register_sheet_entry(loaded: &mut crate::app::LoadedProject, filename: &str) -> bool {
-    let fold = crate::app::state::project_case::fold_of(Some(&*loaded));
-    crate::app::project_entry_disk::register_entry(&mut loaded.data, filename, fold)
 }

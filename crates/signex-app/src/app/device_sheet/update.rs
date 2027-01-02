@@ -17,6 +17,7 @@ use super::stale::DeviceSymbolStatus;
 use crate::app::Signex;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
+use crate::app::sheet_in_view::engine_in_view;
 
 /// What a device sheet symbol's menu rows and Properties section show.
 #[derive(Debug, Clone, PartialEq)]
@@ -140,11 +141,11 @@ impl Signex {
     }
 
     /// Update from Library on the device sheet symbol `symbol` of the sheet
-    /// edits go to (an undocked window's, from its menu), as one undo step.
+    /// in view (an undocked window's, from its menu), as one undo step.
     /// A greyed update says why in Messages.
     pub(super) fn update_from_library(&mut self, symbol: Uuid) {
         let i18n = self.ui_state.i18n.clone();
-        let found = self.document_state.edit_engine().and_then(|engine| {
+        let found = engine_in_view(self).and_then(|engine| {
             let document = engine.document();
             document
                 .child_sheets

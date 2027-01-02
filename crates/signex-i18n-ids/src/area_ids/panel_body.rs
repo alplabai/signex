@@ -78,6 +78,9 @@ define_ids! {
     PANELS_MULTI_JUSTIFY_CENTER = "panels-multi-justify-center";
     PANELS_MULTI_JUSTIFY_RIGHT = "panels-multi-justify-right";
     PANELS_MULTI_ROTATION = "panels-multi-rotation";
+    PANELS_MULTI_TEXT_NOT_APPLIED = "panels-multi-text-not-applied";
+    PANELS_NET_PARAMETER_NAME_OBJECT_GONE = "panels-net-parameter-name-object-gone";
+    PANELS_NET_PARAMETER_NAME_NET_UNNAMED = "panels-net-parameter-name-net-unnamed";
     PANELS_PROJECTS_NONE_OPEN = "panels-projects-none-open";
     PANELS_PROJECTS_OPEN_HINT = "panels-projects-open-hint";
     PANELS_PROJECTS_GROUP_SCHEMATICS = "panels-projects-group-schematics";

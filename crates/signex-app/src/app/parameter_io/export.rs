@@ -8,6 +8,7 @@ use signex_output::parameter_csv::{self, ListedSheet};
 
 use super::{ParameterIoMsg, file_name};
 use crate::app::contracts::ParameterScope;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 
 fn write_parameters(
@@ -36,7 +37,7 @@ impl Signex {
     /// then with a Sheet column), named as the table names them. `None`
     /// without an active schematic.
     pub(crate) fn listed_parameter_csv(&self) -> Option<Result<Vec<u8>, String>> {
-        self.document_state.active_engine()?;
+        engine_in_view(self)?;
         let sheets: Vec<ListedSheet<'_>> = (self.parameter_documents().iter())
             .map(|sheet| sheet.listed())
             .collect();
@@ -47,7 +48,7 @@ impl Signex {
     /// Ask where to save. The text is taken now, so edits made while the
     /// dialog is open are not in it.
     pub(super) fn export_parameters(&mut self) -> Task<Message> {
-        let Some(sheet) = self.document_state.active_path.clone() else {
+        let Some(sheet) = self.sheet_in_view().map(Path::to_path_buf) else {
             return Task::none();
         };
         let all_sheets = (self.ui_state.parameter_table.scope == ParameterScope::AllSheets)

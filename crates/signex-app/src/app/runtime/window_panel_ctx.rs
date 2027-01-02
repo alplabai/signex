@@ -4,6 +4,7 @@
 //! same builders and handlers that serve the main window fill it.
 
 use super::super::*;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::WindowKind;
 use crate::panels::PanelContext;
 
@@ -399,8 +400,7 @@ fn owe_note_drafts_of(app: &mut Signex, mut ctx: PanelContext) {
 }
 
 fn main_navigator_project(app: &Signex) -> Option<crate::app::state::ProjectId> {
-    app.document_state
-        .active_document_project()
+    project_of_sheet_in_view(app)
         .or_else(|| app.document_state.active_loaded_project())
         .map(|p| p.id)
 }

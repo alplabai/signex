@@ -174,6 +174,21 @@ fn notebook(s: &mut Scene) -> PathBuf {
     path
 }
 
+/// An unsaved document in `s` of the kind whose files end in `extension`.
+pub(super) fn open_unsaved(s: &mut Scene, extension: &str) -> PathBuf {
+    match extension {
+        "snxsch" => sheet(s, "held.snxsch"),
+        "snxpcb" => board(s, "held.snxpcb"),
+        "snxprj" => project(s),
+        "snxblk" => diagram(s),
+        "snxout" => job(s),
+        "snxnbk" => notebook(s),
+        "snxsym" => draft(s, "held.snxsym", &symbol_text("part")),
+        "snxfpt" => draft(s, "held.snxfpt", &footprint_text("part")),
+        other => panic!("no kind here has {other} files"),
+    }
+}
+
 fn save_notebook(app: &mut Signex, path: &Path) -> Task<Message> {
     let person = app.window_subject();
     let begun = app.begin_notebook_save_at(path, person);
@@ -216,7 +231,7 @@ fn is_dirty(app: &Signex, path: &Path) -> bool {
 }
 
 /// What the card in view says, in one line; "" when none is up.
-fn said(app: &Signex) -> String {
+pub(super) fn said(app: &Signex) -> String {
     let card = app.document_view.error_notice.as_ref();
     card.map_or_else(String::new, ErrorNotice::detail_line_en_us)
 }

@@ -300,7 +300,7 @@ fn parameter_sheets(app: &Signex) -> Vec<PathBuf> {
 
 fn parameter_sheets_listing(app: &Signex, listed: &[(&Path, &SchematicSheet)]) -> Vec<PathBuf> {
     let docs = &app.document_state;
-    let Some(active) = docs.active_path.clone() else {
+    let Some(active) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return Vec::new();
     };
     if !docs.engines.contains_key(&active) {
@@ -416,7 +416,7 @@ fn handle_parameter_manager_edit(
     if let Some(before) = before {
         app.ui_state.parameter_table.session.record(cell, before);
     }
-    if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
+    if app.sheet_in_view() == Some(sheet.as_path()) {
         // Same reasoning as `handle_move_selection_apply` (#585): the
         // run clears the content cache, syncs the canvas and
         // refreshes the panel context; the overlay cache and the
@@ -546,7 +546,7 @@ fn apply_sheet_commands(
     if app.refuse_closed_parameter_sheets(by_sheet.keys()) {
         return false;
     }
-    let active = app.document_state.active_path.clone();
+    let active = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let has_active = active
         .as_ref()
         .is_some_and(|path| by_sheet.contains_key(path));

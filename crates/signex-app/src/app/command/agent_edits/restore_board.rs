@@ -9,6 +9,7 @@ use signex_engine::pcb::{BoardAtRevisionError, BoardCommand};
 
 use super::apply::file_name;
 use crate::app::Signex;
+use crate::app::core::person_work::board_held_by_person;
 use crate::app::state::pcb_edit::CheckedStep;
 
 /// Why a board was not put back. Nothing changed.
@@ -18,20 +19,12 @@ pub(super) enum BoardRestoreRefusal {
     Other(String),
 }
 
-/// Why the person's work under way on the board at `path` stops a restore:
-/// a board sketch open on it would write its copy over the board put back,
-/// and a restore would drop what is typed or drawn and not yet on the board
-/// (`person_busy_on_board`), as the sheet and row restores refuse.
+/// Why the person's work under way on the board at `path` stops a restore,
+/// as the sheet and row restores refuse.
 pub(super) fn board_busy(app: &Signex, path: &Path, name: &str) -> Option<String> {
     let sketch = app.interaction_state.board_sketch.as_ref();
-    sketch
-        .filter(|session| session.board_path == path)
-        .map(|_| {
-            format!(
-                "{name} has its board sketch open; nothing was changed. Ask the person to close it"
-            )
-        })
-        .or_else(|| app.person_busy_on_board(path).map(str::to_string))
+    let has_sketch_open = sketch.is_some_and(|session| session.board_path == path);
+    board_held_by_person(name, has_sketch_open, app.person_busy_on_board(path))
 }
 
 /// Put the board at `path` back to `revision`. `Ok(false)` when it is

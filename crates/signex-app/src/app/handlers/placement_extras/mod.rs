@@ -99,14 +99,14 @@ impl Signex {
             crate::diagnostics::log_warning(format!("{what}: {reason}"));
             return None;
         }
-        self.document_state.active_path.clone()
+        self.sheet_in_view().map(std::path::Path::to_path_buf)
     }
 
     /// Whether a read asked for at `epoch` for `target` still has a cursor
     /// to land on; said once in the Messages panel when it has not.
     fn fragment_read_is_current(&self, target: &Path, epoch: u64, what: &str) -> bool {
-        let current = epoch == self.interaction_state.placement_epoch
-            && self.document_state.active_path.as_deref() == Some(target);
+        let current =
+            epoch == self.interaction_state.placement_epoch && self.sheet_in_view() == Some(target);
         if !current {
             crate::diagnostics::log_info(format!(
                 "{what} cancelled: the tool or the sheet changed before the file was read."

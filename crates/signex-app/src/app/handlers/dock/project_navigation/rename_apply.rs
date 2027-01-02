@@ -11,7 +11,8 @@ use super::*;
 use crate::app::path_ops::{
     FileRenameDone, FileRenameKind, FileRenameRequest, ParentSheets, ReferencePlan, RenameIoError,
 };
-use crate::app::project_entry_disk::{EntryPatch, repoint_entries};
+use crate::app::project_entry_disk::EntryPatch;
+use crate::app::state::RenamedFile;
 
 impl Signex {
     pub(crate) fn handle_file_renamed(&mut self, done: FileRenameDone) -> iced::Task<Message> {
@@ -49,7 +50,6 @@ impl Signex {
         parent_disk: &crate::app::parent_reference_disk::ParentDiskOutcomes,
         patch: EntryPatch,
     ) {
-        let new_name = request.new_name.as_str();
         let owner_idx = self.owner_index(request);
         if request.owner.is_some() && owner_idx.is_none() {
             self.warn_project_closed_during_rename(request);
@@ -63,25 +63,12 @@ impl Signex {
         // Mutate the *owning* project's data, not the active project:
         // renaming a sheet of project B while project A is active should
         // still touch B. (#54)
-        if let Some(idx) = owner_idx
-            && let Some(loaded) = self.document_state.projects.get_mut(idx)
+        if let Some(id) = request.owner
+            && let Some(renamed) =
+                (self.document_state).follow_renamed_file(id, &request.from, &request.to, &patch)
         {
-            let (dir, fold) = (loaded.dir().to_path_buf(), loaded.case_fold);
-            let repointed = repoint_entries(&mut loaded.data, &dir, &request.from, new_name, fold);
-            // The sheet's custom prefix (#3458) follows it to its new key.
-            let prefix_moved = crate::app::handlers::erc::rekey_sheet_prefix(
-                &mut loaded.data,
-                &dir,
-                fold,
-                &request.from,
-                &request.to,
-            );
-            let project_file = loaded.path.clone();
-            self.report_entry_patch(request, &project_file, repointed, patch);
-            if prefix_moved {
-                // The saved project file was patched for the page list only:
-                // the re-keyed prefix is unsaved until the project is saved.
-                self.document_state.mark_document_dirty(&project_file);
+            self.report_entry_patch(request, &renamed, patch);
+            if renamed.moved_prefix {
                 crate::diagnostics::log_info(format!(
                     "The sheet prefix of {} now follows its new name; save the project to keep it.",
                     request.to.display()
@@ -133,18 +120,16 @@ impl Signex {
         }
     }
 
-    /// Tell the user what the rename wrote. A change the saved project did
-    /// not take (a project never saved, or one that does not list the file)
-    /// dirties the project so a save keeps it; a rename that touched no entry
-    /// (a footprint, say) leaves the project file as it was.
+    /// Tell the user what the rename wrote, or what a save of the project
+    /// still has to (a project never saved, or one that does not list the
+    /// file). A rename that touched no entry (a footprint, say) says nothing.
     fn report_entry_patch(
         &mut self,
         request: &FileRenameRequest,
-        project_file: &std::path::Path,
-        repointed: bool,
+        renamed: &RenamedFile,
         patch: EntryPatch,
     ) {
-        report_entry_patch(self, request, project_file, repointed, patch)
+        report_entry_patch(self, request, renamed, patch)
     }
 
     /// Carry the remembered PDF page setup (and an open preview's source)
@@ -268,29 +253,23 @@ fn warn_project_closed_during_rename(_app: &Signex, request: &FileRenameRequest)
 fn report_entry_patch(
     app: &mut Signex,
     request: &FileRenameRequest,
-    project_file: &std::path::Path,
-    repointed: bool,
+    renamed: &RenamedFile,
     patch: EntryPatch,
 ) {
-    let leaf = |p: &std::path::Path| {
-        p.file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-    };
-    let (old, new) = (leaf(&request.from), leaf(&request.to));
-    if let EntryPatch::Patched(bytes, read) = patch {
-        app.document_state
-            .note_project_patched(project_file, &bytes, read);
-        let other_edits = app.document_state.is_document_dirty(project_file);
+    let old =
+        (request.from.file_name()).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let new = request.new_name.as_str();
+    if let EntryPatch::Patched(bytes, _) = patch {
         crate::diagnostics::log_info(format!(
             "Renamed {old} to {new}; the saved project file now lists the new name{}.",
-            if other_edits {
+            if renamed.has_other_edits {
                 " (its other unsaved changes were not written)"
             } else {
                 ""
             }
         ));
         app.commit_bytes_to_project_git(
-            project_file,
+            &renamed.project_file,
             &format!("Rename sheet {old} to {new}"),
             crate::app::state::CommitBytes {
                 bytes,
@@ -298,8 +277,7 @@ fn report_entry_patch(
                 asked_by: Some(request.asked_by.clone()),
             },
         );
-    } else if repointed {
-        app.document_state.mark_document_dirty(project_file);
+    } else if renamed.is_listed {
         let why = match &patch {
             EntryPatch::NoProjectFile => "the project has not been saved yet",
             EntryPatch::Unreadable(_) => "the saved project file could not be read",

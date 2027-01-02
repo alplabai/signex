@@ -30,7 +30,7 @@ pub use board_objects::{
 };
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
-pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use documents::{DocumentList, DocumentProject, DocumentRow, ListedDocument, SaveRefused};
 pub use job_gerber::{JobEditReply, JobGerberReply, JobGerberSettings};
 pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};

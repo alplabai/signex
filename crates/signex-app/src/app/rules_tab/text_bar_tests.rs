@@ -5,8 +5,8 @@ use iced::Size;
 use iced::widget::text_editor::{Action, Edit};
 
 use super::matrix_tests::{app_with_board, dsl, send};
-use super::{RulesPanel, RulesTabMsg, SetFormField, TEXT_UNAPPLIED};
-use crate::app::state::ProjectId;
+use super::{RulesPanel, RulesTabMsg, SetFormField};
+use crate::app::state::{ProjectId, TEXT_UNAPPLIED};
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
 
@@ -140,6 +140,11 @@ fn a_set_waits_while_the_text_view_holds_typed_text() {
         RulesTabMsg::SetRedefined {
             project_id: id,
             set: "HV_08".into(),
+        },
+        RulesTabMsg::SetUseRemoved {
+            project_id: id,
+            set: "HV_08".into(),
+            scope: "class == \"HV\"".into(),
         },
     ] {
         send(&mut app, msg);

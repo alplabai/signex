@@ -111,7 +111,7 @@ fn preview_sheet(app: &Signex, page: &LayoutPage) -> Option<std::path::PathBuf> 
     paths
         .first()
         .map(|path| (*path).clone())
-        .or_else(|| docs.active_path.clone())
+        .or_else(|| app.sheet_in_view().map(std::path::Path::to_path_buf))
 }
 
 fn view_layout_preview<'a>(

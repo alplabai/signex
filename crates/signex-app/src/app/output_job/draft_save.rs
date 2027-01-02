@@ -1,7 +1,7 @@
 //! The save of an Export Job's draft (#1299, #3749), written through the
 //! document store for the subject that asked. One write of a job runs at a
 //! time: an ask made meanwhile, or while a run record is added to the file,
-//! is written after it (`SaveSlot`, `document.rs`).
+//! is written after it (`state/output_job_saves.rs`).
 
 use std::path::Path;
 
@@ -11,8 +11,11 @@ use signex_types::output_job::{OutputJob, encode_output_job};
 
 use super::document::JobDocMsg;
 use crate::app::agent::WaitingCommand;
-use crate::app::handlers::document_files::{FileContent, FileSave, FileWrite, SaveExpect};
+use crate::app::handlers::document_files::{
+    FileContent, FileSave, FileWrite, SaveExpect, may_save_start,
+};
 use crate::app::path_ops::PathOpId;
+use crate::app::state::{WaitedJobSave, save_order};
 use crate::app::{Message, Signex};
 use crate::persist::ContentHash;
 
@@ -39,6 +42,16 @@ impl DraftSave {
             overwrite: false,
             asked_by,
             queued_before: None,
+        }
+    }
+
+    /// The save `next` that waited for a write, with the calls that wait for
+    /// it.
+    pub(super) fn waited(next: WaitedJobSave, waiting: Vec<WaitingCommand>) -> Self {
+        Self {
+            waiting,
+            overwrite: next.overwrite,
+            ..Self::asked_by(next.asked_by)
         }
     }
 }
@@ -109,7 +122,7 @@ fn begin_draft_save(
             return Ok(app.answer_job_write(job, std::mem::take(&mut save.waiting), &Err(why)));
         }
     };
-    app.refuse_save_while_files_move(job, save.queued_before)?;
+    may_save_start(app, job, save_order::DRAWING, save.queued_before)?;
     if waits_for_a_write(app, job, save) {
         return Ok(Task::none());
     }
@@ -125,10 +138,10 @@ fn begin_draft_save(
             ]))
         }
         FileSave::Begun(task) => {
-            let slots = &mut app.output_jobs_mut().saves;
-            let slot = slots.entry(job.to_path_buf()).or_default();
-            slot.waiting.extend(waiting);
-            slot.in_flight = true;
+            app.document_state.output_job_save_begun(job);
+            let calls = &mut app.output_jobs_mut().save_calls;
+            let calls = calls.entry(job.to_path_buf()).or_default();
+            calls.waiting.extend(waiting);
             Ok(task)
         }
     }
@@ -169,23 +182,15 @@ fn draft_write(
     }
 }
 
-/// Queue `save` behind the write of `job` that runs, or the run record being
-/// added to its file: the app's own write, which the save waits for rather
-/// than take it for an outside change. A write the store has not answered by
-/// its deadline queues nothing more; the save is refused and says so.
+/// Queue `save` behind the write of `job`'s file that runs, if one does; its
+/// calls wait with it.
 fn waits_for_a_write(app: &mut Signex, job: &Path, save: &mut DraftSave) -> bool {
-    let is_overdue = (app.document_state.document_saves).is_store_write_overdue(job);
-    let jobs = app.output_jobs_mut();
-    let is_saving = jobs.saves.get(job).is_some_and(|slot| slot.in_flight);
-    if (!is_saving && !jobs.recording.contains_key(job)) || is_overdue {
+    let waits = (app.document_state).queue_output_job_save(job, &save.asked_by, save.overwrite);
+    if !waits {
         return false;
     }
-    let slot = jobs.saves.entry(job.to_path_buf()).or_default();
-    slot.queued.extend(std::mem::take(&mut save.waiting));
-    match &mut slot.again {
-        Some(held) => crate::persist::run_for_a_person(held, save.asked_by.clone()),
-        None => slot.again = Some(save.asked_by.clone()),
-    }
-    slot.overwrite |= save.overwrite;
+    let calls = &mut app.output_jobs_mut().save_calls;
+    let calls = calls.entry(job.to_path_buf()).or_default();
+    calls.queued.extend(std::mem::take(&mut save.waiting));
     true
 }

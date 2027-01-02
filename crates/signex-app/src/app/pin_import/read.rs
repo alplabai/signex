@@ -8,6 +8,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_output::pin_assign::{self, NET_COLUMNS, PIN_COLUMNS, PinFile, PinFileError};
 
 use super::{PinFileRead, PinImportMsg, PinImportState};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::ModalId;
 use crate::app::untrusted_file::UntrustedRead;
 use crate::app::{Message, Signex};
@@ -107,10 +108,10 @@ impl Signex {
     /// Ask for a pin file and read it off the update thread, for the
     /// project of the active sheet.
     pub(super) fn request_pin_import(&mut self) -> Task<Message> {
-        if self.document_state.active_engine().is_none() {
+        if engine_in_view(self).is_none() {
             return Task::none();
         }
-        let Some(sheet) = self.document_state.active_path.clone() else {
+        let Some(sheet) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return Task::none();
         };
         let i18n = &self.ui_state.i18n;

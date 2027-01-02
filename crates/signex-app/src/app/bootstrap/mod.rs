@@ -65,14 +65,15 @@ mod column_resize_subscription_tests;
 #[cfg(test)]
 mod default_dock_tests;
 mod drag_events;
+mod first_run_tour;
+#[cfg(test)]
+pub(in crate::app) use first_run_tour::first_run_tour_boot;
 #[cfg(test)]
 mod held_escape_subscription_tests;
 mod main_window;
 mod new;
 #[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) use new::desktop_admission;
-#[cfg(test)]
-pub(in crate::app) use new::first_run_tour_boot;
 mod seeded_record;
 #[cfg(test)]
 mod seeded_record_tests;

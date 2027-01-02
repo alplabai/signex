@@ -48,7 +48,7 @@ fn selected_label_class_pick(app: &Signex) -> Option<LabelClassPick> {
         return None;
     }
     let label_id = ctx.selected_uuid?;
-    let path = document.active_path.as_deref()?;
+    let path = app.sheet_in_view()?;
     let project = document.document_project(path)?;
     if project.data.net_classes.is_empty() {
         return None;

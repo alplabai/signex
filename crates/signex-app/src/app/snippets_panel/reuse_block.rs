@@ -144,7 +144,7 @@ impl Signex {
 
     /// The picker goes with its sheet: a tab switch or a closed sheet closes it.
     pub(super) fn close_reuse_block_picker_off_its_sheet(&mut self) {
-        let active = self.document_state.active_path.as_deref();
+        let active = self.sheet_in_view();
         let off = (self.ui_state.snippets.picker.as_ref())
             .is_some_and(|picker| active != Some(picker.target.as_path()));
         if off {

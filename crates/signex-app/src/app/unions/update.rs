@@ -106,7 +106,7 @@ impl Signex {
 
     /// The selection of the sheet in view, and that sheet.
     fn union_selection(&self) -> Option<(PathBuf, Vec<SelectedItem>)> {
-        let path = self.document_state.active_path.clone()?;
+        let path = self.sheet_in_view().map(std::path::Path::to_path_buf)?;
         self.document_state.engines.get(&path)?;
         Some((
             path,
@@ -176,7 +176,7 @@ impl Signex {
         if !popover.can_create() {
             return;
         }
-        if self.document_state.active_path.as_deref() != Some(popover.sheet.as_path()) {
+        if self.sheet_in_view() != Some(popover.sheet.as_path()) {
             self.ui_state.unions.popover = None;
             crate::diagnostics::log_info(
                 t!(self.ui_state.i18n, ids::UNIONS_MSG_SHEET_CHANGED).into_string(),
@@ -202,7 +202,7 @@ impl Signex {
     /// Run a union command on the sheet at `sheet`: the core's operation for
     /// the sheet in view, the sheet's own engine for another open sheet.
     fn run_union_command(&mut self, sheet: &Path, command: Command) -> bool {
-        if self.document_state.active_path.as_deref() == Some(sheet) {
+        if self.sheet_in_view() == Some(sheet) {
             return run_one_edit(self, RunShown::ONE_EDIT, command);
         }
         match self.execute_on_sheet(sheet, command) {
@@ -416,7 +416,7 @@ impl Signex {
         if self.union_undo_position(&draft.sheet) != Some(draft.base + 1) {
             return;
         }
-        if self.document_state.active_path.as_deref() == Some(draft.sheet.as_path()) {
+        if self.sheet_in_view() == Some(draft.sheet.as_path()) {
             self.apply_engine_undo(true);
         } else if let Err(reason) = self.step_sheet_on(&draft.sheet, true) {
             crate::diagnostics::log_warning(
@@ -453,7 +453,7 @@ impl Signex {
     /// in the panel only.
     fn select_union_members(&mut self, sheet: &Path, union: Uuid) {
         self.ui_state.unions.picked = Some((sheet.to_path_buf(), union));
-        if self.document_state.active_path.as_deref() != Some(sheet) {
+        if self.sheet_in_view() != Some(sheet) {
             return;
         }
         let Some(doc) = self.document_state.engines.get(sheet).map(|e| e.document()) else {
@@ -470,7 +470,7 @@ impl Signex {
     /// Ctrl / Shift+click, Select Connected, a click-click move pick): grow
     /// it to whole unions, so a union selects and moves as one (#2745).
     pub(crate) fn expand_selection_to_unions(&mut self) {
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(path) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return;
         };
         let Some(doc) = self.document_state.engines.get(&path).map(|e| e.document()) else {
@@ -509,7 +509,9 @@ impl Signex {
             x,
             y,
         );
-        let (Some(union), Some(path)) = (hit, self.document_state.active_path.clone()) else {
+        let (Some(union), Some(path)) =
+            (hit, self.sheet_in_view().map(std::path::Path::to_path_buf))
+        else {
             return false;
         };
         self.interaction_state.clicked_pin = None;
@@ -524,7 +526,7 @@ impl Signex {
         use std::hash::{Hash, Hasher};
         let state = &self.ui_state.unions;
         let docs = &self.document_state;
-        let active = docs.active_path.as_deref();
+        let active = self.sheet_in_view();
         let owner = active
             .and_then(|p| docs.document_project(p))
             .map(|p| p.path.as_path());
@@ -569,7 +571,7 @@ impl Signex {
         UNIONS_VIEW_BUILDS.with(|n| n.set(n.get() + 1));
         let state = &self.ui_state.unions;
         let docs = &self.document_state;
-        let active = docs.active_path.clone();
+        let active = self.sheet_in_view().map(std::path::Path::to_path_buf);
         let owner = active
             .as_deref()
             .and_then(|p| docs.document_project(p))

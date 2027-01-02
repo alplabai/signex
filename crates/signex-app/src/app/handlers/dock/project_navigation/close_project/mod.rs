@@ -151,15 +151,8 @@ impl Signex {
 }
 
 fn commit_drafts_of_project(app: &mut Signex, project_id: ProjectId) {
-    let owned: Vec<std::path::PathBuf> = app
-        .sheets_with_pending_drafts()
-        .into_iter()
-        .filter(|sheet| {
-            app.document_state
-                .document_project(sheet)
-                .is_some_and(|project| project.id == project_id)
-        })
-        .collect();
+    let typed = app.sheets_with_pending_drafts();
+    let owned = (app.document_state).typed_sheets_of_project(typed, project_id);
     app.commit_title_block_drafts_where(|sheet| owned.iter().any(|p| p == sheet));
 }
 

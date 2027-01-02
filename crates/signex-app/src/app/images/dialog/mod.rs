@@ -311,7 +311,7 @@ fn place_from_dialog(app: &mut Signex) {
         return;
     };
     let target = dialog.target.clone();
-    if app.document_state.active_path.as_deref() != Some(target.as_path()) {
+    if app.sheet_in_view() != Some(target.as_path()) {
         app.ui_state.image_cache.dialog = None;
         crate::diagnostics::log_info(t!(app.ui_state.i18n, ids::IMAGES_CANCELLED).into_string());
         return;

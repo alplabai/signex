@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[cfg(test)]
-use crate::format_version::{FormatVersion, FormatVersionError};
+use crate::format_version::FormatVersion;
+use crate::format_version::FormatVersionError;
 use crate::pcb::{PcbBoard, Zone};
 use crate::schematic::SchematicSheet;
 
@@ -427,11 +428,16 @@ impl SnxSchematic {
         self.write_with(body_storage::plan(&self.sheet, storage)?)
     }
 
+    /// Refuse a save of `sheet` when a newer minor wrote it: the writer's own
+    /// check, for a caller that asks before it writes.
+    pub fn refuse_save_of(sheet: &SchematicSheet) -> Result<(), FormatVersionError> {
+        (sheet.unknown.newer_minor_source.as_deref())
+            .map_or(Ok(()), |source| SNXSCH_VERSION.refuse_save(source))
+    }
+
     fn write_with(&self, bodies: body_storage::BodyWrite<'_>) -> Result<String, FormatError> {
         SNXSCH_VERSION.refuse_save(&self.format)?;
-        if let Some(src) = &self.sheet.unknown.newer_minor_source {
-            SNXSCH_VERSION.refuse_save(src)?;
-        }
+        Self::refuse_save_of(&self.sheet)?;
         uuid_repair::refuse_repeated_extras_keys(&self.sheet)?;
         let mut out = String::new();
 

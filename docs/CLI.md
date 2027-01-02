@@ -1010,7 +1010,9 @@ place_sheet_symbol start=x,y end=x,y name=Charger file=charger.snxsch
 `start` and `end` are the two corners (on the grid, each edge at least 5.08
 mm), as for `draw_rectangle`. `file` is the child sheet's reference, relative
 to the sheet's folder: a `.snxsch` inside the project folder (a link that
-leaves it included), checked as the Create Sheet dialog checks it. It is text,
+leaves it included), checked as the Create Sheet dialog checks it. A name with
+the extension of another kind of document (`sub.snxsym`, in any letter case) is
+refused, and the reason names the kind. The operand is text,
 not a path operand: nothing is opened, created or written, so the CLI does not
 confine it, and the handler refuses any reference that leaves the project
 folder (whether a link leaves it is read off the UI thread first). A name
@@ -1734,8 +1736,9 @@ held to half the short side. Each shape is one undo step of the symbol's
 editor, with the tool's stroke and no fill, on the part and body the editor
 shows. A shape with no visible size, an arc or pie whose angles are the same,
 or a Bezier whose four points are one is `refused`. A symbol that is not open
-in an editor is `refused`: open it first with `open_document`. The run
-answers with the graphic:
+in an editor is `refused`: open it first with `open_document`. So is one that
+was repaired as it opened, until the person saves it. The run answers with
+the graphic:
 
 ```json
 {"document": "/lib/R.snxsym", "index": 3, "kind": "pie", "part": 1,
@@ -1749,7 +1752,9 @@ since a symbol keeps its own editor's undo stack.
 
 `edit_symbol_pins` is the Pin table tab's bulk edit, Delete selected and
 Paste rows (mockup row 122b, #2817) on an open symbol file. Open the file
-first (`open_document path=<.snxsym>`); write it with `save_document`.
+first (`open_document path=<.snxsym>`); write it with `save_document`. A file
+that was repaired as it opened is `refused`, a dry run too, until the person
+saves it.
 
 ```text
 edit_symbol_pins document=<.snxsym> [symbol=<name>] pins=<json> [dry_run=true]
@@ -2035,6 +2040,8 @@ new_project_with_profile name=.. location=.. [..] [template=..]
   `"kind"` (`sheet` or `project`). A folder that is not there lists nothing;
   one that cannot be read is named in `unreadable`. `folders` is `null` for
   a scope with no folder (no project open, no user config folder).
+- `new_schematic_sheet name=..` refuses a name with the extension of another
+  kind of document (`power.snxpcb`), and names the kind.
 - `new_schematic_sheet template=..` gives the new sheet the frame and the
   circuit of the sheet template of `scope`, its parts numbered on from the
   project's designators; `new_project_with_profile template=..` starts the
@@ -4939,11 +4946,23 @@ query_document_holders document=<document>
 and, when it is not, what holds it: `editable` and a `holders` list, each
 with its `kind` (`lease`: an extension's lease hook, another editor's
 checkout or lock, with the extension's name in `by`; `newer_format`: a
-sheet or board written by a newer format, with its `format`; `read_only`: a
-library device sheet, with its `library`) and the `reason` an edit would be
-refused with. A document that is not loaded answers `loaded: false`, and
-only a lease can hold it. It changes nothing and logs nothing. The rules are
-in [EXTENSION_API.md](EXTENSION_API.md), "Document holders".
+sheet, board or block diagram written by a newer format, with its
+`format`; `read_only`: a library device sheet, with its `library`, a sheet
+that waits for its symbol bodies, or a symbol file that was repaired as it
+opened and is not saved yet) and a `reason` that says why. `list_documents`
+answers `read_only: true` for the documents with a `newer_format` or
+`read_only` holder; a lease does not set it. A
+document that is not loaded answers `loaded: false`, and only a lease can
+hold it. It changes nothing and logs nothing. The rules are in
+[EXTENSION_API.md](EXTENSION_API.md), "Document holders".
+
+`editable` and `read_only` speak of edits. Whether a save will be refused is
+in `save_refused`, which both queries answer for a document: `null`, or an
+object with a `cause` and a `reason`. It is about a save to the place the
+document is at, not about Save As. `null` means that no reason is known. It
+does not promise that a save will succeed: the disk can still refuse it, or
+another operation on the document. The causes, and what is not among them,
+are in [EXTENSION_API.md](EXTENSION_API.md), "Whether a save will be refused".
 
 ## Board reports and PDF
 

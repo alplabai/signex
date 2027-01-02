@@ -79,8 +79,13 @@ stays active_tab
 #   35 (evidence): the direct save route beside the document store is gone
 #   (#2326). 34: `abandon_parked_sheet` is a DocumentState op (#2704).
 #   31: the disk poll's bookkeeping is DocumentState ops of
-#   app/state/disk_watch.rs (#2326).
-group whole_struct 31
+#   app/state/disk_watch.rs (#2326). 30: a copy waits through
+#   app/state/owed_pictures.rs (#2326). 29: app/state/document_identity.rs
+#   gives a document its new id (#2326). 28: a step of a project's General
+#   history is taken in app/state/project_steps.rs (#2326). 26: what a delete
+#   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
+#   net-class pick is stepped in app/state/sheet_steps.rs (#2326).
+group whole_struct 25
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -95,7 +100,10 @@ group whole_struct 31
 #   hand-kept accessor-to-field map would drift as accessors change; the
 #   count stays exact either way.
 #   7: a created library is listed on its project by a core op (#2326).
-group accessors 7
+#   6: app/state/document_identity.rs stores the waivers of a sheet's new id
+#   (#2326). 3: app/state/project_files.rs lists an added file, a child sheet
+#   and a new board in their project (#2326).
+group accessors 3
 
 # what: the open documents, their engines, ids, epochs and caches.
 # evidence: 105 on slice 6 (107 on rv2/b01-i3734: a re-key moves a board's
@@ -110,9 +118,17 @@ group accessors 7
 #   app/state/undo_group_step.rs steps the sheets of a mixed group (#2326).
 #   83 once app/state/sheet_group.rs runs, puts back and ends a step over
 #   several sheets (sheet write, Assign Footprints, linked board swaps,
-#   project Replace) (#2326).
+#   project Replace) (#2326). 82 once app/state/page_saves.rs plans a notebook
+#   save, 80 once it also follows a moved folder and stores the reference ids
+#   (#2326). 79 once app/state/document_identity.rs keeps the order documents
+#   were first seen in (#2326). 78 once app/state/step_lease.rs steps a block
+#   diagram (#2326). 72 once app/state/document_close.rs lets go of a closing
+#   tab's diagram and Export Job and of a discarded notebook and report (#2326).
+#   69 once app/state/typed_sheet_values.rs lands a value typed for a sheet and
+#   ends a typed drawing value (#2326). 68 once app/state/sheet_steps.rs passes
+#   the net-class picks of a sheet's timeline (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 83
+group documents 68
 field documents document_ids
 field documents engines
 field documents boards
@@ -140,9 +156,16 @@ field documents reuse_blocks
 #   libraries take the rows from `library_parts` in library/access.rs, one
 #   borrow counted once). They include the calls of the three counted-method row accessors
 #   below and the three `&mut self.document_state.row_drafts` inside them in
-#   app/row_editors.rs.
+#   app/row_editors.rs. 92 once app/state/held_documents.rs drops a symbol or
+#   footprint whose file cannot be read (#2326). 91 once
+#   app/state/step_lease.rs steps a symbol file (#2326). 89 once a symbol or
+#   footprint closed for good goes in app/state/held_documents.rs (#2326).
+#   85 once app/state/primitive_saves.rs takes what a save of one writes and
+#   drops a discarded one (#2326). 81 once app/state/row_saves.rs settles a
+#   landed or failed save of a row, 77 once it settles a bind too, 76 once it
+#   ends the save of a row whose Save All write stopped (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 94
+group drafts 76
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -195,9 +218,10 @@ field admission person_loose_documents
 #   DocumentState::take_undo_group_record (#2704). 12 once
 #   app/state/undo_group_step.rs records a mixed group's step and
 #   DocumentState::end_project_typing_runs ends them on a tab switch (#2326).
-#   11 once `settings` moved to its own group below (#4202).
+#   11 once `settings` moved to its own group below (#4202). 10 once
+#   app/state/project_steps.rs steps a project's rule history (#2326).
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 11
+group histories 10
 field histories rules_history
 field histories general_history
 field histories net_class_history
@@ -272,8 +296,15 @@ field check_results profile_writes
 #   libraries' files a footprint's project is read from (#3803).
 # evidence: 33 on e72fe7d47. The open libraries' files are written only by
 #   `DocumentState::replace_open_library_files` (app/state/), so they add none.
+#   30: app/state/project_libraries.rs lists a created, written, imported or
+#   saved library in its project (#2326). 28: it also removes or repoints the
+#   entries of a missing one (#2326). 27: app/state/project_entries.rs points
+#   the entry of a sheet saved as another file at it (#2326). 26: and that of
+#   a renamed file (#2326). 25: project_libraries.rs points the entry of a
+#   renamed library at it (#2326). 24: project_entries.rs takes a removed file
+#   off its project (#2326).
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
-group projects 33
+group projects 24
 field projects projects
 field projects active_project
 field projects next_project_id
@@ -298,7 +329,14 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 122: the finished open of a sheet and of a board end in one place
+# evidence: 117: the saves queued behind a symbol's or footprint's write are
+#   taken in app/state/primitive_saves.rs (#2326).
+#   118: app/state/document_close.rs forgets the disk records of a
+#   closed diagram (#2326).
+#   119: a symbol's or footprint's save behind a running one is queued in app/state/write_start.rs (#2326).
+#   120: a picture's copy is owed and taken off in
+#   app/state/owed_pictures.rs (#2326).
+#   122: the finished open of a sheet and of a board end in one place
 #   (#2326).
 #   123: a project close leaves a swept sheet's save records to its
 #   kind (#2326).
@@ -320,7 +358,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 122
+group owed_work 117
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave
@@ -336,6 +374,7 @@ field owed_work moved_project_dirs
 field owed_work image_copies
 field owed_work pasted_pictures
 field owed_work save_as_landed_copies
+field owed_work output_job_saves
 field owed_work branch_switch
 field owed_work projects_behind_disk
 field owed_work save_all_probes

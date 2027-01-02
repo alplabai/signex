@@ -1,6 +1,7 @@
 //! Resolving a `Document` operand ([`DocumentTarget`], in `signex-commands`)
 //! to the document it names.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -72,6 +73,7 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         person_busy: None,
         ids: CallIds::new(app_ids()),
         catalog: Arc::clone(app.commands.catalog()),
+        library_refusals: HashMap::new(),
     }
 }
 

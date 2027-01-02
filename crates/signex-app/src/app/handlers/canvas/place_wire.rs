@@ -9,6 +9,7 @@ use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::engine_ids::{app_ids, next_app_id};
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::bus_entries::bus_entry_command;
 use crate::app::state::commands::wires::{
     DEFAULT_WIRE_STYLE, WireStyle, bus_commands, wire_commands,
@@ -102,7 +103,7 @@ fn place_wire_segment(app: &mut Signex, start: Point, end: Point) -> bool {
 }
 
 fn wire_style_at(app: &Signex, at: Point) -> Option<WireStyle> {
-    let sheet = app.document_state.edit_engine()?.document();
+    let sheet = engine_in_view(app)?.document();
     let id = signex_net::wire_at_point(sheet, &at)?;
     let wire = sheet.wires.iter().find(|w| w.uuid == id)?;
     Some((wire.stroke_width, wire.color))
@@ -125,7 +126,7 @@ fn place_bus_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) ->
 }
 
 fn place_bus_entry_at(app: &mut Signex, at: Point, size: (f64, f64)) -> bool {
-    let engine = app.document_state.edit_engine();
+    let engine = engine_in_view(app);
     let buses = engine.map_or(&[][..], |engine| engine.document().buses.as_slice());
     let reach = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
     let command = bus_entry_command(next_app_id(), buses, at, size, reach);

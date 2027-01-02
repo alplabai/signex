@@ -8,6 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
+use crate::app::engine_ids::app_ids;
 use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
 use crate::io_ports::is_nothing_at;
 
@@ -142,15 +143,6 @@ impl Signex {
         project_path: &std::path::Path,
     ) -> Result<(crate::app::state::ProjectId, iced::Task<Message>)> {
         load_or_activate_project(self, project_path)
-    }
-
-    /// Whether a document already owns `path`: it has a tab, a board parked
-    /// when its dirty tab closed, or an engine holding unsaved edits (a
-    /// parked tab-less engine). A clean tab-less
-    /// engine owns nothing: reopening reads the file, which is the truth.
-    /// Exact path equality, pending the `CaseFold` key (#1034).
-    pub(crate) fn path_is_owned_by_open_document(&self, path: &std::path::Path) -> bool {
-        path_is_owned_by_open_document(self, path)
     }
 
     /// The owner of a superseded open result may be a dirty board or
@@ -686,10 +678,7 @@ fn load_or_activate_project(
     // A parameter named `pi` (#2684) and a setting this build cannot read
     // (#4210) keep their values and are said once.
     crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
-    // A project an older build wrote has no id yet: it gets one now and
-    // the next save writes it (#2172). Not an edit, so not dirty.
-    data.document_id
-        .get_or_insert_with(signex_types::document_id::DocumentId::new);
+    crate::app::state::give_read_project_an_id(&mut data, &mut app_ids());
     let id = app.document_state.mint_project_id();
     // Auto-mount every library referenced by `Project::libraries`
     // so the project tree picks them up before the panel rebuild
@@ -753,13 +742,6 @@ fn load_or_activate_project(
     Ok((id, iced::Task::batch([mount_task, drift, headers, fonts])))
 }
 
-fn path_is_owned_by_open_document(app: &Signex, path: &std::path::Path) -> bool {
-    app.document_state.tabs.iter().any(|tab| tab.path == path)
-        || app.document_state.holds_pcb(path)
-        || (app.document_state.engines.contains_key(path)
-            && app.document_state.is_document_dirty(path))
-}
-
 fn attach_parked_tab_for_superseded_open(app: &mut Signex, path: &std::path::Path, title: String) {
     if app.document_state.tabs.iter().any(|tab| tab.path == path) {
         return;
@@ -772,7 +754,7 @@ fn is_open_result_superseded<T, E>(
     path: &std::path::Path,
     result: &Result<T, E>,
 ) -> bool {
-    if !app.path_is_owned_by_open_document(path) {
+    if !app.document_state.is_path_owned(path) {
         return false;
     }
     let what = match result {

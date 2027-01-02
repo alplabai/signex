@@ -282,7 +282,7 @@ impl super::super::super::Signex {
         if let Some(step) = pick_step {
             let sheet = sheet
                 .map(std::path::Path::to_path_buf)
-                .or_else(|| self.document_state.active_path.clone());
+                .or_else(|| self.sheet_in_view().map(std::path::Path::to_path_buf));
             self.record_net_class_pick(id, step, sheet.as_deref());
         }
         self.refresh_panel_ctx();

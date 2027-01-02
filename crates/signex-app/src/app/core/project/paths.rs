@@ -1,7 +1,7 @@
 //! Path keys, "is it under" and "who owns it", compared without a disk read.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use signex_types::lexical_path::{lexically_normalize, normalize_clamped};
 use signex_types::path_key::CaseFold;
@@ -150,6 +150,38 @@ pub(crate) fn path_is_under(path: &Path, root: &Path, fold: CaseFold) -> bool {
     let path_key = path_key_with(path, fold);
     let root_key = path_key_with(root, fold);
     Path::new(&path_key).starts_with(Path::new(&root_key))
+}
+
+/// `path` with `.` and `..` folded lexically. A `..` that would climb above
+/// the start stays, so the caller's containment check sees the escape.
+pub(crate) fn fold_dots(path: &Path) -> PathBuf {
+    let mut out: Vec<Component<'_>> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match out.last() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::ParentDir) | None => out.push(component),
+                Some(Component::RootDir | Component::Prefix(_) | Component::CurDir) => {}
+            },
+            other => out.push(other),
+        }
+    }
+    out.iter().map(|c| c.as_os_str()).collect()
+}
+
+/// `path` as a relative path below `dir` (components after `dir`), or `None`
+/// when it is not [`path_is_under`] it, both with their dots folded: never a
+/// string prefix.
+pub(crate) fn relative_within(dir: &Path, path: &Path, fold: CaseFold) -> Option<PathBuf> {
+    let (dir, path) = (fold_dots(dir), fold_dots(path));
+    if !path_is_under(&path, &dir, fold) {
+        return None;
+    }
+    let depth = dir.components().count();
+    Some(path.components().skip(depth).collect())
 }
 
 /// `path`, which lies [`path_is_under`] `old_root`, moved under `new_root`.

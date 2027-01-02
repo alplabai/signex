@@ -9,7 +9,7 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    AgentSteps, AskSaveAs, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
     LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
     SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
     TrackedStates, WaitingSave,
@@ -42,7 +42,8 @@ impl OpenDocumentKind for OutputJobKind {
         docs.output_jobs.contains_key(path).then(|| DocumentStatus {
             is_unsaved: docs.is_document_dirty(path),
             save: SaveStatus::recorded(docs, path),
-            is_read_only: false,
+            read_only: None,
+            save_refused: None,
         })
     }
 
@@ -52,6 +53,10 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &[OUTPUT_JOB_EXTENSION]
+    }
+
+    fn noun(&self) -> &'static str {
+        "output job"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -153,7 +158,7 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -170,7 +175,7 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
@@ -259,7 +264,7 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// Only a parked draft goes: one with a tab stays with it.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
-        app.discard_parked_output_job(path);
+        app.document_state.discard_parked_output_job(path);
         Task::none()
     }
 
@@ -281,12 +286,12 @@ impl OpenDocumentKind for OutputJobKind {
         app.rekey_output_job(old, new);
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.document_state.output_jobs.keys().cloned().collect()
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.output_jobs.keys().cloned().collect()
     }
 
-    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.output_jobs.keys().cloned().collect()
     }
 
     fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {

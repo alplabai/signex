@@ -13,6 +13,7 @@ use signex_types::schematic::{
     Label, LabelType, Point, SCHEMATIC_PT_TO_MM, SelectedItem, SelectedKind, TextNote,
 };
 
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::PlacementKind;
 use crate::app::{Message, Signex, Tool};
 use crate::panels::{PrePlacementKind, PrePlacementStyle};
@@ -66,9 +67,7 @@ impl Signex {
         );
         let is_drawing = self.interaction_state.wire_drawing
             || self.interaction_state.active_canvas().drawing_mode
-            || (is_draw_tool
-                && (self.document_state.active_path.as_deref())
-                    .is_some_and(|p| self.is_drawing_on(p)));
+            || (is_draw_tool && self.sheet_in_view().is_some_and(|p| self.is_drawing_on(p)));
         if is_drawing {
             return self.add_vertex_while_drawing(at);
         }
@@ -86,8 +85,9 @@ impl Signex {
             SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
                 Some(item.uuid)
             }
-            SelectedKind::SymbolParamField => (self.document_state.active_engine())
-                .and_then(|engine| engine.document().part_of_item(&item)),
+            SelectedKind::SymbolParamField => {
+                engine_in_view(self).and_then(|engine| engine.document().part_of_item(&item))
+            }
             _ => None,
         };
         if let Some(part) = part {

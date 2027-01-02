@@ -6,6 +6,7 @@ use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::split_wire::split_command;
 
 impl Signex {
@@ -20,7 +21,7 @@ impl Signex {
 
 fn break_wire_click(app: &mut Signex, world_x: f64, world_y: f64) {
     let at = Point::new(world_x, world_y);
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return;
     };
     let Some(wire) = engine.wire_to_break_at(at) else {

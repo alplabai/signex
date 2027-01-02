@@ -19,7 +19,7 @@ use signex_engine::{
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
-use super::placement_operands::{Planned, RunShown, run_click, run_edit, text};
+use super::placement_operands::{Planned, RunShown, run_click, run_edit_on_sheet, text};
 use super::{CommandArgs, CommandOutcome, OperandValue, library_row};
 use crate::app::Signex;
 use crate::app::handlers::placed_part::{part_name, replacement_of};
@@ -29,7 +29,9 @@ use super::Ran;
 /// `change_component document=.. id=.. library=.. part=.. [pins=old:new,..]
 /// [drop=Name,..] [dry_run=true]`.
 pub(super) fn change_component(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.change_component_from_operands(args))
+    run_edit_on_sheet(app, args, |app, sheet| {
+        app.change_component_from_operands(sheet, args)
+    })
 }
 
 /// `pins=1:2,3:-`: each old pin and the new pin it goes to, `-` for none.
@@ -108,24 +110,21 @@ fn mapping(doc: &SchematicSheet, id: Uuid, replacement: &ComponentReplacement) -
 impl Signex {
     fn change_component_from_operands(
         &mut self,
+        sheet: &Path,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        change_component_from_operands(self, args)
+        change_component_from_operands(self, sheet, args)
     }
 }
 
 fn change_component_from_operands(
     app: &mut Signex,
+    sheet: &Path,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
     let given = text(args, "id")?;
     let symbol_id = Uuid::parse_str(given.trim())
         .map_err(|_| format!("`id` is the uuid of a placed part, not `{given}`"))?;
-    let sheet = app
-        .document_state
-        .edit_path()
-        .map(Path::to_path_buf)
-        .ok_or("no schematic is open")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
     let resolved = app
@@ -137,7 +136,7 @@ fn change_component_from_operands(
             resolved.internal_pn
         ));
     }
-    let engine = (app.document_state.engines.get(&sheet)).ok_or("no schematic is open")?;
+    let engine = (app.document_state.engines.get(sheet)).ok_or("no schematic is open")?;
     let doc = engine.document();
     let symbol = doc
         .symbols
@@ -145,7 +144,7 @@ fn change_component_from_operands(
         .find(|s| s.uuid == symbol_id && !s.is_power)
         .ok_or_else(|| format!("the sheet has no placed part with id {symbol_id}"))?;
     let name = part_name(symbol);
-    if let Some(advice) = app.change_blocker_on(&sheet, doc, symbol_id, symbol) {
+    if let Some(advice) = app.change_blocker_on(sheet, doc, symbol_id, symbol) {
         return Err(advice);
     }
     let mut replacement = replacement_of(&resolved);
@@ -217,7 +216,7 @@ fn change_component_from_operands(
     let landed = run_click(app, RunShown::COMMAND, planned)?;
     if landed.changed {
         // The new symbol's pictures wait to be copied into the project (#4367).
-        app.note_library_pictures(&sheet, &resolved.internal_pn, &resolved.pictures);
+        app.note_library_pictures(sheet, &resolved.internal_pn, &resolved.pictures);
     }
     answer["changed"] = json!(landed.changed);
     Ok(CommandOutcome::Answered(answer))

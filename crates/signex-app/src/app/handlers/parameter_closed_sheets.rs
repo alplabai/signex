@@ -124,7 +124,7 @@ fn closed_project_pages(app: &Signex) -> Vec<PathBuf> {
     #[cfg(test)]
     CLOSED_PAGE_SCANS.with(|scans| scans.set(scans.get() + 1));
     let docs = &app.document_state;
-    let Some(active) = docs.active_path.as_deref() else {
+    let Some(active) = app.sheet_in_view() else {
         return Vec::new();
     };
     crate::app::project_sheets::project_pages(docs.document_project(active))

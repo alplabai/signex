@@ -10,13 +10,15 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{OriginClass, StoreKey};
+use signex_types::format::SnxSchematic;
+use signex_types::format_version::FormatVersionError;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::DocumentState;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::core::unbound_save::UnboundSave;
-use crate::app::path_ops::PathOpId;
 use crate::app::read_only_project::ReadOnlyProjectSave;
 use crate::app::root_binding::folder_key;
 use crate::app::state::ProjectId;
@@ -24,7 +26,26 @@ use crate::library::NewLibraryDefaults;
 use crate::persist::{ContentHash, ProjectWritePlan};
 
 /// The catalog row a save is admitted as.
-const SAVE_DOCUMENT: &str = "save_document";
+pub(super) const SAVE_DOCUMENT: &str = "save_document";
+
+/// What refuses every save of a held board.
+enum BoardSaveRefusal {
+    /// A failed History restore dropped the board of its tab.
+    NotReadAgain,
+    /// Its format token.
+    NewerFormat(String),
+}
+
+/// What refuses every save of a held project.
+enum ProjectSaveRefusal {
+    BehindDisk,
+    NewerFormat(ReadOnlyProjectSave),
+}
+
+/// The refusal a format gives a document from a newer minor.
+fn newer_format(refusal: FormatVersionError) -> SaveRefusal {
+    SaveRefusal::NewerFormat(refusal.found().unwrap_or_default().to_owned())
+}
 
 /// How a write is compared with its file before it lands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,20 +318,48 @@ impl DocumentState {
 
     /// The board of the PCB at `path`, unless it is stale or read-only.
     pub(crate) fn saveable_board(&self, path: &Path) -> Result<&PcbBoard> {
-        let board = self.pcb_board(path).with_context(|| {
-            format!(
+        self.board_to_save(path).map_err(|refusal| match refusal {
+            BoardSaveRefusal::NotReadAgain => anyhow::anyhow!(
                 "{} could not be re-read after a History restore, so the board in memory \
                  is stale; close and reopen the tab (saving now would undo the restore)",
                 path.display()
-            )
-        })?;
-        if board.unknown.newer_minor_source.is_some() {
-            anyhow::bail!(
+            ),
+            BoardSaveRefusal::NewerFormat(_) => anyhow::anyhow!(
                 "{} opened read-only (newer format) — not saved",
                 path.display()
-            );
+            ),
+        })
+    }
+
+    /// The board a save of the PCB held at `path` writes, or what refuses
+    /// every save of it.
+    fn board_to_save(&self, path: &Path) -> Result<&PcbBoard, BoardSaveRefusal> {
+        let board = (self.pcb_board(path)).ok_or(BoardSaveRefusal::NotReadAgain)?;
+        match &board.unknown.newer_minor_source {
+            Some(token) => Err(BoardSaveRefusal::NewerFormat(token.clone())),
+            None => Ok(board),
         }
-        Ok(board)
+    }
+
+    /// What refuses every save of the PCB held at `path`, as
+    /// [`Self::saveable_board`] finds it.
+    pub(crate) fn board_save_refusal(&self, path: &Path) -> Option<SaveRefusal> {
+        self.board_to_save(path).err().map(|refusal| match refusal {
+            BoardSaveRefusal::NotReadAgain => SaveRefusal::StaleContent,
+            BoardSaveRefusal::NewerFormat(token) => SaveRefusal::NewerFormat(token),
+        })
+    }
+
+    /// What refuses every save of the sheet at `path`: the writer's check.
+    pub(crate) fn sheet_save_refusal(&self, path: &Path) -> Option<SaveRefusal> {
+        let sheet = self.engines.get(path)?.document();
+        SnxSchematic::refuse_save_of(sheet).err().map(newer_format)
+    }
+
+    /// What refuses every save of the symbol at `path` but a person's own.
+    pub(crate) fn symbol_save_refusal(&self, path: &Path) -> Option<SaveRefusal> {
+        let draft = &self.symbol_editors.get(path)?.draft;
+        draft.is_read_only().then_some(SaveRefusal::Repaired)
     }
 
     /// The bytes of the board at `path`; a copy gets `copy_id` (#2172).
@@ -358,29 +407,25 @@ impl DocumentState {
         })
     }
 
-    /// Refuse a save project `project_id` may not have now; a refused save
-    /// writes and creates nothing.
+    /// Refuse a save of project `project_id` that may start now
+    /// (`save_order::PROJECT`) but not write its file or a library it still
+    /// has to create; a refused save writes and creates nothing.
     pub(crate) fn refuse_project_save(&self, project_id: ProjectId) -> Result<()> {
         let project = self
             .project_by_id(project_id)
             .with_context(|| format!("project {project_id:?} is no longer loaded"))?;
-        self.refuse_while_path_op(&project.path, "saved")?;
-        self.refuse_project_while_delete_pending(project_id, "saved")?;
-        self.refuse_during_branch_switch(&project.path)?;
-        // A branch switch rewrote the file but the project could not reopen
-        // from it (#3076): this content is the old branch's, so it is not
-        // written over the new file.
-        if self.projects_behind_disk.contains(&project_id) {
-            anyhow::bail!(
+        // Before any pending library is created, so a refused save writes
+        // nothing.
+        match self.lasting_project_refusal(project_id) {
+            Some(ProjectSaveRefusal::BehindDisk) => anyhow::bail!(
                 "{} changed on disk with the branch switch and the project kept its \
                  earlier content; close and reopen the project to read it before saving",
                 project.path.display()
-            );
-        }
-        // A project read from a newer minor is read-only: refuse before any
-        // pending library is created, so a refused save writes nothing.
-        if let Some(refusal) = self.read_only_project_save(project_id) {
-            return Err(anyhow::Error::new(refusal));
+            ),
+            Some(ProjectSaveRefusal::NewerFormat(refusal)) => {
+                return Err(anyhow::Error::new(refusal));
+            }
+            None => {}
         }
         for spec in project.pending_libraries.values() {
             self.refuse_while_path_op(&spec.lib_path, "created")?;
@@ -388,75 +433,28 @@ impl DocumentState {
         Ok(())
     }
 
-    /// Refuse a save of `path` while a rename or delete of it, or of a
-    /// directory above it, runs; with `queued_before`, only operations
-    /// registered before that id refuse (a save queued then).
-    pub(crate) fn refuse_save_while_path_op_before(
-        &self,
-        path: &Path,
-        queued_before: Option<PathOpId>,
-    ) -> Result<()> {
-        let blocking = match queued_before {
-            Some(next) => self.pending_path_ops.blocking_save_before(path, next),
-            None => self.pending_path_ops.blocking_save(path),
-        };
-        match blocking {
-            Some(conflict) => {
-                anyhow::bail!(crate::app::path_ops::refusal(&conflict, path, "saved"))
-            }
-            None => Ok(()),
+    /// What refuses every save of project `project_id`, passing reasons left
+    /// out.
+    fn lasting_project_refusal(&self, project_id: ProjectId) -> Option<ProjectSaveRefusal> {
+        // A branch switch rewrote the file but the project could not reopen
+        // from it (#3076): this content is the old branch's, so it is not
+        // written over the new file.
+        if self.projects_behind_disk.contains(&project_id) {
+            return Some(ProjectSaveRefusal::BehindDisk);
         }
+        // A project read from a newer minor is read-only.
+        self.read_only_project_save(project_id)
+            .map(ProjectSaveRefusal::NewerFormat)
     }
 
-    /// Refuse to write `path` (`outcome` is "saved", "restored", ...) while a
-    /// rename or delete of it, or of a directory above it, is in flight.
-    pub(crate) fn refuse_while_path_op(&self, path: &Path, outcome: &str) -> Result<()> {
-        match self.pending_path_ops.blocking_write(path) {
-            Some(conflict) => {
-                anyhow::bail!(crate::app::path_ops::refusal(&conflict, path, outcome))
-            }
-            None => Ok(()),
-        }
-    }
-
-    /// Why the project at `project_id` cannot be saved or closed now, when a
-    /// delete under its folder is pending: its entry is pruned when the delete
-    /// finishes, and the project file would meanwhile still list the file.
-    pub(crate) fn refuse_project_while_delete_pending(
-        &self,
-        project_id: ProjectId,
-        outcome: &str,
-    ) -> Result<()> {
-        let Some(project) = self.projects.iter().find(|p| p.id == project_id) else {
-            return Ok(());
-        };
-        match self.pending_path_ops.delete_under(project.dir()) {
-            Some(path) => anyhow::bail!(
-                "A delete of {} is still running, so the project {} was not {outcome}. \
-                 Try again once it finishes.",
-                crate::app::path_ops::leaf(&path),
-                project.data.name
-            ),
-            None => Ok(()),
-        }
-    }
-
-    /// Refuse a write of `path` while the branch switch of a repository that
-    /// holds it runs: it would race the checkout. Compared under the identity
-    /// rule, so another spelling of the repository's folder is refused too.
-    pub(crate) fn refuse_during_branch_switch(&self, path: &Path) -> Result<()> {
-        let under = |root: &Path| {
-            let key = self.document_path_key(path);
-            Path::new(&key).starts_with(Path::new(&self.document_path_key(root)))
-        };
-        match &self.branch_switch {
-            Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-                "A branch switch of {} is still running, so {} was left alone",
-                root.display(),
-                path.display()
-            ),
-            _ => Ok(()),
-        }
+    /// What refuses every save of project `project_id`, as
+    /// [`Self::refuse_project_save`] finds it.
+    pub(crate) fn project_save_refusal(&self, project_id: ProjectId) -> Option<SaveRefusal> {
+        let refusal = self.lasting_project_refusal(project_id)?;
+        Some(match refusal {
+            ProjectSaveRefusal::BehindDisk => SaveRefusal::StaleContent,
+            ProjectSaveRefusal::NewerFormat(refusal) => newer_format(refusal.source),
+        })
     }
 
     /// The refusal a save of project `project_id` meets when it is read-only;
@@ -503,23 +501,10 @@ impl DocumentState {
             })
             .map(|p| p.id)
     }
-
-    /// Refuse a save of `path` while a branch switch of its folder or a
-    /// History restore of it runs.
-    pub(crate) fn refuse_save_while_restoring(&self, path: &Path) -> Result<()> {
-        self.refuse_during_branch_switch(path)?;
-        if !self.pending_restores.contains(path) {
-            return Ok(());
-        }
-        anyhow::bail!(
-            "A History restore of {} is still running, so the save was refused",
-            super::sheet_refs::file_label(path)
-        )
-    }
 }
 
 /// Whether a root the stamp may write holds `key`.
-fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
+pub(super) fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
     let roots = admitted.scope().confine().write();
     roots.iter().any(|root| key.starts_with(root))
 }

@@ -1,7 +1,6 @@
 //! A block diagram: held by its slice (`app/block_diagram`), which keeps the
 //! editor of a tab closed dirty.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,11 +12,12 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts, NewPath,
-    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
-    SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, AskSaveAs, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts,
+    NewPath, OpenDocumentKind, OpenFile, PathTest, ReadOnly, RecoveryCopies, SaveAs, SaveLanded,
+    SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
+    WaitingSave,
 };
-use crate::app::block_diagram::{is_block_diagram_path, view_of};
+use crate::app::block_diagram::view_of;
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
@@ -29,7 +29,6 @@ use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
-use crate::library::state::{EditorAddress, RowEditorView};
 
 pub(super) struct BlockDiagramKind;
 
@@ -62,6 +61,8 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
         let diagrams = &docs.block_diagrams;
         let editor = diagrams.editors.get(path)?;
+        let is_newer = editor.is_read_only();
+        let read_only = is_newer.then(|| ReadOnly::NewerFormat(editor.token.clone()));
         let save = SaveStatus {
             is_running: diagrams.saving.contains(path),
             ..SaveStatus::recorded(docs, path)
@@ -69,7 +70,8 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(DocumentStatus {
             is_unsaved: editor.is_dirty(),
             save,
-            is_read_only: editor.is_read_only(),
+            read_only,
+            save_refused: editor.save_refusal(),
         })
     }
 
@@ -79,6 +81,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &[BLOCK_DIAGRAM_EXTENSION]
+    }
+
+    fn noun(&self) -> &'static str {
+        "block diagram"
     }
 
     fn format(&self) -> Option<&'static FormatVersion> {
@@ -187,7 +193,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+    fn ask_save_as(&self) -> Option<AskSaveAs> {
         None
     }
 
@@ -207,9 +213,8 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(open_diagram)
     }
 
-    /// In any letter case, unlike the other rows.
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_diagram)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -329,7 +334,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         }
     }
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -368,7 +373,6 @@ impl KeptRevisions for BlockDiagramKind {
     fn restore(
         &self,
         docs: &mut DocumentState,
-        _views: &mut HashMap<EditorAddress, RowEditorView>,
         key: &DocumentKey,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {

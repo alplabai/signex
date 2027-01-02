@@ -4,6 +4,7 @@
 use super::super::super::*;
 use super::row_edit::row_batch;
 use crate::app::command::RunShown;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::panels::{MultiEditMsg, multi_edit_from_text};
 use iced::Task;
 
@@ -57,7 +58,7 @@ fn handle_dock_multi_edit_message(app: &mut Signex, panel_msg: &crate::panels::P
 
 fn apply_multi_edit(app: &mut Signex, edit: &signex_engine::MultiEdit) {
     let items = app.interaction_state.active_canvas().selected.clone();
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return;
     };
     let commands = signex_engine::multi_edit_commands(engine.document(), &items, edit);
@@ -113,8 +114,12 @@ fn handle_dock_selection_form_message(
     }
     Some(match msg {
         SelectionFormMsg::SheetFileBrowseClicked(id) => app.browse_child_sheet_file(*id),
-        SelectionFormMsg::SheetFileBrowsed(id, picked) => {
-            app.child_sheet_file_browsed(*id, picked.as_deref());
+        SelectionFormMsg::SheetFileBrowsed {
+            sheet,
+            symbol,
+            picked,
+        } => {
+            app.child_sheet_file_browsed(*sheet, *symbol, picked.as_deref());
             Task::none()
         }
         SelectionFormMsg::DeviceSheetUpdateClicked(id) => {

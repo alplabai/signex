@@ -151,6 +151,12 @@ pub fn log_worded_warning(message: impl AsRef<str>) {
     push_worded_warning(module_path!(), message.as_ref(), EntryTarget::default());
 }
 
+/// [`log_worded_warning`] about the person's own work, met while an agent's
+/// request runs: Messages holds the line, the reply does not (#3687).
+pub(crate) fn log_worded_warning_for_person(message: impl AsRef<str>) {
+    capture::outside(|| log_worded_warning(message));
+}
+
 /// An Info line the app worded itself from the catalog, kept whole as
 /// [`log_worded_warning`] keeps a warning (#3491). Its code, Source and level
 /// filter are a plain [`log_info`] line's, and like every Info line it is

@@ -13,6 +13,7 @@ use signex_output::parameter_csv::{
 };
 
 use super::{ImportRead, ParameterIoMsg, file_name};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::{ModalId, ParameterCell};
 use crate::app::{Message, Signex};
 
@@ -82,10 +83,10 @@ impl Signex {
     /// Ask for a CSV file and read it off the update thread, for the sheets
     /// the Parameter Manager lists.
     pub(super) fn import_parameters(&mut self) -> Task<Message> {
-        if self.document_state.active_engine().is_none() {
+        if engine_in_view(self).is_none() {
             return Task::none();
         }
-        let Some(sheet) = self.document_state.active_path.clone() else {
+        let Some(sheet) = self.sheet_in_view().map(Path::to_path_buf) else {
             return Task::none();
         };
         let sheets = self.parameter_sheets();
@@ -194,7 +195,7 @@ impl Signex {
         else {
             return Task::none();
         };
-        if self.document_state.active_path.as_deref() != Some(sheet.as_path()) {
+        if self.sheet_in_view() != Some(sheet.as_path()) {
             let line = t!(
                 self.ui_state.i18n,
                 ids::PARAMETER_IO_SHEET_NOT_ACTIVE,

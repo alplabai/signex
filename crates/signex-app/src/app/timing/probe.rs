@@ -140,7 +140,7 @@ impl Signex {
 }
 
 fn lane_at(app: &Signex, x: f64, y: f64) -> Option<LaneHit> {
-    let path = app.document_state.active_path.as_ref()?;
+    let path = app.sheet_in_view()?;
     let sheet = app.document_state.engines.get(path)?.document();
     let diagrams: Vec<_> = sheet.timing_diagrams().collect();
     diagrams.into_iter().rev().find_map(|diagram| {
@@ -157,7 +157,7 @@ fn lane_at(app: &Signex, x: f64, y: f64) -> Option<LaneHit> {
             .iter()
             .find(|lane| !lane.name.trim().is_empty() && lane.contains(at))?;
         Some(LaneHit {
-            path: path.clone(),
+            path: path.to_path_buf(),
             diagram: diagram.uuid,
             lane: lane.index,
             name: lane.name.clone(),
@@ -294,7 +294,7 @@ fn lighting_nets(app: &Signex) -> Vec<(ProjectId, String)> {
         nets.push((highlight.project, highlight.name.clone()));
     }
     let selected = &app.interaction_state.active_canvas().selected;
-    if let Some(path) = app.document_state.active_path.as_deref()
+    if let Some(path) = app.sheet_in_view()
         && !selected.is_empty()
         && let Some(project) = app.document_state.document_project(path).map(|p| p.id)
     {

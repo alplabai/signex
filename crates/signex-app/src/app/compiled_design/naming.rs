@@ -91,7 +91,7 @@ fn toggle_naming_menu(app: &mut Signex, target: NamingTarget) {
 fn naming_menu_escape(app: &Signex) -> Option<Message> {
     let shows = app.ui_state.compiled_design.naming_menu.is_some()
         && app.document_view.dock.is_frontmost(PanelKind::Properties)
-        && app.sheet_symbol_repeat_view().is_some();
+        && app.sheet_symbol_repeat_view(app.sheet_in_view()).is_some();
     shows.then(|| Message::from(CompiledDesignMsg::NamingMenuClosed))
 }
 

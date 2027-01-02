@@ -5,8 +5,8 @@
 //! `docs/architecture/library-writes.md`, "Disk conflicts".
 
 use super::container_save::ContainerWrite;
-use super::primitive_save::SaveCause;
 use super::*;
+use crate::app::state::{PrimitiveAsk, SaveCause};
 use crate::persist::{DiskDrift, PrimitiveConflict, SaveAsOrigin};
 
 /// The Messages line (and the blocking save's error) of a save stopped for
@@ -55,12 +55,7 @@ fn save_primitive_overwriting_their_changes(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    if app.document_state.document_saves.is_saving(path) {
-        anyhow::bail!(
-            "{}: a save is still running; save again once it finishes",
-            path.display()
-        );
-    }
+    (app.document_state).plan_primitive_save(path, PrimitiveAsk::Overwrite)?;
     // The card's Overwrite is the person's choice.
     let agent_asked = false;
     app.begin_primitive_save(

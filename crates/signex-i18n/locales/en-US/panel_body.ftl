@@ -110,6 +110,14 @@ panels-multi-justify-left = Left
 panels-multi-justify-center = Center
 panels-multi-justify-right = Right
 panels-multi-rotation = Rotation
+# Messages warning; $text is what was typed.
+panels-multi-text-not-applied = Properties: the text typed for the selected objects was not applied, because an edit removed one of them. The text was: { $text }
+
+## Net Parameters section of Properties: a name typed but not entered
+# Messages warnings; $parameter is the parameter's stored name, $net its net,
+# $name what was typed.
+panels-net-parameter-name-object-gone = Properties: the name typed for parameter { $parameter } of net { $net } was not applied, because the selected object is no longer on the sheet. The name was: { $name }
+panels-net-parameter-name-net-unnamed = Properties: the name typed for parameter { $parameter } of net { $net } was not applied, because the selected object's net no longer has a name. The name was: { $name }
 
 ## Projects and Navigator panels
 panels-projects-none-open = No project open

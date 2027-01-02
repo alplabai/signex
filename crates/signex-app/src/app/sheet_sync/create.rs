@@ -82,7 +82,7 @@ impl Signex {
             crate::diagnostics::log_warning(format!("{LABEL}: {reason}"));
             return None;
         }
-        self.document_state.active_path.clone()
+        self.sheet_in_view().map(std::path::Path::to_path_buf)
     }
 
     /// Ask for the sheet file to make a sheet symbol for.

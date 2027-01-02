@@ -466,6 +466,36 @@ fn each_thing_the_person_is_busy_with_refuses_a_swap_from_operands() {
     }
 }
 
+/// Busy with more than one thing, the person is said to draw before they are
+/// said to type, and to type before a move waits.
+#[test]
+fn of_several_things_the_person_is_busy_with_the_first_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = sheet_app(dir.path());
+    let says = |app: &Signex, what: &str| {
+        let busy = app.person_busy_on(&path).unwrap_or_default();
+        assert!(busy.contains(what), "{busy}");
+    };
+
+    let armed = Some(crate::canvas::MovePick::Object);
+    app.interaction_state.active_canvas_mut().move_pick = armed;
+    says(&app, "a move armed");
+    app.interaction_state.editing_text = Some(crate::app::TextEditState {
+        uuid: UNIT_A,
+        kind: SelectedKind::Symbol,
+        text: "U1".into(),
+        original_text: "U1".into(),
+        world_x: 0.0,
+        world_y: 0.0,
+        sheet: None,
+        placement: None,
+    });
+    says(&app, "is typing");
+    app.interaction_state.wire_drawing = true;
+    says(&app, "is drawing");
+    assert_eq!(app.person_busy_on(Path::new("/w/other.snxsch")), None);
+}
+
 /// The `caught` warnings that say a swap did nothing because of `why`.
 fn warned(caught: &OwnLines, why: &str) -> usize {
     caught

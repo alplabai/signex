@@ -18,6 +18,7 @@ use signex_types::project::{DrcRuleSet, NamedRuleSet};
 use super::{CommandCall, CommandPlan, DrcRulesPlan, PlanRefusal, RuleRefusal, RulesAnswer};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::queries::text;
+use crate::app::state::typed_rules_text::set_or_preset_may_change;
 use crate::app::state::{DocumentState, ProjectId};
 
 /// One set as the answers give it, typed (`rules_set_unapply`, #4329).
@@ -136,13 +137,17 @@ impl DocumentState {
     }
 
     /// Set `name` with new limits and severity: every rule it wrote follows.
+    /// Refused while typed rules text waits (`text_waits`), as the other
+    /// edits of a set below are.
     pub(crate) fn rule_set_redefined(
         &self,
         id: ProjectId,
         name: &str,
         values: &str,
         severity: Option<&str>,
+        text_waits: bool,
     ) -> SetEdit {
+        set_or_preset_may_change(text_waits)?;
         let drc = self.open_drc_rules(id)?;
         let held = held(drc, name)?;
         let mut fresh = sets::new_set(values, severity)?;
@@ -157,14 +162,43 @@ impl DocumentState {
 
     /// Set `name` applied to `scope` (`class == "HV"`): one rule per kind it
     /// limits, written anew when already applied there.
-    pub(crate) fn rule_set_applied(&self, id: ProjectId, name: &str, scope: &str) -> SetEdit {
+    pub(crate) fn rule_set_applied(
+        &self,
+        id: ProjectId,
+        name: &str,
+        scope: &str,
+        text_waits: bool,
+    ) -> SetEdit {
+        set_or_preset_may_change(text_waits)?;
         self.rule_set_use(id, name, scope, sets::apply_set)
     }
 
     /// Set `name`'s use on `scope` and the rules it wrote there removed; the
     /// set and its other uses stay (#4329).
-    pub(crate) fn rule_set_unapplied(&self, id: ProjectId, name: &str, scope: &str) -> SetEdit {
+    pub(crate) fn rule_set_unapplied(
+        &self,
+        id: ProjectId,
+        name: &str,
+        scope: &str,
+        text_waits: bool,
+    ) -> SetEdit {
+        set_or_preset_may_change(text_waits)?;
         self.rule_set_use(id, name, scope, sets::unapply_set)
+    }
+
+    /// Whether a preset worked out on the DRC rules `base` may be stored:
+    /// typed rules text does not wait and `id`'s rules are still `base`.
+    pub(crate) fn preset_may_apply(
+        &self,
+        id: ProjectId,
+        base: &DrcRuleSet,
+        text_waits: bool,
+    ) -> Result<(), String> {
+        set_or_preset_may_change(text_waits)?;
+        if self.open_drc_rules(id)? != base {
+            return Err("the rules changed since the preview; pick the preset again".into());
+        }
+        Ok(())
     }
 
     fn rule_set_use(&self, id: ProjectId, name: &str, scope: &str, edit: UseEdit) -> SetEdit {
@@ -198,7 +232,8 @@ impl DocumentState {
         let project = self.rules_project(call, operands)?;
         let (name, values) = both(operands, "set", "values")?;
         let severity = text(operands, "severity");
-        let (drc, set) = self.rule_set_redefined(project, name, values, severity)?;
+        // No command is asked about typed rules text.
+        let (drc, set) = self.rule_set_redefined(project, name, values, severity, false)?;
         let answer = json!({ "set": set_json(name, &set) });
         Ok(planned(project, drc, RulesAnswer::Planned(answer)))
     }
@@ -211,7 +246,7 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         let project = self.rules_project(call, operands)?;
         let (name, scope) = both(operands, "set", "scope")?;
-        let (drc, set) = self.rule_set_applied(project, name, scope)?;
+        let (drc, set) = self.rule_set_applied(project, name, scope, false)?;
         let written = table::parse_scope(scope)
             .ok()
             .map(|s| table::scope_text(&s));
@@ -236,7 +271,7 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         let project = self.rules_project(call, operands)?;
         let (name, scope) = both(operands, "set", "scope")?;
-        let (drc, set) = self.rule_set_unapplied(project, name, scope)?;
+        let (drc, set) = self.rule_set_unapplied(project, name, scope, false)?;
         let answer = reply_data(&RuleSetReply {
             set: set_row(name, &set),
         })?;

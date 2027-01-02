@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use super::part_operands::place_from_payload;
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{run_edit, run_on_document, text};
+use super::placement_operands::{run_edit_on_sheet, run_on_document, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::images::{RelinkScope, read_error_text};
@@ -139,23 +139,18 @@ fn relink_scope(args: &CommandArgs) -> Result<RelinkScope, String> {
 
 /// `relink_image path=<image> (file=<asset> | id=..) [document=..]`.
 pub(super) fn relink_image(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    run_edit_on_sheet(app, args, |app, target| {
         let path = path_operand(args)?;
         let scope = relink_scope(args)?;
         let picked = read_image(app, &path)?;
-        let target = app
-            .document_state
-            .edit_path()
-            .map(std::path::Path::to_path_buf)
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        let in_project = app.document_state.document_project(&target).is_some();
+        let in_project = app.document_state.document_project(target).is_some();
         let project = match &scope {
             RelinkScope::File(_) if in_project => {
-                Some(app.document_state.edit_project_set(&target)?.sheets)
+                Some(app.document_state.edit_project_set(target)?.sheets)
             }
             _ => None,
         };
-        app.relink_images(&target, &scope, &picked, project.as_ref())
+        app.relink_images(target, &scope, &picked, project.as_ref())
             .map(CommandOutcome::Answered)
     })
 }

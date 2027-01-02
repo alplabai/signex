@@ -7,6 +7,7 @@ use signex_types::project::ProjectLayout;
 
 use super::state::ModulesPanelState;
 use crate::app::Signex;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 /// One module of the panel.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +84,7 @@ impl Signex {
         if !self.is_panel_open(crate::panels::PanelKind::Modules) {
             return ModulesPanelView::default();
         }
-        let Some(project) = self.document_state.active_document_project() else {
+        let Some(project) = project_of_sheet_in_view(self) else {
             return ModulesPanelView::default();
         };
         let state = &self.ui_state.schematic_layout.modules;

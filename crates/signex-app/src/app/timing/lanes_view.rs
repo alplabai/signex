@@ -52,7 +52,7 @@ impl Signex {
 
 fn timing_lanes_view(app: &Signex) -> Option<Arc<TimingLanesView>> {
     let id = app.document_view.panel_ctx.selected_uuid?;
-    let path = app.document_state.active_path.as_deref()?;
+    let path = app.sheet_in_view()?;
     let sheet = app.document_state.engines.get(path)?.document();
     let diagram = sheet.timing_diagrams().find(|d| d.uuid == id)?;
     let nets = app.document_state.lane_net_names(path);

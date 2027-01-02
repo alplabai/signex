@@ -5,6 +5,7 @@ use signex_widgets::tree_view::TreeKey;
 
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::runtime::sheet_tree_tests::{settle, write_sheet};
+use crate::app::state::document_kinds::names_of_other_kinds;
 use crate::app::{Message, ProjectTreeAction, RenameMsg, Signex};
 
 fn row_key(app: &Signex, path: &[&str]) -> TreeKey {
@@ -147,6 +148,47 @@ fn a_name_the_folder_already_has_is_shown_and_refused() {
         let dialog = app.ui_state.rename_dialog.as_ref().expect("dialog");
         assert!(dialog.name_clash.is_none(), "{free}");
     }
+}
+
+/// Another kind's extension is refused with the file and the kind named: no
+/// move starts, and the file, a file under that name and the parent's bytes
+/// stay. Any other new extension is refused in today's words.
+#[test]
+fn a_sheet_is_not_renamed_to_another_kinds_name() {
+    const THERE: &[u8] = b"already there";
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut app = hierarchy(tmp.path());
+    let top = tmp.path().join("top.snxsch");
+    let child = tmp.path().join("child.snxsch");
+    let bytes = |path: &std::path::Path| std::fs::read(path).expect("a file");
+    let (parent_before, child_before) = (bytes(&top), bytes(&child));
+    let _ = open(&mut app, &["top.snxsch", "child.snxsch"]);
+    let submit = |app: &mut Signex, name: &str| {
+        let _ = app.update(Message::Rename(RenameMsg::BufferChanged(name.to_owned())));
+        let submitted = app.handle_rename_submit();
+        assert_eq!(submitted.units(), 0, "{name}: no move starts");
+        let dialog = app.ui_state.rename_dialog.as_ref();
+        let dialog = dialog.expect("the dialog stays open");
+        dialog.error.clone().expect("the dialog says why")
+    };
+
+    for (name, noun) in names_of_other_kinds("sub") {
+        let target = tmp.path().join(&name);
+        for has_file in [false, true] {
+            if has_file {
+                std::fs::write(&target, THERE).expect("an existing file");
+            }
+            let why = submit(&mut app, &name);
+            assert!(why.contains(&name) && why.contains(noun), "{name}: {why}");
+            assert_eq!(target.exists(), has_file, "{name}");
+        }
+        assert_eq!(bytes(&target), THERE, "{name}");
+        std::fs::remove_file(&target).expect("removed");
+    }
+    let why = submit(&mut app, "sub.txt");
+    assert!(why.contains("must stay \".snxsch\""), "{why}");
+    assert_eq!(bytes(&top), parent_before, "the links");
+    assert_eq!(bytes(&child), child_before);
 }
 
 /// An edit clears the last refusal and keeps the whole name the field

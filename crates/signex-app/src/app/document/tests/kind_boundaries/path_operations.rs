@@ -71,8 +71,7 @@ fn a_project_folder_rename_moves_every_open_or_parked_document_but_a_row() {
     }
 }
 
-/// The project and its two pages follow its folder. A job is held without a
-/// tab only while it has unsaved edits, which name it.
+/// Every kind but a row, which follows its library.
 #[test]
 fn a_project_folder_rename_moves_what_only_the_kind_still_names() {
     let follows = kinds_where(|world, doc| {
@@ -91,6 +90,7 @@ fn a_project_folder_rename_moves_what_only_the_kind_still_names() {
         Doc::Project,
         Doc::Notebook,
         Doc::Report,
+        Doc::Job,
     ];
     assert_eq!(follows, want);
 }

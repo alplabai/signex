@@ -3,7 +3,7 @@
 
 use signex_types::project::SheetEntry;
 
-use super::{ALL, Doc, World};
+use super::{ALL, Doc, World, kinds_where};
 use crate::app::state::document_kinds::in_reverse_order;
 use crate::persist::ContentHash;
 
@@ -44,6 +44,61 @@ fn a_clean_sheet_and_board_leave_nothing_behind() {
         assert!(!world.holds(doc, &path), "{doc:?}");
         let saves = &world.app.document_state.document_saves;
         assert_eq!(saves.baseline(&path), None, "{doc:?}");
+    }
+}
+
+/// A board or a draft that goes with its tab takes its mark along. Every
+/// other file keeps the mark: a discard clears it.
+#[test]
+fn a_close_that_parks_nothing_clears_the_mark_of_three_kinds() {
+    let cleared = kinds_where(|world, doc| {
+        let path = world.path(doc);
+        let idx = world.tab_of(doc);
+        let _ = world.app.close_tab_now(idx);
+        doc != Doc::Row && !world.app.document_state.is_document_dirty(&path)
+    });
+    assert_eq!(cleared, [Doc::Board, Doc::Symbol, Doc::Footprint]);
+}
+
+/// A clean diagram goes with its tab, and with it what its next save would
+/// compare, unless a write of it is still running.
+#[test]
+fn a_clean_diagram_stays_only_while_it_is_written() {
+    for is_written in [false, true] {
+        let mut world = World::new();
+        let path = world.path(Doc::Diagram);
+        let docs = &mut world.app.document_state;
+        let editor = (docs.block_diagrams.editors.get_mut(&path)).expect("held");
+        editor.note_saved(editor.diagram.clone());
+        docs.mark_document_clean(&path);
+        docs.document_saves
+            .set_baseline(path.clone(), ContentHash::of(b"read"));
+        if is_written {
+            docs.block_diagrams.saving.insert(path.clone());
+        }
+        let idx = world.tab_of(Doc::Diagram);
+        let _ = world.app.close_tab_parking_dirty(idx);
+        assert_eq!(world.holds(Doc::Diagram, &path), is_written);
+        let saves = &world.app.document_state.document_saves;
+        assert_eq!(saves.baseline(&path).is_some(), is_written);
+    }
+}
+
+/// The tab in view stays in view when one before it closes; when the last
+/// one closes, the one before it is next.
+#[test]
+fn a_closed_page_leaves_the_tab_in_view() {
+    for doc in [Doc::Diagram, Doc::Job, Doc::Notebook, Doc::Report] {
+        let mut world = World::new();
+        let last = world.app.document_state.tabs.len() - 1;
+        world.app.document_state.active_tab = last;
+        let idx = world.tab_of(doc);
+        let seen = if idx == last { last - 1 } else { last };
+        let shown = world.app.document_state.tabs[seen].path.clone();
+        let _ = world.app.close_tab_now(idx);
+        let docs = &world.app.document_state;
+        assert_eq!(docs.active_tab, last - 1, "{doc:?}");
+        assert_eq!(docs.tabs[docs.active_tab].path, shown, "{doc:?}");
     }
 }
 
@@ -95,9 +150,12 @@ fn a_waiting_quit_marks_every_file_and_the_row_with_its_work() {
 
 #[test]
 fn every_close_leaves_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 4] = [
+    let checks: [fn(); 7] = [
         a_parked_sheet_and_board_keep_what_their_next_save_compares,
         a_clean_sheet_and_board_leave_nothing_behind,
+        a_close_that_parks_nothing_clears_the_mark_of_three_kinds,
+        a_clean_diagram_stays_only_while_it_is_written,
+        a_closed_page_leaves_the_tab_in_view,
         only_a_loose_sheets_note_is_forgotten_with_its_tab,
         a_waiting_quit_marks_every_file_and_the_row_with_its_work,
     ];

@@ -7,6 +7,7 @@ use signex_engine::{describe, find_similar, properties_of};
 use signex_types::schematic::SelectedItem;
 
 use super::super::*;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::find_similar::{FindSimilarMsg, FindSimilarState, SimilarScope};
 
 mod project_search;
@@ -34,7 +35,7 @@ impl Signex {
                 .as_ref()
                 .filter(|s| !s.board)
                 .and_then(|s| s.origin.clone())
-            && self.document_state.active_path.as_ref() != Some(&origin)
+            && self.sheet_in_view() != Some(origin.as_path())
             && let Some(window) = self.undocked_canvas_window(&origin)
         {
             return self.run_in_window_document(window, |app| app.handle_find_similar_message(msg));
@@ -106,9 +107,7 @@ impl Signex {
             self.active_pcb()
                 .map(|board| signex_engine::pcb::similar::find_similar(board, &criteria).len())
         } else {
-            self.document_state
-                .active_engine()
-                .map(|engine| find_similar(engine.document(), &criteria).len())
+            engine_in_view(self).map(|engine| find_similar(engine.document(), &criteria).len())
         };
         if let Some(state) = self.ui_state.find_similar.as_mut() {
             state.sheet_matches = count.unwrap_or(0);
@@ -131,7 +130,7 @@ impl Signex {
             let shown = if s.board {
                 self.active_tab_path()
             } else {
-                self.document_state.active_path.clone()
+                self.sheet_in_view().map(std::path::Path::to_path_buf)
             };
             s.origin != shown
         });
@@ -146,7 +145,7 @@ impl Signex {
             self.open_board_find_similar();
             return;
         }
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             crate::diagnostics::log_info("Find Similar works on schematic sheets");
             return;
         };
@@ -178,7 +177,7 @@ impl Signex {
         self.ui_state.find_similar = Some(Box::new(FindSimilarState::new(
             describe(sheet, &seed),
             values,
-            self.document_state.active_path.clone(),
+            self.sheet_in_view().map(std::path::Path::to_path_buf),
         )));
     }
 
@@ -216,7 +215,7 @@ impl Signex {
         let Some(state) = self.ui_state.find_similar.take() else {
             return;
         };
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return;
         };
         let items = find_similar(engine.document(), &state.criteria());

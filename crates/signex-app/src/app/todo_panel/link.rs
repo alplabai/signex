@@ -15,6 +15,7 @@ use signex_types::schematic::SelectedKind;
 use uuid::Uuid;
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen, reference_from};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{LoadedProject, Message, Signex, TabKind, path_key_with};
 
 /// The file's name without its extension, for a link (`power_in`).
@@ -222,10 +223,7 @@ impl Signex {
 
     /// The sheet a To-Do link opened is in view: select its object there.
     pub(crate) fn reveal_todo_object(&mut self, path: &Path, object: Uuid) -> Task<Message> {
-        let item = self
-            .document_state
-            .active_engine()
-            .and_then(|engine| engine.item_by_uuid(object));
+        let item = engine_in_view(self).and_then(|engine| engine.item_by_uuid(object));
         if item.is_none() {
             self.say_todo_target_gone(path);
             return Task::none();

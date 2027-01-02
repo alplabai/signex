@@ -430,6 +430,13 @@ notice-save-failed-edits-kept = Your edits are still open and unsaved.
 # The sentence of a Save Failed card whose write failed (mockup row 11).
 # $file is the file name; the path and the system's error are shown below it.
 notice-save-failed-file = { $file } could not be written.
+# Why a save of a document will be refused, in the answers of list_documents
+# and query_document_holders. $name is the file name; $format is the format it
+# was written in, such as "snxprj/1.5"; $library is the library's name.
+notice-save-refused-library-read-only = The library "{ $library }" is open read-only, so nothing is saved into it.
+notice-save-refused-newer-format = { $name } was written by a newer { -brand-name } ({ $format }), so this build does not save it.
+notice-save-refused-repaired = { $name } was repaired when it opened and is written only when you save it yourself (Save on its tab).
+notice-save-refused-stale = { $name } changed on disk and was not read again, so what is open here is out of date. Close and reopen it before you save it.
 
 ## A project written by a newer version opens read-only (#2904)
 

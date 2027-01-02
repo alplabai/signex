@@ -13,6 +13,7 @@ use super::{
     ChildRead, SheetSyncEntries, SheetSyncMsg, SheetSyncPreviewMode, SheetSyncPreviews,
     SheetSyncProblem, SheetSyncState,
 };
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex};
 use crate::library::closed_sheets::FileStamp;
 
@@ -62,12 +63,12 @@ impl Signex {
             crate::diagnostics::log_info(format!("{LABEL}: select a sheet symbol first."));
             return Task::none();
         };
-        let Some(parent) = self.document_state.active_path.clone() else {
+        let Some(parent) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return Task::none();
         };
         // A device sheet's ports come from its library sheet (#3511): its
         // child is a library file, never synced.
-        let device = self.document_state.active_engine().and_then(|engine| {
+        let device = engine_in_view(self).and_then(|engine| {
             let document = engine.document();
             let found = document.child_sheets.iter().find(|s| s.uuid == symbol)?;
             found.library_sheet.is_some().then(|| found.name.clone())
@@ -85,9 +86,7 @@ impl Signex {
             return Task::none();
         };
         let child_path = self.resolve_held_spelling(child_path);
-        let symbol_name = self
-            .document_state
-            .active_engine()
+        let symbol_name = engine_in_view(self)
             .and_then(|engine| {
                 engine
                     .document()

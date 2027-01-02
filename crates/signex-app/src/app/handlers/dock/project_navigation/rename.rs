@@ -6,6 +6,7 @@
 //! `pending_path_ops`, which refuses saves, opens and second moves of it.
 
 use super::*;
+use crate::app::state::document_kinds::{has_sheet_extension, refuse_other_kinds_name};
 
 use signex_i18n::RenderTranslatable;
 
@@ -115,9 +116,19 @@ impl Signex {
             .extension()
             .and_then(|e| e.to_str());
         if old_ext != new_ext {
-            let msg = match old_ext {
+            let must_stay = match old_ext {
                 Some(ext) => format!("The file extension must stay \".{ext}\"."),
                 None => "This file has no extension; the new name cannot add one.".to_string(),
+            };
+            // A sheet given another kind's extension is also told which kind's.
+            let other_kind = if has_sheet_extension(&state.target_path) {
+                refuse_other_kinds_name(std::path::Path::new(new_name)).err()
+            } else {
+                None
+            };
+            let msg = match other_kind {
+                Some(why) => format!("{why}. {must_stay}"),
+                None => must_stay,
             };
             self.set_rename_error(&msg);
             return iced::Task::none();

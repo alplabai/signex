@@ -1,6 +1,8 @@
 use super::super::*;
 use super::dock::row_edit::row_edit;
 use crate::app::command::{CommandOutcome, OperandValue, RunShown, translator};
+use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::typed_value_was_the_step;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 impl Signex {
@@ -37,7 +39,7 @@ impl Signex {
     /// Whether the active sheet's next step (`undo`) is a net-class pick of
     /// a held project file, so no step may run (#3076).
     fn active_pick_refused(&mut self, undo: bool) -> bool {
-        let Some(path) = self.document_state.active_path.clone() else {
+        let Some(path) = self.sheet_in_view().map(std::path::Path::to_path_buf) else {
             return false;
         };
         self.refuse_pick_if_project_leased(&path, undo).is_some()
@@ -72,8 +74,7 @@ fn handle_selection_delete_requested(app: &mut Signex) -> bool {
     // delete brings the typed text back (#3522).
     app.commit_active_timing_drafts();
     let items = app.interaction_state.active_canvas().selected.clone();
-    let has_any = (app.document_state.active_engine())
-        .is_some_and(|engine| engine.has_selected_items(&items));
+    let has_any = engine_in_view(app).is_some_and(|engine| engine.has_selected_items(&items));
     let command = signex_engine::Command::DeleteSelection { items };
     if has_any && run_one_edit(app, RunShown::ONE_EDIT, command) {
         app.interaction_state.active_canvas_mut().selected.clear();
@@ -97,8 +98,8 @@ fn delete_sheet_selection(app: &mut Signex) -> Task<Message> {
     app.commit_active_timing_drafts();
     let selected = &app.interaction_state.active_canvas().selected;
     let (Some(path), Some(engine)) = (
-        app.document_state.active_path.clone(),
-        app.document_state.active_engine(),
+        app.sheet_in_view().map(std::path::Path::to_path_buf),
+        engine_in_view(app),
     ) else {
         return Task::none();
     };
@@ -130,15 +131,23 @@ fn handle_redo_requested(app: &mut Signex) {
     app.step_undo_target(&target, false);
 }
 
-fn undo_active_sheet(app: &mut Signex) -> bool {
-    // A value still being typed is the newest step; a typo that put the
-    // sheet back has already been this undo.
-    if app.commit_live_drawing_edit() {
+/// What is still typed lands before an undo (`undoing`) or a redo. `true`
+/// when that was the whole step.
+fn typed_values_take_the_step(app: &mut Signex, undoing: bool) -> bool {
+    let went_back = app.commit_live_drawing_edit();
+    if typed_value_was_the_step(undoing, went_back) {
         return true;
     }
     // A timing source being typed lands as its own step first, so this
     // undo takes it back and a redo brings it again (#3522 W5).
     app.commit_timing_drafts_where(&|_| true);
+    false
+}
+
+fn undo_active_sheet(app: &mut Signex) -> bool {
+    if typed_values_take_the_step(app, true) {
+        return true;
+    }
     if app.active_pick_refused(true) {
         return false;
     }
@@ -158,8 +167,9 @@ fn undo_active_sheet(app: &mut Signex) -> bool {
 }
 
 fn redo_active_sheet(app: &mut Signex) -> bool {
-    app.commit_live_drawing_edit();
-    app.commit_timing_drafts_where(&|_| true);
+    if typed_values_take_the_step(app, false) {
+        return true;
+    }
     if app.active_pick_refused(false) {
         return false;
     }
@@ -199,7 +209,7 @@ fn drawing_with_edit(
     target: uuid::Uuid,
     edit: crate::app::contracts::DrawingFieldEdit,
 ) -> Option<signex_types::schematic::SchDrawing> {
-    let engine = app.document_state.active_engine()?;
+    let engine = engine_in_view(app)?;
     let drawings = &engine.document().drawings;
     let current = drawings.iter().find(|d| d.uuid() == target).cloned()?;
     apply_drawing_edit(current, edit)

@@ -59,11 +59,13 @@ mod owed_copper_coverage;
 mod owed_repaint;
 mod owed_sketch;
 mod owed_work;
+mod panels_own_window;
 mod permission;
 mod placed_move;
 #[cfg(unix)]
 mod presence;
 mod preview;
+mod properties_after_list;
 mod provenance;
 mod query_surfaces;
 mod readmission;

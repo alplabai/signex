@@ -164,7 +164,7 @@ fn the_assign_command_names_its_refusals_in_order() {
     let wired = sheet_with_net("R1", "SIG", &[]);
     open_with(&mut app.document_state, &sheet, wired);
     assert_eq!(assign(&mut app, &sheet, "SIG", Some("Power")), Ok(()));
-    let steps = app.sheet_has_step(&sheet, true);
+    let steps = app.document_state.sheet_has_step(&sheet, true);
     assert!(steps, "the pick is on the sheet's timeline");
     hold(&book, &sheet);
 

@@ -14,6 +14,7 @@ use super::listing::{DeviceLibrary, DeviceSheet, DeviceSheetListing, read_device
 use super::{DeviceSheetMsg, DeviceSheetPicker, DeviceSheetPlacing};
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::{refuse_early, row_edit};
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::{Message, Signex, Tool, ToolMessage};
 use crate::canvas::PlacementGhost;
 
@@ -50,7 +51,7 @@ impl Signex {
         if refuse_early(self).is_some() {
             return None;
         }
-        self.document_state.active_path.clone()
+        self.sheet_in_view().map(std::path::Path::to_path_buf)
     }
 
     /// Each open library by the name it is opened by, and its folder.
@@ -136,7 +137,7 @@ impl Signex {
         let Some(placing) = self.ui_state.device_sheet.placing.as_deref() else {
             return;
         };
-        if self.document_state.active_path.as_deref() != Some(placing.target.as_path()) {
+        if self.sheet_in_view() != Some(placing.target.as_path()) {
             let line = t!(
                 i18n,
                 ids::SHEET_SYNC_DEVICE_LOG_OTHER_SHEET,
@@ -145,7 +146,7 @@ impl Signex {
             crate::diagnostics::log_worded_warning(line.into_string());
             return;
         }
-        let Some(engine) = self.document_state.active_engine() else {
+        let Some(engine) = engine_in_view(self) else {
             return;
         };
         let device = &placing.sheet;

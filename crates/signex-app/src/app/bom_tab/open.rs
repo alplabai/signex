@@ -6,6 +6,7 @@ use signex_i18n::{I18n, ids, t};
 use super::settings::StoredSettings;
 use super::state::BomStudioTab;
 use crate::app::page_tab::{page_title, project_display_name};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::ProjectId;
 use crate::app::{LoadedProject, Message, Signex, TabInfo, TabKind};
 
@@ -149,7 +150,7 @@ fn ensure_bom_studio_tab(app: &mut Signex, id: ProjectId) {
 }
 
 fn open_bom_studio_for_active_project(app: &mut Signex) -> Task<Message> {
-    match app.document_state.active_document_project().map(|p| p.id) {
+    match project_of_sheet_in_view(app).map(|p| p.id) {
         Some(id) => app.open_bom_studio_tab(id),
         None => {
             let words = t!(app.ui_state.i18n, ids::PANELS_BOM_STUDIO_NO_PROJECT);

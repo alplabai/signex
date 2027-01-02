@@ -18,6 +18,11 @@ impl Signex {
         server_refusal_line(self, root, feature)
     }
 
+    /// [`Self::server_refusal_line`] for the library called `library`.
+    pub(crate) fn server_refusal_named(&self, library: &str, feature: ServerFeature) -> String {
+        server_refusal_named(self, library, feature)
+    }
+
     /// Refuse `feature` when the library at `root` is a library-server
     /// library: the reason goes to Messages and `true` comes back, so the
     /// caller stops before anything starts.
@@ -31,7 +36,10 @@ impl Signex {
 }
 
 fn server_refusal_line(app: &Signex, root: &std::path::Path, feature: ServerFeature) -> String {
-    let library = app.library.library_label(root);
+    app.server_refusal_named(&app.library.library_label(root), feature)
+}
+
+fn server_refusal_named(app: &Signex, library: &str, feature: ServerFeature) -> String {
     app.ui_state
         .i18n
         .message_plain(feature.refusal_id(), &[("library", library.into())])

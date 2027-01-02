@@ -60,13 +60,11 @@ fn refresh_canvas_sheet_frame(app: &mut Signex) {
     let (w, h) = (canvas.paper_width_mm, canvas.paper_height_mm);
     let mut frame = app.sheet_frame_for_active(w, h);
     // The off-sheet cross references (#1273) draw with the frame.
-    if let Some(path) = app.document_state.active_path.as_deref() {
+    if let Some(path) = app.sheet_in_view() {
         frame.extend(app.cross_ref_frame_text(path));
     }
     let special = app
-        .document_state
-        .active_path
-        .as_deref()
+        .sheet_in_view()
         .and_then(|path| app.special_strings_for_path(path));
     let canvas = app.interaction_state.active_canvas_mut();
     if canvas.sheet_frame != frame {
@@ -82,7 +80,7 @@ fn refresh_canvas_sheet_frame(app: &mut Signex) {
 }
 
 fn sheet_frame_for_active(app: &Signex, w_mm: f32, h_mm: f32) -> Vec<FramePrimitive> {
-    match app.document_state.active_path.as_deref() {
+    match app.sheet_in_view() {
         Some(path) => app.sheet_frame_for_path(path, w_mm, h_mm),
         None => Vec::new(),
     }
@@ -94,7 +92,7 @@ fn special_strings_for_path(app: &Signex, path: &std::path::Path) -> Option<Spec
     let project = document_state.document_project(path);
     let (sheet_number, sheet_count) = match project {
         Some(project) => project_sheet_position(project, path),
-        None => loose_sheet_position(document_state, path),
+        None => loose_sheet_position(document_state, path, app.sheet_in_view()),
     };
     let mut metadata = crate::app::handlers::menu::export::export_metadata_with(
         project,
@@ -171,14 +169,43 @@ fn project_sheet_position(
 }
 
 /// `(number, count)` of a loose sheet among the open loose sheets, in the
-/// order the PDF export prints them: the active one first, the rest by path.
+/// order the PDF export prints them: `in_view` first, the rest by path.
 fn loose_sheet_position(
     document_state: &crate::app::state::DocumentState,
     path: &std::path::Path,
+    in_view: Option<&std::path::Path>,
 ) -> (Option<usize>, usize) {
     let mut paths = document_state.unowned_engine_paths();
-    let active = document_state.active_path.as_deref();
-    paths.sort_by_key(|p| Some(p.as_path()) != active);
+    paths.sort_by_key(|p| Some(p.as_path()) != in_view);
     let number = paths.iter().position(|p| p == path).map(|i| i + 1);
     (number, paths.len().max(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::loose_sheet_position;
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
+
+    #[test]
+    fn loose_sheets_are_numbered_from_the_one_in_view() {
+        let mut app = app_workspace("/w/listed", &["top.snxsch"]);
+        let (a, b) = (
+            Path::new("/w/loose/a.snxsch"),
+            Path::new("/w/loose/b.snxsch"),
+        );
+        for path in [a, b] {
+            open_with(
+                &mut app.document_state,
+                path,
+                sheet_with_net("R1", "N", &[]),
+            );
+        }
+        let number = |of: &Path, in_view| loose_sheet_position(&app.document_state, of, in_view);
+
+        assert_eq!(number(a, Some(b)), (Some(2), 2));
+        assert_eq!(number(b, Some(b)), (Some(1), 2));
+        assert_eq!(number(a, None), (Some(1), 2), "by path without one");
+    }
 }

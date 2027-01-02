@@ -37,38 +37,9 @@ use super::save::file_label;
 use crate::app::contracts::SaveAsProjectPatched;
 
 use super::save_as_retarget::SaveAsRetarget;
-use crate::app::project_entry_disk::{EntryPatch, repoint_entries};
-use crate::app::state::ProjectId;
-use crate::app::state::library_entry::{entry_resolves_to, library_entry_location};
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::project_entry_disk::EntryPatch;
+use crate::app::state::{ProjectId, SaveAsListing};
 use crate::extension::EditKind;
-
-/// What a Save As does to the project that holds the sheet.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SaveAsListing {
-    /// The new file lies outside the project or in another folder: a copy
-    /// that is not part of the project.
-    Outside,
-    /// The project lists the new file already.
-    AlreadyListed,
-    /// The project does not list the sheet; open parents may follow.
-    NotListed,
-    /// The project file is held (#3076).
-    Held,
-    /// The project's entry moves to the new file.
-    Lists,
-}
-
-/// Whether `to` lies inside the project folder `dir` in the folder `from` is
-/// in: only such a Save As re-points the project's entry.
-fn beside_in_project(dir: &Path, fold: CaseFold, from: &Path, to: &Path) -> bool {
-    let (_, location) = library_entry_location(dir, to, fold);
-    let same_folder = from
-        .parent()
-        .zip(to.parent())
-        .is_some_and(|(a, b)| path_key_with(a, fold) == path_key_with(b, fold));
-    location == signex_types::project::LibraryEntryKind::ProjectLocal && same_folder
-}
 
 impl Signex {
     /// The schematic `from` was saved as `to`. `owner` is the project that
@@ -192,45 +163,17 @@ impl Signex {
 
     /// Point the loaded project's entries at the new file name.
     pub(super) fn repoint_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path, dirty: bool) {
-        let Some(loaded) = self.document_state.projects.iter_mut().find(|p| p.id == id) else {
-            return;
-        };
-        let new_name = to
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let (dir, fold) = (loaded.dir().to_path_buf(), loaded.case_fold);
-        let changed = repoint_entries(&mut loaded.data, &dir, from, &new_name, fold);
-        let project_file = loaded.path.clone();
-        if changed && dirty {
-            self.document_state.mark_document_dirty(&project_file);
-        }
+        (self.document_state).repoint_listed_file(id, from, to, !dirty);
     }
 }
 
 fn save_as_listing(app: &Signex, idx: usize, from: &Path, to: &Path) -> SaveAsListing {
     let project = &app.document_state.projects[idx];
-    let (dir, fold) = (project.dir(), project.case_fold);
-    if !beside_in_project(dir, fold, from, to) {
-        return SaveAsListing::Outside;
-    }
-    let listed = |target: &Path| {
-        (project.data.sheets.iter()).any(|s| entry_resolves_to(dir, &s.filename, target, fold))
-    };
-    if listed(to) {
-        return SaveAsListing::AlreadyListed;
-    }
-    if !listed(from) {
-        return SaveAsListing::NotListed;
-    }
-    // A held project file is not re-pointed (#3076): the new file is a
-    // copy outside the project.
-    if app
-        .lease_refusal_line(&project.path, EditKind::Edit)
-        .is_some()
-    {
-        return SaveAsListing::Held;
-    }
-    SaveAsListing::Lists
+    let listing = SaveAsListing::of(project, from, to);
+    // The lease hook is asked only about a change that would be made.
+    let held = listing == SaveAsListing::Lists
+        && (app.lease_refusal_line(&project.path, EditKind::Edit)).is_some();
+    listing.when_held(held)
 }
 
 fn project_dir_after_save_as(app: &Signex, from: &Path, to: &Path) -> Option<PathBuf> {

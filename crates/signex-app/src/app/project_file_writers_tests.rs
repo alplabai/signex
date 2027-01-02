@@ -22,7 +22,6 @@ const ADD: &str = "app/handlers/dock/project_navigation/add.rs";
 const RENAME: &str = "app/handlers/dock/project_navigation/rename.rs";
 const REMOVE: &str = "app/handlers/dock/project_navigation/remove.rs";
 const SAVE_AS: &str = "app/handlers/document_files/save_as_project.rs";
-const RECOVERY: &str = "app/dispatch/library/recovery.rs";
 const SWITCH: &str = "app/project_git/switch.rs";
 const REOPEN: &str = "app/project_git/reopen.rs";
 const BODIES: &str = "app/state/project_bodies.rs";
@@ -34,7 +33,6 @@ const ON_RENAME_OR_SAVE_AS: &[(&str, &str)] = &[
     (RENAME, "handle_rename_submit"),
     (SAVE_AS, "follow_save_as_in_project"),
 ];
-const ON_RECOVERY: &[(&str, &str)] = &[(RECOVERY, "held_projects_listing")];
 const OTHER_MAP: Writer = Exempt("a map of its own named `projects`, not the loaded projects");
 const SAVE: Writer = Exempt("part of Save, which the hook is never asked about");
 const ENCODE_ONLY: Writer = Exempt("encodes the project in memory and writes no project file");
@@ -57,18 +55,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("a new project's first write: the template goes on the file just made, before it is loaded")),
     ("app/diff_pair_classes/update.rs", "apply_diff_pair_classes",
         Asked(&[("app/diff_pair_classes/update.rs", "apply_diff_pair_classes")])),
-    (RECOVERY, "handle_recovery_library_missing", Asked(ON_RECOVERY)),
-    (RECOVERY, "relocate_project_entries", Asked(ON_RECOVERY)),
-    ("app/dispatch/library/library_import.rs", "add_imported_library_to_project",
-        Asked(&[("app/dispatch/library/library_import.rs", "add_imported_library_to_project")])),
-    ("app/dispatch/library/registration.rs", "handle_create_library_at_path",
-        Asked(&[("app/dispatch/library/registration.rs", "handle_create_library_at_path")])),
-    ("app/dispatch/library/registration.rs", "register_standalone_library_on_project",
-        Asked(&[("app/dispatch/library/registration.rs", "register_standalone_library_on_project")])),
-    ("app/document_ids/reconcile.rs", "give_new_id",
-        Exempt("an id repair at load: not an edit, marks nothing dirty, written by a Save")),
-    ("app/document_ids/waivers.rs", "follow_waivers",
-        Asked(&[("app/document_ids/waivers.rs", "follow_waivers")])),
     ("app/fab_outputs/update.rs", "store_fab_kinds",
         Asked(&[("app/fab_outputs/update.rs", "store_fab_kinds")])),
     ("app/handlers/autosave_project.rs", "project_autosave_bytes",
@@ -81,19 +67,14 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/handlers/board_net_classes/mod.rs", "step_board_net_classes")])),
     ("app/handlers/canvas/child_sheet_create.rs", "register_child_sheet_in_project",
         Asked(&[("app/handlers/canvas/child_sheet_create.rs", "link_and_open_child_sheet")])),
-    ("app/handlers/dock/net_classes/pick_undo.rs", "apply_pick", Asked(&[
-        ("app/handlers/editing_commands/sheet_on.rs", "step_sheet_on"),
-        ("app/handlers/editing_commands.rs", "active_pick_refused"),
-    ])),
+    (ADD, "register_project_file",
+        Asked(&[("app/document_setup/template_sheet.rs", "template_sheet_made")])),
+    ("app/dispatch/library/registration.rs", "handle_create_library_at_path",
+        Asked(&[("app/dispatch/library/registration.rs", "handle_create_library_at_path")])),
     ("app/handlers/dock/net_classes.rs", "handle_net_class_message_on",
         Asked(&[("app/handlers/dock/net_classes.rs", "handle_net_class_message_on")])),
     ("app/handlers/dock/project_navigation/add_io.rs", "create_sheet_with_entry",
         Asked(&[(ADD, "handle_add_new_schematic_picked")])),
-    (ADD, "register_project_file", Asked(&[
-        (ADD, "register_written_schematic"),
-        (ADD, "handle_add_existing_files_copied"),
-        ("app/document_setup/template_sheet.rs", "template_sheet_made"),
-    ])),
     ("app/handlers/dock/project_navigation/project_rename.rs", "rekey_project_folder",
         Asked(ON_RENAME)),
     ("app/handlers/dock/project_navigation/project_rename.rs", "rekey_renamed_project_file",
@@ -113,8 +94,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/handlers/document_files/store_create.rs", "list_sheet",
         Asked(&[(ADD, "handle_add_new_schematic_picked")])),
     (SAVE_AS, "repoint_in_memory", Asked(ON_SAVE_AS)),
-    ("app/handlers/document_files/save.rs", "attach_library_for_path",
-        Asked(&[("app/handlers/document_files/save.rs", "attach_library_for_path")])),
     ("app/handlers/erc/rules_edit.rs", "replace_rule_state_of",
         Asked(&[("app/handlers/erc/rules_edit.rs", "replace_rule_state_of")])),
     ("app/path_op_jobs/delete.rs", "entry_dropped", Asked(ON_REMOVE)),
@@ -147,11 +126,13 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/project_tab/update.rs", "apply_project_general")])),
     ("app/project_tab/update.rs", "apply_project_section",
         Asked(&[("app/project_tab/update.rs", "apply_project_section")])),
-    ("app/project_tab/update.rs", "step_project_tab_history",
-        Asked(&[("app/project_tab/update.rs", "step_project_tab_history")])),
     ("app/state/dirty/project_history.rs", "record_project_saved_state", ENCODE_ONLY),
     ("app/state/dirty/project_history.rs", "sync_project_history_dirty", ENCODE_ONLY),
     ("app/state/document.rs", "project_by_id_mut", Exempt("the accessor itself")),
+    ("app/state/document_identity.rs", "give_new_id",
+        Exempt("an id repair at load: not an edit, marks nothing dirty, written by a Save")),
+    ("app/state/document_identity.rs", "store_rekeyed_waivers",
+        Asked(&[("app/document_ids/waivers.rs", "rekey_unless_held")])),
     // A whole Update asks before any sheet write, so it lands wholly or not.
     (BODIES, "adopt_project_body", Asked(&[
         (ON_BODIES, "adopt_into_project_table"),
@@ -162,14 +143,46 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     (BODIES, "note_project_bodies_on_disk", SAVE),
     ("app/state/project_case.rs", "apply_case_probe",
         Exempt("the volume's case rule, which is not saved")),
+    ("app/state/project_entries.rs", "drop_listed_file", Asked(ON_REMOVE)),
+    ("app/state/project_entries.rs", "follow_renamed_file", Asked(ON_RENAME)),
+    ("app/state/project_entries.rs", "repoint_listed_file", Asked(ON_RENAME_OR_SAVE_AS)),
     ("app/state/project_extension_data.rs", "apply_project_extension_data",
         Asked(&[("app/project_tab/extension_sections.rs", "store_extension_data")])),
+    ("app/state/project_files.rs", "list_child_sheet",
+        Asked(&[("app/handlers/canvas/child_sheet_create.rs", "link_and_open_child_sheet")])),
+    ("app/state/project_files.rs", "list_file", Asked(&[
+        (ADD, "register_written_schematic"),
+        (ADD, "handle_add_existing_files_copied"),
+        ("app/document_setup/template_sheet.rs", "template_sheet_made"),
+    ])),
+    ("app/state/project_files.rs", "list_added_files",
+        Asked(&[(ADD, "handle_add_existing_files_copied")])),
+    ("app/state/project_files.rs", "list_written_sheet",
+        Asked(&[(ADD, "register_written_schematic")])),
+    ("app/state/project_files.rs", "name_new_board",
+        Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
+    ("app/state/project_libraries.rs", "change_library_entries",
+        Asked(&[("app/dispatch/library/recovery.rs", "held_projects_listing")])),
+    ("app/state/project_libraries.rs", "follow_renamed_library", Asked(ON_RENAME)),
+    ("app/state/project_libraries.rs", "list_library_unless",Asked(&[
+        ("app/dispatch/library/library_import.rs", "add_imported_library_to_project"),
+        ("app/dispatch/library/registration.rs", "register_standalone_library_on_project"),
+        ("app/handlers/document_files/save.rs", "attach_library_for_path"),
+    ])),
+    ("app/state/project_libraries.rs", "list_pending_library",
+        Asked(&[("app/dispatch/library/registration.rs", "handle_create_library_at_path")])),
     ("app/state/project_modules.rs", "apply_project_modules",
         Asked(&[("app/project_tab/layout/modules.rs", "apply_project_modules")])),
+    ("app/state/project_steps.rs", "take_general_step",
+        Asked(&[("app/project_tab/update.rs", "step_project_tab_history")])),
     ("app/state/project_task.rs", "apply_project_task",
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/state/save_landing.rs", "register_created_library", SAVE),
     ("app/state/save_landing.rs", "project_save_landed", SAVE),
+    ("app/state/sheet_steps.rs", "apply_pick", Asked(&[
+        ("app/handlers/editing_commands/sheet_on.rs", "step_sheet_on"),
+        ("app/handlers/editing_commands.rs", "active_pick_refused"),
+    ])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
     ("persist/project_save.rs", "run_project_write", SAVE),
@@ -193,6 +206,16 @@ const WRITE_SITES: &[&str] = &[
     "switch_branch(",
     // A project closed and loaded again from its changed file.
     "reopen_project(",
+    // The core's changes of what a project lists that take no `held` answer:
+    // their callers ask.
+    ".list_file(",
+    ".list_child_sheet(",
+    ".name_new_board(",
+    ".list_pending_library(",
+    ".repoint_listed_file(",
+    ".follow_renamed_file(",
+    ".follow_renamed_library(",
+    ".drop_listed_file(",
 ];
 
 /// The methods that change the value they are called on: a call of one on a

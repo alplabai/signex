@@ -7,6 +7,7 @@ use signex_types::schematic::SelectedItem;
 
 use crate::app::Signex;
 use crate::app::command::OperandValue;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::app::state::commands::sheet_targets::target_of;
 
 /// The selected objects the sheet in view holds, in the order they were
@@ -22,8 +23,8 @@ pub(super) struct SheetSelection {
 /// nothing it holds is selected. An object the sheet no longer has is left
 /// out: a command refuses a list naming one.
 pub(super) fn sheet_selection(app: &Signex) -> Option<SheetSelection> {
-    let sheet = app.document_state.active_path.clone()?;
-    let engine = app.document_state.active_engine()?;
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
+    let engine = engine_in_view(app)?;
     let (items, targets): (Vec<_>, Vec<_>) =
         (app.interaction_state.active_canvas().selected.iter())
             .filter_map(|item| Some((*item, target_of(engine, item)?)))

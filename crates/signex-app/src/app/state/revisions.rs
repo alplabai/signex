@@ -12,7 +12,7 @@
 //! path made it. The tracker fails closed: only an open marked by
 //! [`DocumentState::note_document_opened`] is not a change. So Save As and
 //! rename, which move a held document to a new path, change the document at
-//! that path. An id repair (`document_ids/reconcile.rs`) is not a change:
+//! that path. An id repair (`state/document_identity.rs`) is not a change:
 //! the content is the same, and the tracker does not see the new id.
 
 use std::path::{Path, PathBuf};

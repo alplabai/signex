@@ -35,7 +35,9 @@ mod store_saves;
 pub use claim::{SaveClaim, hold_claimed};
 pub use port::run_for_a_person;
 use store_saves::PortSaves;
-pub use store_saves::{AskSameFile, AskedSave, QueuedAfter, SameFile, SeenVersion};
+pub use store_saves::{
+    AskSameFile, AskedSave, FileWriteTicket, QueuedAfter, SameFile, SeenVersion,
+};
 
 /// Asks the local disk: same device and inode, or the platform's file index.
 /// A path that does not exist is a different file.

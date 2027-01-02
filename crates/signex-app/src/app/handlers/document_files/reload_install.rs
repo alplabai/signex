@@ -111,15 +111,13 @@ pub(crate) fn install_symbol(
     LandedRead::CLEAN
 }
 
-/// The engine still holds the sheet of before and is what Ctrl+S writes, so
-/// drop it. Saving then has no open schematic to write. `card` is what the
-/// error card says.
+/// The sheet's file cannot be read: the core drops its engine, the shell what
+/// it drew of it. `card` is what the error card says.
 pub(crate) fn drop_unread_sheet(app: &mut Signex, tab: usize, path: &Path, card: String) {
     if tab == app.document_state.active_tab {
         app.discard_state_of_replaced_engine();
     }
-    app.document_state.remove_engine(path);
-    set_reloaded_dirty(app, path, false);
+    app.document_state.drop_unread_sheet(path);
     report_restore_failure(app, card);
 }
 
@@ -127,8 +125,7 @@ pub(crate) fn drop_unread_sheet(app: &mut Signex, tab: usize, path: &Path, card:
 /// it.
 pub(crate) fn drop_unread_board(app: &mut Signex, tab: usize, path: &Path, card: String) {
     app.end_board_sketch_of(path);
-    app.document_state.drop_pcb_board(tab);
-    set_reloaded_dirty(app, path, false);
+    app.document_state.drop_unread_board(tab, path);
     if tab == app.document_state.active_tab {
         app.show_empty_document(false);
     }
@@ -139,9 +136,7 @@ pub(crate) fn drop_unread_board(app: &mut Signex, tab: usize, path: &Path, card:
 /// nothing reads back comes here too: it holds no editor to drop.
 pub(crate) fn drop_unread_primitive(app: &mut Signex, path: &Path, card: String) {
     app.warn_if_cascade_owed(path);
-    app.document_state.footprint_editors.remove(path);
-    app.document_state.symbol_editors.remove(path);
-    set_reloaded_dirty(app, path, false);
+    app.document_state.drop_primitive_draft(path);
     report_restore_failure(app, card);
 }
 

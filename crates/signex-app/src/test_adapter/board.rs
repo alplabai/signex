@@ -1,13 +1,29 @@
 //! The board accessors of `DocumentState`, reached from the tests under
 //! `tests/`. The accessors stay `pub(crate)`, so they are not signex-app API;
 //! this trait exists only in test builds (#2449). Inside the crate the
-//! inherent methods win, so unit tests never see it.
+//! inherent methods win, so unit tests never see it. Beside it, what a test
+//! sets up by hand to show a document: a tab without a board, and the sheet
+//! in view.
 
 use std::path::{Path, PathBuf};
 
 use signex_engine::pcb::BoardEngine;
 
-use crate::app::{DocumentState, TabInfo, TabKind};
+use crate::app::{DocumentState, Signex, TabInfo, TabKind};
+
+impl Signex {
+    /// Set the sheet in view, for a test that fills the documents and tabs
+    /// itself (`None`: no schematic in view). It opens nothing, moves no tab
+    /// and runs nothing a tab switch runs. A test names the sheet here, not
+    /// the field, so the field can move out of the core (#2326).
+    pub fn set_sheet_in_view(&mut self, sheet: Option<PathBuf>) {
+        put_in_view(self, sheet)
+    }
+}
+
+fn put_in_view(app: &mut Signex, sheet: Option<PathBuf>) {
+    app.document_state.active_path = sheet;
+}
 
 /// A tab of `kind` at `path` that holds no board, for a test to push. A
 /// `TabKind::Pcb` one is a PCB tab whose board is absent (as after a failed

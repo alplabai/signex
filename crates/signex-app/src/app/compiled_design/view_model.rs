@@ -6,7 +6,7 @@ use std::path::Path;
 
 use signex_types::schematic::{ChannelRepeat, SelectedKind, check_format, repeated_entry_name};
 
-use super::repeat_edit::default_repeat;
+use super::repeat_edit::{default_repeat, sheet_symbol_on};
 use super::state::{CompiledResult, RepeatDraft};
 use crate::app::Signex;
 use crate::panels::compiled_design::{
@@ -37,9 +37,12 @@ impl Signex {
     }
 
     /// The Repeat, Channel naming and Entries rows of the one selected
-    /// sheet symbol.
-    pub(super) fn sheet_symbol_repeat_view(&self) -> Option<SheetSymbolRepeatView> {
-        sheet_symbol_repeat_view(self)
+    /// sheet symbol of `sheet`, the one the window shows.
+    pub(super) fn sheet_symbol_repeat_view(
+        &self,
+        sheet: Option<&Path>,
+    ) -> Option<SheetSymbolRepeatView> {
+        sheet_symbol_repeat_view(self, sheet)
     }
 
     /// The channel strip of the active sheet, when a repeated sheet symbol
@@ -63,13 +66,14 @@ fn sync_compiled_design_view(app: &mut Signex) {
 }
 
 fn sync_sheet_symbol_repeat_view(app: &mut Signex) {
-    app.document_view.panel_ctx.compiled_design.sheet_symbol = app.sheet_symbol_repeat_view();
+    let view = app.sheet_symbol_repeat_view(app.sheet_in_view());
+    app.document_view.panel_ctx.compiled_design.sheet_symbol = view;
 }
 
 fn compiled_design_view(app: &Signex) -> CompiledDesignView {
     CompiledDesignView {
         panel: app.compiled_panel_view(),
-        sheet_symbol: app.sheet_symbol_repeat_view(),
+        sheet_symbol: app.sheet_symbol_repeat_view(app.sheet_in_view()),
         strip: app.channel_strip_view(),
     }
 }
@@ -130,14 +134,14 @@ fn compiled_panel_view(app: &Signex) -> CompiledPanelView {
     view
 }
 
-fn sheet_symbol_repeat_view(app: &Signex) -> Option<SheetSymbolRepeatView> {
+fn sheet_symbol_repeat_view(app: &Signex, sheet: Option<&Path>) -> Option<SheetSymbolRepeatView> {
     let [item] = app.interaction_state.active_canvas().selected.as_slice() else {
         return None;
     };
     if item.kind != SelectedKind::ChildSheet {
         return None;
     }
-    let cs = app.edited_sheet_symbol(item.uuid)?;
+    let cs = sheet_symbol_on(app, sheet?, item.uuid)?;
     let store = &app.ui_state.compiled_design;
     let repeat = ChannelRepeat::parse(&cs.name);
     let shown = repeat.clone().unwrap_or_else(default_repeat);
@@ -185,7 +189,7 @@ fn sheet_symbol_repeat_view(app: &Signex) -> Option<SheetSymbolRepeatView> {
 }
 
 fn channel_strip_view(app: &Signex) -> Option<ChannelStripView> {
-    let path = app.document_state.active_path.clone()?;
+    let path = app.sheet_in_view().map(std::path::Path::to_path_buf)?;
     let channels = app.sheet_channels(&path);
     if channels.is_empty() {
         return None;

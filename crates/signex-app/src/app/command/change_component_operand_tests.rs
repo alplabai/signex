@@ -14,7 +14,7 @@ use super::part_operand_tests::{Library, library};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::canvas::placement_tests::{grid, sheet_shape};
-use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::handlers::editing_commands::net_color_driver::{activate, add_sheet_with};
 use crate::keymap::AppCommandId;
 
 fn sheet_path() -> PathBuf {
@@ -469,4 +469,24 @@ mod hand_mapping {
         assert!(refusal(outcome).contains("`id` is the uuid of a placed part"));
         assert_eq!(sheet_shape(&app), before, "nothing refused was applied");
     }
+}
+
+/// The part is looked for, and changed, on the sheet `document` names while
+/// another sheet is in view.
+#[test]
+fn a_part_on_a_named_sheet_behind_another_is_changed() {
+    let lib = library();
+    let (mut app, id) = app_with_u1(&lib);
+    let shown = sheet_path().with_file_name("shown.snxsch");
+    add_sheet_with(&mut app, &shown, SchematicSheet::default());
+
+    let outcome = change(&mut app, &lib, &id.to_string(), "SNX-TWO-B");
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(symbols(&app).is_empty(), "nothing on the one in view");
+    activate(&mut app, &sheet_path());
+    assert_eq!(symbols(&app)[0].row_id, Some(row_b(&app)));
 }

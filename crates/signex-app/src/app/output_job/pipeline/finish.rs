@@ -307,14 +307,11 @@ fn record_job_run(
         if dirty {
             return Task::none();
         }
-        if let Some(slot) = app.output_jobs_mut().saves.get_mut(job)
-            && slot.in_flight
-        {
-            slot.again.get_or_insert(asked_by);
+        if (app.document_state).write_record_with_next_save(job, &asked_by) {
             return Task::none();
         }
     }
-    app.output_jobs_mut().begin_recording(job);
+    app.document_state.output_job_record_begun(job);
     let (path, reported) = (job.to_path_buf(), job.to_path_buf());
     app.begin_file_write(FileWrite {
         path: path.clone(),

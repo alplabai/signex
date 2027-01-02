@@ -7,31 +7,12 @@ use super::cascade::{
 };
 use super::container_save::{self, ContainerWrite, SaveOptions};
 use super::project_local::ProjectLocalCheck;
+use crate::app::state::PrimitiveSnapshot;
 use crate::persist::{
     PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, SaveClaim, WrittenContainer,
 };
 use signex_library::{FootprintFile, LibraryError, SymbolFile};
 use uuid::Uuid;
-
-/// A container as the editor held it when the save began.
-pub(super) enum Snapshot {
-    Symbol {
-        file: SymbolFile,
-        baseline: SymbolFile,
-        name: String,
-        owed: Vec<Uuid>,
-        /// The draft opened repaired and this is the person's Save: read the
-        /// file on disk leniently so the write replaces it with the repair
-        /// (#3129). Every other save reads it strictly and is refused.
-        write_repair: bool,
-    },
-    Footprint {
-        file: FootprintFile,
-        baseline: FootprintFile,
-        name: String,
-        owed: Vec<Uuid>,
-    },
-}
 
 /// One blocking container write. Run it off the UI thread.
 pub(super) struct PrimitiveWrite {
@@ -43,7 +24,7 @@ pub(super) struct PrimitiveWrite {
     /// prefix does not hold. Used only if it names the same directory.
     pub mounted_alias: Option<std::path::PathBuf>,
     pub now: chrono::DateTime<chrono::Utc>,
-    pub snapshot: Snapshot,
+    pub snapshot: PrimitiveSnapshot,
     /// This write's place in the owning library's write order (#893): the
     /// worker waits for it, so the write neither overtakes nor is
     /// overtaken by the library's row writes.
@@ -207,14 +188,14 @@ impl PrimitiveWrite {
             origin: self.origin.as_deref(),
         };
         let written = match self.snapshot {
-            Snapshot::Symbol {
+            PrimitiveSnapshot::Symbol {
                 file,
                 baseline,
                 name,
                 owed,
                 write_repair,
             } => write_symbol(&context, file, &baseline, &name, &owed, write_repair),
-            Snapshot::Footprint {
+            PrimitiveSnapshot::Footprint {
                 file,
                 baseline,
                 name,

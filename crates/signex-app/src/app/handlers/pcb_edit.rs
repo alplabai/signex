@@ -11,7 +11,9 @@ use signex_engine::pcb::{BoardCommand, BoardPatch};
 use signex_renderer::pcb::PcbSnapshot;
 
 use crate::app::Signex;
+use crate::app::core::person_work::board_work_of_person;
 use crate::app::document_lease::step_kind;
+use crate::app::state::StepLease;
 use crate::app::state::pcb_edit::{BoardEditError, CheckedStep};
 use crate::extension::EditKind;
 
@@ -151,16 +153,9 @@ fn step_board_history(app: &mut Signex, path: &Path, undo: bool) -> bool {
 }
 
 fn step_board_once(app: &mut Signex, path: &Path, undo: bool) -> bool {
-    if app.refuse_if_leased(path, step_kind(undo)).is_some() {
-        return false;
-    }
+    let held = app.refuse_if_leased(path, step_kind(undo)).is_some();
     let before = app.drc_waiver_step_start(path);
-    let result = if undo {
-        app.document_state.undo_board(path)
-    } else {
-        app.document_state.redo_board(path)
-    };
-    match result {
+    match (app.document_state).take_board_step(path, undo, StepLease::of(!held)) {
         Ok(true) => {
             app.carry_drc_over_waiver_step(path, before);
             app.drop_pcb_footprint_draft_of(path);
@@ -197,9 +192,6 @@ fn discard_board_group(
 fn person_busy_on_board(app: &Signex, path: &Path) -> Option<&'static str> {
     let interaction = &app.interaction_state;
     let tool = interaction.pcb_tool.as_ref().filter(|s| s.path == path);
-    if tool.is_some_and(|s| !s.points.is_empty() || s.paused.is_some()) {
-        return Some("the person is drawing on this board; try again when the shape is done");
-    }
     let primitive = &interaction.pcb_primitive;
     let typed_primitive = !primitive.drafts.is_empty()
         && (primitive.draft_target.as_ref()).is_some_and(|t| t.board == path);
@@ -210,13 +202,10 @@ fn person_busy_on_board(app: &Signex, path: &Path) -> Option<&'static str> {
     let polygons = &app.document_view.panel_ctx.pcb_panel.polygons;
     let typed_pour =
         polygons.is_for(path) && !(polygons.drafts.is_empty() && polygons.bulk_drafts.is_empty());
-    if typed_primitive || typed_footprint || typed_component || typed_pour {
-        return Some("the person is typing into an item of this board; try again when done");
-    }
-    if (interaction.pcb_carry.as_ref()).is_some_and(|carry| carry.path == path) {
-        return Some("the person has a move armed on this board; try again when it is done");
-    }
-    None
+    let is_drawing = tool.is_some_and(|s| !s.points.is_empty() || s.paused.is_some());
+    let is_typing = typed_primitive || typed_footprint || typed_component || typed_pour;
+    let is_move_armed = (interaction.pcb_carry.as_ref()).is_some_and(|carry| carry.path == path);
+    board_work_of_person(is_drawing, is_typing, is_move_armed)
 }
 
 fn after_board_change(app: &mut Signex, path: &Path) {

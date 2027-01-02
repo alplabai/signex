@@ -10,6 +10,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, ChipTone, tag_count};
 use signex_widgets::{Label, text};
 
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{Message, Signex};
 use crate::styles::{PillTone, chip_style, pill, pill_colors, tokens};
 
@@ -114,7 +115,7 @@ fn view_erc_source_strip<'a>(
 ) -> Element<'a, Message> {
     let i18n: &I18n = &app.ui_state.i18n;
     let muted = crate::styles::ti(theme_tokens.text_secondary);
-    let has_project = app.document_state.active_document_project().is_some();
+    let has_project = project_of_sheet_in_view(app).is_some();
     let unreadable = app.active_project_has_unreadable_rules();
 
     let pill_ink = pill_colors(theme_tokens, PillTone::Neutral).1;

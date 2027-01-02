@@ -2,14 +2,15 @@
 //!
 //! An edited model is saved into the library it lives in
 //! (`sim_ref.library_id`), like a symbol or footprint save, before the row:
-//! the write itself is `library::writes::sim_model`. This side picks the
-//! model to write, refuses a library that cannot take it, and settles the
-//! editor afterwards.
+//! the write itself is `library::writes::sim_model`. Which model a row owes,
+//! and what is owed once it is stored, is `library/state/row_saves.rs`. This
+//! side refuses a library that cannot take it and refreshes the editors
+//! afterwards.
 
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::Subject;
-use signex_library::{ComponentRow, PrimitiveRef, SimModel};
+use signex_library::{PrimitiveRef, SimModel};
 
 use super::editor::{OtherLibrary, cascade_saved_model, other_library};
 use super::*;
@@ -18,37 +19,6 @@ use crate::library::writes::{
     CascadedElsewhere, ModelDebt, ModelWrite, MovedRows, OtherLibrariesCascade, Turn,
 };
 use uuid::Uuid;
-
-/// The edited model `row` points at, owed to the library. `None` when there
-/// is no model, it was not edited, or the row points at another one.
-pub(super) fn unsaved_sim_of(draft: &RowDraft, row: &ComponentRow) -> Option<SimModel> {
-    let sim = draft.sim.as_ref().filter(|_| draft.has_unsaved_sim)?;
-    row.sim_ref
-        .is_some_and(|r| r.uuid == sim.uuid)
-        .then(|| sim.clone())
-}
-
-/// Settle the model after its row was written: still owed only when it was
-/// edited again since the save started, and its version follows the one the
-/// row now pins.
-pub(super) fn settle_saved_sim(draft: &mut RowDraft, saved: Option<&SimModel>, row: &ComponentRow) {
-    let owed = unsaved_sim_of(draft, &draft.row).is_some();
-    draft.has_unsaved_sim = owed && saved != draft.sim.as_ref();
-    let pinned = |sim: &SimModel| row.sim_ref.is_some_and(|r| r.uuid == sim.uuid);
-    // What the library now stores is the base the next write is checked
-    // against.
-    if let Some(saved) = saved.filter(|sim| pinned(sim)) {
-        let mut base = saved.clone();
-        base.version.clone_from(&row.sim_version);
-        draft.sim_base = Some(base);
-    }
-    if let Some(sim) = draft.sim.as_mut()
-        && pinned(sim)
-        && !row.sim_version.is_empty()
-    {
-        sim.version.clone_from(&row.sim_version);
-    }
-}
 
 /// The file the model `sim_ref` is stored in, in the library at `root`:
 /// the key its owed cascade is kept under.

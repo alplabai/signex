@@ -2,9 +2,9 @@
 //!
 //! A pick changes the project's `.snxprj` class table, not the sheet, so it
 //! enters the sheet's one undo timeline as a marker
-//! ([`signex_engine::ClassPickMarker`]) that touches no sheet content. The
-//! timeline orders it against sheet edits and colour steps; the table itself
-//! is restored through the project's `NetClassHistory` when the marker comes up.
+//! ([`signex_engine::ClassPickMarker`]) that touches no sheet content. How
+//! the timeline steps over one is `state/sheet_steps.rs`; the lease hook is
+//! asked here.
 
 use signex_engine::ClassPickMarker;
 
@@ -21,17 +21,8 @@ impl crate::app::Signex {
         record_net_class_pick(self, project, step, sheet)
     }
 
-    /// Whether the sheet at `path` has a step Ctrl+Z (`undoing`) or Ctrl+Y
-    /// would move: an edit, or a pick that is still its project's newest
-    /// class edit. Dead markers on the way are stepped over.
-    pub(crate) fn sheet_has_step(&self, path: &std::path::Path, undoing: bool) -> bool {
-        sheet_has_step(self, path, undoing)
-    }
-
-    /// Step the active sheet's timeline over the markers on top of it:
-    /// apply the first live one, drop the dead ones on the way (their
-    /// project history moved on, or the project closed). `true` when a pick
-    /// was applied; `false` when an edit of the sheet, or nothing, is next.
+    /// Step the active sheet's timeline over the markers on top of it
+    /// (`DocumentState::step_net_class_pick`), unless the sheet is held.
     pub(crate) fn step_net_class_pick(&mut self, undoing: bool) -> bool {
         step_net_class_pick(self, undoing)
     }
@@ -52,32 +43,6 @@ impl crate::app::Signex {
     /// a window shows it (#2172).
     pub(crate) fn step_net_class_pick_on(&mut self, path: &std::path::Path, undoing: bool) -> bool {
         step_net_class_pick_on(self, path, undoing)
-    }
-
-    /// Revert (`undoing`) or re-apply the class-table step `marker` names.
-    /// Only for a live marker (`DocumentState::net_class_pick_is_live`): its project
-    /// is open and its history's next step is the one named.
-    fn apply_pick(&mut self, marker: ClassPickMarker, undoing: bool) {
-        let document = &mut self.document_state;
-        let history = &mut document.net_class_history;
-        let stepped: Vec<_> = document
-            .projects
-            .iter_mut()
-            .filter(|p| p.id.raw() == marker.project)
-            .map(|project| {
-                let history = history.entry(project.id).or_default();
-                let moved = if undoing {
-                    history.undo(&mut project.data.net_classes)
-                } else {
-                    history.redo(&mut project.data.net_classes)
-                };
-                debug_assert!(moved, "a live marker names a step the history can take");
-                project.id
-            })
-            .collect();
-        for id in stepped {
-            document.sync_project_history_dirty(id, false);
-        }
     }
 }
 
@@ -103,21 +68,8 @@ fn record_net_class_pick(
     app.document_state.sync_history_dirty(sheet);
 }
 
-fn sheet_has_step(app: &crate::app::Signex, path: &std::path::Path, undoing: bool) -> bool {
-    let Some(engine) = app.document_state.engines.get(path) else {
-        return false;
-    };
-    // A typed preview is the next undo, and it ends any redo branch.
-    if engine.live_edit_drawing().is_some() {
-        return undoing;
-    }
-    engine
-        .steps_from_top(undoing)
-        .any(|marker| marker.is_none_or(|m| app.document_state.net_class_pick_is_live(m, undoing)))
-}
-
 fn step_net_class_pick(app: &mut crate::app::Signex, undoing: bool) -> bool {
-    let Some(path) = app.document_state.active_path.clone() else {
+    let Some(path) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return false;
     };
     // A held sheet takes no step (#3076); the engine step refuses too.
@@ -136,13 +88,7 @@ fn refuse_pick_if_project_leased(
     if app.extensions.is_empty() {
         return None;
     }
-    let marker = (app.document_state.engines.get(path)?).next_class_pick(undoing)?;
-    if !app.document_state.net_class_pick_is_live(marker, undoing) {
-        return None;
-    }
-    let project = (app.document_state.projects.iter())
-        .find(|p| p.id.raw() == marker.project)?
-        .id;
+    let project = app.document_state.project_of_next_pick(path, undoing)?;
     let kind = crate::app::document_lease::step_kind(undoing);
     app.refuse_if_project_leased(project, kind)
 }
@@ -152,50 +98,9 @@ fn step_net_class_pick_on(
     path: &std::path::Path,
     undoing: bool,
 ) -> bool {
-    while let Some(marker) = app
-        .document_state
-        .engines
-        .get(path)
-        .and_then(|engine| engine.next_class_pick(undoing))
-    {
-        let applied = app.document_state.net_class_pick_is_live(marker, undoing);
-        if applied {
-            app.apply_pick(marker, undoing);
-        }
-        if let Some(engine) = app.document_state.engines.get_mut(path) {
-            // A marker not applied is dead for good (see the engine).
-            if applied {
-                engine.pass_class_pick(undoing);
-            } else {
-                engine.pass_dead_class_pick(undoing);
-            }
-        }
-        // A pass can push the saved step off a full stack.
-        app.document_state.sync_history_dirty(path);
-        if applied {
-            app.refresh_panel_ctx();
-            return true;
-        }
+    let applied = app.document_state.step_net_class_pick(path, undoing);
+    if applied {
+        app.refresh_panel_ctx();
     }
-    false
-}
-
-impl crate::app::state::DocumentState {
-    /// Whether `marker` is still the step its project's class history would
-    /// revert (`undoing`) or re-apply, in a project that is still open.
-    pub(crate) fn net_class_pick_is_live(&self, marker: ClassPickMarker, undoing: bool) -> bool {
-        let Some(project) = self.projects.iter().find(|p| p.id.raw() == marker.project) else {
-            return false;
-        };
-        self.net_class_history
-            .get(&project.id)
-            .is_some_and(|history| {
-                let top = if undoing {
-                    history.top_undo_id()
-                } else {
-                    history.top_redo_id()
-                };
-                top == Some(marker.step)
-            })
-    }
+    applied
 }

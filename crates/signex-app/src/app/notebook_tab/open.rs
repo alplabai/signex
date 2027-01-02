@@ -244,12 +244,7 @@ fn open_notebook_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
 }
 
 fn reread_clean_notebook(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
-    let id = app.notebook_at_path(path)?;
-    let doc = app.document_state.notebooks.get(&id)?;
-    if doc.is_unsaved() || doc.saving || doc.load == Load::Reading {
-        return None;
-    }
-    let at = doc.path.clone();
+    let (id, at) = app.document_state.notebook_to_read_again(path)?;
     Some(app.start_notebook_read(id, at))
 }
 
@@ -392,14 +387,8 @@ fn read_notebook_references_of(app: &mut Signex, id: ProjectId) -> Task<Message>
 }
 
 fn close_notebook_tab(app: &mut Signex, idx: usize, keep_session: bool) -> Task<Message> {
-    if idx >= app.document_state.tabs.len() {
+    if app.document_state.take_tab(idx).is_none() {
         return Task::none();
-    }
-    app.document_state.tabs.remove(idx);
-    let len = app.document_state.tabs.len();
-    let active = app.document_state.active_tab;
-    if active > 0 && (idx < active || active >= len) {
-        app.document_state.active_tab = active - 1;
     }
     if keep_session {
         app.settle_document_tiling();
@@ -411,9 +400,8 @@ fn close_notebook_tab(app: &mut Signex, idx: usize, keep_session: bool) -> Task<
 }
 
 fn forget_notebook(app: &mut Signex, id: ProjectId) {
-    app.document_state.notebooks.remove(&id);
+    app.document_state.forget_project_pages(id);
     app.ui_state.notebook_tabs.remove(&id);
-    app.document_state.generated_reports.remove(&id);
     app.ui_state.notebook_generate.reports.remove(&id);
 }
 
@@ -422,14 +410,11 @@ fn notebook_at_path(app: &Signex, path: &Path) -> Option<ProjectId> {
 }
 
 fn sync_notebook_path(app: &mut Signex, id: ProjectId) -> Option<PathBuf> {
-    let now = app.notebook_path_of(id)?;
-    let tab = app.document_state.notebooks.get_mut(&id)?;
-    if tab.path != now {
-        let old = std::mem::replace(&mut tab.path, now.clone());
-        app.document_state.rekey_document_dirty(&old, &now);
-        if let Some(idx) = app.notebook_tab_index(id) {
-            app.document_state.tabs[idx].path = now.clone();
-        }
+    let now = app.document_state.follow_notebook_folder(id)?;
+    if now.has_moved
+        && let Some(idx) = app.notebook_tab_index(id)
+    {
+        app.document_state.tabs[idx].path = now.path.clone();
     }
-    Some(now)
+    Some(now.path)
 }

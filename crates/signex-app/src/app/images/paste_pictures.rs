@@ -10,7 +10,7 @@
 //! copy into the target, written when the sheet is saved, as placement does.
 //! A picture none of them gives is said in Messages.
 //! While a read is pending the sheet owes the picture, so the close and quit
-//! gates keep it unsaved (`copy::sheet_owes_image_copy_into`).
+//! gates keep it unsaved (`DocumentState::owes_image_copy`).
 //! Rules: docs/SCHEMATIC_IMAGES.md, "Images in library symbols".
 
 use std::collections::{BTreeSet, HashMap};
@@ -23,6 +23,7 @@ use signex_types::image_asset::{ImageFormat, ImageReadError, PendingImageCopy};
 use signex_types::schematic::SchematicSheet;
 
 use super::{ImageKey, ImagesMsg, PastedPicture};
+use crate::app::state::AfterPastedRead;
 use crate::app::{EditMsg, Message, Signex};
 
 impl Signex {
@@ -162,43 +163,11 @@ fn pasted_picture_read(
     picture: PastedPicture,
     read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
 ) {
-    let (root, file, hash) = (&picture.root, &picture.file, &picture.hash);
-    let Some(mut waiting) = app.document_state.take_pasted_picture(root, file, hash) else {
-        return;
-    };
-    // The sheet was closed without its paste: nothing is owed any more.
-    if !app.document_state.engines.contains_key(&waiting.sheet) {
-        return;
-    }
-    let read_root = waiting.sources.first().map(|(root, _)| root.clone());
-    let from_other = read_root.is_some_and(|read_root| read_root != waiting.root);
-    match read {
-        // The project holds the picture itself.
-        Ok(_) if !from_other => {}
-        Ok((_, bytes)) => {
-            let copy = PendingImageCopy {
-                root: waiting.root.clone(),
-                file: waiting.file,
-                hash: waiting.hash,
-                bytes,
-            };
-            super::place::queue_image_copy(app, copy);
-            // A sheet saved before the read landed owes the copy now.
-            app.keep_unsaved_while_copy_owed_into(&waiting.sheet, &waiting.root);
-            app.ui_state.image_cache.retry_missing();
-        }
-        // The next place to read it from; with none left, it is missing.
-        Err(error) => {
-            if !waiting.sources.is_empty() {
-                waiting.sources.remove(0);
-            }
-            if waiting.sources.is_empty() {
-                say_missing(app, &waiting, &error);
-            } else {
-                waiting.started = false;
-                app.document_state.owe_pasted_picture_read(waiting);
-            }
-        }
+    let bytes = read.map(|(_, bytes)| bytes);
+    match (app.document_state).pasted_picture_landed(&picture, bytes) {
+        AfterPastedRead::Nothing => {}
+        AfterPastedRead::CopyOwed => app.ui_state.image_cache.retry_missing(),
+        AfterPastedRead::Missing(picture, error) => say_missing(app, &picture, &error),
     }
 }
 

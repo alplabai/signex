@@ -4,6 +4,7 @@
 use super::super::*;
 use super::selection_targets::sheet_selection;
 use crate::app::command::{OperandValue, translator};
+use crate::app::sheet_in_view::engine_in_view;
 use signex_engine::DrawingArrange;
 use signex_types::schematic::SelectedKind;
 
@@ -51,8 +52,8 @@ fn handle_drawings_arrange_requested(app: &mut Signex, arrange: DrawingArrange) 
         return Task::none();
     }
     let (Some(path), Some(engine)) = (
-        app.document_state.active_path.clone(),
-        app.document_state.active_engine(),
+        app.sheet_in_view().map(std::path::Path::to_path_buf),
+        engine_in_view(app),
     ) else {
         return Task::none();
     };

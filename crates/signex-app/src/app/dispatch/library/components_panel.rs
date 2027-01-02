@@ -610,8 +610,7 @@ fn finish_components_row_drag_here(app: &mut Signex) -> Task<Message> {
     }
     // Only a read that starts carries the drop: the same checks
     // `handle_place_library_component` refuses a pick with.
-    let starts = app.document_state.active_path.is_some()
-        && app.library.library_at(&k.library_path).is_some();
+    let starts = app.sheet_in_view().is_some() && app.library.library_at(&k.library_path).is_some();
     let footprint = app.picked_footprint_for(&k);
     let task =
         app.handle_place_library_component_with(k.library_path, k.table, k.row_id, footprint);

@@ -223,7 +223,7 @@ impl DocumentState {
 
     /// The path of the tab at `idx` if it is a PCB tab, the only kind that
     /// holds a board.
-    fn pcb_tab_path(&self, idx: usize) -> Option<&Path> {
+    pub(super) fn pcb_tab_path(&self, idx: usize) -> Option<&Path> {
         self.tabs
             .get(idx)
             .filter(|tab| matches!(tab.kind, TabKind::Pcb))

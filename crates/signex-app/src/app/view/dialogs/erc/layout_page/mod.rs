@@ -15,6 +15,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use crate::app::schematic_layout::{ErcPage, LayoutPage, LayoutRulesMsg, LayoutSection};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{ErcMsg, Message, Signex};
 use crate::kit::{FooterAction, FooterKind, Segment};
 use crate::styles::{Spacing, TypeScale};
@@ -82,7 +83,7 @@ fn view_erc_page_switch<'a>(app: &'a Signex, tokens: &ThemeTokens) -> Element<'a
                 ErcPage::Layout,
                 t!(i18n, signex_i18n::ids::DIALOG_ERC_PAGE_LAYOUT),
             )
-            .enabled(app.document_state.active_document_project().is_some()),
+            .enabled(project_of_sheet_in_view(app).is_some()),
         ],
         app.ui_state.schematic_layout.erc_page,
         |page| lm(LayoutRulesMsg::ErcPagePicked(page)),

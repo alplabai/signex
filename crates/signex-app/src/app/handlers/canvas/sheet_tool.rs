@@ -13,6 +13,7 @@ use signex_types::schematic::{ChildSheet, Point, SchematicSheet, SheetPin};
 use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::sheet_in_view::{engine_in_view, project_of_sheet_in_view};
 
 /// The Place Sheet commit waiting for the listing of the `.snxsch` files in
 /// the sheet's and the project's folder (#859). At most one: a second commit
@@ -136,7 +137,7 @@ const DEFAULT_STEM: &str = "sheet";
 fn begin_sheet_place(app: &mut Signex, anchor: Point, corner: Point) -> Task<Message> {
     let (Some(sheet), Some(engine)) = (
         app.active_tab_path(),
-        app.document_state.active_engine().map(|e| e.instance_id()),
+        engine_in_view(app).map(|e| e.instance_id()),
     ) else {
         crate::diagnostics::log_warning("Sheet not placed: no sheet is open");
         return Task::none();
@@ -183,10 +184,7 @@ fn handle_sheet_files_listed(
         }
     };
     let still_there = app.active_tab_path().as_deref() == Some(place.sheet.as_path())
-        && app
-            .document_state
-            .active_engine()
-            .is_some_and(|e| e.instance_id() == place.engine);
+        && engine_in_view(app).is_some_and(|e| e.instance_id() == place.engine);
     if !still_there {
         crate::diagnostics::log_warning(
             "Sheet not placed: the sheet it was drawn on is no longer the active one",
@@ -224,7 +222,7 @@ fn place_sheet(app: &mut Signex, anchor: Point, corner: Point, on_disk: Vec<Stri
 
 fn place_sheet_entry_click(app: &mut Signex, world_x: f64, world_y: f64) {
     let cursor = Point::new(world_x, world_y);
-    let Some(engine) = app.document_state.active_engine() else {
+    let Some(engine) = engine_in_view(app) else {
         return;
     };
     let Some((symbol, pin)) = sheet_entry_at(engine.document(), cursor, &mut app_ids()) else {
@@ -260,7 +258,7 @@ fn unused_child_sheet_stem(app: &Signex, on_disk: Vec<String>) -> String {
             taken.push(&child.filename);
         }
     }
-    if let Some(project) = app.document_state.active_document_project() {
+    if let Some(project) = project_of_sheet_in_view(app) {
         for sheet in &project.data.sheets {
             taken.push(&sheet.filename);
         }

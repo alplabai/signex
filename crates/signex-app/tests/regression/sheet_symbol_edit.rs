@@ -170,14 +170,121 @@ fn the_sheet_the_symbol_sits_on_is_refused_typed_or_browsed() {
     }
 
     app.document_view.error_notice = None;
-    panel(
-        &mut app,
-        PanelMsg::SelectionForm(SelectionFormMsg::SheetFileBrowsed(id, Some(path.clone()))),
-    );
+    let browsed = SelectionFormMsg::SheetFileBrowsed {
+        sheet: Some(app.document_state.engines[&path].instance_id()),
+        symbol: id,
+        picked: Some(path.clone()),
+    };
+    panel(&mut app, PanelMsg::SelectionForm(browsed));
     let notice = app.document_view.error_notice.as_ref();
     assert!(notice.is_some(), "Browse… of the sheet itself is refused");
     assert_eq!(identity(&app), original());
     assert!(!app.document_state.is_document_dirty(&path));
+}
+
+/// The person pressed Browse… on `root`, then a copy of that sheet (with a
+/// symbol of the same id) came into view while the dialog was open. The app,
+/// the symbol, both paths and the opened `root`.
+fn browsing_while_a_copy_comes_into_view(
+    tmp: &TempDir,
+) -> (Signex, uuid::Uuid, [std::path::PathBuf; 2], u64) {
+    use signex_app::app::{TabInfo, TabKind};
+    let (mut app, id, root) = app_with_one_sheet(tmp);
+    let opened = app.document_state.engines[&root].instance_id();
+    let copy = tmp.path().join("copy.snxsch");
+    let document = app.document_state.engines[&root].document().clone();
+    let engine = signex_engine::Engine::new(document).expect("engine");
+    app.document_state.engines.insert(copy.clone(), engine);
+    app.document_state.tabs.push(TabInfo {
+        title: "copy".to_string(),
+        path: copy.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(copy.clone());
+    (app, id, [root, copy], opened)
+}
+
+fn browsed(app: &mut Signex, sheet: u64, symbol: uuid::Uuid, picked: std::path::PathBuf) {
+    let message = signex_app::panels::SelectionFormMsg::SheetFileBrowsed {
+        sheet: Some(sheet),
+        symbol,
+        picked: Some(picked),
+    };
+    panel(app, PanelMsg::SelectionForm(message));
+}
+
+fn file_on(app: &Signex, sheet: &std::path::Path) -> String {
+    let document = app.document_state.engines[sheet].document();
+    document.child_sheets[0].filename.clone()
+}
+
+/// A file picked with Browse… goes to the sheet it was picked for, not to
+/// the one that came into view meanwhile, and is that sheet's undo step.
+#[test]
+fn a_browsed_file_goes_to_the_sheet_it_was_picked_for() {
+    let tmp = TempDir::new().expect("tempdir");
+    let (mut app, id, [root, copy], opened) = browsing_while_a_copy_comes_into_view(&tmp);
+
+    browsed(&mut app, opened, id, tmp.path().join("picked.snxsch"));
+
+    assert_eq!(file_on(&app, &root), "picked.snxsch");
+    assert_eq!(file_on(&app, &copy), "sheet1.snxsch", "the sheet in view");
+    assert!(app.document_state.is_document_dirty(&root));
+    assert!(!app.document_state.is_document_dirty(&copy));
+    assert_eq!(app.document_state.active_path, Some(copy));
+    assert_eq!(app.document_state.active_tab, 1);
+
+    app.document_state.active_tab = 0;
+    app.document_state.active_path = Some(root.clone());
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(file_on(&app, &root), "sheet1.snxsch");
+    let _ = app.update(Message::Edit(EditMsg::Redo));
+    assert_eq!(file_on(&app, &root), "picked.snxsch");
+}
+
+/// Refused by the sheet it was picked for: a notice, and no sheet changes.
+#[test]
+fn a_browsed_file_outside_the_folder_changes_no_sheet() {
+    let (tmp, outside) = (
+        TempDir::new().expect("tempdir"),
+        TempDir::new().expect("tempdir"),
+    );
+    let (mut app, id, [root, copy], opened) = browsing_while_a_copy_comes_into_view(&tmp);
+
+    browsed(&mut app, opened, id, outside.path().join("x.snxsch"));
+
+    assert!(app.document_view.error_notice.is_some());
+    assert_eq!(file_on(&app, &root), "sheet1.snxsch");
+    assert_eq!(file_on(&app, &copy), "sheet1.snxsch");
+    assert!(!app.document_state.is_document_dirty(&root));
+}
+
+/// The sheet was closed or read again while the dialog was open: nothing
+/// changes, and Messages says why.
+#[test]
+fn a_browsed_file_is_dropped_when_its_sheet_was_closed_or_reloaded() {
+    let _ = signex_app::diagnostics::init_logging();
+    for reloads in [false, true] {
+        let tmp = TempDir::new().expect("tempdir");
+        let (mut app, id, [root, copy], opened) = browsing_while_a_copy_comes_into_view(&tmp);
+        let closed = app.document_state.engines.remove(&root).expect("root");
+        if reloads {
+            let engine = signex_engine::Engine::new(closed.document().clone()).expect("engine");
+            app.document_state.engines.insert(root.clone(), engine);
+        }
+
+        browsed(&mut app, opened, id, tmp.path().join("picked.snxsch"));
+
+        assert_eq!(file_on(&app, &copy), "sheet1.snxsch", "{reloads}");
+        if reloads {
+            assert_eq!(file_on(&app, &root), "sheet1.snxsch");
+        }
+        let said = signex_app::diagnostics::recent_entries();
+        let reason = "was closed or reloaded meanwhile";
+        assert!(said.iter().any(|entry| entry.message.contains(reason)));
+    }
 }
 
 #[test]

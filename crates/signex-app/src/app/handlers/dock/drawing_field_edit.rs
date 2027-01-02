@@ -11,7 +11,8 @@ use super::row_edit::refuse_early;
 use crate::app::agent::outside_request_events;
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::projector::RefreshScope;
-use crate::app::state::{LiveDrawingEdit, WindowKind};
+use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::{DrawingValueEnd, LiveDrawingEdit, WindowKind};
 use crate::panels::{DrawingFieldId, PanelKind};
 use signex_types::schematic::SelectedKind;
 
@@ -129,7 +130,7 @@ fn type_drawing_field(app: &mut Signex, field: DrawingFieldId, text: &str) {
         && field.reads(text)
     {
         // A typed Y is read from the sheet's page origin (#2034).
-        let value = match app.document_state.active_engine() {
+        let value = match engine_in_view(app) {
             Some(engine) if field.is_page_y() => engine.document().page_y(typed),
             _ => typed,
         };
@@ -160,12 +161,12 @@ fn preview_drawing_field(app: &mut Signex, field: DrawingFieldId, value: f64) {
     let Some(target) = target else {
         return;
     };
-    if app.refuse_if_channel_view().is_some() {
-        return;
-    }
     let Some(path) = app.document_state.edit_path().map(|p| p.to_path_buf()) else {
         return;
     };
+    if app.refuse_if_channel_view_at(&path).is_some() {
+        return;
+    }
     if refuse_early(app).is_some() {
         return;
     }
@@ -214,7 +215,7 @@ fn project_drawing_preview(
     patch: signex_engine::DocumentPatch,
 ) {
     let cause = ChangeCause::Edit;
-    let scope = if app.document_state.active_path.as_ref() == Some(&path) {
+    let scope = if app.sheet_in_view() == Some(path.as_path()) {
         RefreshScope::ActiveCanvas {
             clear_overlay: true,
             update_selection_info: true,
@@ -241,21 +242,15 @@ fn commit_live_drawing_edit(app: &mut Signex) -> bool {
     let refused = typed
         .as_deref()
         .is_some_and(|text| live.field.refuses(text));
-    let open = (app.document_state.engines.get(&live.path))
-        .is_some_and(|engine| engine.live_edit_drawing().is_some());
     // A lease taken since the preview was asked refuses the commit (#3076).
-    let leased = open
-        && reads
+    let leased = reads
+        && app.document_state.shows_typed_drawing_value(&live.path)
         && (app.refuse_if_leased(&live.path, crate::extension::EditKind::Edit)).is_some();
-    let restored = open && (!reads || leased);
-    if restored {
-        app.cancel_live_drawing_edit();
-    } else {
-        app.document_view.live_drawing_edit = None;
-        if let Some(engine) = app.document_state.engines.get_mut(&live.path) {
-            engine.commit_live_edit();
-            app.document_state.mark_history_edit_dirty(&live.path);
-        }
+    app.document_view.live_drawing_edit = None;
+    let end = (app.document_state).end_drawing_value(&live.path, reads && !leased);
+    let restored = matches!(end, DrawingValueEnd::PutBack(_));
+    if let DrawingValueEnd::PutBack(Some(patch)) = end {
+        app.project_drawing_preview(live.path, patch);
     }
     if !refused {
         app.drop_drawing_field_text(Some(live.field));
@@ -274,10 +269,8 @@ fn cancel_live_drawing_edit(app: &mut Signex) {
     let Some(live) = app.document_view.live_drawing_edit.take() else {
         return;
     };
-    let patch = (app.document_state.engines.get_mut(&live.path))
-        .and_then(|engine| engine.cancel_live_edit());
-    if let Some(pair) = patch {
-        app.project_drawing_preview(live.path, pair.document);
+    if let Some(patch) = (app.document_state).put_back_drawing_value(&live.path) {
+        app.project_drawing_preview(live.path, patch);
     }
 }
 

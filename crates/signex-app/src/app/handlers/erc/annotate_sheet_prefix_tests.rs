@@ -152,7 +152,7 @@ fn a_run_and_a_reset_refuse_while_a_prefix_is_typed() {
 /// folder keeps the stored entry as it was.
 #[test]
 fn a_renamed_sheet_keeps_its_prefix() {
-    use super::annotate_sheet_prefix::rekey_sheet_prefix;
+    use crate::app::state::sheet_prefixes::rekey_sheet_prefix;
     let (mut app, power) = prefix_app();
     let dir = power.parent().unwrap().to_path_buf();
     let project = &mut app.document_state.projects[0];

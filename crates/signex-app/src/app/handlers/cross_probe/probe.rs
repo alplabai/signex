@@ -30,7 +30,7 @@ impl Signex {
         let docs = &self.document_state;
         let in_window = self.interaction_state.acting_window.is_some();
         let path = if in_window {
-            docs.active_path.clone()?
+            self.sheet_in_view().map(std::path::Path::to_path_buf)?
         } else {
             self.active_tab_path()?
         };
@@ -42,9 +42,7 @@ impl Signex {
                 Vec::new()
             };
             (self.cross_selection_from_board(&path, &items), false)
-        } else if docs.engines.contains_key(&path)
-            && docs.active_path.as_deref() == Some(path.as_path())
-        {
+        } else if docs.engines.contains_key(&path) && self.sheet_in_view() == Some(path.as_path()) {
             let items = &self.interaction_state.canvas.selected;
             (self.cross_selection_from_sheet(&path, items), true)
         } else {

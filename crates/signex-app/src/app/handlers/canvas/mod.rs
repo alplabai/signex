@@ -122,6 +122,8 @@ mod undocked_editor_tests;
 mod viewport_resize;
 #[cfg(test)]
 mod viewport_resize_tests;
+#[cfg(test)]
+mod window_sheet_tests;
 mod wire_corner;
 #[cfg(test)]
 mod wire_corner_tests;

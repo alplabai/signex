@@ -31,6 +31,7 @@ mod save_settled;
 mod state;
 mod token;
 mod transport;
+mod typed_text;
 mod window_layout;
 mod wire;
 mod write_target;
@@ -60,6 +61,7 @@ pub(crate) use request_events::{as_step_events, outside_request_events};
 pub use save_settled::SaveSettled;
 pub(crate) use signex_commands::agent::{MessageLine, Status};
 pub(crate) use state::AgentState;
+pub(crate) use typed_text::keeping_typed_text;
 
 /// The agent channel's messages: `Message::Agent(..)`.
 #[derive(Debug, Clone)]

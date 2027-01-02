@@ -26,6 +26,7 @@ use signex_widgets::{text, text_input, tooltip};
 
 use crate::app::contracts::ParameterScope;
 use crate::app::handlers::parameter_manager::ParameterSheet;
+use crate::app::sheet_in_view::engine_in_view;
 use crate::panels::{EmptyStateAction, empty_state_card_with_actions};
 use crate::styles::{self, DialogButtonKind, ti, tokens::resolve};
 
@@ -191,11 +192,7 @@ impl Signex {
 }
 
 fn parameter_sheet_name(app: &Signex) -> String {
-    app.document_state
-        .active_path
-        .as_deref()
-        .map(sheet_file_name)
-        .unwrap_or_default()
+    app.sheet_in_view().map(sheet_file_name).unwrap_or_default()
 }
 
 fn is_all_parameter_sheets(app: &Signex) -> bool {
@@ -203,7 +200,7 @@ fn is_all_parameter_sheets(app: &Signex) -> bool {
 }
 
 fn parameter_manager_subtitle(app: &Signex) -> Option<String> {
-    app.document_state.active_engine()?;
+    engine_in_view(app)?;
     let sheets = app.parameter_documents();
     let listing = app.parameter_listing(&sheets);
     let parts = Arg::from(listing.part_count);
@@ -236,7 +233,7 @@ fn view_parameter_manager_body(app: &Signex) -> Element<'_, Message> {
     // table (#3736).
     let pages = app.shown_closed_pages();
     let scope_bar = app.view_parameter_scope_bar(&pages);
-    let area: Element<'_, Message> = if app.document_state.active_engine().is_some() {
+    let area: Element<'_, Message> = if engine_in_view(app).is_some() {
         // The column widths share the free width, so the table is laid
         // out per size.
         iced::widget::responsive(move |size| app.view_parameter_table_area(&pages, size.width))
@@ -278,7 +275,7 @@ fn view_parameter_table_area<'app>(
     pages: &[PathBuf],
     width: f32,
 ) -> Element<'app, Message> {
-    if app.document_state.active_engine().is_none() {
+    if engine_in_view(app).is_none() {
         return Space::new().boxed();
     }
     let sheets = app.parameter_documents_in(pages);
@@ -446,7 +443,7 @@ fn view_parameter_footer(app: &Signex) -> Element<'_, Message> {
     let i18n = &app.ui_state.i18n;
     let r = resolve(tokens);
     let changed = app.parameter_session_changes().len();
-    let has_sheet = app.document_state.active_engine().is_some();
+    let has_sheet = engine_in_view(app).is_some();
     let csv_button = |label: signex_i18n::MessageId,
                       msg: crate::app::parameter_io::ParameterIoMsg| {
         styles::dialog_button(

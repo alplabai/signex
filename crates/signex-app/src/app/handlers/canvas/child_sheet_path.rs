@@ -4,35 +4,19 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::app::core::project::paths::fold_dots;
+pub(crate) use crate::app::core::project::paths::relative_within;
 use crate::app::state::CaseFold;
+use crate::app::state::document_kinds::refuse_other_kinds_name;
 use crate::app::state::scope::{path_is_under, path_key_with};
 
 /// Extension every sheet file keeps.
 const SHEET_EXTENSION: &str = "snxsch";
 
-/// `path` with `.` and `..` folded lexically. A `..` that would climb above
-/// the start stays, so the caller's containment check sees the escape.
-fn fold_dots(path: &Path) -> PathBuf {
-    let mut out: Vec<Component<'_>> = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => match out.last() {
-                Some(Component::Normal(_)) => {
-                    out.pop();
-                }
-                Some(Component::ParentDir) | None => out.push(component),
-                Some(Component::RootDir | Component::Prefix(_) | Component::CurDir) => {}
-            },
-            other => out.push(other),
-        }
-    }
-    out.iter().map(|c| c.as_os_str()).collect()
-}
-
 /// The file the dialog's `text` names: relative to `parent_dir` (the folder of
 /// the sheet carrying the symbol) unless absolute. Refused when it is empty,
-/// not a `.snxsch`, or does not resolve inside `project_dir`.
+/// has the extension of another document kind (the reason names it), is not a
+/// `.snxsch`, or does not resolve inside `project_dir`.
 pub(crate) fn resolve_new_sheet_path(
     parent_dir: &Path,
     project_dir: &Path,
@@ -44,6 +28,7 @@ pub(crate) fn resolve_new_sheet_path(
         return Err("Enter a file name".to_owned());
     }
     let typed = Path::new(text);
+    refuse_other_kinds_name(typed)?;
     let named_sheet = typed
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case(SHEET_EXTENSION))
@@ -69,18 +54,6 @@ pub(crate) fn resolve_new_sheet_path(
 /// one place, and a sibling that only shares a name prefix is outside.
 fn is_inside(path: &Path, dir: &Path, fold: CaseFold) -> bool {
     path_is_under(&fold_dots(path), &fold_dots(dir), fold)
-}
-
-/// `path` as a relative path below `dir` (components after `dir`), or `None`
-/// when it is not inside. Same comparison as [`is_inside`], never a string
-/// prefix.
-pub(crate) fn relative_within(dir: &Path, path: &Path, fold: CaseFold) -> Option<PathBuf> {
-    let (dir, path) = (fold_dots(dir), fold_dots(path));
-    if !path_is_under(&path, &dir, fold) {
-        return None;
-    }
-    let depth = dir.components().count();
-    Some(path.components().skip(depth).collect())
 }
 
 /// Whether writing `path` would land outside `project_dir` through a symlink:

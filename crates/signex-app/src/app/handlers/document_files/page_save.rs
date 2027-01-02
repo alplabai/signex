@@ -20,6 +20,7 @@ use signex_io::Failure;
 use super::save_port::{
     PortSaveMsg, SaveRoute, StoreSave, admit_save, run_queued, written_by_the_store,
 };
+use super::save_start::may_save_start;
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult};
@@ -29,27 +30,11 @@ use crate::app::notebook_generate::{
 };
 use crate::app::notebook_measurements::{NotebookRead, notebook_files_written};
 use crate::app::root_binding::perform_here;
-use crate::app::state::ProjectId;
+pub(crate) use crate::app::state::PageExpect;
+use crate::app::state::{HeldPage, ProjectId, save_order};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::persist::{ContentHash, DiskDrift, DocumentSaveJob, SaveOutcome, SeenVersion};
-
-/// What a page's write expects to find at its file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PageExpect {
-    /// Nothing: a file found there is kept.
-    New,
-    /// These bytes, last read or saved, or a file that is gone: it is
-    /// written again.
-    AsRead(ContentHash),
-    /// These bytes and nothing else: a file that is gone is a change too.
-    Exactly(ContentHash),
-    /// What the File Changed on Disk card showed and the person chose to
-    /// replace.
-    Shown(SeenVersion),
-    /// Whatever a read right before the write finds.
-    Found,
-}
 
 impl PageExpect {
     /// The version recorded for the write's job, and how the store takes it.
@@ -142,7 +127,7 @@ pub(crate) fn begin_page_save(
     asked_by: Subject,
     landed: PageLanded,
 ) -> Result<PageRoute> {
-    refuse_page_write(app, &file.path)?;
+    may_save_start(app, &file.path, save_order::PAGE, None)?;
     match app.store_route(&file.path, None, asked_by)? {
         SaveRoute::Store(save) => {
             write_pages(app, vec![(file, *save)], landed).map(PageRoute::Begun)
@@ -168,24 +153,18 @@ pub(crate) fn begin_command_writes(
     write_pages(app, admitted, landed)
 }
 
-/// The page save of `path` that waited, asked again: by what is held there
-/// now, nothing when it was closed meanwhile.
+/// The page save of `path` that waited, asked again, if the core finds it
+/// still due.
 pub(crate) fn begin_page_save_asked(
     app: &mut Signex,
     path: &Path,
     asked_by: Subject,
 ) -> Result<Task<Message>> {
-    if app.document_state.document_saves.is_store_writing(path) {
-        // Asked twice while it waited: the other one runs.
-        return Ok(Task::none());
+    match app.document_state.page_to_save_again(path) {
+        Some(HeldPage::Notebook) => app.begin_notebook_save_at(path, asked_by),
+        Some(HeldPage::Report) => app.begin_generated_report_save_at(path, asked_by),
+        None => Ok(Task::none()),
     }
-    if app.notebook_at_path(path).is_some() {
-        return app.begin_notebook_save_at(path, asked_by);
-    }
-    if app.generated_report_at(path).is_some() {
-        return app.begin_generated_report_save_at(path, asked_by);
-    }
-    Ok(Task::none())
 }
 
 /// Whether `path` names a notebook file, the design report included.
@@ -193,37 +172,13 @@ pub(super) fn is_page_path(path: &Path) -> bool {
     crate::app::file_extension::has_extension(path, "snxnbk")
 }
 
-/// Refuse a write of `path` while its folder is renamed, a file operation
-/// holds it, or a branch switch replaces the files.
-fn refuse_page_write(app: &Signex, path: &Path) -> Result<()> {
-    app.refuse_while_project_moves(path, "save")?;
-    app.refuse_save_while_path_op(path)?;
-    app.refuse_during_branch_switch(path)
-}
-
 fn admit_command_write(app: &Signex, path: &Path, asked_by: &Subject) -> Result<StoreSave> {
-    refuse_page_write(app, path)?;
+    may_save_start(app, path, save_order::PAGE, None)?;
     let ports = (app.effect_ports.clone())
         .ok_or_else(|| anyhow::anyhow!("no document store is installed"))?;
-    let saves = &app.document_state.document_saves;
-    let place = app.document_state.save_place(path, None);
-    let is_binding =
-        (place.project).is_some_and(|id| app.agent.journal_binds_running.contains(&id));
-    if saves.is_store_writing(path) || is_binding {
-        anyhow::bail!(
-            "{} was not written: a save of it, or the opening of its project, has not finished; \
-             run the command again",
-            path.display()
-        );
-    }
-    admit_save(
-        app,
-        ports,
-        path,
-        &place,
-        asked_by.clone(),
-        EffectTarget::Exact,
-    )
+    let is_binding = |project| app.agent.journal_binds_running.contains(&project);
+    let save = (app.document_state).admit_command_write(path, asked_by, is_binding)?;
+    Ok(StoreSave::new(ports, save))
 }
 
 /// The stamps of the folders between the project folder and `path`, the

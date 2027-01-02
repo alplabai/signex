@@ -25,6 +25,7 @@ use crate::app::project_sheets::{
     project_root_sheet_path, project_roots, sheet_key_with,
 };
 use crate::app::sheet_hierarchy::{build_sheet_hierarchy, normalised_key};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::navigator_job::{NavigatorAssembly, NavigatorRequest};
 use crate::app::state::scope::CaseFold;
 use crate::menu_bar::MenuMessage;
@@ -261,10 +262,8 @@ fn handle_navigator_message(app: &mut Signex, msg: NavigatorMsg) -> Task<Message
 }
 
 fn navigator_project_scope(app: &Signex) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
-    let project = app
-        .document_state
-        .active_document_project()
-        .or_else(|| app.document_state.active_loaded_project())?;
+    let project =
+        project_of_sheet_in_view(app).or_else(|| app.document_state.active_loaded_project())?;
     Signex::project_scope_of(project)
 }
 

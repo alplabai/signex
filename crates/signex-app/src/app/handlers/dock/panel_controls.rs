@@ -4,6 +4,7 @@ use signex_types::schematic::SheetSize;
 use super::super::super::*;
 use super::row_edit::row_edit;
 use crate::app::command::RunShown;
+use crate::app::sheet_in_view::engine_in_view;
 
 impl Signex {
     /// Push the effective paper dimensions from PanelContext into the canvas so
@@ -138,7 +139,7 @@ fn set_sheet_paper_token(app: &mut Signex, token: String) {
 }
 
 fn apply_sheet_frame_edit(app: &mut Signex, edit: crate::panels::SheetFrameEdit) {
-    if let Some(engine) = app.document_state.active_engine() {
+    if let Some(engine) = engine_in_view(app) {
         let settings = edit.apply(engine.document().frame);
         row_edit(
             app,
@@ -149,7 +150,7 @@ fn apply_sheet_frame_edit(app: &mut Signex, edit: crate::panels::SheetFrameEdit)
 }
 
 fn commit_title_block_field(app: &mut Signex, field: crate::panels::TitleBlockField) {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return;
     };
     let Some(draft) = app.document_view.drafts.take_title_block(&sheet, field) else {
@@ -173,7 +174,7 @@ fn commit_title_block_drafts_where(app: &mut Signex, matches: impl Fn(&std::path
     // A drawing value still being typed is written with the sheet (#2768).
     app.commit_live_drawing_edit_where(&matches);
     let picked = app.document_view.drafts.take_title_blocks_where(&matches);
-    let active = app.document_state.active_path.clone();
+    let active = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let (mine, others): (Vec<_>, Vec<_>) = picked
         .into_iter()
         .partition(|d| Some(&d.sheet) == active.as_ref());
@@ -228,26 +229,15 @@ fn sheets_with_typed_drafts(app: &Signex, refused_too: bool) -> Vec<std::path::P
 
 fn has_typed_sheet_draft(app: &Signex) -> bool {
     (app.sheets_with_typed_drafts(false).iter())
-        .any(|sheet| app.document_state.engines.contains_key(sheet))
+        .any(|sheet| app.document_state.takes_typed_values(sheet))
 }
 
 fn commit_drafts_in_scope_of(app: &mut Signex, anchor: Option<&std::path::Path>) {
     let Some(anchor) = anchor else {
         return;
     };
-    let project = app.document_state.document_project(anchor).map(|p| p.id);
-    let owned: Vec<std::path::PathBuf> = app
-        .sheets_with_pending_drafts()
-        .into_iter()
-        .filter(|sheet| {
-            sheet == anchor
-                || project.is_some_and(|id| {
-                    app.document_state
-                        .document_project(sheet)
-                        .is_some_and(|p| p.id == id)
-                })
-        })
-        .collect();
+    let typed = app.sheets_with_pending_drafts();
+    let owned = app.document_state.typed_sheets_read_with(typed, anchor);
     app.commit_title_block_drafts_where(|sheet| owned.iter().any(|p| p == sheet));
 }
 
@@ -259,31 +249,15 @@ fn apply_command_to_sheet(
     if app.refuse_if_read_only_at(sheet).is_some() {
         return;
     }
-    let Some(engine) = app.document_state.engines.get_mut(sheet) else {
-        crate::diagnostics::log_warning(format!(
-            "A pending edit of {} was dropped: the sheet is no longer open.",
-            sheet.display()
-        ));
-        return;
-    };
-    let result = engine.execute(command);
-    Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-    match result {
-        Ok(result) if result.changed => {
-            // Recorded in the sheet's history: undo back to the save
-            // point clears the mark.
-            app.document_state.mark_history_edit_dirty(sheet);
-        }
-        Ok(_) => {}
-        Err(error) => crate::diagnostics::log_warning(format!(
-            "A pending edit on {} could not be applied: {error}",
-            sheet.display()
-        )),
+    let landed = app.document_state.land_typed_value(sheet, command);
+    crate::app::projector::log_notices(&app.ui_state.i18n, &landed.notices);
+    if let Some(line) = landed.dropped {
+        crate::diagnostics::log_warning(line);
     }
 }
 
 fn commit_custom_paper_edge(app: &mut Signex, edge: crate::panels::PaperEdge) {
-    let Some(sheet) = app.document_state.active_path.clone() else {
+    let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return;
     };
     let Some(text) = app.document_view.drafts.paper_edge_text(&sheet, edge) else {
@@ -353,19 +327,19 @@ fn handle_dock_panel_control_message(
             action,
         } => follow = app.act_on_missing_font(document, family, action),
         crate::panels::PanelMsg::ProjectFontAddRequested => {
-            let document = app.document_state.active_path.clone();
+            let document = app.sheet_in_view().map(std::path::Path::to_path_buf);
             follow = app.pick_project_font_for(document.as_deref());
         }
         crate::panels::PanelMsg::ProjectFontAddInstalledRequested { family } => {
-            let document = app.document_state.active_path.clone();
+            let document = app.sheet_in_view().map(std::path::Path::to_path_buf);
             follow = app.add_installed_font_for(document.as_deref(), family);
         }
         crate::panels::PanelMsg::InstalledFontPickerRequested => {
-            let document = app.document_state.active_path.clone();
+            let document = app.sheet_in_view().map(std::path::Path::to_path_buf);
             follow = app.pick_installed_font_for(document.as_deref());
         }
         crate::panels::PanelMsg::ProjectFontsManageRequested => {
-            let document = app.document_state.active_path.clone();
+            let document = app.sheet_in_view().map(std::path::Path::to_path_buf);
             follow = app.open_project_fonts_for(document.as_deref());
         }
         // A Properties action button runs its catalog command.
@@ -747,7 +721,7 @@ fn handle_dock_panel_control_message(
         }
         crate::panels::PanelMsg::DocumentOptions(msg) => {
             // View state only; a submitted zone count is a frame edit.
-            let sheet = app.document_state.active_path.clone();
+            let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
             let ui = &mut app.document_view.panel_ctx.document_options;
             if let Some(edit) = ui.apply(msg.clone(), sheet) {
                 app.apply_sheet_frame_edit(edit);
@@ -777,7 +751,7 @@ fn handle_dock_panel_control_message(
             app.set_sheet_paper_token(token);
         }
         crate::panels::PanelMsg::TitleBlockTyping(field, text) => {
-            if let Some(sheet) = app.document_state.active_path.clone() {
+            if let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) {
                 app.document_view
                     .drafts
                     .set_title_block(&sheet, *field, text);
@@ -799,7 +773,7 @@ fn handle_dock_panel_control_message(
             );
         }
         crate::panels::PanelMsg::CustomPaperEdgeTyping(edge, text) => {
-            if let Some(sheet) = app.document_state.active_path.clone() {
+            if let Some(sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) {
                 app.document_view.drafts.set_paper_edge(&sheet, *edge, text);
             }
         }

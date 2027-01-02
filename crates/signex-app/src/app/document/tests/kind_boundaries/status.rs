@@ -7,9 +7,10 @@ use signex_i18n::RenderTranslatable;
 
 use super::{ALL, Doc, World};
 use crate::app::contracts::{SaveAllNext, SaveAllSettle};
+use crate::app::core::save_refusal::SaveRefusal;
 use crate::app::document_ids::DocumentKind;
 use crate::app::state::document_kinds::{
-    DocumentStatus, SaveStatus, document_kinds, document_status, in_reverse_order,
+    DocumentStatus, ReadOnly, SaveStatus, document_kinds, document_status, in_reverse_order,
 };
 
 /// What the document list says of one document.
@@ -100,8 +101,9 @@ fn the_document_list_says_which_documents_are_being_saved() {
 }
 
 /// Make every document read-only that can be: read from a newer minor of its
-/// format, or, for a symbol, repaired as it was read.
-fn make_read_only(world: &mut World) {
+/// format, or, for a symbol, repaired as it was read. The project is read
+/// from a newer minor too, which leaves it editable.
+pub(super) fn make_read_only(world: &mut World) {
     let path = |doc| world.path(doc);
     let (sheet, board) = (path(Doc::Sheet), path(Doc::Board));
     let (symbol, diagram) = (path(Doc::Symbol), path(Doc::Diagram));
@@ -128,17 +130,51 @@ fn make_read_only(world: &mut World) {
     editor.token = "snxblk/1.99".into();
 }
 
-/// The list calls a sheet, a board and a diagram read-only. A symbol and a
-/// project that are read-only are listed as if they were not.
+/// Why `doc` is read-only after [`make_read_only`]; `None` for one that is
+/// not.
+pub(super) fn read_only_cause(doc: Doc) -> Option<ReadOnly> {
+    let newer = |token: &str| Some(ReadOnly::NewerFormat(token.to_owned()));
+    match doc {
+        Doc::Sheet => newer("snxsch/1.99"),
+        Doc::Board => newer("snxpcb/1.99"),
+        Doc::Diagram => newer("snxblk/1.99"),
+        Doc::Symbol => Some(ReadOnly::Repaired),
+        // A project of a newer format takes most edits; its save is refused.
+        Doc::Project => None,
+        Doc::Footprint | Doc::Row | Doc::Notebook | Doc::Report | Doc::Job => None,
+    }
+}
+
+/// What refuses the save of `doc` after [`make_read_only`].
+fn save_refusal(doc: Doc) -> Option<SaveRefusal> {
+    if doc == Doc::Project {
+        return Some(SaveRefusal::NewerFormat("snxprj/1.99".into()));
+    }
+    read_only_cause(doc).map(|cause| match cause {
+        ReadOnly::NewerFormat(token) => SaveRefusal::NewerFormat(token),
+        ReadOnly::Repaired => SaveRefusal::Repaired,
+        ReadOnly::LibraryDevice(_) | ReadOnly::BodiesPending => unreachable!("not made here"),
+    })
+}
+
 #[test]
-fn the_document_list_calls_three_kinds_read_only() {
+fn the_document_list_calls_every_read_only_document_read_only() {
     let mut world = World::new();
     make_read_only(&mut world);
     assert_listed(&world, |doc| Listed {
         dirty: true,
         saving: false,
-        read_only: matches!(doc, Doc::Sheet | Doc::Board | Doc::Diagram),
+        read_only: read_only_cause(doc).is_some(),
     });
+}
+
+/// Close the board's tab with its unsaved edits kept.
+pub(super) fn park_board(world: &mut World) {
+    let path = world.path(Doc::Board);
+    let docs = &mut world.app.document_state;
+    docs.tabs.retain(|tab| tab.path != path);
+    let engine = docs.boards.remove(&path).expect("the board is held");
+    docs.parked_pcb_boards.insert(path, engine);
 }
 
 /// A board whose tab closed while it was unsaved is listed as it was.
@@ -146,11 +182,7 @@ fn the_document_list_calls_three_kinds_read_only() {
 fn the_document_list_says_the_same_of_a_board_with_no_tab() {
     let mut world = World::new();
     make_read_only(&mut world);
-    let path = world.path(Doc::Board);
-    let docs = &mut world.app.document_state;
-    docs.tabs.retain(|tab| tab.path != path);
-    let engine = docs.boards.remove(&path).expect("the board is held");
-    docs.parked_pcb_boards.insert(path, engine);
+    park_board(&mut world);
     let want = Listed {
         dirty: true,
         saving: false,
@@ -229,10 +261,8 @@ fn one_kind_says_how_each_document_stands() {
                 is_running: false,
                 last_failure: None,
             },
-            is_read_only: matches!(
-                doc,
-                Doc::Sheet | Doc::Board | Doc::Symbol | Doc::Project | Doc::Diagram
-            ),
+            read_only: read_only_cause(doc),
+            save_refused: save_refusal(doc),
         });
         assert_eq!(status, want, "{doc:?}");
     }
@@ -263,7 +293,7 @@ fn every_status_reads_the_same_with_the_kinds_in_reverse_order() {
         the_document_list_says_the_same_of_a_board_with_no_tab,
         the_document_list_says_which_documents_are_unsaved,
         the_document_list_says_which_documents_are_being_saved,
-        the_document_list_calls_three_kinds_read_only,
+        the_document_list_calls_every_read_only_document_read_only,
         save_all_names_the_reason_the_records_hold_then_the_notebooks_own,
     ];
     for check in checks {

@@ -261,9 +261,12 @@ fn closing_a_sheet_forgets_its_picks() {
     let (mut app, _symbol) = app_with_sheet();
     let path = app.document_state.active_path.clone().unwrap();
     pick(&mut app, "GND", Some("Power"));
-    assert!(app.sheet_has_step(&path, true));
+    assert!(app.document_state.sheet_has_step(&path, true));
     app.document_state.remove_engine(&path);
-    assert!(!app.sheet_has_step(&path, true), "the markers left with it");
+    assert!(
+        !app.document_state.sheet_has_step(&path, true),
+        "the markers left with it"
+    );
 }
 
 fn sheet_dirty(app: &Signex) -> bool {
@@ -470,18 +473,18 @@ fn a_dead_marker_is_not_a_step_the_menu_offers() {
     let (mut app, symbol) = app_with_sheet();
     let path = app.document_state.active_path.clone().unwrap();
     pick(&mut app, "GND", Some("Power"));
-    assert!(app.sheet_has_step(&path, true));
+    assert!(app.document_state.sheet_has_step(&path, true));
 
     panel(&mut app, NetClassMsg::Undo);
     assert!(
-        !app.sheet_has_step(&path, true),
+        !app.document_state.sheet_has_step(&path, true),
         "the pick is already undone"
     );
     assert!(!app.undo_active_sheet(), "and Ctrl+Z moves nothing");
 
     move_symbol(&mut app, symbol);
     assert!(
-        app.sheet_has_step(&path, true),
+        app.document_state.sheet_has_step(&path, true),
         "an edit above it is a step"
     );
 }
@@ -634,7 +637,7 @@ fn a_marker_of_a_closed_project_is_dead() {
     pick(&mut app, "GND", Some("Power"));
     app.document_state.projects.clear();
 
-    assert!(!app.sheet_has_step(&path, true));
+    assert!(!app.document_state.sheet_has_step(&path, true));
     assert!(
         !app.undo_active_sheet(),
         "nothing to step, and nothing stuck"
@@ -652,7 +655,7 @@ fn a_marker_whose_class_history_is_gone_is_dead() {
     pick(&mut app, "GND", Some("Power"));
     app.document_state.net_class_history.remove(&id);
 
-    assert!(!app.sheet_has_step(&path, true));
+    assert!(!app.document_state.sheet_has_step(&path, true));
     assert!(!app.undo_active_sheet());
     assert_eq!(nets(&app), ["GND"], "the table is left as it is");
 }

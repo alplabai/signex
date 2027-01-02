@@ -225,7 +225,7 @@ fn a_placed_part_id_resolves_to_its_library_row() {
     let path = dir.path().join("top.snxsch");
     let engine = signex_engine::Engine::new(sheet).expect("engine");
     app.document_state.engines.insert(path.clone(), engine);
-    app.document_state.active_path = Some(path);
+    app.set_sheet_in_view(Some(path));
 
     let by_symbol = format!("part={}", placed.uuid);
     let resolved = answer(in_window(&mut app, &[library.as_str(), &by_symbol]));
