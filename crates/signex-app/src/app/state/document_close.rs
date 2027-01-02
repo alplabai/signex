@@ -74,6 +74,16 @@ impl DocumentState {
         }
     }
 
+    /// The unsaved state of the document at `path` is thrown away: its save
+    /// records, its sheet and its mark. What its kind holds besides follows
+    /// with the kind's own discard.
+    pub(crate) fn discard_document(&mut self, path: &Path) {
+        self.document_saves.forget_where(|p| p == path);
+        self.document_saves.forget_disk_records(path);
+        self.remove_engine(path);
+        self.clear_document_dirty(path);
+    }
+
     /// Park the engine of the sheet at `path` when unsaved, drop it when
     /// clean.
     pub(super) fn release_closed_sheet(&mut self, path: &Path) {

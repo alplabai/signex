@@ -7,7 +7,9 @@
 //! - Save All: every unsaved file and the rows, once the sketch went into
 //!   its board;
 //! - Exclude: the unsaved files under a path and the sheets with typed
-//!   values that a save would keep, without the sketch and the rows.
+//!   values that a save would keep, without the sketch and the rows;
+//! - a branch switch (`switch_unsaved.rs`), Close Project and Close Library
+//!   (`close_unsaved.rs`) each keep theirs there.
 //!
 //! What only the interface holds comes in as an argument, never as a default:
 //! work it was not told of would read as saved.
@@ -35,6 +37,13 @@ impl UnsavedDocuments {
     /// Does Save All have anything to write?
     pub(crate) fn is_empty(&self) -> bool {
         self.files.is_empty() && self.rows.is_empty()
+    }
+
+    /// Whether a file or a row here is not among those a prompt showed. One
+    /// shown and gone since is none.
+    pub(crate) fn has_unseen(&self, files: &[PathBuf], rows: &[EditorAddress]) -> bool {
+        (self.files.iter()).any(|file| !files.contains(file))
+            || (self.rows.iter()).any(|row| !rows.contains(row))
     }
 }
 

@@ -5,6 +5,7 @@
 //! Split out of the library dispatcher (`dispatch/library`).
 
 use super::*;
+use crate::app::document::{library_answers, open_library_files};
 use crate::library::access::library_parts;
 
 impl Signex {
@@ -146,13 +147,6 @@ impl Signex {
     /// them on a volume that mixes case rules.
     pub(crate) fn draft_fold(&self, path: &std::path::Path) -> crate::app::state::CaseFold {
         draft_fold(self, path)
-    }
-
-    /// [`Self::draft_fold`] for every dirty draft.
-    pub(crate) fn dirty_draft_folds(
-        &self,
-    ) -> std::collections::HashMap<std::path::PathBuf, crate::app::state::CaseFold> {
-        dirty_draft_folds(self)
     }
 
     /// Dirty symbol and footprint drafts the library at `root` could own,
@@ -403,13 +397,11 @@ fn readmit_stock_copies(app: &mut Signex, path: &std::path::Path) -> Task<Messag
 }
 
 fn handle_close_library(app: &mut Signex, path: std::path::PathBuf) -> Task<Message> {
-    let dirty = app
-        .library
-        .dirty_editors_for_library(&app.document_state.row_drafts, &path);
-    if dirty.is_empty() && app.dirty_primitive_paths_of_library(&path).is_empty() {
+    let unsaved = (app.document_state).library_close_asks(&path, &library_answers(app));
+    if unsaved.is_empty() {
         app.close_library_or_defer(&path);
     } else {
-        app.raise_close_library_prompt(path, dirty);
+        app.raise_close_library_prompt(path, unsaved.rows);
     }
     Task::none()
 }
@@ -439,20 +431,7 @@ fn raise_close_library_prompt(
 }
 
 fn draft_library_roots(app: &Signex) -> Vec<std::path::PathBuf> {
-    let mut roots: Vec<std::path::PathBuf> = app
-        .library
-        .open_libraries
-        .iter()
-        .map(|lib| lib.root.clone())
-        .collect();
-    for project in &app.document_state.projects {
-        for entry in &project.data.libraries {
-            roots.push(project.data.resolve_library_path(entry));
-        }
-    }
-    roots.sort();
-    roots.dedup();
-    roots
+    (app.document_state).draft_libraries(&open_library_files(app))
 }
 
 fn sync_open_library_files(app: &mut Signex) {
@@ -467,47 +446,11 @@ fn draft_fold(app: &Signex, path: &std::path::Path) -> crate::app::state::CaseFo
     app.identity_fold_for(path)
 }
 
-fn dirty_draft_folds(
-    app: &Signex,
-) -> std::collections::HashMap<std::path::PathBuf, crate::app::state::CaseFold> {
-    app.document_state
-        .unsaved_drafts()
-        .into_iter()
-        .map(|path| {
-            let fold = app.draft_fold(&path);
-            (path, fold)
-        })
-        .collect()
-}
-
 fn dirty_primitive_paths_of_library(
     app: &Signex,
     root: &std::path::Path,
 ) -> Vec<std::path::PathBuf> {
-    use crate::app::state::scope::{owning_libraries, path_key_with};
-    let mut roots: Vec<std::path::PathBuf> = app
-        .library
-        .open_libraries
-        .iter()
-        .map(|lib| lib.root.clone())
-        .collect();
-    roots.push(root.to_path_buf());
-    roots.sort();
-    roots.dedup();
-    let mut paths: Vec<std::path::PathBuf> = app
-        .document_state
-        .unsaved_drafts()
-        .into_iter()
-        .filter(|path| {
-            // Libraries sharing a folder all list its drafts.
-            let fold = app.draft_fold(path);
-            owning_libraries(path, &roots, fold)
-                .into_iter()
-                .any(|owner| path_key_with(owner, fold) == path_key_with(root, fold))
-        })
-        .collect();
-    paths.sort();
-    paths
+    (app.document_state).unsaved_drafts_of_library(root, &open_library_files(app))
 }
 
 fn handle_close_library_confirm(app: &mut Signex, choice: CloseLibraryChoice) -> Task<Message> {
@@ -526,19 +469,15 @@ fn handle_close_library_confirm(app: &mut Signex, choice: CloseLibraryChoice) ->
             // Discard only what the user was shown: an edit made since
             // is not in the list, so the prompt is raised again with
             // the live list and nothing is discarded.
-            let live_rows = app
-                .library
-                .dirty_editors_for_library(&app.document_state.row_drafts, &confirm.library_path);
-            let live_paths = app.dirty_primitive_paths_of_library(&confirm.library_path);
-            if live_rows.iter().any(|r| !confirm.dirty_editors.contains(r))
-                || live_paths.iter().any(|p| !confirm.dirty_paths.contains(p))
-            {
+            let live = (app.document_state)
+                .library_close_asks(&confirm.library_path, &library_answers(app));
+            if live.has_unseen(&confirm.dirty_paths, &confirm.dirty_editors) {
                 crate::diagnostics::log_warning(format!(
                     "Close Library '{}': the unsaved edits changed since the prompt; \
                          review the list and confirm again. Nothing was discarded",
                     confirm.library_name
                 ));
-                app.raise_close_library_prompt(confirm.library_path, live_rows);
+                app.raise_close_library_prompt(confirm.library_path, live.rows);
                 return Task::none();
             }
             // Drop the library's editors now: a close that waits for

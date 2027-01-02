@@ -1,0 +1,248 @@
+//! What Close Project and Close Library ask about, and what an answered
+//! prompt may still do.
+
+use std::path::Path;
+
+use super::super::DocumentState;
+use super::super::sheet_refs::{CloseScan, SheetRefs, StaleRefs};
+use super::super::unsaved_work::tests::{
+    CLEAN_SHEET, LIBRARY, LOOSE, PROJECT, SHEET, SYMBOL, docs, p, row, unsaved,
+};
+use super::{
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ReadOnlyDiscard, SaveableFiles,
+    ShownClose,
+};
+use crate::library::state::EditorAddress;
+
+/// A library beside the project that the project does not list.
+const OTHER_LIBRARY: &str = "/w/shared/other.snxlib";
+
+/// The sheet references as read, every sheet readable.
+fn refs(docs: &DocumentState) -> SheetRefs {
+    let mut refs = docs.sheet_ref_inputs().resolve(|_| true);
+    refs.unreadable.clear();
+    refs
+}
+
+fn library(rows: &[EditorAddress]) -> LibraryAnswers {
+    LibraryAnswers {
+        rows: rows.to_vec(),
+        open: vec![p(LIBRARY), p(OTHER_LIBRARY)],
+    }
+}
+
+fn asks(docs: &DocumentState, rows: &[EditorAddress], agreed: &[AgreedDiscard]) -> CloseScan {
+    let refs = refs(docs);
+    let reach = docs.reach_sets(&refs);
+    docs.project_close_asks(0, &refs, &reach, &library(rows), agreed)
+}
+
+fn open_read_only(docs: &mut DocumentState) {
+    docs.projects[0].data.unknown.newer_minor_source = Some("snxprj/1.99".into());
+    assert!(docs.projects[0].data.is_from_newer_minor());
+}
+
+/// Close Project asks about the project's own files, draft and rows; a loose
+/// sheet and another library's row are not its.
+#[test]
+fn a_project_close_asks_about_what_the_project_owns() {
+    let docs = docs();
+    let (own, other) = (row(LIBRARY), row(OTHER_LIBRARY));
+    let scan = asks(&docs, &[own.clone(), other], &[]);
+    assert_eq!(scan.mine, [p(PROJECT), p(SHEET), p(SYMBOL)]);
+    assert_eq!(scan.mine_rows, [own]);
+    assert!(scan.kept.is_empty() && scan.kept_rows.is_empty());
+    assert!(scan.asks());
+}
+
+/// What is kept open is not the project's to save: it asks nothing.
+#[test]
+fn a_kept_document_alone_is_not_asked_about() {
+    let kept = CloseScan {
+        kept: vec![p(SHEET)],
+        kept_rows: vec![row(LIBRARY)],
+        ..CloseScan::default()
+    };
+    assert!(!kept.asks());
+}
+
+/// A discard agreed to covers the changes of that moment; a later one is
+/// asked about, and still goes with the project when it closes unasked.
+#[test]
+fn an_agreed_discard_covers_the_changes_it_was_given_for() {
+    let mut docs = docs();
+    let agreed = [docs.agree_discard(&p(PROJECT))];
+    assert_eq!(asks(&docs, &[], &agreed).mine, [p(SHEET), p(SYMBOL)]);
+    assert_eq!(docs.agreed_to_go(&agreed), [p(PROJECT)]);
+
+    let before = docs.document_revision(&p(PROJECT));
+    docs.mark_document_dirty(&p(PROJECT));
+    assert_ne!(docs.document_revision(&p(PROJECT)), before);
+    assert!(asks(&docs, &[], &agreed).mine.contains(&p(PROJECT)));
+    assert_eq!(docs.agreed_to_go(&agreed), [p(PROJECT)]);
+
+    docs.mark_document_clean(&p(PROJECT));
+    assert!(docs.agreed_to_go(&agreed).is_empty());
+}
+
+fn confirmed(
+    docs: &DocumentState,
+    answer: CloseAnswer,
+    shown: &CloseScan,
+    refs: &SheetRefs,
+    rows: &[EditorAddress],
+) -> ConfirmedClose {
+    let shown = ShownClose {
+        files: &shown.mine,
+        rows: &shown.mine_rows,
+        kept: &shown.kept,
+    };
+    docs.confirmed_close(0, answer, &shown, refs, &library(rows), &[])
+}
+
+/// Close Project acts on exactly the lists it showed: one file or row more,
+/// or one less, asks again.
+#[test]
+fn a_project_close_acts_only_on_the_lists_it_showed() {
+    let mut docs = docs();
+    let rows = [row(LIBRARY)];
+    let (refs, shown) = (refs(&docs), asks(&docs, &rows, &[]));
+    let answer = CloseAnswer::SavesAll;
+    let now =
+        |docs: &DocumentState, rows: &[EditorAddress]| confirmed(docs, answer, &shown, &refs, rows);
+    assert_eq!(now(&docs, &rows), ConfirmedClose::GoesOn);
+    assert_eq!(now(&docs, &[]), ConfirmedClose::AsksAgain);
+    docs.mark_document_clean(&p(SHEET));
+    assert!(!docs.is_document_dirty(&p(SHEET)));
+    assert_eq!(now(&docs, &rows), ConfirmedClose::AsksAgain);
+}
+
+/// A document the references never saw is read first, before the changed
+/// lists are asked about.
+#[test]
+fn stale_references_are_read_again_first() {
+    let mut docs = docs();
+    let (refs, shown) = (refs(&docs), asks(&docs, &[], &[]));
+    let unseen = p("/w/p/c.snxsch");
+    docs.mark_document_dirty(&unseen);
+    assert!(docs.is_document_dirty(&unseen));
+    for answer in [CloseAnswer::SavesAll, CloseAnswer::Discards] {
+        assert_eq!(
+            confirmed(&docs, answer, &shown, &refs, &[]),
+            ConfirmedClose::ReadsAgain(vec![StaleRefs::NewDirtyDocument])
+        );
+    }
+}
+
+/// An unreadable sheet stops a discard of everything, not a save, and not
+/// the discard of a read-only project's settings.
+#[test]
+fn an_unreadable_sheet_stops_only_discard_all() {
+    let docs = docs();
+    let refs = docs.sheet_ref_inputs().resolve(|_| true);
+    assert!(refs.discard_blocked_reason().is_some(), "no file is there");
+    let shown = asks(&docs, &[], &[]);
+    let now = |answer| confirmed(&docs, answer, &shown, &refs, &[]);
+    assert!(matches!(
+        now(CloseAnswer::Discards),
+        ConfirmedClose::DiscardRefused(_)
+    ));
+    assert_eq!(now(CloseAnswer::SavesAll), ConfirmedClose::GoesOn);
+    assert_eq!(now(CloseAnswer::DiscardsReadOnly), ConfirmedClose::GoesOn);
+}
+
+#[test]
+fn only_a_save_lands_what_was_typed_behind_the_prompt() {
+    assert!(CloseAnswer::SavesAll.lands_typed_values());
+    assert!(!CloseAnswer::Discards.lands_typed_values());
+    assert!(!CloseAnswer::DiscardsReadOnly.lands_typed_values());
+}
+
+/// Close Library asks about its rows and drafts alone, no sheet or project
+/// file among them.
+#[test]
+fn a_library_close_asks_about_its_rows_and_drafts() {
+    let docs = docs();
+    let (own, other) = (row(LIBRARY), row(OTHER_LIBRARY));
+    let answers = library(&[own.clone(), other.clone()]);
+    let asked = docs.library_close_asks(&p(LIBRARY), &answers);
+    assert_eq!((asked.files, asked.rows), (vec![p(SYMBOL)], vec![own]));
+    let asked = docs.library_close_asks(&p(OTHER_LIBRARY), &answers);
+    assert_eq!((asked.files, asked.rows), (vec![], vec![other]));
+}
+
+/// Close Library and Exit ask again only for work they did not show; what was
+/// saved since is no reason.
+#[test]
+fn only_work_a_prompt_did_not_show_is_unseen() {
+    let docs = docs();
+    let (shown, new) = (row(LIBRARY), row(LIBRARY));
+    let unseen = |files: &[&str], rows: &[EditorAddress]| {
+        let now = docs.library_close_asks(&p(LIBRARY), &library(rows));
+        assert_eq!(now.files, [p(SYMBOL)]);
+        let files: Vec<_> = files.iter().copied().map(p).collect();
+        now.has_unseen(&files, std::slice::from_ref(&shown))
+    };
+    let same = std::slice::from_ref(&shown);
+    assert!(!unseen(&[SYMBOL], same));
+    assert!(!unseen(&[SYMBOL, SHEET], &[]));
+    assert!(unseen(&[SHEET], same));
+    assert!(unseen(&[SYMBOL], &[shown.clone(), new]));
+}
+
+/// A library that a project lists but nobody mounted does not take a draft
+/// from the one that closes; it can own one in the Close Project prompt.
+#[test]
+fn an_unmounted_library_competes_only_for_a_project() {
+    let docs = docs();
+    let other = p(OTHER_LIBRARY);
+    let open = [other.clone()];
+    assert_eq!(docs.draft_libraries(&open), [p(LIBRARY), other]);
+    let drafts = |root: &str| docs.unsaved_drafts_of_library(Path::new(root), &open);
+    assert_eq!(drafts(LIBRARY), [p(SYMBOL)], "the one closing counts");
+    assert!(drafts(OTHER_LIBRARY).is_empty());
+    let folds = docs.unsaved_draft_folds();
+    assert_eq!(folds.into_keys().collect::<Vec<_>>(), [p(SYMBOL)]);
+}
+
+/// Save All writes every shown file but a read-only project's own.
+#[test]
+fn a_read_only_project_is_left_out_of_a_save() {
+    let mut docs = docs();
+    let all = SaveableFiles {
+        files: unsaved(),
+        skipped: Vec::new(),
+    };
+    assert_eq!(docs.saveable_of(&unsaved()), all);
+    open_read_only(&mut docs);
+    let rest = SaveableFiles {
+        files: vec![p(LOOSE), p(SHEET), p(SYMBOL)],
+        skipped: vec!["ProjectA".to_string()],
+    };
+    assert_eq!(docs.saveable_of(&unsaved()), rest);
+    assert!(docs.saveable_of(&[p(CLEAN_SHEET)]).skipped.is_empty());
+}
+
+#[test]
+fn a_read_only_discard_says_whether_anything_else_was_shown() {
+    let mut docs = docs();
+    assert!(docs.read_only_discard(&[p(PROJECT)], 0).files.is_empty());
+    open_read_only(&mut docs);
+    let discard = |is_everything| ReadOnlyDiscard {
+        files: vec![p(PROJECT)],
+        is_everything,
+    };
+    assert_eq!(docs.read_only_discard(&[p(PROJECT)], 0), discard(true));
+    assert_eq!(docs.read_only_discard(&[p(PROJECT)], 1), discard(false));
+    assert_eq!(docs.read_only_discard(&unsaved(), 0), discard(false));
+}
+
+/// The shared part of a discard: the sheet and its mark go, the others stay.
+#[test]
+fn a_discarded_sheet_goes_with_its_mark() {
+    let mut docs = docs();
+    assert!(docs.engines.contains_key(&p(SHEET)));
+    docs.discard_document(&p(SHEET));
+    assert!(!docs.engines.contains_key(&p(SHEET)));
+    assert_eq!(docs.unsaved_files(), [p(LOOSE), p(PROJECT), p(SYMBOL)]);
+}

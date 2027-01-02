@@ -9,9 +9,11 @@
 //! (its dirty flag, or a half-typed value, #2132). What counts is decided in
 //! `state/unsaved_work.rs`; here the kinds say what the interface holds.
 
+use std::path::PathBuf;
+
 use crate::app::Signex;
-use crate::app::state::UnsavedDocuments;
 use crate::app::state::document_kinds::document_kinds;
+use crate::app::state::{LibraryAnswers, UnsavedDocuments};
 
 impl Signex {
     /// The unsaved files and the dirty Component rows.
@@ -40,6 +42,21 @@ fn unsaved_elsewhere(app: &Signex) -> UnsavedDocuments {
         held.rows.extend(more.rows);
     }
     held
+}
+
+/// What a close is told of the open libraries.
+pub(crate) fn library_answers(app: &Signex) -> LibraryAnswers {
+    LibraryAnswers {
+        rows: app.library.dirty_editors(&app.document_state.row_drafts),
+        open: open_library_files(app),
+    }
+}
+
+/// The `.snxlib` files that are open.
+pub(crate) fn open_library_files(app: &Signex) -> Vec<PathBuf> {
+    (app.library.open_libraries.iter())
+        .map(|library| library.root.clone())
+        .collect()
 }
 
 fn unsaved_set(app: &Signex) -> UnsavedDocuments {

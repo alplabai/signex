@@ -22,6 +22,7 @@ mod case_fold_tests;
 mod channel_views;
 mod checklist_runs;
 pub(crate) mod child_sheet_path;
+mod close_unsaved;
 mod command_refusal;
 pub(crate) mod command_registry;
 pub(crate) mod commands;
@@ -212,6 +213,9 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use close_unsaved::{
+    AgreedDiscard, CloseAnswer, ConfirmedClose, LibraryAnswers, ShownClose,
+};
 pub(crate) use copy_filing::RefileEnd;
 pub(crate) use diagram_save::DiagramSaveWrite;
 pub(crate) use disk_reload::DiskReloadEnd;

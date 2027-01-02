@@ -338,7 +338,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 110: a symbol's or footprint's save begins in
+# evidence: 108: a discarded document's save and disk records go in
+#   app/state/document_close.rs (#2326).
+#   110: a symbol's or footprint's save begins in
 #   app/state/primitive_save.rs (#2326).
 #   113: why a drifted file keeps its document unsaved is
 #   recorded in app/state/save_landing.rs (#2326).
@@ -375,7 +377,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 110
+group owed_work 108
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

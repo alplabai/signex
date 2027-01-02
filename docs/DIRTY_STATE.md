@@ -39,7 +39,8 @@ editor's own edits.
   another path, or the edits were discarded. A discard may clear the mark
   only when the engine or draft that holds the edits goes, or their project
   closes. Discard '<project>' in the Exit and Close Project prompts asks
-  again for the rest, so its answer is only noted (`app/agreed_discards.rs`).
+  again for the rest, so its answer is only noted (`app/agreed_discards.rs`;
+  what it covers is decided in `app/state/close_unsaved.rs`).
   The settings of a read-only project and their mark stay until the project
   closes or Signex exits. A Cancel leaves them unsaved, a new Exit or Close
   Project asks again, and a setting changed after the answer is asked about.

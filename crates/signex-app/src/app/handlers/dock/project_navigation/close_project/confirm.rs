@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::state::document_kinds::document_kinds;
+use crate::app::state::{CloseAnswer, ConfirmedClose, ShownClose};
 
 impl Signex {
     /// Resolve the user's Save All / Discard All / Cancel choice on
@@ -43,70 +44,65 @@ fn handle_project_close_confirm(
     let Some(state) = app.ui_state.project_close_confirm.take() else {
         return Task::none();
     };
-    // Save Project As is answered by `handle_project_close_choice`; here
-    // it closes the prompt like Cancel.
-    if matches!(
-        choice,
-        ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs
-    ) {
-        // The close ended: a Close anyway before it tells nobody (#4206).
-        let target = crate::extension::close_check::CloseTarget::Project(state.project_id);
-        crate::extension::close_anyway::forget_notices(app, target);
-        return Task::none();
-    }
+    let target = CloseTarget::Project(state.project_id);
+    let answer = match choice {
+        ProjectCloseChoice::SaveAll => CloseAnswer::SavesAll,
+        ProjectCloseChoice::DiscardAll => CloseAnswer::Discards,
+        ProjectCloseChoice::DiscardReadOnly => CloseAnswer::DiscardsReadOnly,
+        // Save Project As is answered by `handle_project_close_choice`; here
+        // it closes the prompt like Cancel. The other two returned above.
+        ProjectCloseChoice::Cancel
+        | ProjectCloseChoice::SaveProjectAs
+        | ProjectCloseChoice::Review
+        | ProjectCloseChoice::CloseAnyway => {
+            // The close ended: a Close anyway before it tells nobody (#4206).
+            crate::extension::close_anyway::forget_notices(app, target);
+            return Task::none();
+        }
+    };
     // Look the project up again by id: the list may have shifted while
     // the modal was up.
-    if !app
+    let Some(closing) = app
         .document_state
         .projects
         .iter()
-        .any(|p| p.id == state.project_id)
-    {
+        .position(|p| p.id == state.project_id)
+    else {
         crate::diagnostics::log_warning(format!(
             "Close Project '{}' aborted: the project is no longer open",
             state.project_name
         ));
         app.refresh_panel_ctx();
         return Task::none();
-    }
-    // A field typed while the prompt was up is an edit of this project
-    // too: Save All commits it before the scan below, so it is written.
-    // Discard All must not: a refused one leaves the prompt up, and the
-    // field would already be an engine edit by then.
-    if choice == ProjectCloseChoice::SaveAll {
+    };
+    // A field typed while the prompt was up is an edit of this project too.
+    if answer.lands_typed_values() {
         settle_typed_drafts(app, SettleScope::Project(state.project_id));
     }
-    // A project opened since the references were read has disk-only
-    // children nobody resolved; read again and re-prompt rather than act
-    // on stale ownership. One walk serves this check and the scan below.
-    let reach = app.document_state.reach_sets(&state.sheet_refs);
-    let stale = app
-        .document_state
-        .stale_causes_with(&state.sheet_refs, &reach);
-    if !stale.is_empty() {
-        crate::diagnostics::log_warning(format!(
-            "Close Project '{}': {}, so the sheet references were re-read; confirm again",
-            state.project_name,
-            StaleRefs::describe_all(&stale),
-        ));
-        app.refresh_panel_ctx();
-        return app.spawn_close_refs_resolve(state.project_id);
-    }
-    // An edit since the prompt (an engine reference, a new dirty
-    // document) can move a document between `mine` and `kept`. Never act
-    // on the stale lists: run the gate again so the user sees the new ones.
-    if let Some(idx) = app
-        .document_state
-        .projects
-        .iter()
-        .position(|p| p.id == state.project_id)
-    {
-        let scan = app.current_close_scan_with(idx, &state.sheet_refs, &reach);
-        let target = CloseTarget::Project(state.project_id);
-        if agreed_discards::still_asked(app, target, scan.mine) != state.dirty_paths
-            || scan.kept != state.kept_paths
-            || scan.mine_rows != state.dirty_rows
-        {
+    let confirmed = app.document_state.confirmed_close(
+        closing,
+        answer,
+        &ShownClose {
+            files: &state.dirty_paths,
+            rows: &state.dirty_rows,
+            kept: &state.kept_paths,
+        },
+        &state.sheet_refs,
+        &library_answers(app),
+        &agreed_discards::agreed_for(app, target),
+    );
+    match confirmed {
+        ConfirmedClose::ReadsAgain(stale) => {
+            crate::diagnostics::log_warning(format!(
+                "Close Project '{}': {}, so the sheet references were re-read; confirm again",
+                state.project_name,
+                StaleRefs::describe_all(&stale),
+            ));
+            app.refresh_panel_ctx();
+            return app.spawn_close_refs_resolve(state.project_id);
+        }
+        // Run the gate again so the user sees the new lists.
+        ConfirmedClose::AsksAgain => {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': the unsaved documents changed since the prompt; review the list and confirm again",
                 state.project_name
@@ -114,26 +110,21 @@ fn handle_project_close_confirm(
             return app
                 .handle_close_refs_resolved(state.project_id, Ok(Box::new(state.sheet_refs)));
         }
-    }
-    if choice == ProjectCloseChoice::DiscardAll
-        && let Some(reason) = state.sheet_refs.discard_blocked_reason()
-    {
         // The dialog does not offer Discard All here; a forced message is
         // refused, logged, and the modal stays up for Save All / Cancel.
-        crate::diagnostics::log_warning(format!(
-            "Close Project '{}': Discard All refused. {reason}",
-            state.project_name
-        ));
-        app.ui_state.project_close_confirm = Some(state);
-        app.refresh_panel_ctx();
-        return Task::none();
+        ConfirmedClose::DiscardRefused(reason) => {
+            crate::diagnostics::log_warning(format!(
+                "Close Project '{}': Discard All refused. {reason}",
+                state.project_name
+            ));
+            app.ui_state.project_close_confirm = Some(state);
+            app.refresh_panel_ctx();
+            return Task::none();
+        }
+        ConfirmedClose::GoesOn => {}
     }
-    match choice {
-        ProjectCloseChoice::Cancel
-        | ProjectCloseChoice::SaveProjectAs
-        | ProjectCloseChoice::Review
-        | ProjectCloseChoice::CloseAnyway => Task::none(),
-        ProjectCloseChoice::SaveAll => {
+    match answer {
+        CloseAnswer::SavesAll => {
             // Start every dirty file's write off the UI thread; the
             // project closes once all of them completed, or stays open
             // with an error modal naming each file AND why it did not
@@ -151,7 +142,7 @@ fn handle_project_close_confirm(
                 },
             )
         }
-        ProjectCloseChoice::DiscardAll => {
+        CloseAnswer::Discards => {
             // Drop dirty engines + clear the dirty flags. The
             // engines map is also swept by
             // `execute_close_project` afterwards,
@@ -175,16 +166,11 @@ fn handle_project_close_confirm(
             ));
             Task::batch(tasks)
         }
-        ProjectCloseChoice::DiscardReadOnly => app.discard_read_only_then_close(*state),
+        CloseAnswer::DiscardsReadOnly => app.discard_read_only_then_close(*state),
     }
 }
 
 fn discard_document_draft(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
-    app.document_state
-        .document_saves
-        .forget_where(|p| p == path);
-    app.document_state.document_saves.forget_disk_records(path);
-    app.document_state.remove_engine(path);
-    app.document_state.clear_document_dirty(path);
+    app.document_state.discard_document(path);
     Task::batch(document_kinds().map(|kind| kind.discard(app, path)))
 }
