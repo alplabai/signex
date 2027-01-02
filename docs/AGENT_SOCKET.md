@@ -482,8 +482,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `tune_net_length` and `tune_diff_pair` (#2389; one undo step on the named
   board, for the net `net` names or the tracks `ids` names, answered with
   the tuned nets and their lengths as JSON), the pair
-  width `set_diff_pair_width` (#2585; one undo step, answered with the pair,
-  its nets, the tracks changed and the gap), the length-matching commands
+  width `set_diff_pair_width` (#2585; one undo step, for the pair of the net
+  `net` names or the tracks `ids` names and those coupled to them, answered
+  with the pair, its nets, the tracks changed and the gap), the
+  length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
   `remove_length_group` (#2797; one undo step each,
   [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), the mechanical layer

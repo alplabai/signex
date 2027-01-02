@@ -368,8 +368,7 @@ pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, grid_tiles, linear
 pub use new_project::{NewProjectMsg, NewProjectState, ProfileUndo};
 pub use output_job::{
     AutoMsg, Built, CheckCounts, JobDocMsg, JobRead, JobReport, JobTabMsg, JobWritten, ListPurpose,
-    NamingMode, OutputJobMsg, Packaged, PackagingSwitch, RunAsk, RunMsg, TabPage, TriggerEdit,
-    ValidateOutcome, WrittenOutput,
+    NamingMode, OutputJobMsg, Packaged, RunAsk, RunMsg, TabPage, ValidateOutcome, WrittenOutput,
 };
 pub use sheet_numbering::{NumberingProblem, SheetNumberingMsg, SheetNumberingState};
 pub use sheet_swap::SheetSwapMsg;

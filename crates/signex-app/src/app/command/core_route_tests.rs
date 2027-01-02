@@ -1,12 +1,14 @@
 //! What the router does with a sheet plan's answer and notices, by plans made
-//! here (#2326).
+//! here, and which core commands take no document (#2326).
+
+use std::collections::BTreeSet;
 
 use serde_json::json;
 use signex_engine::{Command, SymbolFlag};
 use signex_i18n_ids::{Translatable, ids};
 use uuid::Uuid;
 
-use super::core_route::run_core;
+use super::core_route::{run_core, takes_document};
 use super::queries::tests::app_with;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
@@ -14,8 +16,8 @@ use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 use crate::app::state::commands::{
-    AskedAs, CommandCall, CommandPlan, CoreHandler, PlanRefusal, ReadSheet, RunShown, SheetAnswer,
-    SheetPlan,
+    AskedAs, CORE_COMMANDS, CommandCall, CommandPlan, CoreHandler, PlanRefusal, ReadSheet,
+    RunShown, SheetAnswer, SheetPlan,
 };
 use crate::diagnostics::DiagnosticLevel;
 use crate::keymap::AppCommandId;
@@ -69,6 +71,30 @@ fn reads_the_flag(
 fn run(app: &mut Signex, handler: CoreHandler) -> CommandOutcome {
     let command = AppCommandId::new("set_net_tie").expect("a catalog id");
     run_core(app, &command, handler, &CommandArgs::none(), None).0
+}
+
+/// A command that cannot name its document leaves the typing run on the sheet
+/// in view (docs/DECISIONS.md, 2027-01-02). Only the edits of an Export Job
+/// are such commands: a new one needs that decision looked at first.
+#[test]
+fn only_the_export_job_edits_take_no_document() {
+    let app = app_with(&[("routed.snxsch", 1)]);
+    let without: BTreeSet<&str> = (CORE_COMMANDS.iter().map(|(id, _)| *id))
+        .filter(|id| !takes_document(&app, &AppCommandId::new(*id).expect("a catalog id")))
+        .collect();
+    let job_edits = BTreeSet::from([
+        "add_job_output",
+        "set_job_gerber_apertures",
+        "set_job_gerber_format",
+        "set_job_gerber_layers",
+        "set_job_gerber_legend_clip",
+        "set_job_gerber_units",
+        "set_job_gerber_zeros",
+        "set_job_output",
+        "set_job_profile",
+        "set_job_triggers",
+    ]);
+    assert_eq!(without, job_edits);
 }
 
 #[test]

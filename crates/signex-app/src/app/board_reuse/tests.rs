@@ -1070,6 +1070,100 @@ fn an_agent_places_a_block_around_the_component_its_uuid_names() {
     assert_eq!(at(&app, &board, R2), (54.0, 50.0));
 }
 
+fn place_from_operands(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
+    let command = AppCommandId::new("place_board_reuse_block").unwrap();
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    app.run_operands(&command, &args).0
+}
+
+/// A place from operands answers the whole placement, is said once and is
+/// one undo step.
+#[test]
+fn a_place_from_operands_answers_the_placement_as_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    save_channel_a(&mut app);
+    let document = format!("document={}", board.display());
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let outcome = place_from_operands(&mut app, &[&document, "name= R1-U1 ", "designator=U2"]);
+
+    assert_eq!(
+        outcome,
+        CommandOutcome::Answered(serde_json::json!({
+            "name": "R1-U1",
+            "anchor": "U2",
+            "footprints": [["U1", "U2"], ["R1", "R2"]],
+            "tracks": 1,
+            "vias": 1,
+            "document": board.display().to_string(),
+        }))
+    );
+    let said = "Reuse block R1-U1 placed on the channel of U2: 2 footprints, 1 tracks, 1 vias";
+    assert_eq!(caught.count(said), 1, "{:?}", caught.messages());
+    assert!(app.step_board_history(&board, true));
+    assert_eq!(at(&app, &board, R2), (70.0, 70.0), "one Undo takes it back");
+    assert!(!app.step_board_history(&board, true));
+}
+
+/// The component is looked up before the block, and each refusal is answered
+/// as it is.
+#[test]
+fn a_refused_place_from_operands_says_why_and_places_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    for (operands, why) in [
+        (
+            ["name=none", "designator=U2"],
+            "the project has no reuse block named none",
+        ),
+        (
+            ["name=none", "designator=U9"],
+            "no component on the board is named U9",
+        ),
+    ] {
+        let mut texts = vec![document.as_str()];
+        texts.extend(operands);
+        let outcome = headless(&mut app, "place_board_reuse_block", &texts);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{operands:?}: {outcome:?}");
+        };
+        assert_eq!(reason.render_en_us(), why);
+    }
+    assert_eq!(at(&app, &board, R2), (70.0, 70.0));
+}
+
+/// A place refused because the block folder could not be read reads it again
+/// on the next place, as a save does; one refused for its component first
+/// does not.
+#[test]
+fn a_failed_block_folder_read_is_retried_on_the_next_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let folder = dir.path().join("reuse-blocks");
+    std::fs::write(&folder, b"x").unwrap();
+    let place = |app: &mut Signex, part: &str| {
+        let operands = [document.as_str(), "name=amp", part];
+        match headless(app, "place_board_reuse_block", &operands) {
+            CommandOutcome::Disabled { reason } => reason.render_en_us(),
+            other => panic!("not refused: {other:?}"),
+        }
+    };
+
+    let no_part = place(&mut app, "designator=U9");
+    assert_eq!(no_part, "no component on the board is named U9");
+    std::fs::remove_file(&folder).unwrap();
+    let unread = place(&mut app, "designator=U2");
+    assert!(
+        unread.starts_with("the project's reuse blocks could not be read: "),
+        "the failed read is met first: {unread}"
+    );
+    let read_again = place(&mut app, "designator=U2");
+    assert_eq!(read_again, "the project has no reuse block named amp");
+}
+
 /// The menu's Place row sent with U2 selected, its task settled.
 fn place_on_u2(app: &mut Signex, name: &str) -> Vec<String> {
     click(app, 49.0, 50.0, ClickMode::Replace);

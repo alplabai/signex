@@ -9,6 +9,8 @@ use iced::Task;
 use signex_engine::{CopiedSelection, ImportedGraphics};
 use signex_i18n::ids;
 
+use crate::app::projector::log_notice;
+use crate::app::state::commands::graphics_import::{imported_copy, skipped_notice};
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 
 const WHAT: &str = "Import graphics";
@@ -56,7 +58,7 @@ impl Signex {
     }
 
     /// The line width imported drawings take: the project's shape default.
-    pub(crate) fn imported_graphics_width_mm(&self) -> f64 {
+    fn imported_graphics_width_mm(&self) -> f64 {
         self.document_state
             .active_schematic_defaults()
             .shape_stroke_mm(0.0)
@@ -111,25 +113,20 @@ impl Signex {
 
     /// The imported drawings as a copy anchored at their centre, or why there
     /// are none. Says in the Messages panel what was skipped.
-    pub(crate) fn graphics_from(
+    fn graphics_from(
         &self,
         path: &Path,
         graphics: Result<Arc<ImportedGraphics>, String>,
     ) -> Result<CopiedSelection, String> {
         let graphics = graphics?;
-        if graphics.skipped > 0 {
-            crate::diagnostics::log_info(format!(
-                "{WHAT}: {} entit(ies) in {} are not lines, circles, arcs or polylines and were skipped.",
-                graphics.skipped,
-                path.display()
-            ));
+        if let Some(skipped) = skipped_notice(path, graphics.skipped) {
+            log_notice(&self.ui_state.i18n, &skipped);
         }
-        CopiedSelection::from_drawings(
+        imported_copy(
+            path,
             graphics.drawings.clone(),
             self.fragment_grid_mm(),
             &mut crate::app::engine_ids::app_ids(),
         )
-        .map_err(|error| format!("{} could not be placed ({error})", path.display()))?
-        .ok_or_else(|| format!("{} holds nothing to place", path.display()))
     }
 }

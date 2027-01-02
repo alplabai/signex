@@ -13,6 +13,13 @@ pub(crate) struct RunShown {
     pub(crate) clear_overlay: bool,
     /// Whether Properties takes the selection anew. A placement leaves it.
     pub(crate) update_selection_info: bool,
+    /// Whether the sheet's fonts are checked after the run, also when it
+    /// changed nothing: a family, or its bold, that a text asks for and
+    /// nothing holds is then said in Messages.
+    pub(crate) checks_fonts: bool,
+    /// Whether a placed part that the sheet has in another version is said in
+    /// Messages.
+    pub(crate) warns_of_versions: bool,
 }
 
 impl RunShown {
@@ -21,6 +28,13 @@ impl RunShown {
         failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
         clear_overlay: true,
         update_selection_info: true,
+        checks_fonts: false,
+        warns_of_versions: false,
+    };
+    /// [`Self::COMMAND`] that sets the font, bold or italic of a text.
+    pub(crate) const COMMAND_FONTS_CHECKED: Self = Self {
+        checks_fonts: true,
+        ..Self::COMMAND
     };
     /// [`Self::COMMAND`] that keeps the drawn overlay.
     pub(crate) const COMMAND_OVERLAY_KEPT: Self = Self {
@@ -37,6 +51,8 @@ impl RunShown {
         failure: ids::NOTICE_EDIT_COMMAND_FAILED,
         clear_overlay: true,
         update_selection_info: true,
+        checks_fonts: false,
+        warns_of_versions: false,
     };
     /// [`Self::ONE_EDIT`] that keeps the drawn overlay.
     pub(crate) const ONE_EDIT_OVERLAY_KEPT: Self = Self {
@@ -53,11 +69,25 @@ impl RunShown {
         failure: ids::NOTICE_EDIT_COMMAND_FAILED,
         clear_overlay: false,
         update_selection_info: false,
+        checks_fonts: false,
+        warns_of_versions: false,
     };
     /// A part, a power port or the content of a file placed.
     pub(crate) const PLACED_BATCH: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
         clear_overlay: false,
         update_selection_info: false,
+        checks_fonts: false,
+        warns_of_versions: false,
+    };
+    /// [`Self::PLACED_BATCH`], and the sheet's fonts are checked after it.
+    pub(crate) const PLACED_BATCH_FONTS_CHECKED: Self = Self {
+        checks_fonts: true,
+        ..Self::PLACED_BATCH
+    };
+    /// The parts of a file placed: fonts and part versions are checked.
+    pub(crate) const PLACED_BLOCK: Self = Self {
+        warns_of_versions: true,
+        ..Self::PLACED_BATCH_FONTS_CHECKED
     };
 }

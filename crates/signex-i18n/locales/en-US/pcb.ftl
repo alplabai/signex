@@ -676,6 +676,7 @@ pcb-schematic-swap-nothing = { $designator }: nothing ends on pins { $a } and { 
 ## Design reuse blocks (#2410).
 pcb-reuse-block-saved = Reuse block { $name } saved to { $file }: { $footprints } footprints, { $tracks } tracks, { $vias } vias
 pcb-reuse-block-not-written = Reuse block { $name } could not be written to { $file }: { $why }. It can be placed until { -brand-name } closes.
+pcb-reuse-block-replaced = this save of reuse block { $name } was not written: a later one replaced it
 pcb-reuse-block-placed = Reuse block { $name } placed on the channel of { $anchor }: { $footprints } footprints, { $tracks } tracks, { $vias } vias
 pcb-reuse-block-refused = { $what } did nothing: { $why }
 pcb-reuse-blocks-unread = The project's reuse blocks could not be read: { $why }

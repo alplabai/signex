@@ -10,10 +10,11 @@ use std::path::Path;
 use signex_types::output_job::{BeforeClose, OnErrors, OutputJob, OutputKind, RunTrigger};
 
 use super::pipeline_tests::{profile_job, tree, write_job};
-use super::tab::{JobTabMsg, NamingMode, PackagingSwitch, TabPage, TriggerEdit};
+use super::tab::{JobTabMsg, NamingMode, TabPage};
 use super::tests::project_app;
 use crate::app::handlers::menu::export::settle;
 use crate::app::output_job::file::read_output_job;
+use crate::app::state::commands::job_form::{PackagingSwitch, TriggerEdit};
 use crate::app::{Message, Signex};
 use crate::menu_bar::MenuMessage;
 use crate::panels::PanelKind;

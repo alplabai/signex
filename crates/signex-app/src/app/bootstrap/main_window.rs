@@ -1,4 +1,24 @@
-//! The main window's settings at boot.
+//! The main window at boot: its settings and the call that opens it.
+
+use crate::app::window_geometry::{SavedGeometry, apply_to_settings};
+use crate::chrome::controls::{ChromePlatform, WindowControlsPlacement, resolve};
+
+/// Multi-window (Phase 1): open the main OS window here. Phase 2
+/// will open additional windows on demand when the user drags a
+/// modal off the main window, and Phase 3 will do the same for
+/// undocked tabs. The returned Task produces the settled Id once
+/// winit confirms the window is mapped.
+pub(super) fn open_main_window(
+    controls: WindowControlsPlacement,
+    restored: Option<&SavedGeometry>,
+) -> (iced::window::Id, iced::Task<iced::window::Id>) {
+    let native = resolve(ChromePlatform::current(), controls, None).is_native();
+    let mut settings = main_window_settings(native);
+    if let Some(saved) = restored {
+        apply_to_settings(&mut settings, saved);
+    }
+    iced::window::open(settings)
+}
 
 /// Settings for the main window. Every case is borderless (the custom strip
 /// replaces the title bar) except macOS with native traffic lights, where the

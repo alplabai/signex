@@ -11,7 +11,7 @@ The code is `signex_engine::provenance` (the stamp a step carries, the
 helpers every stamped history shares and the objects a sheet step touched),
 `signex_engine::pcb::provenance` (a board's steps), the `applied_steps_since`
 of each history, `app::command::request::provenance` (stamping) and
-`app::command::queries::provenance` (the query).
+`app::state::queries::provenance` (the query).
 
 ## How a step gets its provenance
 
@@ -46,7 +46,9 @@ of each history, `app::command::request::provenance` (stamping) and
   keeps no command: it answers `"command": null` with the origin `window`, so
   the edit is never credited to a CLI or socket client. A command that moved
   into the core closes the run on the sheet it acts on, before and after it
-  and also when it is refused, so its edit is always a step of its own.
+  and also when it is refused, so its edit is always a step of its own. A
+  command that names the sheet only to find its project leaves the run as it
+  is, where `docs/DECISIONS.md`, 2027-01-02, says so.
 - **Origin.** It comes from the transport, never from what the request says
   (#3685, ADR-0008 D3). A window request is `window`. A headless run is
   `cli`. An agent socket request is `socket`, whatever `client` name it

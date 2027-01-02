@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use signex_engine::{CopiedSelection, Engine};
 use signex_i18n::RenderTranslatable;
 use signex_types::object_id::SequentialIds;
+use signex_types::reuse::ReuseKind;
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Wire};
 use uuid::Uuid;
 
@@ -20,7 +21,7 @@ use crate::app::handlers::canvas::placement_tests::click;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::{Signex, Tool};
 use crate::keymap::AppCommandId;
-use crate::test_scope::OwnLines;
+use crate::test_scope::{OwnLines, TestScope};
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
@@ -451,39 +452,164 @@ fn a_file_placed_on_a_named_sheet_meets_that_sheets_bars_alone() {
     }
 }
 
-/// A part and a file's content keep the words of the placement they share.
+/// A part keeps the words of its placement.
 #[test]
-fn a_part_or_a_block_from_operands_keeps_the_order_and_its_own_words() {
+fn a_part_from_operands_keeps_the_order_and_its_own_words() {
     let lib = library();
     let file = "part-order.snxsch";
-    let block = block_file();
     let from_library = format!("library={}", lib.id);
-    let from_file = format!("path={}", block.display());
-    for (id, operands) in [
+    let operands = [from_library.as_str(), "part=SNX-TWO", "at=50.8,50.8"];
+    for (bars, answer, line) in answers(NO_PART) {
+        let mut app = barred(file, bars);
+        with_library(&mut app, &lib);
+        let before = document(&app, file);
+        let caught = OwnLines::begin();
+
+        let reason = refusal(run(&mut app, "place_component", &operands));
+
+        assert!(reason.contains(answer), "{bars:?}: {reason}");
+        let said = said_in(&caught);
+        assert_eq!(said.len(), 1, "{bars:?}: {said:?}");
+        assert!(said[0].contains(line), "{bars:?}: {said:?}");
+        assert_eq!(document(&app, file), before, "{bars:?}");
+    }
+}
+
+/// The commands on sheet symbols and those that place or relink a file: the
+/// read-only sheet, the lease, then what the operand is refused for, also on
+/// a channel view.
+#[test]
+fn a_sheet_symbol_command_names_read_only_then_the_lease_then_its_operand() {
+    let file = "sheet-symbol-order.snxsch";
+    let child = format!("path={}", path("order-child.snxsch").display());
+    let dxf = format!("path={}", path("order.dxf").display());
+    let off_grid = "not where a click lands";
+    for (id, operands, own) in [
         (
-            "place_component",
-            vec![from_library.as_str(), "part=SNX-TWO", "at=50.8,50.8"],
+            "place_sheet_symbol",
+            vec![
+                "start=50.9,50.8",
+                "end=76.2,76.2",
+                "name=A",
+                "file=a.snxsch",
+            ],
+            off_grid,
+        ),
+        (
+            "create_sheet_symbol_from_sheet",
+            vec![child.as_str(), "at=50.9,50.8"],
+            off_grid,
+        ),
+        (
+            "sync_sheet_entries",
+            vec!["symbol=A", "direction=both"],
+            "to_symbol or to_sheet",
+        ),
+        (
+            "import_graphics",
+            vec![dxf.as_str(), "at=50.9,50.8"],
+            off_grid,
         ),
         (
             "place_design_block",
-            vec![from_file.as_str(), "at=50.8,50.8"],
+            vec![child.as_str(), "at=50.9,50.8"],
+            off_grid,
         ),
+        (
+            "place_graphic",
+            vec![child.as_str(), "at=50.9,50.8"],
+            off_grid,
+        ),
+        (
+            "place_snippet",
+            vec!["name=../up", "at=50.8,50.8"],
+            "cannot name a snippet",
+        ),
+        ("relink_image", vec![child.as_str()], "needs `file`"),
     ] {
-        for (bars, answer, line) in answers(NO_PART) {
+        for (bars, answer) in [
+            (ALL, READ_ONLY),
+            (LEASED_CHANNEL, HELD_REASON),
+            (ONLY_CHANNEL, own),
+            (NO_BARS, own),
+        ] {
             let mut app = barred(file, bars);
-            with_library(&mut app, &lib);
             let before = document(&app, file);
-            let caught = OwnLines::begin();
 
             let reason = refusal(run(&mut app, id, &operands));
 
             assert!(reason.contains(answer), "{id} {bars:?}: {reason}");
-            let said = said_in(&caught);
-            assert_eq!(said.len(), 1, "{id} {bars:?}: {said:?}");
-            assert!(said[0].contains(line), "{id} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{id} {bars:?}");
         }
     }
+}
+
+/// With operands that hold, a channel view refuses them and nothing lands.
+#[test]
+fn a_sheet_symbol_command_is_refused_on_a_channel_view() {
+    let scope = TestScope::begin();
+    let file = "sheet-symbol-channel.snxsch";
+    let block = block_file();
+    let snippet = ReuseKind::Snippet.entry_path(&scope.config_root().join("library"), "ldo");
+    std::fs::create_dir_all(snippet.parent().expect("a folder")).expect("the folder");
+    std::fs::copy(&block, &snippet).expect("the snippet is written");
+    let child = format!("path={}", block.display());
+    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n10.16\n21\n0\n\
+               0\nENDSEC\n0\nEOF\n";
+    let dxf = format!("path={}", file_of("channel-line.dxf", dxf).display());
+    for (id, operands) in [
+        (
+            "place_sheet_symbol",
+            vec![
+                "start=50.8,50.8",
+                "end=76.2,76.2",
+                "name=A",
+                "file=a.snxsch",
+            ],
+        ),
+        (
+            "create_sheet_symbol_from_sheet",
+            vec![child.as_str(), "at=50.8,50.8"],
+        ),
+        ("import_graphics", vec![dxf.as_str(), "at=50.8,50.8"]),
+        ("place_design_block", vec![child.as_str(), "at=50.8,50.8"]),
+        (
+            "place_snippet",
+            vec!["name=ldo", "scope=library", "at=50.8,50.8"],
+        ),
+    ] {
+        let mut app = barred(file, ONLY_CHANNEL);
+        let before = document(&app, file);
+        let caught = OwnLines::begin();
+
+        let reason = refusal(run(&mut app, id, &operands));
+
+        assert!(reason.contains(CHANNEL), "{id}: {reason}");
+        let said = said_in(&caught);
+        assert_eq!(said.len(), 1, "{id}: {said:?}");
+        assert!(said[0].contains(CHANNEL), "{id}: {said:?}");
+        assert_eq!(document(&app, file), before, "{id}");
+    }
+}
+
+/// A picture a channel view refuses leaves the sheet as it was, and no copy
+/// of it waits for the next save.
+#[test]
+fn a_picture_refused_on_a_channel_view_waits_for_no_save() {
+    let file = "picture-channel.snxsch";
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>"#;
+    let outside = tempfile::tempdir().expect("tempdir");
+    let picture = outside.path().join("mark.svg");
+    std::fs::write(&picture, svg).expect("the picture is written");
+    let from = format!("path={}", picture.display());
+    let mut app = barred(file, ONLY_CHANNEL);
+    let before = document(&app, file);
+
+    let reason = refusal(run(&mut app, "place_graphic", &[&from, "at=50.8,50.8"]));
+
+    assert!(reason.contains(CHANNEL), "{reason}");
+    assert_eq!(document(&app, file), before);
+    assert!(app.document_state.image_copies.is_empty());
 }
 
 /// The dot is already there: the click and the command have nothing to do,

@@ -6,8 +6,11 @@ use iced::Task;
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::state::WindowKind;
+use crate::test_scope::OwnLines;
+use signex_i18n::RenderTranslatable;
 use signex_types::schematic::InstancePath;
 
 const A: u128 = 1;
@@ -214,6 +217,102 @@ fn a_refused_designator_edit_answers_with_the_reason() {
     let stored = f.app.document_state.engines[&f.child].document().symbols[0].clone();
     assert_eq!(stored.reference, "R1", "nothing is written");
     assert_eq!(stored.designator_in(&placement(A)), "R1");
+}
+
+/// `set_object_text` of the child's part: its designator becomes `R9`, on the
+/// sheet in view or on the one `document` names.
+fn run_designator(f: &mut Fixture, document: bool) -> CommandOutcome {
+    let command = crate::keymap::AppCommandId::new("set_object_text").expect("a catalog id");
+    let symbol = f.app.document_state.engines[&f.child].document().symbols[0].uuid;
+    let mut operands = vec![
+        format!("id={symbol}"),
+        "field=designator".to_string(),
+        "value=R9".to_string(),
+    ];
+    operands.extend(document.then(|| format!("document={}", f.child.display())));
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &refs).expect("operands");
+    f.app.run_operands_settled(&command, &args).0
+}
+
+fn refused(outcome: CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #2326: with the child in view the command edits and answers the placement
+/// the sheet shows, in one undo step; the other placement keeps its own.
+#[test]
+fn the_command_sets_the_designator_of_the_placement_in_view() {
+    for document in [false, true] {
+        let mut f = fixture();
+        assert!(f.app.open_or_focus_sheet_path(f.child.clone()));
+        f.app.settle_hierarchy();
+
+        let outcome = run_designator(&mut f, document);
+
+        let CommandOutcome::Answered(answer) = outcome else {
+            panic!("not answered: {outcome:?}");
+        };
+        let text = serde_json::json!({ "field": "designator", "value": "R9" });
+        assert_eq!(answer["text"], text);
+        let engine = (f.app.document_state.engines.get_mut(&f.child)).expect("the child");
+        let symbol = engine.document().symbols[0].clone();
+        assert_eq!(symbol.reference, "R1", "the shared reference is untouched");
+        assert_eq!(symbol.designator_in(&placement(A)), "R9");
+        assert_eq!(symbol.designator_in(&placement(B)), "R1");
+        assert!(engine.undo().expect("it undoes").is_some());
+        assert!(!engine.can_undo(), "one step");
+    }
+}
+
+/// #2326: a sheet that is not in view has no placement the command could
+/// name, so it is refused, and nothing is said in Messages.
+#[test]
+fn the_command_sets_no_designator_on_a_sheet_behind_the_view() {
+    let mut f = fixture();
+    let own = OwnLines::begin();
+
+    let reason = refused(run_designator(&mut f, true));
+
+    assert_eq!(
+        reason,
+        "a designator is set on the sheet in view, whose placement it names"
+    );
+    assert_eq!(own.count("Designator edit refused"), 0);
+    assert!(!f.app.document_state.engines[&f.child].can_undo());
+}
+
+/// #2326: while the hierarchy is unread the command is refused with the
+/// reason, said once in Messages; a read-only sheet is named before it.
+#[test]
+fn the_command_says_once_why_a_designator_cannot_be_written() {
+    let mut f = fixture_with(Opts {
+        pending: true,
+        ..Opts::default()
+    });
+    assert!(f.app.open_or_focus_sheet_path(f.child.clone()));
+    let why = (f.app.designator_write_refusal(&f.child)).expect("a pending hierarchy refuses");
+    let own = OwnLines::begin();
+
+    let reason = refused(run_designator(&mut f, false));
+
+    assert_eq!(
+        reason,
+        format!("the designator cannot be written on this sheet: {why}")
+    );
+    assert_eq!(own.count(&format!("Designator edit refused: {why}.")), 1);
+    assert!(!f.app.document_state.engines[&f.child].can_undo());
+
+    let mut sheet = f.app.document_state.engines[&f.child].document().clone();
+    sheet.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    f.app.document_state.engines.insert(f.child.clone(), engine);
+    let reason = refused(run_designator(&mut f, false));
+    assert!(reason.contains("is read-only"), "{reason}");
+    assert_eq!(own.count("Designator edit refused"), 1, "not again");
 }
 
 #[test]

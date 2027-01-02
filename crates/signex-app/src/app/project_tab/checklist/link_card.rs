@@ -82,7 +82,7 @@ fn card<'a>(ctx: &Ctx, item: &ChecklistItem, link: &ChecklistLink) -> Element<'a
         tokens,
     ));
     if link.run_id().is_some() {
-        let running = ctx.state.is_some_and(|state| state.running);
+        let running = ctx.running;
         let run = (!running).then(|| {
             ctx.send(ChecklistMsg::ItemRunPressed {
                 item: item.id.clone(),

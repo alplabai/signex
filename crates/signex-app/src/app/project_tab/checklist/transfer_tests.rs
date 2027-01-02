@@ -20,7 +20,11 @@ use crate::keymap::AppCommandId;
 
 /// Run catalog command `id` on the project with `operands`, its task not
 /// driven yet.
-fn begin(app: &mut Signex, id: &str, operands: &[&str]) -> (CommandOutcome, Task<Message>) {
+pub(super) fn begin(
+    app: &mut Signex,
+    id: &str,
+    operands: &[&str],
+) -> (CommandOutcome, Task<Message>) {
     let document = format!("document={}", app.document_state.projects[0].path.display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
@@ -39,7 +43,7 @@ fn finish(app: &mut Signex, ran: (CommandOutcome, Task<Message>)) -> CommandOutc
 
 /// Close Project on the clean project `id`, its sheet references resolved
 /// at once.
-fn close_project(app: &mut Signex, id: ProjectId) {
+pub(super) fn close_project(app: &mut Signex, id: ProjectId) {
     use crate::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
     let _resolve = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
         ProjectTreeAction::CloseProject(vec![id.to_string()]),

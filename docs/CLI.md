@@ -1070,9 +1070,10 @@ Sync Sheet Pins for the sheet symbol named `sheet`, with no selection: its
 entries are matched to the hierarchical and global labels of its child file,
 as the menu action does (every symbol on the sheet that refers to that file
 follows). A closed child file is read off the UI thread before the sync runs;
-one that does not exist or cannot be read is refused with the reason. The
-menu action, run by a person, keeps its read in place. The answer is
-`{"sheet", "file", "added", "removed", "kept"}`
+one that does not exist or cannot be read is refused with the reason, and so
+is one that lies outside the project folder or that a link leads out of it, as
+`place_sheet_symbol` refuses it. The menu action, run by a person, keeps its
+read in place. The answer is `{"sheet", "file", "added", "removed", "kept"}`
 (entry names); Messages reports it as the menu action does.
 
 ### Bottom-up hierarchy {#bottom-up-hierarchy}
@@ -1110,6 +1111,9 @@ changes the child sheet's Hierarchical labels (never a Global label) as one
 undo step of the child, left unsaved; a closed child goes to a tabless
 engine. The closed child file is read off the UI thread first; a sheet that
 changed while it was read is refused with nothing applied, as any edit is.
+Before the read the child passes the place check of `place_sheet_symbol`, in
+both directions: one that lies outside the project folder, or that a link leads
+out of it, is refused.
 Inside `apply_edits` or an agent's one-step run, `to_sheet` brings the child
 into that step (#2501): the child's change commits with the step's other
 sheets under its undo group, so one undo reverts the parent and the child,

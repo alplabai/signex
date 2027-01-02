@@ -41,6 +41,7 @@ impl DocumentState {
                     reason: names_no_file(filename),
                 }
             })?;
+            self.refuse_child_place(&child)?;
             // The child file was read before the command ran.
             let load = |path: &Path| self.prefetched_sheet(path);
             let sync = PendingFileSync::prepare(parent, filename, Some(&child), &load)?;

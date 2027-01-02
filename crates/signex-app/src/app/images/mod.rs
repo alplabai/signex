@@ -46,7 +46,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::I18n;
 use signex_types::image_asset::{ImageFormat, ImageReadError, ImageRefusal, PendingImageCopy};
 use signex_types::image_asset_report::AssetReport;
 
@@ -57,9 +57,12 @@ pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
 pub use read::{CopyFailure, CopyLanded};
-pub use relink::{RelinkRead, RelinkScope};
+pub use relink::RelinkRead;
+
+pub use crate::app::state::commands::image_files::RelinkScope;
 
 use crate::app::agent::WaitingCommand;
+use crate::app::state::commands::image_files::{broken_rule, read_refusal};
 use crate::app::{Message, Signex};
 
 impl From<ImagesMsg> for Message {
@@ -211,34 +214,10 @@ fn dispatch_images(app: &mut Signex, msg: ImagesMsg) -> Task<Message> {
 
 /// Why a file was not used, in the person's language.
 pub(crate) fn read_error_text(i18n: &I18n, error: &ImageReadError) -> String {
-    match error {
-        ImageReadError::Refused(refusal) => refusal_text(i18n, refusal),
-        ImageReadError::Unreadable(why) => {
-            t!(i18n, ids::IMAGES_REFUSAL_UNREADABLE, "error" => why.as_str()).into_string()
-        }
-        ImageReadError::Changed => t!(i18n, ids::IMAGES_REFUSAL_CHANGED).into_string(),
-    }
+    read_refusal(error).render(i18n)
 }
 
 /// A broken rule of the image checks, in the person's language.
 pub(crate) fn refusal_text(i18n: &I18n, refusal: &ImageRefusal) -> String {
-    let text = match refusal {
-        ImageRefusal::EmptyPath => t!(i18n, ids::IMAGES_REFUSAL_EMPTY_PATH),
-        ImageRefusal::AbsolutePath(_) => t!(i18n, ids::IMAGES_REFUSAL_ABSOLUTE),
-        ImageRefusal::LeavesProject(_) => t!(i18n, ids::IMAGES_REFUSAL_LEAVES_PROJECT),
-        ImageRefusal::TooLarge { bytes, limit } => {
-            t!(i18n, ids::IMAGES_REFUSAL_TOO_LARGE, "bytes" => *bytes, "limit" => *limit)
-        }
-        ImageRefusal::UnknownFormat => t!(i18n, ids::IMAGES_REFUSAL_UNKNOWN_FORMAT),
-        ImageRefusal::NoSize => t!(i18n, ids::IMAGES_REFUSAL_NO_SIZE),
-        ImageRefusal::TooManyPixels { width, height } => {
-            t!(i18n, ids::IMAGES_REFUSAL_TOO_MANY_PIXELS, "width" => *width, "height" => *height)
-        }
-        ImageRefusal::ExternalReference(reference) => {
-            t!(i18n, ids::IMAGES_REFUSAL_EXTERNAL, "reference" => reference.as_str())
-        }
-        ImageRefusal::NotARegularFile => t!(i18n, ids::IMAGES_REFUSAL_NOT_A_FILE),
-        ImageRefusal::UnsupportedJpegColour => t!(i18n, ids::IMAGES_REFUSAL_JPEG_COLOUR),
-    };
-    text.into_string()
+    broken_rule(refusal).render(i18n)
 }

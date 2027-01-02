@@ -171,6 +171,55 @@ fn apply_rich_note_edit_with_source_applies_it_over_the_editors_typing() {
     assert_eq!(note(&app).text, "*exact*");
 }
 
+/// An edit that lands closes the editor open on its note, also when the
+/// source is the text the note has. A refused one keeps it.
+#[test]
+fn apply_rich_note_edit_closes_the_notes_editor_only_when_it_lands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for source in ["source=*new*".to_string(), format!("source={SOURCE}")] {
+        let mut app = app_with(dir.path(), rich_note(SOURCE));
+        let file = dir.path().join("main.snxsch");
+        answered(run(&mut app, "edit_rich_note", &[]));
+        let writable = app.document_state.engines[&file].document().clone();
+        let mut read_only = writable.clone();
+        read_only.unknown.newer_minor_source = Some("snxsch/9.9".into());
+        let engine = |sheet| signex_engine::Engine::new(sheet).expect("engine");
+        (app.document_state.engines).insert(file.clone(), engine(read_only));
+
+        let reason = refusal(run(&mut app, "apply_rich_note_edit", &[&source]));
+        assert!(reason.contains("is read-only"), "{reason}");
+        assert!(app.ui_state.rich_notes.editor.is_some(), "kept");
+
+        (app.document_state.engines).insert(file, engine(writable));
+        let answer = answered(run(&mut app, "apply_rich_note_edit", &[&source]));
+        assert_eq!(answer["applied"], true);
+        assert!(app.ui_state.rich_notes.editor.is_none(), "closed");
+    }
+}
+
+/// `document` names a sheet behind the one in view: the note there takes the
+/// source, and the one of the same id in view stays.
+#[test]
+fn apply_rich_note_edit_sets_the_note_of_the_sheet_named() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note(SOURCE));
+    let seen = dir.path().join("seen.snxsch");
+    add_sheet_with(&mut app, &seen, sheet_with(rich_note(SOURCE)));
+    let behind = dir.path().join("main.snxsch");
+    let document = format!("document={}", behind.display());
+
+    let answer = answered(run(
+        &mut app,
+        "apply_rich_note_edit",
+        &["source=*new*", &document],
+    ));
+
+    assert_eq!(answer["text"], "*new*");
+    assert_eq!(note(&app).text, SOURCE, "the sheet in view");
+    let engines = &app.document_state.engines;
+    assert_eq!(engines[&behind].document().text_notes[0].text, "*new*");
+}
+
 #[test]
 fn apply_rich_note_edit_refuses_a_plain_note() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -302,11 +351,11 @@ fn compile_rich_note_answers_the_size_links_and_problems() {
     assert_eq!(again["cached"], true, "the cache answers");
     assert_eq!(app.ui_state.rich_notes.compiles, 1);
 
-    let item = signex_types::schematic::SelectedItem::new(
-        note_id(),
-        signex_types::schematic::SelectedKind::TextNote,
-    );
-    app.set_rich_note_source(item, "ok\n#nope(").expect("set");
+    answered(run(
+        &mut app,
+        "apply_rich_note_edit",
+        &["source=ok\n#nope("],
+    ));
     let broken = answered(run(&mut app, "compile_rich_note", &[]));
     assert_eq!(broken["compiled"], false);
     assert_eq!(broken["problems"][0]["line"], 2, "{broken}");

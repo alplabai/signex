@@ -84,8 +84,9 @@ stays active_tab
 #   gives a document its new id (#2326). 28: a step of a project's General
 #   history is taken in app/state/project_steps.rs (#2326). 26: what a delete
 #   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
-#   net-class pick is stepped in app/state/sheet_steps.rs (#2326).
-group whole_struct 25
+#   net-class pick is stepped in app/state/sheet_steps.rs (#2326). 24: a
+#   checklist edit is one of app/state/project_checklist.rs (#2326).
+group whole_struct 24
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -102,8 +103,9 @@ group whole_struct 25
 #   7: a created library is listed on its project by a core op (#2326).
 #   6: app/state/document_identity.rs stores the waivers of a sheet's new id
 #   (#2326). 3: app/state/project_files.rs lists an added file, a child sheet
-#   and a new board in their project (#2326).
-group accessors 3
+#   and a new board in their project (#2326). 2: ending a typing run is a core
+#   op (#2326).
+group accessors 2
 
 # what: the open documents, their engines, ids, epochs and caches.
 # evidence: 105 on slice 6 (107 on rv2/b01-i3734: a re-key moves a board's
@@ -126,9 +128,10 @@ group accessors 3
 #   tab's diagram and Export Job and of a discarded notebook and report (#2326).
 #   69 once app/state/typed_sheet_values.rs lands a value typed for a sheet and
 #   ends a typed drawing value (#2326). 68 once app/state/sheet_steps.rs passes
-#   the net-class picks of a sheet's timeline (#2326).
+#   the net-class picks of a sheet's timeline (#2326). 67 once
+#   app/state/job_drafts.rs edits the draft of an Export Job (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 68
+group documents 67
 field documents document_ids
 field documents engines
 field documents boards
@@ -275,17 +278,19 @@ field agent_journal command_refusal
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the
 #   machine's rule set (#2448), the board DRC run state (#2449), the last
-#   checks of edits (#4139) and the order of the rule-profile file writes
-#   (#4197).
-# evidence: 3 on e72fe7d47; `erc`, `machine_rules`, `pcb_drc`, `edit_checks`
-#   and `profile_writes` add none, their writers are the `impl DocumentState`
-#   methods of app/state/erc_run.rs, app/state/machine_rules.rs,
-#   app/state/pcb_drc.rs, app/state/edit_checks.rs and
+#   checks of edits (#4139), the runs of the design checklists' checks (#2326)
+#   and the order of the rule-profile file writes (#4197).
+# evidence: 3 on e72fe7d47; `erc`, `machine_rules`, `pcb_drc`, `edit_checks`,
+#   `checklist_runs` and `profile_writes` add none, their writers are the
+#   `impl DocumentState` methods of app/state/erc_run.rs,
+#   app/state/machine_rules.rs, app/state/pcb_drc.rs,
+#   app/state/edit_checks.rs, app/state/checklist_runs.rs and
 #   app/state/profile_writes.rs.
 # principle: check results and rule profiles are core state (ADR-0006 slice
 #   table, "Checks hold run state only", #2199; option (a) of #2448).
 group check_results 3
 field check_results check_runs
+field check_results checklist_runs
 field check_results edit_checks
 field check_results erc
 field check_results machine_rules

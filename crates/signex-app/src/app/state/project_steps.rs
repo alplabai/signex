@@ -164,12 +164,7 @@ impl DocumentState {
     /// What a rule-history step of project `id` keeps: its rules and router
     /// tool.
     pub(crate) fn rule_state_of(&self, id: ProjectId) -> Option<RuleState> {
-        let data = &self.project_by_id(id)?.data;
-        Some(RuleState {
-            rules: data.rules.clone(),
-            router_tool_diameter: data.router_tool_diameter(),
-            router_tool_unread: RuleState::router_tool_unread_of(data),
-        })
+        Some(RuleState::of(&self.project_by_id(id)?.data))
     }
 
     /// Undo (else redo) one step of project `id`'s rule history: the rules to

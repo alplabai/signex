@@ -20,11 +20,11 @@ use signex_types::project::{
 
 use super::commands::{Ran, edit, edit_in_tab, named_project, refused, required};
 use super::library_file::{read_library_file, save_into_library_file};
-use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, SavedTemplates, message};
 use crate::app::agent::{OwedWork, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 

@@ -135,6 +135,7 @@ fn design_checklist_tab_at(
         Vec::new()
     };
     let seen = Seen {
+        runs: &app.document_state.checklist_runs,
         me: &me,
         choices: &choices,
         i18n: app.ui_state.i18n.as_ref(),

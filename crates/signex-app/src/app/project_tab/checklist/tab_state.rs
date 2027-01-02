@@ -1,64 +1,15 @@
 //! The Design Checklist tab's own state (#1291, mockup row 206): the picked
 //! template, the filter, the selected item, what is typed and not committed,
-//! the open menus, the user's saved templates as last read, the last refusal
-//! or notice and the last run of the linked checks. The tab's adapter state,
-//! outside the core (ADR-0006 H7). Not project data: it is never saved.
+//! the open menus, the user's saved templates as last read and the last
+//! refusal or notice. The tab's adapter state, outside the core (ADR-0006
+//! H7); the runs of the linked checks are the core's
+//! (`DocumentState::checklist_runs`). Not project data: it is never saved.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
-use signex_types::check::CheckReport;
-use signex_types::project::{
-    ChecklistField, ChecklistItem, ChecklistProblem, ItemState, SavedTemplate, TemplateRef,
-};
+use signex_types::project::{ChecklistField, ChecklistProblem, SavedTemplate, TemplateRef};
 
-/// One run of the linked checks: what it found and when it finished.
-#[derive(Debug, Clone)]
-pub struct ChecklistRun {
-    pub report: Result<CheckReport, String>,
-    pub finished_at: DateTime<Utc>,
-}
-
-/// Which items the list shows (the filter chips).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ChecklistFilter {
-    #[default]
-    All,
-    /// Only items in this state.
-    State(ItemState),
-    /// Only the items the user owns.
-    Mine,
-}
-
-impl ChecklistFilter {
-    /// The filter's name in a command.
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::State(state) => state.key(),
-            Self::Mine => "mine",
-        }
-    }
-
-    /// The filter named `key`.
-    pub fn parse(key: &str) -> Option<Self> {
-        match key.trim() {
-            "all" => Some(Self::All),
-            "mine" => Some(Self::Mine),
-            other => ItemState::parse(other).map(Self::State),
-        }
-    }
-
-    /// Does `item` pass, `me` being the user's name?
-    pub fn shows(self, item: &ChecklistItem, me: &str) -> bool {
-        match self {
-            Self::All => true,
-            Self::State(state) => item.state == state,
-            Self::Mine => item.is_owned_by(me),
-        }
-    }
-}
+use crate::app::state::queries::checklist::ChecklistFilter;
 
 /// The user's saved templates as the tab last read them.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -125,8 +76,6 @@ pub struct ChecklistTabState {
     pub problem: Option<ChecklistProblem>,
     /// What the last action that was not an edit came to.
     pub notice: Option<ChecklistNotice>,
-    pub running: bool,
-    pub last_run: Option<Arc<ChecklistRun>>,
 }
 
 impl ChecklistTabState {
@@ -136,12 +85,5 @@ impl ChecklistTabState {
         self.waiving = None;
         self.template_name = None;
         self.problem = None;
-    }
-
-    /// The last finished run's report, when it finished.
-    pub(crate) fn report(&self) -> Option<&CheckReport> {
-        self.last_run
-            .as_deref()
-            .and_then(|run| run.report.as_ref().ok())
     }
 }

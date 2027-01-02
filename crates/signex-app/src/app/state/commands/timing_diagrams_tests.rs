@@ -1,8 +1,6 @@
 //! What `place_timing_diagram` plans.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use signex_types::object_id::SequentialIds;
 use signex_types::schematic::SchematicSheet;
@@ -20,14 +18,9 @@ fn a_new_diagram_takes_its_id_from_the_call() {
     let sheet = Path::new("timing-ids.snxsch");
     add_sheet_with(&mut app, sheet, SchematicSheet::default());
     let call = CommandCall {
-        target: Err("no document named".to_string()),
         implied_sheet: Some(sheet.to_path_buf()),
-        project_documents_only: false,
-        in_own_window: Vec::new(),
-        person_busy: None,
         ids: CallIds::new(SequentialIds::default()),
-        catalog: Arc::clone(app.commands.catalog()),
-        library_refusals: HashMap::new(),
+        ..app.call_context(Err("no document named".to_string()))
     };
     let at = ("at".to_string(), OperandValue::Point(50.8, 50.8));
     let operands = OperandValues::from([at]);

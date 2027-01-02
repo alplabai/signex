@@ -53,6 +53,8 @@ mod commands_tests;
 #[cfg(test)]
 mod held_section_tests;
 #[cfg(test)]
+mod layout_commands_tests;
+#[cfg(test)]
 mod layout_modules_tests;
 #[cfg(test)]
 mod layout_rules_tests;
@@ -76,10 +78,9 @@ mod undo_routing_tests;
 pub(crate) use bom_alternates::{bom_add_alternate, bom_remove_alternate, bom_set_alternate_order};
 pub use checklist::{ChecklistMsg, ChecklistTabState};
 pub(crate) use checklist::{
-    project_add_checklist_item, project_checklist_templates, project_export_checklist_csv,
-    project_import_checklist, project_open_checklist_link, project_remove_checklist_item,
-    project_reset_checklist, project_run_checklist, project_save_checklist_template,
-    project_set_checklist_item, project_set_checklist_state, project_start_checklist,
+    project_checklist_templates, project_export_checklist_csv, project_import_checklist,
+    project_open_checklist_link, project_reset_checklist, project_run_checklist,
+    project_save_checklist_template, project_start_checklist,
 };
 pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
@@ -89,7 +90,7 @@ pub(crate) use fonts::{
     problem_words as font_problem_words, project_add_font, project_remove_font,
 };
 pub use general::ProjectGeneralFacts;
-pub(crate) use layout::{add_module_members, create_module, set_net_drawing_policy};
+pub(crate) use layout::indexed_names;
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;

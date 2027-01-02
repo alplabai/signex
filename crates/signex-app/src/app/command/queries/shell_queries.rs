@@ -2,11 +2,9 @@
 //! app registers them. `find` stays the Find dialog (Ctrl+F); `find_items` is
 //! the query.
 
-use iced::Task;
-
 use super::{answered, refused, settled};
 use crate::app::Signex;
-use crate::app::command::{CommandArgs, CommandOutcome, Ran};
+use crate::app::command::{CommandArgs, Ran};
 use crate::app::notebook_measurements::query as notebook_query;
 use crate::app::state::command_registry::ShellQuery;
 use crate::app::state::reads::ProjectReads::{self, Files, Sheets, SheetsAndBoards};
@@ -106,8 +104,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
     // The Variant Manager's Compare variants and Open in BOM Studio (#2949).
     ("compare_variants", over(Sheets, lookup(compare_variants))),
     ("variant_bom", over(SheetsAndBoards, lookup(variant_bom))),
-    // The Design Checklist tab (#1291).
-    ("project_checklist", lookup(project_checklist)),
     // A profile preset may need the profile library read first.
     ("rules_preset_diff", lookup(rules_preset_diff)),
     // #1116: answered once the scan of the folder lands.
@@ -132,8 +128,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
     ("search_parts", lookup(search_parts)),
     // #2944: the rows of an open library.
     ("query_library", lookup(query_library)),
-    // #3067: the applied undo steps since a revision and who made them.
-    ("query_provenance", lookup(query_provenance)),
     // #4147: whether a document is editable here, and what holds it.
     ("query_document_holders", lookup(query_document_holders)),
 ];
@@ -148,14 +142,6 @@ fn compare_variants(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> R
 
 fn variant_bom(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
     settled(app.variant_bom(args))
-}
-
-fn project_checklist(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    let outcome = match app.project_checklist(args) {
-        Ok(value) => CommandOutcome::Answered(value),
-        Err(reason) => CommandOutcome::Disabled { reason },
-    };
-    (outcome, Task::none())
 }
 
 fn rules_preset_diff(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
@@ -192,10 +178,6 @@ fn search_parts(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
 
 fn query_library(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
     answered(app, app.query_library(args))
-}
-
-fn query_provenance(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    answered(app, app.query_provenance(args))
 }
 
 fn query_document_holders(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {

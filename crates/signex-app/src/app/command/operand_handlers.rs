@@ -20,8 +20,6 @@ use super::core_route::{NOT_RUN, run_route};
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
-use super::footprint_sketch_operands as fp_sketch;
-use super::hierarchy_operands as hierarchy;
 use super::library_dialog_operands as lib_dialog;
 use super::library_recovery_operands as lib_recovery;
 use super::library_row_operands as lib_rows;
@@ -29,12 +27,8 @@ use super::library_update_operands as lib_updates;
 use super::live_erc_operands as live_erc;
 use super::part_height_operands as part_heights;
 use super::part_operands as part;
-use super::placed_operands as placed;
-use super::placement_extras_operands as extras;
 use super::queries::{SHELL_QUERIES, ShellQueryHandler};
 use super::reuse_operands as snippet;
-use super::rich_note_operands as rich_note;
-use super::sheet_sync_operands as sheet_sync;
 use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
 use super::{CommandArgs, CommandOutcome, enablement};
@@ -42,9 +36,7 @@ use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
-use crate::app::handlers::pcb_component::part_swap_operands as swap;
 use crate::app::notebook_references::commands as notebook;
-use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
@@ -129,24 +121,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("preview_edits", agent::preview_edits),
     ("revert", agent::revert),
     ("restore_revisions", agent::restore_revisions),
-    ("place_design_block", extras::place_design_block),
     // #1283: snippets, kept per project and in the user's library.
     ("save_snippet", snippet::save_snippet),
-    ("place_snippet", snippet::place_snippet),
-    ("import_graphics", extras::import_graphics),
-    // #1116: an image as a project asset, its fields and Relink.
-    ("place_graphic", super::image_operands::place_graphic),
-    ("relink_image", super::image_operands::relink_image),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),
-    ("place_sheet_symbol", hierarchy::place_sheet_symbol),
-    // #1276: bottom-up hierarchy.
-    (
-        "create_sheet_symbol_from_sheet",
-        sheet_sync::create_sheet_symbol_from_sheet,
-    ),
-    ("sync_sheet_entries", sheet_sync::sync_sheet_entries),
     // #2968: a block diagram from the sheet hierarchy.
     (
         "generate_block_diagram",
@@ -156,20 +135,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "regenerate_block_diagram",
         crate::app::block_diagram_sync::regenerate_block_diagram,
     ),
-    ("set_object_position", placed::set_object_position),
-    ("set_object_rotation", placed::set_object_rotation),
-    ("set_symbol_parameter", placed::set_symbol_parameter),
-    ("set_object_text", placed::set_object_text),
-    // #4070: a part's designator, value or parameter text on the sheet.
-    ("set_part_text", placed::set_part_text),
-    ("set_sheet_variable", placed::set_sheet_variable),
-    // #1114, mockup row 203: a rich text note and its in-place editor.
-    ("apply_rich_note_edit", rich_note::apply_rich_note_edit),
+    // #1114, mockup row 203: a rich text note's in-place editor.
     ("edit_rich_note", crate::app::rich_note::edit_rich_note),
-    (
-        "compile_rich_note",
-        crate::app::rich_note::compile_rich_note,
-    ),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
     ("export_board_report", output::export_board_report),
@@ -188,35 +155,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "read_output_job",
         crate::app::output_job::read_output_job_command,
-    ),
-    ("add_job_output", crate::app::output_job::add_job_output),
-    ("set_job_output", crate::app::output_job::set_job_output),
-    ("set_job_profile", crate::app::output_job::set_job_profile),
-    ("set_job_triggers", crate::app::output_job::set_job_triggers),
-    // #1299: a Gerber output's settings.
-    (
-        "set_job_gerber_units",
-        crate::app::output_job::set_job_gerber_units,
-    ),
-    (
-        "set_job_gerber_format",
-        crate::app::output_job::set_job_gerber_format,
-    ),
-    (
-        "set_job_gerber_zeros",
-        crate::app::output_job::set_job_gerber_zeros,
-    ),
-    (
-        "set_job_gerber_layers",
-        crate::app::output_job::set_job_gerber_layers,
-    ),
-    (
-        "set_job_gerber_apertures",
-        crate::app::output_job::set_job_gerber_apertures,
-    ),
-    (
-        "set_job_gerber_legend_clip",
-        crate::app::output_job::set_job_gerber_legend_clip,
     ),
     ("stop_output_job", crate::app::output_job::stop_output_job),
     // #2796: a block diagram's saved file as SVG or PDF.
@@ -237,8 +175,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #2937: footprint assignment.
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),
-    // #3720: the sketch drag on a named Point or Line.
-    ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
     (
         "set_library_document_options",
@@ -262,14 +198,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("run_drc", board::run_drc),
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
-    (
-        "import_dxf",
-        crate::app::handlers::pcb_dxf_import::import_dxf,
-    ),
-    (
-        "import_dxf_outline",
-        crate::app::handlers::pcb_dxf_import::import_dxf_outline,
-    ),
     // Mockup row 199: the notebook's timeline export, Mark still valid and
     // the copy of a file into notebook/attachments/.
     (
@@ -299,15 +227,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::rules_tab::rules_preset_apply,
     ),
     ("repour_all", crate::app::handlers::pcb_pour::repour_all),
-    // #2585: a differential pair's track width on a named board.
-    (
-        "set_diff_pair_width",
-        crate::app::handlers::pcb_primitive::set_diff_pair_width,
-    ),
-    ("swap_pins", swap::swap_pins),
-    ("swap_gates", swap::swap_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
-    ("place_board_reuse_block", reuse::place_board_reuse_block),
     // #3038: the Variant Manager's part edits and Duplicate.
     (
         "project_set_variant_fit",
@@ -330,10 +250,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "project_move_library",
         crate::app::project_tab::project_move_library,
     ),
-    // #3666: the project's layout rules and modules.
-    ("set_net_drawing_policy", project::set_net_drawing_policy),
-    ("create_module", project::create_module),
-    ("add_module_members", project::add_module_members),
     // #2339: the Project tab's Requirements section.
     (
         "project_run_requirements",
@@ -343,22 +259,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "project_start_checklist",
         crate::app::project_tab::project_start_checklist,
-    ),
-    (
-        "project_add_checklist_item",
-        crate::app::project_tab::project_add_checklist_item,
-    ),
-    (
-        "project_set_checklist_item",
-        crate::app::project_tab::project_set_checklist_item,
-    ),
-    (
-        "project_set_checklist_state",
-        crate::app::project_tab::project_set_checklist_state,
-    ),
-    (
-        "project_remove_checklist_item",
-        crate::app::project_tab::project_remove_checklist_item,
     ),
     (
         "project_run_checklist",
@@ -659,11 +559,15 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     if let Some(deferred) = app.defer_for_reads(command, args) {
         return deferred;
     }
+    // A design reuse block is placed from the project's blocks, read first.
+    if let Some(deferred) = reuse::read_reuse_blocks_first(app, command, args) {
+        return deferred;
+    }
     app.document_state.take_project_wanted();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(&app.commands, command) {
-        agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
+        agent::run_command_as_step(app, command, args, route, StepOrigin::Socket)
     } else {
         run_route(app, command, route, args)
     };

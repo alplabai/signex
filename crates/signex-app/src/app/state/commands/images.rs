@@ -100,7 +100,7 @@ impl DocumentState {
 }
 
 /// The `id` operand as an image id.
-fn image_id(operands: &OperandValues) -> Result<Uuid, String> {
+pub(super) fn image_id(operands: &OperandValues) -> Result<Uuid, String> {
     let id = text(operands, "id")?;
     Uuid::parse_str(id.trim()).map_err(|_| format!("`id` must be an image id (a uuid), got `{id}`"))
 }

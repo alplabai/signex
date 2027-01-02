@@ -783,7 +783,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["toggle_part_fit"], Bridge, &[ActiveDocument, Selection]),
     (&["clear_all_net_colors"], ActiveBar, &[ActiveDocument]),
     (&["clear_net_color", "color_net"], ActiveBar, &[Selection]),
-    // #2585: without `net` it widens the selected pair tracks.
+    // #2585: `window_values` fills `ids` in from the selection when neither
+    // `net` nor `ids` is given.
     (&["set_diff_pair_width"], Operand, &[Selection]),
     (
         &[

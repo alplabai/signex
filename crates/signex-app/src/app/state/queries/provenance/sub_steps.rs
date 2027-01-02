@@ -7,14 +7,13 @@ use std::path::Path;
 use serde_json::{Value, json};
 use signex_engine::{ObjectRef, SubStep, UndoGroupId};
 
-use crate::app::Signex;
-use crate::app::state::CallSteps;
+use crate::app::state::{CallSteps, DocumentState};
 
 /// Add `group` and `sub_steps` to each step of `steps` (the answer's list
 /// for the sheet at `path`, since `since`) that an `apply_edits` call made,
 /// and a `step_id` to each object it lists.
-pub(super) fn add_sub_steps(app: &Signex, path: &Path, since: u64, steps: &mut Value) {
-    let Some(engine) = app.document_state.engines.get(path) else {
+pub(super) fn add_sub_steps(docs: &DocumentState, path: &Path, since: u64, steps: &mut Value) {
+    let Some(engine) = docs.engines.get(path) else {
         return;
     };
     let groups = engine.applied_groups_since(since);
@@ -29,7 +28,7 @@ pub(super) fn add_sub_steps(app: &Signex, path: &Path, since: u64, steps: &mut V
         let Some(group) = group else {
             continue;
         };
-        if let Some(call) = app.document_state.agent_edits.sub_steps.get(&group) {
+        if let Some(call) = docs.agent_edits.sub_steps.get(&group) {
             annotate(step, call, group, path);
         }
     }

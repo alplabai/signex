@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pcb_geom::ItemRef;
 use serde_json::json;
+use signex_engine::pcb::BoardEngine;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
@@ -182,4 +183,224 @@ fn an_agent_sets_the_width_of_every_track_of_a_pair() {
         matches!(refused, CommandOutcome::Disabled { .. }),
         "{refused:?}"
     );
+}
+
+fn refusal(app: &mut Signex, operands: &[&str]) -> String {
+    match headless(app, operands) {
+        CommandOutcome::Disabled { reason } => {
+            signex_i18n::RenderTranslatable::render_en_us(&reason)
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// Without `net` the command takes the tracks selected on the board it
+/// names and the ones coupled to them, as one step labelled Width.
+#[test]
+fn without_a_net_the_selected_tracks_and_their_partners_take_the_width() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    app.select_pcb_items(&target(&path, &[11]).items);
+
+    let outcome = headless(&mut app, &[&document, "width=0.18mm"]);
+
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    let coupled = [11, 12].map(|n| Uuid::from_u128(n).to_string());
+    assert_eq!(answer["tracks"], json!(coupled));
+    assert_eq!(width_of(&app, &path, 11), 0.18);
+    assert_eq!(width_of(&app, &path, 12), 0.18);
+    assert_eq!(width_of(&app, &path, 13), 0.25, "an uncoupled track stays");
+    let engine = app.document_state.board_engine(&path).expect("board");
+    assert_eq!((engine.undo_len(), engine.undo_label()), (1, Some("Width")));
+}
+
+#[test]
+fn a_width_without_a_net_is_refused_without_tracks_of_one_pair() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let why = refusal(&mut app, &[&document, "width=0.18"]);
+    assert!(
+        why.contains("name a net of the pair with `net`, or select its tracks"),
+        "{why}"
+    );
+    // The width is read before the tracks.
+    let why = refusal(&mut app, &[&document, "width=0"]);
+    assert!(
+        why.contains("`width` is a length in mm above zero"),
+        "{why}"
+    );
+    app.select_pcb_items(&target(&path, &[11, 14]).items);
+    let why = refusal(&mut app, &[&document, "width=0.18"]);
+    assert!(
+        why.contains("the tracks are not the tracks of one differential pair"),
+        "{why}"
+    );
+    assert_eq!(width_of(&app, &path, 11), 0.25);
+}
+
+fn ids(tracks: &[u128]) -> String {
+    let ids: Vec<String> = (tracks.iter())
+        .map(|&n| Uuid::from_u128(n).to_string())
+        .collect();
+    format!("ids={}", ids.join(","))
+}
+
+/// The board as text, and its undo steps with the name of the last.
+fn state_of(app: &Signex, path: &Path) -> (String, usize, Option<String>) {
+    let engine = app.document_state.board_engine(path).expect("board");
+    (
+        serde_json::to_string(engine.board()).expect("json"),
+        engine.undo_len(),
+        engine.undo_label().map(str::to_string),
+    )
+}
+
+/// The Width row, the selection and the tracks named by `ids` are one edit
+/// and one undo step.
+#[test]
+fn the_panel_the_selection_and_the_ids_make_the_same_edit_and_undo_step() {
+    let edited = |run: &dyn Fn(&mut Signex, &Path, &str)| {
+        let (mut app, path, _dir) = app();
+        let before = state_of(&app, &path);
+        run(&mut app, &path, &format!("document={}", path.display()));
+        let after = state_of(&app, &path);
+        assert_eq!((after.1, after.2.as_deref()), (1, Some("Width")));
+        let _ = app.update(Message::Edit(EditMsg::Undo));
+        assert_eq!(state_of(&app, &path).0, before.0);
+        let _ = app.update(Message::Edit(EditMsg::Redo));
+        assert_eq!(state_of(&app, &path), after);
+        after
+    };
+    let answered = |outcome: CommandOutcome| {
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{outcome:?}"
+        );
+    };
+
+    let by_ids = edited(&|app, _, document| {
+        answered(headless(app, &[document, &ids(&[11]), "width=0.18"]));
+    });
+    let by_selection = edited(&|app, path, document| {
+        app.select_pcb_items(&target(path, &[11]).items);
+        answered(headless(app, &[document, "width=0.18"]));
+    });
+    let by_panel = edited(&|app, path, _| {
+        let one = target(path, &[11]);
+        app.select_pcb_items(&one.items);
+        type_width(app, &one, "0.18");
+    });
+
+    assert_eq!(by_ids, by_selection);
+    assert_eq!(by_ids, by_panel);
+}
+
+#[test]
+fn the_ids_are_refused_for_the_reason_the_selection_is() {
+    for tracks in [[11, 14].as_slice(), &[14]] {
+        let (mut app, path, _dir) = app();
+        let document = format!("document={}", path.display());
+        let before = state_of(&app, &path);
+        let by_ids = refusal(&mut app, &[&document, &ids(tracks), "width=0.18"]);
+        app.select_pcb_items(&target(&path, tracks).items);
+        let by_selection = refusal(&mut app, &[&document, "width=0.18"]);
+        assert_eq!(by_ids, by_selection, "{tracks:?}");
+        assert_eq!(state_of(&app, &path), before);
+    }
+}
+
+#[test]
+fn an_unknown_track_and_a_pair_named_two_ways_are_refused() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let before = state_of(&app, &path);
+
+    let why = refusal(&mut app, &[&document, &ids(&[11, 999]), "width=0.18"]);
+    let unknown = Uuid::from_u128(999).to_string();
+    assert!(
+        why.contains(&unknown) && why.contains("names nothing on the board"),
+        "{why}"
+    );
+    let tracks = ids(&[11]);
+    let why = refusal(&mut app, &[&document, "net=USB_P", &tracks, "width=0.18"]);
+    assert_eq!(
+        why,
+        "name the nets with `net` or their tracks with `ids`, not both"
+    );
+    assert_eq!(state_of(&app, &path), before);
+}
+
+/// Change the open board as `edit` does, past its history.
+fn replace_board(app: &mut Signex, path: &Path, edit: impl FnOnce(&mut PcbBoard)) {
+    let mut changed = board(app, path);
+    edit(&mut changed);
+    let engine = app.document_state.board_engine_mut(path).expect("board");
+    *engine = BoardEngine::new(changed, 1);
+}
+
+/// The width would reach the partner too, so its lock refuses the whole
+/// edit.
+#[test]
+fn a_locked_partner_of_a_named_track_refuses_the_width() {
+    let (mut app, path, _dir) = app();
+    replace_board(&mut app, &path, |board| {
+        let partner = (board.segments.iter_mut()).find(|s| s.uuid == Uuid::from_u128(12));
+        partner.expect("the partner").locked = true;
+    });
+    let document = format!("document={}", path.display());
+    let before = state_of(&app, &path);
+
+    let why = refusal(&mut app, &[&document, &ids(&[11]), "width=0.18"]);
+
+    assert_eq!(why, "a selected item is locked");
+    assert_eq!(state_of(&app, &path), before);
+}
+
+/// A selection whose tracks are all gone from the board names no track.
+#[test]
+fn a_selection_of_gone_tracks_is_refused_as_no_selection() {
+    let (mut app, path, _dir) = app();
+    app.select_pcb_items(&target(&path, &[11, 12]).items);
+    replace_board(&mut app, &path, |board| {
+        (board.segments).retain(|s| ![11, 12].map(Uuid::from_u128).contains(&s.uuid));
+    });
+    let selected = app.interaction_state.pcb_selection.selection();
+    assert!(selected.contains(ItemRef::Track(Uuid::from_u128(11))));
+    let document = format!("document={}", path.display());
+    let before = state_of(&app, &path);
+
+    let why = refusal(&mut app, &[&document, "width=0.18"]);
+
+    assert_eq!(
+        why,
+        "name a net of the pair with `net`, or select its tracks"
+    );
+    assert_eq!(state_of(&app, &path), before);
+}
+
+/// The board in view, and what is selected on it, are not the call's.
+#[test]
+fn ids_widen_a_board_that_is_not_in_view() {
+    let (mut app, path, dir) = app();
+    let mut second = board(&app, &path);
+    second.uuid = Uuid::from_u128(2);
+    let other = dir.path().join("other.snxpcb");
+    app.open_pcb_tab(other.clone(), "other".into(), second);
+    app.select_pcb_items(&target(&other, &[13]).items);
+    let in_view = state_of(&app, &other);
+    let document = format!("document={}", path.display());
+
+    let why = refusal(&mut app, &[&document, "width=0.18"]);
+    assert!(why.contains("name a net of the pair"), "{why}");
+    let outcome = headless(&mut app, &[&document, &ids(&[11]), "width=0.18"]);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(width_of(&app, &path, 11), 0.18);
+    assert_eq!(width_of(&app, &path, 13), 0.25);
+    assert_eq!(state_of(&app, &other), in_view);
 }

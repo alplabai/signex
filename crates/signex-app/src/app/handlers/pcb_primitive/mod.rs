@@ -38,7 +38,7 @@ mod via_limit_tests;
 pub(crate) use dimension_style::dimension_style_edit;
 pub(crate) use free::dimension_edit;
 pub(crate) use graphic::graphic_edit;
-pub(crate) use pair::set_diff_pair_width;
+pub(crate) use pair::selected_tracks_on;
 pub(crate) use side_view::stack_section;
 pub(crate) use stack_facts::type_choice;
 pub(crate) use zone::zone_edit;

@@ -1,14 +1,17 @@
 //! The module edits of a project (#3666) as the core plans them:
-//! `rename_module`, `set_module_core`, `remove_module_members` and
-//! `delete_module`. `create_module` and `add_module_members` still run in the
-//! shell (`project_tab/layout/modules.rs`), as the Modules panel and the
-//! canvas menus do, on the same [`DocumentState::plan_modules`].
+//! `create_module`, `add_module_members`, `rename_module`,
+//! `set_module_core`, `remove_module_members` and `delete_module`. The
+//! Modules panel and the canvas menus edit on the same
+//! [`DocumentState::plan_modules`]. A part belongs to one module: adding it
+//! elsewhere moves it, and the answer lists each part that moved and the
+//! module it left.
 
 use serde_json::{Value, json};
 use signex_engine::ProjectModulesCommand;
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::project::{LayoutEditProblem, Module, MovedPart, ProjectLayout, member_list};
 
+use super::known_names::not_found;
 use super::{
     CommandCall, CommandPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, named,
 };
@@ -52,7 +55,7 @@ impl ModulesEdit {
 
     /// What a command that made the edit answers. `not_found` is the note of
     /// an edit that names parts, `None` otherwise.
-    pub(crate) fn answer(&self, dry_run: bool, not_found: Option<Vec<String>>) -> Value {
+    fn answer(&self, dry_run: bool, not_found: Option<Vec<String>>) -> Value {
         // A deleted module is answered as it was.
         let module = self.edited.module.as_deref().and_then(|module| {
             let module = (self.after.module(module)).or_else(|| self.before.module(module));
@@ -67,6 +70,21 @@ impl ModulesEdit {
             map.insert("not_found_in_open_sheets".into(), json!(not_found));
         }
         edit_answer(self.changed, dry_run, fields)
+    }
+
+    /// The plan of this edit of `project`, with the note [`Self::answer`]
+    /// takes.
+    fn plan(
+        &self,
+        project: ProjectId,
+        dry_run: bool,
+        not_found: Option<Vec<String>>,
+    ) -> CommandPlan {
+        CommandPlan::Project(ProjectPlan {
+            project,
+            edit: self.command(dry_run).map(ProjectEdit::Modules),
+            answer: ProjectAnswer::Planned(self.answer(dry_run, not_found)),
+        })
     }
 }
 
@@ -93,6 +111,58 @@ impl DocumentState {
             after,
             edited,
         })
+    }
+
+    /// `create_module document= title= members= [core=] [dry_run=]`.
+    pub(super) fn plan_create_module(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let core = Some(typed(operands, "core")).filter(|core| !core.is_empty() && *core != "none");
+        self.plan_added_parts(call, operands, |layout, members| {
+            let (module, moved) = layout.create_module(typed(operands, "title"), members, core)?;
+            Ok(Edited {
+                module: Some(module),
+                moved,
+            })
+        })
+    }
+
+    /// `add_module_members document= id= members= [dry_run=]`: a part in
+    /// another module moves here.
+    pub(super) fn plan_add_module_members(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let module = typed(operands, "id");
+        self.plan_added_parts(call, operands, |layout, members| {
+            let moved = layout.add_module_members(module, members)?;
+            Ok(Edited {
+                module: Some(module.to_string()),
+                moved,
+            })
+        })
+    }
+
+    /// The plan of `edit`, which puts the parts the operand `members` names
+    /// into a module. A part that is not found is taken all the same, and the
+    /// answer notes it.
+    fn plan_added_parts(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+        edit: impl FnOnce(&mut ProjectLayout, &[String]) -> Result<Edited, LayoutEditProblem>,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let project = named_project(self, call)?;
+        let members = member_list(typed(operands, "members"));
+        let edit = self
+            .plan_modules(project, |layout| edit(layout, &members))
+            .map_err(PlanRefusal::Named)?;
+        let open = self.open_names(project);
+        let missing = not_found(&members, &[&open.parts, &call.indexed_names.parts]);
+        Ok(edit.plan(project, is_dry_run(operands), Some(missing)))
     }
 
     /// `delete_module document= id= [dry_run=]`: answers the module as it was.
@@ -159,11 +229,7 @@ impl DocumentState {
                 Ok(Edited::module(module))
             })
             .map_err(PlanRefusal::Named)?;
-        Ok(CommandPlan::Project(ProjectPlan {
-            project,
-            edit: edit.command(dry_run).map(ProjectEdit::Modules),
-            answer: ProjectAnswer::Planned(edit.answer(dry_run, None)),
-        }))
+        Ok(edit.plan(project, dry_run, None))
     }
 }
 
@@ -191,7 +257,7 @@ pub(super) fn is_dry_run(operands: &OperandValues) -> bool {
 
 /// What a layout edit answers: whether it changed the project (or would, on
 /// a dry run) and `fields`, the block as the edit leaves it.
-pub(crate) fn edit_answer(changed: bool, dry_run: bool, fields: Value) -> Value {
+pub(super) fn edit_answer(changed: bool, dry_run: bool, fields: Value) -> Value {
     let mut answer = json!({ "changed": changed, "dry_run": dry_run });
     if let (Value::Object(map), Value::Object(fields)) = (&mut answer, fields) {
         map.extend(fields);

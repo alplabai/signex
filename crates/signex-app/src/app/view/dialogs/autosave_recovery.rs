@@ -361,22 +361,22 @@ fn recovery_notes<'app>(
             .width(Length::Fill)
             .boxed()
     };
-    if is_never_saved(app, offer) {
-        let restore = t!(i18n, ids::DIALOG_RECOVERY_RESTORE_NEVER_SAVED);
-        let later = t!(i18n, ids::DIALOG_RECOVERY_LATER_NEVER_SAVED);
-        let notes = column![
-            super::graphite::callout(DialogIcon::Info, restore, tokens),
-            hint(later)
-        ];
-        return notes.spacing(SP.m).boxed();
-    }
-    let restore = t!(
-        i18n,
-        ids::DIALOG_RECOVERY_RESTORE_HINT,
-        "undo" => crate::keymap::shown_in("Mod+Z", i18n)
-    );
+    let never_saved = is_never_saved(app, offer);
+    let (restore, later) = if never_saved {
+        (
+            t!(i18n, ids::DIALOG_RECOVERY_RESTORE_NEVER_SAVED),
+            t!(i18n, ids::DIALOG_RECOVERY_LATER_NEVER_SAVED),
+        )
+    } else {
+        let undo = crate::keymap::shown_in("Mod+Z", i18n);
+        (
+            t!(i18n, ids::DIALOG_RECOVERY_RESTORE_HINT, "undo" => undo),
+            t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT),
+        )
+    };
     let mut notes: Vec<Element<'_, Message>> = Vec::with_capacity(3);
-    if copy_is_newer(offer) {
+    // Without a file there is no second version to be older than.
+    if never_saved || copy_is_newer(offer) {
         notes.push(super::graphite::callout(DialogIcon::Info, restore, tokens));
     } else {
         notes.push(super::graphite::callout(
@@ -386,7 +386,7 @@ fn recovery_notes<'app>(
         ));
         notes.push(hint(restore));
     }
-    notes.push(hint(t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT)));
+    notes.push(hint(later));
     Column::with_children(notes).spacing(SP.m).boxed()
 }
 

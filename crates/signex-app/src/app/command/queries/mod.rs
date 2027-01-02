@@ -63,8 +63,6 @@ mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
 mod off_thread;
-mod provenance;
-mod provenance_sub_steps;
 pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 mod power_tree;
 mod rail_budget;
@@ -93,6 +91,7 @@ use signex_i18n::RenderTranslatable;
 
 use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::core::call_context::{CallContext, SketchSteps};
 use crate::app::state::command_registry::QueryRoute;
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
@@ -180,7 +179,12 @@ pub(crate) fn run_core_query(
     query: CoreQuery,
     args: &CommandArgs,
 ) -> (CommandOutcome, Task<Message>) {
-    let mut call = app.call_context(());
+    let mut call = CallContext {
+        sketch_steps: (query.lists_sketch_steps)
+            .then(|| sketch_steps(app))
+            .flatten(),
+        ..app.call_context(())
+    };
     if query.asks_libraries {
         call.library_refusals = app.library_refusals();
     }
@@ -203,6 +207,15 @@ pub(crate) fn run_core_query(
         Task::none()
     };
     (outcome, task)
+}
+
+/// Every applied step of the board sketch being drawn, if one is.
+fn sketch_steps(app: &Signex) -> Option<SketchSteps> {
+    let session = app.interaction_state.board_sketch.as_ref()?;
+    Some(SketchSteps {
+        board: session.board_path.clone(),
+        steps: session.editor.applied_steps_since(0),
+    })
 }
 
 /// The data of `answer` with its catalog texts written in, in English as
@@ -296,6 +309,8 @@ mod one_branch_tests;
 mod path_keys_tests;
 #[cfg(test)]
 pub(crate) mod power_tree_tests;
+#[cfg(test)]
+mod provenance_answer_tests;
 #[cfg(test)]
 mod query_ids_tests;
 #[cfg(test)]

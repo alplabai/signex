@@ -35,15 +35,12 @@ fn note_library_pictures(app: &mut Signex, sheet: &Path, part: &str, pictures: &
     let root = app.image_root(sheet);
     for picture in pictures {
         match &picture.read {
-            Ok(bytes) => super::place::queue_image_copy(
-                app,
-                PendingImageCopy {
-                    root: root.clone(),
-                    file: picture.file.clone(),
-                    hash: picture.hash.clone(),
-                    bytes: Arc::clone(bytes),
-                },
-            ),
+            Ok(bytes) => app.document_state.owe_image_copy(PendingImageCopy {
+                root: root.clone(),
+                file: picture.file.clone(),
+                hash: picture.hash.clone(),
+                bytes: Arc::clone(bytes),
+            }),
             Err(error) => {
                 let i18n = &app.ui_state.i18n;
                 let reason = super::read_error_text(i18n, error);

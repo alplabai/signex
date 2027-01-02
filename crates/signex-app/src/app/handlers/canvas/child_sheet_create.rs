@@ -13,14 +13,15 @@ use uuid::Uuid;
 
 use super::super::super::*;
 use super::super::dock::project_navigation::add_io;
-use super::child_sheet_path::{
-    escapes_through_symlink, reference_from, relative_within, resolve_new_sheet_path,
-};
+use super::escapes_through_symlink;
 use crate::app::command::RunShown;
 use crate::app::contracts::CreateChildSheetConfirmState;
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::child_sheet_path::{
+    reference_from, relative_within, resolve_new_sheet_path,
+};
 use crate::app::state::{FileListing, NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
 use signex_i18n::{Translatable, ids};

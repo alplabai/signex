@@ -1306,6 +1306,7 @@ set_board_string field text required
 set_board_string id text required
 set_board_string value text required
 set_diff_pair_width document document required
+set_diff_pair_width ids targets optional
 set_diff_pair_width net text optional
 set_diff_pair_width width text required
 set_dock_panel panel text required

@@ -106,6 +106,15 @@ impl CommandArgs {
             ..Self::default()
         }
     }
+
+    /// The same invocation without the operand `name`, which the parser
+    /// would have refused to leave out.
+    #[cfg(test)]
+    pub(crate) fn without_operand(mut self, name: &str) -> Self {
+        self.operands.values.remove(name);
+        self.operands.texts.remove(name);
+        self
+    }
 }
 
 #[cfg(test)]

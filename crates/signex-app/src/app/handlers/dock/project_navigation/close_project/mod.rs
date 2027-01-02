@@ -530,6 +530,7 @@ fn execute_close_project(
             .map(|p| p.id)
     });
     app.document_state.net_class_history.remove(&target_id);
+    app.document_state.forget_checklist_runs(target_id);
     app.document_view.project_tabs.remove(&target_id);
     let studio = app.document_view.bom_studio_tabs.remove(&target_id);
     crate::app::bom_tab::refuse_owed_of_closed(app, studio);

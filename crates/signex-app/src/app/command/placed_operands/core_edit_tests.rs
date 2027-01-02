@@ -1,8 +1,8 @@
 //! #2326: `set_net_tie` and `set_sheet_symbol_size` once the core plans them:
 //! what refuses each first, which sheet changes, what Properties shows after,
 //! and the step a command client's request makes. The text note ids share the
-//! same plan (`plan_object_edit`), and `set_part_text`, which the shell runs,
-//! refuses in the same order.
+//! same plan (`plan_object_edit`), and `set_part_text` refuses in the same
+//! order.
 
 use serde_json::{Value, json};
 use signex_engine::Engine;
@@ -21,13 +21,13 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
 
-const PART: Uuid = Uuid::from_u128(0x2326_0001);
-const SHEET: Uuid = Uuid::from_u128(0x2326_0002);
-const NOTE: Uuid = Uuid::from_u128(0x2326_0003);
-const FILE: &str = "edited.snxsch";
+pub(super) const PART: Uuid = Uuid::from_u128(0x2326_0001);
+pub(super) const SHEET: Uuid = Uuid::from_u128(0x2326_0002);
+pub(super) const NOTE: Uuid = Uuid::from_u128(0x2326_0003);
+pub(super) const FILE: &str = "edited.snxsch";
 
 /// R1 and the sheet symbol Power, 20 x 20 mm.
-fn sheet(id: u128) -> SchematicSheet {
+pub(super) fn sheet(id: u128) -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::from_u128(id),
         paper_size: "A4".into(),
@@ -61,15 +61,15 @@ fn sheet(id: u128) -> SchematicSheet {
 
 /// What stands in the way of an edit of the sheet.
 #[derive(Clone, Copy, Debug)]
-struct Bars {
-    read_only: bool,
-    leased: bool,
-    channel: bool,
-    locked: bool,
+pub(super) struct Bars {
+    pub(super) read_only: bool,
+    pub(super) leased: bool,
+    pub(super) channel: bool,
+    pub(super) locked: bool,
 }
 
 /// [`sheet`] open as [`FILE`] behind `bars`.
-fn barred(bars: Bars) -> Signex {
+pub(super) fn barred(bars: Bars) -> Signex {
     let (host, book) = holder_host();
     let mut app = app_with(&[]).with_extensions(host);
     add_sheet_with(&mut app, &path(FILE), sheet(1));
@@ -108,36 +108,36 @@ fn barred(bars: Bars) -> Signex {
     app
 }
 
-fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(command).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
     app.run_operands_settled(&command, &args).0
 }
 
-fn answered(outcome: CommandOutcome) -> Value {
+pub(super) fn answered(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
     }
 }
 
-fn refusal(outcome: CommandOutcome) -> String {
+pub(super) fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("not refused: {other:?}"),
     }
 }
 
-fn named(file: &str) -> String {
+pub(super) fn named(file: &str) -> String {
     format!("document={}", path(file).display())
 }
 
-fn engine<'a>(app: &'a mut Signex, file: &str) -> &'a mut Engine {
+pub(super) fn engine<'a>(app: &'a mut Signex, file: &str) -> &'a mut Engine {
     (app.document_state.engines.get_mut(&path(file))).expect("an open sheet")
 }
 
 /// [`FILE`]'s sheet as its save would write it.
-fn written(app: &mut Signex) -> Value {
+pub(super) fn written(app: &mut Signex) -> Value {
     serde_json::to_value(engine(app, FILE).document()).expect("a sheet serialises")
 }
 

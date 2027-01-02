@@ -71,7 +71,7 @@ fn note_pasted_pictures(app: &mut Signex, fragment: &SchematicSheet, target: &Pa
                 root: root.clone(),
                 ..owed.clone()
             };
-            super::place::queue_image_copy(app, copy);
+            app.document_state.owe_image_copy(copy);
             continue;
         }
         let (known, others) = holders(app, &roots, target, &root, &file, &hash);

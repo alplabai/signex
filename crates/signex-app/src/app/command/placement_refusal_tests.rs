@@ -6,7 +6,7 @@
 use signex_engine::{DocumentPatch, Engine};
 use signex_i18n::RenderTranslatable;
 
-use super::placement_operands::run_edit;
+use super::placement_operands::run_edit_on_sheet;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path, sheet};
@@ -65,10 +65,10 @@ fn two_sheets(visible: &str) -> Signex {
 #[test]
 fn a_placement_run_with_no_schematic_open_is_refused_and_never_runs_the_edit() {
     let (mut app, _task) = Signex::new();
-    let (outcome, _task) = run_edit(
+    let (outcome, _task) = run_edit_on_sheet(
         &mut app,
         &CommandArgs::none(),
-        |_| -> Result<CommandOutcome, String> { panic!("the edit must not run") },
+        |_, _| -> Result<CommandOutcome, String> { panic!("the edit must not run") },
     );
     assert_eq!(refusal(outcome), "no schematic is open");
     assert!(app.document_state.agent_edits.target.is_none());

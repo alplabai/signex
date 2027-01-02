@@ -3,7 +3,7 @@
 use super::super::*;
 
 use super::first_run_tour::first_run_tour_boot;
-use super::main_window::main_window_settings;
+use super::main_window::open_main_window;
 use crate::app::core::ports::admission::Admission;
 use crate::canvas::CanvasSlot;
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
@@ -723,6 +723,7 @@ impl Signex {
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
                 edit_checks: Default::default(),
+                checklist_runs: Default::default(),
                 profile_writes: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
@@ -1121,23 +1122,8 @@ impl Signex {
         // reader in any draw path, so there is nothing left to seed.
         app.document_view.panel_ctx.symbol_grid_style = app.ui_state.symbol_grid_style;
 
-        // Multi-window (Phase 1): open the main OS window here. Phase 2
-        // will open additional windows on demand when the user drags a
-        // modal off the main window, and Phase 3 will do the same for
-        // undocked tabs. The returned Task produces the settled Id once
-        // winit confirms the window is mapped.
-        let mut main_settings = main_window_settings(
-            crate::chrome::controls::resolve(
-                crate::chrome::controls::ChromePlatform::current(),
-                window_controls_placement,
-                None,
-            )
-            .is_native(),
-        );
-        if let Some(saved) = &restored_geometry {
-            crate::app::window_geometry::apply_to_settings(&mut main_settings, saved);
-        }
-        let (main_id, open_task) = iced::window::open(main_settings);
+        let (main_id, open_task) =
+            open_main_window(window_controls_placement, restored_geometry.as_ref());
         app.ui_state.main_window_id = Some(main_id);
         app.note_unusable_setup_profiles(crate::fonts::unusable_setup_profiles(prefs));
         app.ui_state
@@ -1182,8 +1168,8 @@ pub(super) fn standalone_member() -> (signex_commands::admission::Membership, si
 
 #[cfg(test)]
 mod tests {
-    use super::main_window_settings;
     use crate::app::Signex;
+    use crate::app::bootstrap::main_window::main_window_settings;
 
     #[test]
     fn the_main_window_routes_close_requests_through_the_app() {

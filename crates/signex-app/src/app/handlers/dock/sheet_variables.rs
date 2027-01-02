@@ -1,13 +1,13 @@
 //! Sheet Variables edits from the Properties panel (#1987). A value commits
-//! on Enter as one undoable `SetSheetVariable` through
-//! [`Signex::set_sheet_variable`], the same call the `set_sheet_variable`
-//! command runs from operands, so the panel, the CLI and an agent end in one
-//! behaviour. A variable whose expression does not evaluate (a cycle, an
-//! unknown name) is reported in Messages.
+//! on Enter as one undoable edit, the one the `set_sheet_variable` command
+//! makes (`state/commands/sheet_variables.rs`), so the panel, the CLI and a
+//! command client end in one behaviour.
 
 use super::super::super::*;
 use super::row_edit::row_edit_reporting;
 use crate::app::command::RunShown;
+use crate::app::projector::log_notices;
+use crate::app::state::commands::sheet_variables::{VariableEdit, VariableRefusal};
 use crate::panels::SheetVariableMsg;
 
 impl Signex {
@@ -29,21 +29,13 @@ impl Signex {
 
     /// Set the variable `name` of the sheet an edit acts on to `value`, or
     /// remove it (`None`), as one undo step; then its variables that do not
-    /// evaluate are reported. A new name must be an identifier (letters,
-    /// digits and `_`, not starting with a digit) and not a constant of
-    /// expressions (`pi`); removing names one the sheet has. `Ok(changed)`,
-    /// or why nothing was.
+    /// evaluate are reported. `Ok(changed)`, or why nothing was.
     pub(crate) fn set_sheet_variable(
         &mut self,
         name: &str,
         value: Option<String>,
     ) -> Result<bool, String> {
         set_sheet_variable(self, name, value)
-    }
-
-    /// Write the issues of the variables of `sheet` to Messages.
-    fn report_sheet_variable_issues(&self, sheet: &std::path::Path) {
-        report_sheet_variable_issues(self, sheet)
     }
 
     /// Commit the pending sheet-variable values of the sheets `matches`
@@ -122,54 +114,19 @@ fn set_sheet_variable_from_panel(app: &mut Signex, name: &str, value: Option<Str
 }
 
 fn set_sheet_variable(app: &mut Signex, name: &str, value: Option<String>) -> Result<bool, String> {
-    let name = name.trim();
     let docs = &app.document_state;
-    let sheet = docs
-        .edit_path()
-        .ok_or("no schematic is open")?
-        .to_path_buf();
-    let engine = docs.engines.get(&sheet).ok_or("no schematic is open")?;
-    let exists = engine.document().variables.contains_key(name);
-    if value.is_none() && !exists {
-        return Err(format!("the sheet has no variable `{name}`"));
-    }
-    if !exists && !signex_types::variables::is_variable_name(name) {
-        return Err(format!(
-            "`{name}` is not a variable name: a name is letters, digits and _, \
-                 and does not start with a digit"
-        ));
-    }
-    // A new `pi` would never be read (#2684); one the file has stays.
-    if !exists && signex_types::variables::is_reserved_variable_name(name) {
-        let id = signex_i18n::ids::PROPERTIES_SHEET_VARIABLE_NAME_RESERVED;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    let edit = docs.sheet_variable_edit(sheet, name, value);
+    let VariableEdit { command, issues } = edit.map_err(|refusal| match refusal {
+        VariableRefusal::Text(reason) => reason,
         // A refusal and a Messages line: plain text, no isolation marks.
-        let name = signex_i18n::Arg::from(name.to_string());
-        return Err(app.ui_state.i18n.message_plain(id, &[("name", name)]));
-    }
-    let command = signex_engine::Command::SetSheetVariable {
-        name: name.to_string(),
-        value,
-    };
+        VariableRefusal::Reserved(reason) => reason.render(&app.ui_state.i18n),
+    })?;
     let changed = row_edit_reporting(app, RunShown::PLACED, vec![command])?;
     if changed {
-        app.report_sheet_variable_issues(&sheet);
+        log_notices(&app.ui_state.i18n, &issues);
     }
     Ok(changed)
-}
-
-fn report_sheet_variable_issues(app: &Signex, sheet: &std::path::Path) {
-    let Some(engine) = app.document_state.engines.get(sheet) else {
-        return;
-    };
-    let no_project = std::collections::BTreeMap::new();
-    let project = app
-        .document_state
-        .document_project(sheet)
-        .map_or(&no_project, |project| &project.data.parameters);
-    let variables = &engine.document().variables;
-    for issue in signex_types::variables::sheet_variable_issues(variables, project) {
-        crate::diagnostics::log_warning(format!("{}: {issue}", sheet.display()));
-    }
 }
 
 fn commit_sheet_variable_drafts_where(

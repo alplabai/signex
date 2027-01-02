@@ -109,7 +109,6 @@ impl ReuseBlockStore {
     }
 
     /// Why the project's block folder could not be read, if it could not.
-    #[cfg(test)]
     pub(crate) fn read_failure(&self, folder: &Path) -> Option<&str> {
         match &self.projects.get(folder)?.state {
             ReadState::Failed { why, .. } => Some(why),

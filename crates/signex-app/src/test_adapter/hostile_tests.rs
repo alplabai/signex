@@ -19,7 +19,8 @@
 //! per-kind floor of such calls keeps the walk from going vacuous.
 //!
 //! Control: with `assert!(value.as_deref() != Some(".."))` before
-//! `app.set_sheet_variable(..)` in `placed_operands.rs`, this test fails.
+//! `self.sheet_variable_edit(..)` in `state/commands/sheet_variables.rs`,
+//! this test fails.
 //!
 //! A panic found today is listed in [`KNOWN_PANICS`] with its issue; a hang
 //! (the deliver limit reached) in [`KNOWN_HANGS`]. Both lists only shrink:

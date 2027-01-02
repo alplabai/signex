@@ -1,24 +1,26 @@
 //! The catalog commands of the Export Job tab (#1299, mockup row 114): every
 //! action of the tab is a command a CLI or an agent runs with operands and
-//! is answered as JSON. A job open in a tab is edited as its draft (marked
-//! unsaved, as the tab's own edits are); any other job file is read, edited
-//! and written back off the UI thread. Rules: docs/OUTPUT_JOBS.md, "Commands".
+//! is answered as JSON. The core plans the edits (`state/commands/jobs.rs`)
+//! and [`run_job_edit`] runs them: a job open in a tab is edited as its draft
+//! (marked unsaved, as the tab's own edits are); any other job file is read,
+//! edited and written back off the UI thread. Rules: docs/OUTPUT_JOBS.md,
+//! "Commands".
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_commands::reply::JobEditReply;
+use signex_i18n_ids::Translatable;
 use signex_types::output_job::{OutputJob, encode_output_job};
 
 use super::JobDocMsg;
-use super::operands::{check_job_file, job_refusal, path_operand, text_operand};
+use super::operands::{job_refusal, path_operand, text_operand};
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::core::operand_value::OperandValues;
 use crate::app::handlers::document_files::{FileContent, FileWrite, SaveExpect};
 use crate::app::output_job::file::{edited_job, read_output_job};
-use crate::app::state::commands::job_edits::{self, JobEdit};
-use crate::app::state::commands::job_profiles;
+use crate::app::state::EditedJob;
+use crate::app::state::commands::job_edits::JobEdit;
+use crate::app::state::commands::jobs::{JobPlan, written_job_answer};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::keymap::AppCommandId;
@@ -27,18 +29,12 @@ use crate::persist::{DiskDrift, SaveOutcome};
 type Ran = (CommandOutcome, Task<Message>);
 
 /// The job operand, checked: a `.snxout` file in an open project's folder.
-fn job_operand(app: &Signex, args: &CommandArgs) -> Result<PathBuf, (PathBuf, String)> {
-    let Some(job) = path_operand(args) else {
-        return Err((PathBuf::new(), "needs the operand `path`".to_string()));
-    };
-    if let Err(why) = check_job_file(&job) {
-        return Err((job, why));
-    }
-    if app.document_state.document_project(&job).is_none() {
-        let why = format!("{} is not in the folder of an open project", job.display());
-        return Err((job, why));
-    }
-    Ok(job)
+fn job_operand(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Translatable> {
+    app.document_state.named_job(args.operand_values())
+}
+
+fn disabled(reason: Translatable) -> Ran {
+    (CommandOutcome::Disabled { reason }, Task::none())
 }
 
 fn refused(job: &Path, why: impl Into<String>) -> Ran {
@@ -62,53 +58,41 @@ impl Signex {
     }
 }
 
-/// Run the edit `plan` reads from the operands: on the job's draft when one
-/// is held, else on its file, read and written off the UI thread.
-pub(super) fn edit_job_by_command(
+/// Run the edit of a job the core planned (`state/commands/jobs.rs`): on the
+/// job's draft when one is held, else on its file, read and written off the
+/// UI thread.
+pub(crate) fn run_job_edit(
     app: &mut Signex,
-    command: &str,
+    command: &AppCommandId,
     args: &CommandArgs,
-    plan: fn(&OperandValues) -> Result<JobEdit, String>,
+    plan: JobPlan,
 ) -> Ran {
-    let edit = match plan(args.operand_values()) {
-        Ok(edit) => edit,
-        Err(why) => return refused(Path::new(""), why),
-    };
-    let job = match job_operand(app, args) {
-        Ok(job) => job,
-        Err((job, why)) => return refused(&job, why),
-    };
-    if app.document_state.output_jobs.contains_key(&job) {
-        let mut added = Value::Null;
-        let mut failed = None;
-        app.edit_job_draft(&job, |draft| match edit(draft) {
-            Ok(value) => {
-                added = value;
-                Ok(())
-            }
-            Err(why) => {
-                failed = Some(why.clone());
-                Err(why)
-            }
-        });
-        if let Some(why) = failed {
-            return refused(&job, why);
-        }
-        let fault = app
-            .document_state
-            .output_jobs
-            .get(&job)
-            .and_then(OutputJob::fault)
-            .map(|fault| fault.to_string());
-        return match edit_answer(&job, false, Some(fault), added) {
+    let JobPlan { job, edit } = plan;
+    match edit_held_job(app, &job, edit) {
+        Ok(Ok(edited)) => match app.document_state.held_job_answer(&job, edited.answer) {
             Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
             Err(why) => refused(&job, why),
-        };
+        },
+        Ok(Err(why)) => refused(&job, why),
+        Err(edit) => edit_job_file(app, command, args, job, edit),
     }
-    let Ok(id) = AppCommandId::new(command) else {
-        return refused(&job, "not a catalog command");
-    };
-    edit_job_file(app, &id, args, job, edit)
+}
+
+/// Edit the held draft of `job` (`state/job_drafts.rs`), for a command and for
+/// the tab: a refusal is named in Messages.
+pub(super) fn edit_held_job<T, E>(
+    app: &mut Signex,
+    job: &Path,
+    edit: E,
+) -> Result<Result<EditedJob<T>, String>, E>
+where
+    E: FnOnce(&mut OutputJob) -> Result<T, String>,
+{
+    let ended = app.document_state.edit_output_job(job, edit)?;
+    if let Err(why) = &ended {
+        crate::diagnostics::log_warning(format!("Export Job {}: {why}", job.display()));
+    }
+    Ok(ended)
 }
 
 /// Apply `edit` to the file of `job`, which no draft holds.
@@ -135,7 +119,7 @@ fn edit_job_file(
         done: Box::new(move |end| {
             let result = end.landed().and_then(|()| {
                 let added = added.try_recv().unwrap_or(Value::Null);
-                edit_answer(&job, true, None, added)
+                written_job_answer(&job, added)
             });
             command_done(job, waiting, result)
         }),
@@ -144,23 +128,6 @@ fn edit_job_file(
         CommandOutcome::Deferred { ticket },
         app.begin_file_write(write),
     )
-}
-
-/// What a job edit answers: the job, whether it was saved, a draft's fault
-/// and what the edit added. `set_job_gerber_legend_clip` serves its schema.
-fn edit_answer(
-    job: &Path,
-    saved: bool,
-    fault: Option<Option<String>>,
-    result: Value,
-) -> Result<Value, String> {
-    let reply = JobEditReply {
-        job: job.display().to_string(),
-        saved,
-        fault,
-        result,
-    };
-    serde_json::to_value(reply).map_err(|error| format!("the answer could not be written: {error}"))
 }
 
 fn command_done(
@@ -229,7 +196,7 @@ pub(crate) fn new_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let job = match job_operand(app, args) {
         Ok(job) => job,
-        Err((job, why)) => return refused(&job, why),
+        Err(reason) => return disabled(reason),
     };
     let Ok(id) = AppCommandId::new("new_output_job") else {
         return refused(&job, "not a catalog command");
@@ -277,7 +244,7 @@ pub(crate) fn open_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
             let task = app.open_output_job_tab(job);
             (CommandOutcome::Answered(answer), task)
         }
-        Err((job, why)) => refused(&job, why),
+        Err(reason) => disabled(reason),
     }
 }
 
@@ -286,7 +253,7 @@ pub(crate) fn open_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 pub(crate) fn read_output_job_command(app: &mut Signex, args: &CommandArgs) -> Ran {
     let job = match job_operand(app, args) {
         Ok(job) => job,
-        Err((job, why)) => return refused(&job, why),
+        Err(reason) => return disabled(reason),
     };
     if let Some(draft) = app.document_state.output_jobs.get(&job) {
         let answer = app.job_answer(&job, draft);
@@ -325,40 +292,12 @@ pub(crate) fn read_output_job_command(app: &mut Signex, args: &CommandArgs) -> R
     (CommandOutcome::Deferred { ticket }, task)
 }
 
-/// `add_job_output path= kind= [name=] [profile=]`: a new output of `kind`
-/// (`gerber`, `schematic_pdf`, ...), ticked in `profile` when one is named.
-pub(crate) fn add_job_output(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit_job_by_command(app, "add_job_output", args, job_edits::add_output)
-}
-
-/// `set_job_output path= name= [enabled=] [file=] [dpi=] [odb_folder=]
-/// [remove=]`: change or remove one output.
-pub(crate) fn set_job_output(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit_job_by_command(app, "set_job_output", args, job_edits::change_output)
-}
-
-/// `set_job_profile path= profile= [from=] [to=] [remove=] [default=]
-/// [variant=] [outputs=] [validate=] [on_errors=] [on_warnings=]
-/// [folder=] [naming=] [zip=] [group_folders=] [release_folder=]
-/// [clear_folder=]`: make a profile (a copy of `from`, else empty), rename
-/// it (`to`), delete it, or set what it runs and how.
-pub(crate) fn set_job_profile(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit_job_by_command(app, "set_job_profile", args, job_profiles::change_profile)
-}
-
-/// `set_job_triggers path= profile= [on_save=] [sources=] [wait=]
-/// [keep_up_to_date=] [before_close=] [tag=]`: what starts a profile
-/// without a click.
-pub(crate) fn set_job_triggers(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit_job_by_command(app, "set_job_triggers", args, job_profiles::change_triggers)
-}
-
 /// `stop_output_job path=`: the run of the job going now stops; nothing of
 /// it is written.
 pub(crate) fn stop_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     let job = match job_operand(app, args) {
         Ok(job) => job,
-        Err((job, why)) => return refused(&job, why),
+        Err(reason) => return disabled(reason),
     };
     if app.output_jobs().runs.running(&job).is_none() {
         return refused(&job, "no run of this job is going");
@@ -374,7 +313,7 @@ pub(crate) fn stop_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 pub(crate) fn view_output_job_run(app: &mut Signex, args: &CommandArgs) -> Ran {
     let job = match job_operand(app, args) {
         Ok(job) => job,
-        Err((job, why)) => return refused(&job, why),
+        Err(reason) => return disabled(reason),
     };
     let row = match text_operand(args, "run").map(str::trim) {
         None => None,

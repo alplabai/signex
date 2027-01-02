@@ -74,8 +74,10 @@ pub(super) fn save_replaced(app: &mut Signex, name: &str, ticket: u64) -> Task<M
     let Some((board, waiting)) = app.agent.block_saves.remove(&ticket) else {
         return Task::none();
     };
-    let why = format!("this save of reuse block {name} was not written: a later one replaced it");
-    app.finish_completed_command(waiting, &board, move |_| CommandOutcome::disabled(why))
+    let reason = Translatable::new(ids::PCB_REUSE_BLOCK_REPLACED).arg("name", name);
+    app.finish_completed_command(waiting, &board, move |_| CommandOutcome::Disabled {
+        reason,
+    })
 }
 
 /// Write a saved block's file through the document store, off the update

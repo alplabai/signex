@@ -16,7 +16,6 @@ use signex_i18n::{Translatable, ids};
 use signex_types::project::{ChecklistProblem, NewChecklistItem, parse_project};
 
 use super::commands::{Ran, edit_in_tab, named_project, refused};
-use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, message};
 use crate::app::agent::{AgentMsg, OwedWork, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
@@ -24,6 +23,7 @@ use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::notebook_project::{because, export_target, overwrite};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::{ExportMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 

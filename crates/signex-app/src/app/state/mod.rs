@@ -19,6 +19,8 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod checklist_runs;
+pub(crate) mod child_sheet_path;
 mod command_refusal;
 pub(crate) mod command_registry;
 pub(crate) mod commands;
@@ -63,6 +65,7 @@ mod footprint_steps;
 mod held_documents;
 mod history_restore;
 mod interaction;
+mod job_drafts;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
@@ -87,6 +90,7 @@ mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 pub(crate) mod parent_references;
+mod paste_numbering;
 mod pasted_pictures;
 mod path_op_cover;
 mod pcb_board;
@@ -112,6 +116,7 @@ mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
+mod project_checklist;
 mod project_entries;
 mod project_extension_data;
 mod project_files;
@@ -150,6 +155,7 @@ mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
 mod sheet_steps;
+mod sheet_symbol_files;
 mod spelling_save;
 mod step_lease;
 mod step_provenance;
@@ -202,6 +208,7 @@ pub use exclude_saves::ExcludeSaves;
 pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
+pub(crate) use job_drafts::EditedJob;
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
@@ -790,6 +797,9 @@ pub struct DocumentState {
     /// The last checks run for an edit's answer, reused as the next edit's
     /// check before it (#4139); written through `state/edit_checks.rs`.
     pub(crate) edit_checks: crate::app::core::checks::edit_checks::EditChecks,
+    /// The run of each project's checklist checks (#1291); written through
+    /// `state/checklist_runs.rs`.
+    pub(crate) checklist_runs: crate::app::core::checks::checklist_runs::ChecklistRuns,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

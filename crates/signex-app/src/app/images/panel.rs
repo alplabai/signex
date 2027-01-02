@@ -12,8 +12,8 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
+use super::RelinkScope;
 use super::edit::ImageFieldEdit;
-use super::relink::RelinkScope;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::{Message, Signex};

@@ -424,6 +424,12 @@ notice-sync-pins-added = Sync Sheet Pins: updated pins for '{ $file }': added { 
 notice-sync-pins-removed = Sync Sheet Pins: updated pins for '{ $file }': removed { $removed }
 notice-sync-pins-updated = Sync Sheet Pins: updated pins for '{ $file }'
 notice-sync-pins-match = Sync Sheet Pins: pins for '{ $file }' already match its labels
+# What a DXF import left out (#1667). $count is how many entities of the file
+# $file (a path) are of a kind the import does not read.
+notice-import-graphics-skipped = Import graphics: { $count } entit(ies) in { $file } are not lines, circles, arcs or polylines and were skipped.
+# What a placed design block or snippet leaves out (#1667). $count is how many
+# sheet symbols the file $file (a path) has.
+notice-design-block-skipped = Place design block: { $count } sheet symbol(s) in { $file } are not placed; a design block carries parts, wires, labels, text and drawings.
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.

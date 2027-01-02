@@ -11,7 +11,8 @@ use signex_types::output_job::BeforeClose;
 
 use super::{Frame, kit, page};
 use crate::app::Message;
-use crate::app::output_job::tab::{JobTabMsg, TabPage, TriggerEdit};
+use crate::app::output_job::tab::{JobTabMsg, TabPage};
+use crate::app::state::commands::job_form::TriggerEdit;
 
 pub(super) fn view<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let look = frame.look;

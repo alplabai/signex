@@ -11,10 +11,10 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::text_target;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::state::commands::object_texts::text_target;
 use crate::keymap::AppCommandId;
 
 const PART: u128 = 1;

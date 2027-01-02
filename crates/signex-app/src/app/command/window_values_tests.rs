@@ -216,6 +216,36 @@ fn a_tuning_that_names_no_net_takes_the_selected_tracks() {
     }
 }
 
+/// The pair width takes every selected track, so a track of no pair refuses
+/// it; the core itself reads no selection.
+#[test]
+fn a_pair_width_that_names_no_net_takes_every_selected_track() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, document) = app_with_selected_tracks(dir.path());
+    let name = "set_diff_pair_width";
+    let (command, args) = parsed(name, &[&document, "net= ", "width=0.2"]);
+    let filled = with_window_values(&app, &command, &args);
+    let all = OperandValue::Targets(vec![NO_NET, USB_P, USB_N, CLK_P]);
+    assert_eq!(filled.operand("ids"), Some(&all));
+
+    let Err(PlanRefusal::Text(reason)) = planned_for(&app, name, &args) else {
+        panic!("planned without a net");
+    };
+    assert_eq!(
+        reason,
+        "name a net of the pair with `net`, or select its tracks"
+    );
+
+    let ids = format!("ids={USB_P}");
+    for given in ["net=USB_P", ids.as_str()] {
+        let (command, args) = parsed(name, &[&document, given, "width=0.2"]);
+        let filled = with_window_values(&app, &command, &args);
+        assert!(matches!(filled, Cow::Borrowed(_)), "{given}");
+        let plan = planned_for(&app, name, &args);
+        assert!(matches!(plan, Ok(CommandPlan::Board(_))), "{given}");
+    }
+}
+
 /// The core reads no selection, and each new track's id is the call's.
 #[test]
 fn the_core_tunes_only_what_the_call_names_with_ids_from_the_call() {

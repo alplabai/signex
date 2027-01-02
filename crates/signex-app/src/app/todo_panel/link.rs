@@ -14,8 +14,9 @@ use signex_types::project::{TaskTarget, UnknownJson};
 use signex_types::schematic::SelectedKind;
 use uuid::Uuid;
 
-use crate::app::handlers::canvas::{AfterOpen, SheetOpen, reference_from};
+use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::sheet_in_view::engine_in_view;
+use crate::app::state::child_sheet_path::reference_from;
 use crate::app::{LoadedProject, Message, Signex, TabKind, path_key_with};
 
 /// The file's name without its extension, for a link (`power_in`).

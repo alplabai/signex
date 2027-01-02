@@ -39,6 +39,7 @@ use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
     project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
 };
+use crate::app::state::commands::file_blocks::NamedSnippet;
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -168,9 +169,20 @@ impl ReadPlan {
             )
         });
         let parts = read_parts(self.parts, &self.open_libraries);
+        let escapes: HashMap<PathBuf, bool> = self
+            .links
+            .into_iter()
+            .map(|(dir, path)| {
+                let escapes = crate::app::handlers::canvas::escapes_through_symlink(&dir, &path);
+                (path, escapes)
+            })
+            .collect();
+        // The place check comes first: a child it refuses is not read
+        // for the sync.
         let children = self
             .children
             .into_iter()
+            .filter(|path| escapes.get(path) != Some(&true))
             .map(|path| {
                 let read = crate::app::project_sheets::load_sheet_file(&path);
                 (path, read)
@@ -182,14 +194,6 @@ impl ReadPlan {
             .map(|path| {
                 let read = crate::app::project_sheets::load_picked_sheet_file(&path);
                 (path, read)
-            })
-            .collect();
-        let escapes = self
-            .links
-            .into_iter()
-            .map(|(dir, path)| {
-                let escapes = crate::app::handlers::canvas::escapes_through_symlink(&dir, &path);
-                (path, escapes)
             })
             .collect();
         let texts = self
@@ -353,8 +357,8 @@ impl Signex {
     }
 
     /// The GUI's Create Sheet Symbol From Sheet (#1276): the same reads the
-    /// operand form makes for `file` on the active sheet `target`, so both run
-    /// [`Self::place_symbol_from_sheet_file`] on the same facts. The future
+    /// operand form makes for `file` on the active sheet `target`, so both plan
+    /// (`DocumentState::plan_symbol_from_sheet`) on the same facts. The future
     /// yields the reads; the revisions are what they depend on.
     pub(crate) fn symbol_sheet_reads(
         &self,
@@ -409,7 +413,8 @@ impl Signex {
         plan_entry_sync_read(self, args, list, target, plan)
     }
 
-    /// Read the child file `file` of `target` unless an engine holds it.
+    /// The child file `file` of `target`, checked as a `place_sheet_symbol`
+    /// file is, and read unless an engine holds it.
     fn plan_child_file(&self, file: &str, target: &Path, plan: &mut ReadPlan) {
         plan_child_file(self, file, target, plan)
     }
@@ -576,7 +581,8 @@ fn plan_reads(
         // as a placement reads it.
         "place_component" | "change_component" => app.plan_part_read(args, plan),
         "place_sheet_symbol" => {
-            let file = text(args, "file").and_then(|f| app.child_file_target(target, &f));
+            let file =
+                text(args, "file").and_then(|f| app.document_state.child_file_target(target, &f));
             if let Ok((dir, path, _)) = file {
                 plan.seeds.push(path.clone());
                 plan.links.push((dir, path));
@@ -586,8 +592,8 @@ fn plan_reads(
         // #1276: the sheet a symbol is made from is read for its ports,
         // and checked as a `place_sheet_symbol` file is.
         "create_sheet_symbol_from_sheet" => {
-            if let Ok(file) = super::sheet_sync_operands::sheet_file_operand(args) {
-                app.plan_symbol_sheet_read(&file, target, plan);
+            if let Ok(file) = super::placement_extras_operands::path_operand(args) {
+                app.plan_symbol_sheet_read(&file.to_string_lossy(), target, plan);
             }
         }
         "sync_sheet_entries" => app.plan_entry_sync_read(args, list, target, plan),
@@ -615,13 +621,16 @@ fn plan_reads(
         }
         // #1283: a snippet's file, placed as a design block is.
         "place_snippet" => {
-            if let Ok((_, _, file)) = super::reuse_operands::snippet_file(app, args, target) {
+            let folders = app.reuse_folders();
+            let operands = args.operand_values();
+            let named = (app.document_state).named_snippet(&folders, target, operands);
+            if let Ok(NamedSnippet { entry, .. }) = named {
                 // Its real file, the extension in any case (#3756).
-                let real = app.reuse_file(ReuseKind::Snippet, &file);
+                let real = app.reuse_file(ReuseKind::Snippet, &entry);
                 if !app.document_state.engines.contains_key(&real) {
                     plan.children.push(real.clone());
                 }
-                plan.snippet_files.push((file, real));
+                plan.snippet_files.push((entry, real));
             }
         }
         // #2937: the library footprint a swap or an assignment names.
@@ -636,7 +645,7 @@ fn plan_reads(
 }
 
 fn plan_symbol_sheet_read(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
-    if let Ok((dir, path, _)) = app.child_file_target(target, file) {
+    if let Ok((dir, path, _)) = app.document_state.child_file_target(target, file) {
         plan.seeds.push(path.clone());
         plan.links.push((dir, path.clone()));
         if !app.document_state.engines.contains_key(&path) {
@@ -741,9 +750,12 @@ fn plan_entry_sync_read(
 
 fn plan_child_file(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
     let dir = target.parent().unwrap_or_else(|| Path::new(""));
-    if let Ok(path) = resolve_child_reference_quiet(dir, file)
-        && !app.document_state.engines.contains_key(&path)
-    {
+    let Ok(path) = resolve_child_reference_quiet(dir, file) else {
+        return;
+    };
+    let docs = &app.document_state;
+    plan.links.push((docs.project_folder(target), path.clone()));
+    if !docs.engines.contains_key(&path) {
         plan.children.push(path);
     }
 }

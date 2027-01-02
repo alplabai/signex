@@ -1,19 +1,19 @@
 //! Place ▸ Graphic… (#1116): the file dialog, the read off the UI thread,
-//! and the image on the cursor. The operand form shares
-//! [`Signex::image_fragment`] and [`Signex::note_image_copy`]
-//! (`command/image_operands.rs`).
+//! and the image on the cursor. The operand form makes the same copy
+//! (`state/commands/image_files.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_engine::CopiedSelection;
+use signex_engine::{CopiedSelection, Engine};
 use signex_i18n::{ids, t};
-use signex_types::image_asset::{IMAGE_ASSET_DIR, ImageReadError, PendingImageCopy, PickedImage};
-use signex_types::schematic::{Point, SchDrawing, SchImage, first_size_mm, free_area_mm};
+use signex_types::image_asset::{IMAGE_ASSET_DIR, ImageReadError, PickedImage};
 
 use super::ImagesMsg;
+use crate::app::engine_ids::app_ids;
 use crate::app::handlers::dock::row_edit::refuse_early;
+use crate::app::state::commands::image_files::image_copy;
 use crate::app::{Message, Signex};
 
 /// The file kinds the dialog offers.
@@ -65,13 +65,6 @@ impl Signex {
         target: &Path,
     ) -> Result<CopiedSelection, String> {
         image_fragment(self, picked, width, target)
-    }
-
-    /// Remember that saving any sheet that places `picked` copies it into
-    /// its project; a pick already in the project needs no copy. The copy is
-    /// keyed by what it writes, not by the sheet it was picked on (#3249).
-    pub(crate) fn note_image_copy(&mut self, picked: &PickedImage) {
-        note_image_copy(self, picked)
     }
 }
 
@@ -180,7 +173,7 @@ fn picked_file_read(
         });
     match placed {
         Ok((picked, copied)) => {
-            app.note_image_copy(&picked);
+            app.document_state.note_image_copy(&picked);
             app.arm_fragment(copied, target);
         }
         Err(reason) => {
@@ -202,51 +195,6 @@ fn image_fragment(
     width: Option<f64>,
     target: &Path,
 ) -> Result<CopiedSelection, String> {
-    let natural = picked.facts.natural_size_mm();
-    let size = match width {
-        Some(width) => (width, width * natural.1 / natural.0),
-        None => {
-            let free = app
-                .document_state
-                .engines
-                .get(target)
-                .map_or(natural, |engine| free_area_mm(engine.document()));
-            first_size_mm(natural, free)
-        }
-    };
-    let mut image = SchImage::new(
-        uuid::Uuid::now_v7(),
-        Point::new(0.0, 0.0),
-        size,
-        picked.file.clone(),
-        picked.facts.hash.clone(),
-    );
-    image.source_px = Some([picked.facts.width_px, picked.facts.height_px]);
-    CopiedSelection::from_drawings(
-        vec![SchDrawing::Image(image)],
-        app.fragment_grid_mm(),
-        &mut crate::app::engine_ids::app_ids(),
-    )
-    .map_err(|error| error.to_string())?
-    .ok_or_else(|| picked.file.clone())
-}
-
-fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
-    if !picked.needs_copy {
-        return;
-    }
-    queue_image_copy(
-        app,
-        PendingImageCopy {
-            root: picked.root.clone(),
-            file: picked.file.clone(),
-            hash: picked.facts.hash.clone(),
-            bytes: Arc::clone(&picked.bytes),
-        },
-    );
-}
-
-/// Wait `copy` for the next save, unless the same file is already waiting.
-pub(super) fn queue_image_copy(app: &mut Signex, copy: PendingImageCopy) {
-    app.document_state.owe_image_copy(copy);
+    let sheet = (app.document_state.engines.get(target)).map(Engine::document);
+    image_copy(picked, width, sheet, app.fragment_grid_mm(), &mut app_ids())
 }

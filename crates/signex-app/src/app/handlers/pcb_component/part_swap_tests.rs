@@ -14,13 +14,13 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::part_swap::SwapRequest;
 use crate::app::agent::Origin;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, RequestOutcome, RequestSurface,
     translator,
 };
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
+use crate::app::state::commands::board_part_swap::SwapRequest;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
@@ -336,12 +336,9 @@ fn swap_gates_on_pads_of_two_gates_trades_the_gates_and_one_gate_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board, sheet) = app_with_part(dir.path());
 
-    let refused = app.swap_part(
-        &board,
-        FP,
-        &SwapRequest::GatesOfPins("1".into(), "2".into()),
-        false,
-    );
+    let linked = app.linked_sheet_of(&board, FP);
+    let pads = SwapRequest::GatesOfPins("1".into(), "2".into());
+    let refused = (app.document_state).part_swap(&board, FP, &pads, linked.as_ref());
     assert!(
         refused.is_err_and(|why| why.contains("one gate")),
         "pads 1 and 2 are both on gate 1"
@@ -543,7 +540,7 @@ fn a_menu_swap_refused_by_its_operands_says_why_in_messages() {
 }
 
 /// A refusal after the menu's plan (#2718), from the swap itself, reaches
-/// Messages exactly once: the menu says it, `swap_part` stays silent.
+/// Messages exactly once: the menu says it, the router stays silent.
 #[test]
 fn a_menu_swap_refused_after_its_plan_says_why_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -625,6 +622,197 @@ fn a_gate_swap_on_a_held_sheet_is_refused_and_nothing_changes() {
         nets(&[("1", "A"), ("2", "B"), ("3", "C"), ("4", "D")])
     );
     assert_eq!(live_sheet(&app, &sheet).symbols, before.symbols);
+}
+
+/// `id` with `operands`, run from its operands on this thread.
+fn from_operands(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+    let command = AppCommandId::new(id).unwrap();
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    app.run_operands(&command, &args).0
+}
+
+fn why(outcome: CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => {
+            signex_i18n::RenderTranslatable::render_en_us(&reason)
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// A swap from operands answers the two pins, each pad with the net it had
+/// and has, and the sheet that followed.
+#[test]
+fn a_pin_swap_answers_each_pad_and_the_sheet_that_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board, sheet) = app_with_part(dir.path());
+    let document = format!("document={}", board.display());
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let outcome = from_operands(
+        &mut app,
+        "swap_pins",
+        &[&document, "designator=U1", "pins= 1 , 2"],
+    );
+
+    assert_eq!(
+        outcome,
+        CommandOutcome::Answered(serde_json::json!({
+            "designator": "U1",
+            "kind": "pins",
+            "swapped": ["1", "2"],
+            "pads": [
+                {"pad": "1", "from": "A", "to": "B"},
+                {"pad": "2", "from": "B", "to": "A"}
+            ],
+            "sheet": sheet.display().to_string(),
+            "document": board.display().to_string(),
+        }))
+    );
+    assert_eq!(caught.count("traded nets on the board"), 1);
+}
+
+/// Pads that already share their net: answered with no pad and no sheet,
+/// said once, and no undo step is made on either.
+#[test]
+fn a_swap_of_pads_on_one_net_changes_nothing_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut shared = board();
+    let net = shared.footprints[0].pads[0].net.clone();
+    shared.footprints[0].pads[1].net = net;
+    let (mut app, board, sheet) = app_with(dir.path(), shared);
+    let document = format!("document={}", board.display());
+    let before = live_sheet(&app, &sheet);
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let outcome = from_operands(
+        &mut app,
+        "swap_pins",
+        &[&document, "designator=U1", "pins=1,2"],
+    );
+
+    assert_eq!(
+        outcome,
+        CommandOutcome::Answered(serde_json::json!({
+            "designator": "U1",
+            "kind": "pins",
+            "swapped": ["1", "2"],
+            "pads": [],
+            "sheet": null,
+            "document": board.display().to_string(),
+        }))
+    );
+    assert_eq!(caught.count("already share their nets"), 1);
+    assert_eq!(live_sheet(&app, &sheet).wires, before.wires);
+    assert!(!app.step_board_history(&board, true), "nothing to undo");
+}
+
+/// What the board or the schematic refuses is answered as it is and said in
+/// Messages once, under the command's name; what the operands get wrong is
+/// answered alone.
+#[test]
+fn a_refused_swap_is_said_once_and_a_wrong_operand_only_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board, _) = app_with_part(dir.path());
+    let document = format!("document={}", board.display());
+    let caught = crate::test_scope::OwnLines::begin();
+
+    let refused = why(from_operands(
+        &mut app,
+        "swap_pins",
+        &[&document, "designator=U1", "pins=1,3"],
+    ));
+    assert!(!refused.contains("did nothing"), "{refused}");
+    assert_eq!(caught.count(&refused), 1, "{:?}", caught.messages());
+    assert!(caught.said(&format!("did nothing: {refused}")));
+
+    let unknown = why(from_operands(
+        &mut app,
+        "swap_gates",
+        &[&document, "designator=U9", "units=1,2"],
+    ));
+    assert_eq!(unknown, "no component on the board is named U9");
+    let one = why(from_operands(
+        &mut app,
+        "swap_gates",
+        &[&document, "designator=U9", "units=1"],
+    ));
+    assert_eq!(one, "`units` names two members, written `a,b`, not `1`");
+    assert_eq!(caught.count("did nothing"), 1, "{:?}", caught.messages());
+}
+
+/// Who holds the sheet is said before what the part's own rule refuses.
+#[test]
+fn a_swap_the_part_refuses_on_a_held_sheet_says_who_holds_it() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, board, sheet) = app_with_part(dir.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &sheet);
+    let document = format!("document={}", board.display());
+
+    let refused = why(from_operands(
+        &mut app,
+        "swap_pins",
+        &[&document, "designator=U1", "pins=1,3"],
+    ));
+
+    assert!(refused.contains(HELD_REASON), "{refused}");
+}
+
+/// Two open sheets hold the part: the swap rewires the one the Navigator's
+/// hierarchy shows for its placement, and without a hierarchy the first by
+/// path.
+#[test]
+fn of_two_open_sheets_with_the_part_the_hierarchys_one_is_rewired() {
+    use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
+    for shown in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_workspace(&dir.path().to_string_lossy(), &[SHEET, "a.snxsch"]);
+        let (top, other) = (dir.path().join(SHEET), dir.path().join("a.snxsch"));
+        open_with(&mut app.document_state, &top, sheet());
+        open_with(&mut app.document_state, &other, sheet());
+        app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+        let path = dir.path().join("board.snxpcb");
+        app.open_pcb_tab(path.clone(), "board".into(), board());
+        if shown {
+            app.document_view.panel_ctx.navigator.hierarchy = Some(SheetHierarchy {
+                root: Some(SheetNode {
+                    name: "top".into(),
+                    filename: SHEET.into(),
+                    placed_as: None,
+                    path: top.clone(),
+                    kind: SheetNodeKind::Present,
+                    detail: None,
+                    children: Vec::new(),
+                }),
+                ..Default::default()
+            });
+        }
+        let document = format!("document={}", path.display());
+
+        let outcome = from_operands(
+            &mut app,
+            "swap_pins",
+            &[&document, "designator=U1", "pins=1,2"],
+        );
+
+        let CommandOutcome::Answered(answer) = outcome else {
+            panic!("not answered: {outcome:?}");
+        };
+        let rewired = if shown { &top } else { &other };
+        assert_eq!(
+            answer["sheet"],
+            rewired.display().to_string(),
+            "hierarchy shown: {shown}"
+        );
+        for path in [&top, &other] {
+            let doc = live_sheet(&app, path);
+            let moved = doc.wires[0].start != tip(&doc, UNIT_A, "1");
+            assert_eq!(moved, path == rewired, "{}", path.display());
+        }
+    }
 }
 
 /// #3076: a footprint swap keeps the footprint of a linked part whose sheet

@@ -36,11 +36,12 @@ pub const TUNE_PAIR: &[Operand] = &[
 ];
 
 /// The width of a differential pair's tracks (#2585): `net` names either
-/// net of the pair (every track of both nets), else the selected tracks
-/// and the tracks coupled to them; `width` in mm.
+/// net of the pair (every track of both nets), or `ids` tracks of it (else
+/// the selected tracks) and the tracks coupled to them; `width` in mm.
 pub const SET_PAIR_WIDTH: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("net", OperandKind::Text),
+    optional("ids", OperandKind::Targets),
     required("width", OperandKind::Text),
 ];
 

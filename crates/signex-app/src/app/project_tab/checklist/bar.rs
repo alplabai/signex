@@ -172,7 +172,7 @@ fn actions<'a>(
         .size(TS.body)
         .padding(SP.xs)
         .width(Length::Fixed(TS.body * SEARCH_EMS));
-    let running = ctx.state.is_some_and(|state| state.running);
+    let running = ctx.running;
     let run_words = if running {
         t!(i18n, ids::CHECKLIST_RUNNING)
     } else {

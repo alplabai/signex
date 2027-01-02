@@ -27,7 +27,7 @@ fn by(command: &str, origin: StepOrigin) -> Arc<StepProvenance> {
 
 /// `(history, command, origin)` of each step the query lists for `key`.
 fn listed(app: &Signex, key: &DocumentKey) -> Vec<(String, Option<String>, String)> {
-    let (_, histories, _) = app.provenance_of(key, 0).expect("an answer");
+    let (_, histories) = super::provenance_of(&app.document_state, key, 0).expect("an answer");
     let Value::Array(steps) = super::steps_json(histories) else {
         panic!("a list");
     };
@@ -119,7 +119,7 @@ fn a_board_step_made_by_a_request_is_listed_through_undo_and_redo() {
 #[test]
 fn a_symbol_editor_step_keeps_its_command_through_undo_and_redo() {
     use signex_library::{Symbol, SymbolFile};
-    let mut app = super::super::tests::app_with(&[]);
+    let mut app = crate::app::command::queries::tests::app_with(&[]);
     let path = PathBuf::from("/lib/t.snxsym");
     let file = SymbolFile::from_symbol(Symbol::empty("T"));
     let editor = crate::app::SymbolDocument::new(path.clone(), file);
@@ -167,7 +167,7 @@ fn a_symbol_editor_step_keeps_its_command_through_undo_and_redo() {
 #[test]
 fn a_footprint_editor_step_keeps_its_command_through_undo_and_redo() {
     use signex_library::FootprintFile;
-    let mut app = super::super::tests::app_with(&[]);
+    let mut app = crate::app::command::queries::tests::app_with(&[]);
     let path = PathBuf::from("/lib/t.snxfpt");
     let file = FootprintFile::from_footprint(signex_library::Footprint::empty("T"));
     let editor = crate::app::FootprintDocument::new(path.clone(), file);
@@ -213,7 +213,7 @@ fn a_component_row_step_keeps_its_command_through_undo_and_redo() {
     use crate::library::component_preview::{apply_inline_edit, test_row};
     use crate::library::messages::EditorMsg;
     use crate::library::state::{ComponentPreviewState, EditorAddress};
-    let mut app = super::super::tests::app_with(&[]);
+    let mut app = crate::app::command::queries::tests::app_with(&[]);
     let row = test_row();
     let address = EditorAddress::new(
         PathBuf::from("/lib/t.snxlib"),

@@ -11,8 +11,11 @@ use signex_i18n::ids;
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::engine_ids::app_ids;
 use crate::app::handlers::paste::PasteSeed;
 use crate::app::project_sheets::{ProjectSheetPlan, plan_project_sheets_for};
+use crate::app::projector::log_notice;
+use crate::app::state::commands::file_blocks::{design_block, left_out_notice};
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 
 const WHAT: &str = "Place design block";
@@ -212,19 +215,10 @@ impl Signex {
     ) -> Result<DesignBlock, String> {
         let sheet =
             sheet.map_err(|error| format!("{} could not be read ({error})", path.display()))?;
-        let block = DesignBlock::from_sheet(
-            &sheet,
-            self.fragment_grid_mm(),
-            &mut crate::app::engine_ids::app_ids(),
-        )
-        .map_err(|error| format!("{} could not be placed ({error})", path.display()))?
-        .ok_or_else(|| format!("{} holds nothing to place", path.display()))?;
-        if block.skipped_sheet_symbols > 0 {
-            crate::diagnostics::log_info(format!(
-                "{WHAT}: {} sheet symbol(s) in {} are not placed; a design block carries parts, wires, labels, text and drawings.",
-                block.skipped_sheet_symbols,
-                path.display()
-            ));
+        let grid_mm = self.fragment_grid_mm();
+        let block = design_block(path, &sheet, grid_mm, &mut app_ids())?;
+        if let Some(left_out) = left_out_notice(path, block.skipped_sheet_symbols) {
+            log_notice(&self.ui_state.i18n, &left_out);
         }
         Ok(block)
     }

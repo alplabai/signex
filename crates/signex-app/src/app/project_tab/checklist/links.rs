@@ -17,13 +17,13 @@ use signex_types::project::{ChecklistLink, ChecklistProblem, ObjectTarget};
 use signex_types::schematic::SelectedItem;
 
 use super::commands::{Ran, named_project, refused, required};
-use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, message as message_for};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_read::OpenFailure;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::notebook_project::because;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::state::queries::project_reads::{board_path, sheet_paths};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{FileMsg, Message, OverlayMsg, ProjectMsg, ProjectSection, ProjectTabMsg, Signex};

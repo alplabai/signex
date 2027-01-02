@@ -803,10 +803,12 @@ track: the nearest parallel track of the other net on the same layer that
 overlaps it along its length; empty when one track has none or the gaps
 differ). **Width** typed on a pair's tracks reaches the coupled tracks too,
 as one undo step. An agent or the CLI runs the same with
-`set_diff_pair_width document=<board> [net=<name>] width=<mm>`: with `net`,
-every track of both nets of the pair; without it, the selected tracks and
-their coupled tracks. Editing the gap itself moves routed copper and is not
-done; the router keeps the class's pair gap on new routes.
+`set_diff_pair_width document=<board> [net=<name> | ids=<uuids>]
+width=<mm>`: with `net`, every track of both nets of the pair; with `ids`,
+the tracks named, all of one pair, and their coupled tracks. `net` and `ids`
+together are refused. With neither, the tracks selected on that board are
+used. Editing the gap itself moves routed copper and is not done; the router
+keeps the class's pair gap on new routes.
 
 ## Fill and Solid Region
 

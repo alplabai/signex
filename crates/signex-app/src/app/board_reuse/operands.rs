@@ -1,19 +1,19 @@
-//! The design reuse commands from their operands (#2410): an agent or the
-//! CLI names the board (`document`), the block (`name`) and what to save
-//! (`ids`) or where to place it (the anchor by `ids`, its uuid, or by
-//! `designator`; `degrees`), and gets what was saved or placed as JSON. The
-//! same `Signex` calls as the board menu.
+//! The design reuse commands from their operands (#2410). To save a block, an
+//! agent or the CLI names the board (`document`), the block (`name`) and what
+//! to save (`ids`), and gets what was saved as JSON: the same `Signex` call as
+//! the board menu. Placing one is planned in the core
+//! (`state/commands/reuse_blocks.rs`); the read of the project's blocks it
+//! waits for is started here.
 
 use std::path::Path;
 
 use iced::Task;
-use serde_json::json;
 use signex_engine::pcb::{BoardItemId, placement};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::{ReuseRerun, read_blocks_task};
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, component_by_uuid};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -63,7 +63,7 @@ fn board_items(board: &PcbBoard, ids: &str) -> Result<Vec<BoardItemId>, String> 
 /// runs it (`from_view`): the menu reads the blocks itself, or acts on those
 /// it lists, as before the translator.
 fn read_first(app: &mut Signex, board: &Path, id: &str, args: &CommandArgs) -> Option<Ran> {
-    let folder = match app.reuse_block_folder(board) {
+    let folder = match app.document_state.reuse_block_folder(board) {
         Ok(folder) => folder,
         Err(reason) => return Some(refused(reason)),
     };
@@ -116,44 +116,18 @@ pub(crate) fn save_board_reuse_block(app: &mut Signex, args: &CommandArgs) -> Ra
     }
 }
 
-/// `place_board_reuse_block document=<board> name=<name> (ids=<uuid> |
-/// designator=<ref>) [degrees=<turn>]`. While the project's blocks are not read yet, they are
-/// read first and the command runs when they land (`Deferred`).
-pub(crate) fn place_board_reuse_block(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let board = match app.named_output_board(args) {
-        Ok(board) => board,
-        Err(reason) => return refused(reason),
-    };
-    if let Some(waiting) = read_first(app, &board, "place_board_reuse_block", args) {
-        return waiting;
+/// The project's blocks for `place_board_reuse_block`, which the core plans:
+/// while they are not read yet, they are read first and the command runs when
+/// they land (`Deferred`). `None` when it can run now, for a board the core
+/// refuses, and for any other command.
+pub(crate) fn read_reuse_blocks_first(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Option<Ran> {
+    if command.as_str() != "place_board_reuse_block" {
+        return None;
     }
-    let Some(pcb) = app.document_state.pcb_board(&board) else {
-        return refused("the board is not open");
-    };
-    let anchor = match component_by_uuid(pcb, args) {
-        Ok(Some(anchor)) => anchor,
-        Ok(None) => {
-            let typed = text(args, "designator");
-            let stored = app.document_state.stored_reference_for(&board, typed);
-            match placement::by_designator(pcb, stored) {
-                Ok(anchor) => anchor,
-                Err(reason) => return refused(reason),
-            }
-        }
-        Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
-    };
-    let degrees = match args.operand("degrees") {
-        Some(OperandValue::Angle(degrees)) => *degrees,
-        _ => 0.0,
-    };
-    match app.place_reuse_block(&board, text(args, "name"), anchor, degrees) {
-        Ok(placed) => {
-            let mut answer = serde_json::to_value(&placed).unwrap_or_else(|_| json!({}));
-            answer["document"] = json!(board.display().to_string());
-            (CommandOutcome::Answered(answer), Task::none())
-        }
-        // As for a save: the menu says the reader's own text.
-        Err(not) if args.context.from_view => refused(not.said),
-        Err(not) => refused(not.why),
-    }
+    let board = app.named_output_board(args).ok()?;
+    read_first(app, &board, command.as_str(), args)
 }

@@ -20,6 +20,7 @@ mod board_measure;
 mod board_nets;
 mod board_panel;
 mod board_reports;
+pub(crate) mod checklist;
 mod describe;
 mod documents;
 mod drc_run;
@@ -32,6 +33,7 @@ pub(crate) mod pins;
 pub(crate) mod project_reads;
 #[cfg(test)]
 mod project_reads_tests;
+mod provenance;
 pub(crate) mod rules;
 pub(crate) mod sheet_view;
 mod similar_items;
@@ -100,6 +102,9 @@ pub(crate) struct CoreQuery {
     /// Whether the router reads the heads of referenced files that were never
     /// read once it answered, so the next answer names them.
     pub(crate) reads_heads: bool,
+    /// Whether the router puts the steps of the board sketch being drawn in
+    /// the call (`CallContext`, field `sketch_steps`).
+    pub(crate) lists_sketch_steps: bool,
     /// Whether the router tells it which held documents their library takes
     /// no save of (`CallContext::library_refusals`).
     pub(crate) asks_libraries: bool,
@@ -111,6 +116,7 @@ impl CoreQuery {
         Self {
             answer,
             reads_heads: false,
+            lists_sketch_steps: false,
             asks_libraries: false,
         }
     }
@@ -118,9 +124,8 @@ impl CoreQuery {
     /// A query whose answer is followed by the read of missing heads.
     pub(crate) const fn reading_heads(answer: QueryHandler) -> Self {
         Self {
-            answer,
             reads_heads: true,
-            asks_libraries: false,
+            ..Self::new(answer)
         }
     }
 
@@ -128,6 +133,14 @@ impl CoreQuery {
     const fn asking_libraries(self) -> Self {
         Self {
             asks_libraries: true,
+            ..self
+        }
+    }
+
+    /// This query, told the steps of the board sketch being drawn.
+    pub(crate) const fn told_sketch_steps(self) -> Self {
+        Self {
+            lists_sketch_steps: true,
             ..self
         }
     }
@@ -187,12 +200,20 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     ),
     ("list_modules", CoreQuery::new(project_reads::list_modules)),
     (
+        "project_checklist",
+        CoreQuery::new(checklist::project_checklist),
+    ),
+    (
         "project_checklist_link_choices",
         CoreQuery::new(project_reads::project_checklist_link_choices),
     ),
     (
         "query_block_diagram",
         CoreQuery::new(block_diagram::query_block_diagram),
+    ),
+    (
+        "query_provenance",
+        CoreQuery::reading_heads(provenance::query_provenance).told_sketch_steps(),
     ),
 ];
 

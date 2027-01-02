@@ -7,28 +7,19 @@
 use serde_json::{Value, json};
 use signex_engine::TextTarget;
 use signex_net::RenameRegroup;
+use signex_types::schematic::SchematicSheet;
 
-use crate::app::Signex;
 use crate::app::state::placement_checks::sheet_after;
 
-impl Signex {
-    /// How setting `target` to `value` on the sheet the edit targets joins
-    /// or splits its nets; `None` when the text names no net (a designator,
-    /// a part's value, a note) or the rename regroups nothing.
-    pub(crate) fn rename_regroup(&self, target: TextTarget, value: &str) -> Option<RenameRegroup> {
-        rename_regroup(self, target, value)
-    }
-
-    /// The Messages warning a person's rename (the Object List) gets when it
-    /// joins or splits nets, worked out before the edit; `None` when it
-    /// regroups nothing.
-    pub(crate) fn rename_regroup_warning(&self, target: TextTarget, value: &str) -> Option<String> {
-        rename_regroup_warning(self, target, value)
-    }
-}
-
-fn rename_regroup_warning(app: &Signex, target: TextTarget, value: &str) -> Option<String> {
-    let regroup = rename_regroup(app, target, value)?;
+/// The Messages warning a person's rename (the Object List) gets when it
+/// joins or splits the nets of `sheet`, worked out before the edit; `None`
+/// when it regroups nothing.
+pub(crate) fn object_list_warning(
+    sheet: &SchematicSheet,
+    target: TextTarget,
+    value: &str,
+) -> Option<String> {
+    let regroup = rename_regroup(sheet, target, value)?;
     Some(format!(
         "Object List: the {} is renamed to {value} alone, and the rename changes the nets: {}",
         object_word(target),
@@ -36,8 +27,14 @@ fn rename_regroup_warning(app: &Signex, target: TextTarget, value: &str) -> Opti
     ))
 }
 
-fn rename_regroup(app: &Signex, target: TextTarget, value: &str) -> Option<RenameRegroup> {
-    let before = app.document_state.edit_engine()?.document();
+/// How setting `target` to `value` joins or splits the nets of the sheet
+/// `before`; `None` when the text names no net (a designator, a part's
+/// value, a note) or the rename regroups nothing.
+pub(super) fn rename_regroup(
+    before: &SchematicSheet,
+    target: TextTarget,
+    value: &str,
+) -> Option<RenameRegroup> {
     let names_a_net = match target {
         TextTarget::Label(_) => true,
         TextTarget::SymbolValue(id) => before.symbols.iter().any(|s| s.uuid == id && s.is_power),

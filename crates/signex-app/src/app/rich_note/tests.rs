@@ -16,6 +16,7 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::RichNoteMsg;
+use super::tests_commands::{answered, run};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
@@ -76,6 +77,12 @@ pub(super) fn note(app: &Signex) -> &TextNote {
         .expect("engine")
         .document()
         .text_notes[0]
+}
+
+/// Set the note's text by command, and run what that starts to the end.
+fn set_source(app: &mut Signex, source: &str) {
+    let source = format!("source={source}");
+    answered(run(app, "apply_rich_note_edit", &[&source]));
 }
 
 fn undo(app: &mut Signex) {
@@ -145,8 +152,7 @@ fn a_failed_compile_keeps_the_last_good_drawing_marked() {
         .and_then(|s| s.drawing.clone())
         .expect("a drawing");
 
-    let item = SelectedItem::new(note_id(), SelectedKind::TextNote);
-    app.set_rich_note_source(item, "#broken(").expect("set");
+    set_source(&mut app, "#broken(");
     send(&mut app, Message::noop());
     let shown = app
         .ui_state
@@ -159,7 +165,7 @@ fn a_failed_compile_keeps_the_last_good_drawing_marked() {
     assert!(Arc::ptr_eq(&kept, &good));
     assert_eq!(app.ui_state.rich_notes.compiles, 2, "only the edited note");
 
-    app.set_rich_note_source(item, SOURCE).expect("set");
+    set_source(&mut app, SOURCE);
     send(&mut app, Message::noop());
     let shown = app
         .ui_state

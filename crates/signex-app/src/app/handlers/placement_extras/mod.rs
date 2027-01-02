@@ -19,10 +19,8 @@ pub(crate) use import_graphics::read_import_text;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::{Command, CopiedSelection};
-use signex_types::schematic::Point;
+use signex_engine::CopiedSelection;
 
-use super::placement_session::payload_commands;
 use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::state::PlacementKind;
 use crate::app::{Message, PlacementExtrasMsg, Signex};
@@ -127,17 +125,5 @@ impl Signex {
         self.interaction_state.placement_epoch += 1;
         self.arm_placement_session(copied.payload, target, PlacementKind::Paste);
         self.refresh_paste_ghost();
-    }
-
-    /// The commands that place `copied` with its anchor at `at` on `target`:
-    /// the operand form of a click on the cursor content.
-    pub(crate) fn fragment_commands(
-        &self,
-        copied: &CopiedSelection,
-        target: &Path,
-        at: Point,
-    ) -> Result<Vec<Command>, String> {
-        let payload = self.paste_numbering(target).apply(&copied.payload);
-        payload_commands(&payload, at)
     }
 }

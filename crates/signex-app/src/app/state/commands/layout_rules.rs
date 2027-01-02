@@ -1,22 +1,24 @@
 //! The layout rule edits of a project (#3666) as the core plans them:
-//! `set_sheet_rule`, `add_sheet_keepout`, `remove_sheet_keepout` and
-//! `resize_sheet_keepout`. Each is one step of the project's rule history
-//! (the Rules tab's and the ERC dialog's), stored as a Rules tab edit stores
-//! one: a project that stores no rules has this machine's stored first, in
-//! the same step. `set_net_drawing_policy` still runs in the shell
-//! (`project_tab/layout/rules.rs`), as the ERC dialog's Layout page and the
-//! canvas grips do, on the same [`DocumentState::plan_layout_rules`].
+//! `set_net_drawing_policy`, `set_sheet_rule`, `add_sheet_keepout`,
+//! `remove_sheet_keepout` and `resize_sheet_keepout`. Each is one step of the
+//! project's rule history (the Rules tab's and the ERC dialog's), stored as a
+//! Rules tab edit stores one: a project that stores no rules has this
+//! machine's stored first, in the same step. The ERC dialog's Layout page and
+//! the canvas grips edit on the same [`DocumentState::plan_layout_rules`].
 
 use serde_json::{Value, json};
-use signex_i18n_ids::{Translatable, ids};
+use signex_i18n_ids::{MessageId, Translatable, ids};
 use signex_types::measure::is_comma_decimal;
 use signex_types::project::{
-    Keepout, LayoutEditProblem, LayoutRules, ProjectRules, SheetRule, SheetRuleScope, UnknownJson,
+    Keepout, LayoutEditProblem, LayoutRules, NetPolicy, PolicyTarget, ProjectRules, SheetRule,
+    SheetRuleScope, UnknownJson,
 };
 
+use super::known_names::not_found;
 use super::modules::{edit_answer, is_dry_run, named_project, problem, refused_why, typed};
 use super::{CommandCall, CommandPlan, LayoutRulesPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
+use crate::app::state::queries::project_reads::policies_json;
 use crate::app::state::{DocumentState, LoadedProject, ProjectId};
 
 /// A layout rule edit worked out: whether it changes the rules, and the
@@ -95,6 +97,61 @@ impl DocumentState {
             layout,
             store,
         })
+    }
+
+    /// `set_net_drawing_policy document= target= policy= [dry_run=]`. A net or
+    /// a class that is not found is set all the same, and the answer notes it.
+    pub(super) fn plan_set_net_drawing_policy(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let project = named_project(self, call)?;
+        let bad = |id: MessageId, typed: &str| {
+            PlanRefusal::Named(Translatable::new(id).arg("value", typed.to_string()))
+        };
+        let target = typed(operands, "target");
+        let target =
+            PolicyTarget::parse(target).ok_or_else(|| bad(ids::LAYOUT_EDIT_BAD_TARGET, target))?;
+        let policy = typed(operands, "policy");
+        let policy =
+            NetPolicy::from_word(policy).ok_or_else(|| bad(ids::LAYOUT_EDIT_BAD_POLICY, policy))?;
+        let missing = self.policy_target_not_found(project, call, &target, policy);
+        let set = |rules: &mut LayoutRules| {
+            rules.set_net_policy(&target, policy);
+            Ok(())
+        };
+        self.plan_rules_edit(project, operands, set, |rules| {
+            json!({
+                "net_policies": policies_json(rules),
+                "not_found_in_open_sheets": missing,
+            })
+        })
+    }
+
+    /// The net or class `target` names when it is in no open sheet, class of
+    /// the project or last net index. Taking out a row with `none` notes
+    /// nothing.
+    fn policy_target_not_found(
+        &self,
+        project: ProjectId,
+        call: &CommandCall,
+        target: &PolicyTarget,
+        policy: NetPolicy,
+    ) -> Vec<String> {
+        let has_row = (self.project_by_id(project))
+            .and_then(|project| project.data.rules.as_ref())
+            .and_then(|rules| rules.layout.as_ref())
+            .is_some_and(|layout| layout.has_policy_row(target));
+        if policy == NetPolicy::None && has_row {
+            return Vec::new();
+        }
+        let open = self.open_names(project);
+        match target {
+            PolicyTarget::Default => Vec::new(),
+            PolicyTarget::Class(name) => not_found([name], &[&open.classes]),
+            PolicyTarget::Net(name) => not_found([name], &[&open.nets, &call.indexed_names.nets]),
+        }
     }
 
     /// `set_sheet_rule document= applies= min_spacing= [dry_run=]`;
@@ -176,11 +233,27 @@ impl DocumentState {
         operands: &OperandValues,
         edit: impl FnOnce(&mut LayoutRules) -> Result<(), LayoutEditProblem>,
     ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_rules_edit(
+            project,
+            operands,
+            edit,
+            |rules| json!({ "sheet": sheet_rules_json(rules) }),
+        )
+    }
+
+    /// The plan of `edit`; it answers `fields` of the rules it leaves.
+    fn plan_rules_edit(
+        &self,
+        project: ProjectId,
+        operands: &OperandValues,
+        edit: impl FnOnce(&mut LayoutRules) -> Result<(), LayoutEditProblem>,
+        fields: impl FnOnce(&LayoutRules) -> Value,
+    ) -> Result<CommandPlan, PlanRefusal> {
         let dry_run = is_dry_run(operands);
         let done = self
             .plan_layout_rules(project, dry_run, edit)
             .map_err(PlanRefusal::Named)?;
-        let fields = json!({ "sheet": sheet_rules_json(&done.layout) });
+        let fields = fields(&done.layout);
         Ok(CommandPlan::LayoutRules(LayoutRulesPlan {
             project,
             rules: done.store.map(Box::new),

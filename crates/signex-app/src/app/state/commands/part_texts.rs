@@ -7,18 +7,23 @@
 //! `Command::SetSymbolTextProp`. Rules: `docs/CLI.md`, "Part texts".
 
 use serde_json::{Value, json};
-use signex_engine::{Command, SymbolTextField};
+use signex_engine::{Command, Engine, SymbolTextField};
 use signex_types::object_id::IdSource as _;
 use signex_types::schematic::{
-    HAlign, Point, SCHEMATIC_TEXT_MM, SelectedItem, SelectedKind, Symbol, TextProp, VAlign,
+    HAlign, Point, SCHEMATIC_TEXT_MM, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextProp,
+    VAlign,
 };
 use uuid::Uuid;
 
-use super::super::placement_operands::{run_edit, text};
-use super::super::{CommandArgs, OperandValue};
-use super::{Placed, PlacedRefusal, Ran, answered, properties};
-use crate::app::Signex;
+use super::edit_sheet::plan_on_edit_sheet;
+use super::properties::{coordinate, named_object, unless_locked};
+use super::{
+    AskedAs, CommandCall, CommandPlan, PlanRefusal, ReadObject, RunShown, SheetAnswer, SheetPlan,
+    text,
+};
+use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::sheet_target::PartText;
+use crate::app::state::DocumentState;
 
 /// What one call changes: each `Some` is set, the rest kept as stored.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -163,31 +168,90 @@ fn parameter_command(
     })
 }
 
-/// `set_part_text id=.. text=designator|value|<parameter> [shown=..]
-/// [show_name=..] [at=x,y] [rotation=..] [font_size=..] [font=..] [justify_h=..]
-/// [justify_v=..] [bold=..] [italic=..] [document=..]`.
-pub(in crate::app::command) fn set_part_text(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let which = PartText::from_word(&text(args, "text")?);
-        let change = change_of(args)?;
-        answered(set_part_text_body(app, item, &which, &change))
+/// The edit of one text of a part.
+struct PartTextEdit {
+    command: Command,
+    item: SelectedItem,
+    which: PartText,
+    shown: RunShown,
+}
+
+impl DocumentState {
+    /// `set_part_text id=.. text=designator|value|<parameter> [shown=..]
+    /// [show_name=..] [at=x,y] [rotation=..] [font_size=..] [font=..]
+    /// [justify_h=..] [justify_v=..] [bold=..] [italic=..] [document=..]`.
+    pub(super) fn plan_set_part_text(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let PartTextEdit {
+                command,
+                item,
+                which,
+                shown,
+            } = part_text_edit(self.engines.get(sheet), call, operands)?;
+            Ok(SheetPlan {
+                sheet: sheet.to_path_buf(),
+                commands: vec![command],
+                answer: SheetAnswer::Object(ReadObject {
+                    item,
+                    adds: Box::new(move |sheet, _, _, answer| {
+                        answer["part_text"] = stored_part_text(sheet, item, &which);
+                    }),
+                }),
+                shown,
+                asked: AskedAs::Operands,
+                notices: Vec::new(),
+            })
+        })
+    }
+}
+
+/// The edit the operands name. A first text of a parameter takes its id from
+/// the call.
+fn part_text_edit(
+    engine: Option<&Engine>,
+    call: &CommandCall,
+    operands: &OperandValues,
+) -> Result<PartTextEdit, String> {
+    let (engine, item) = named_object(engine, operands)?;
+    let which = PartText::from_word(text(operands, "text")?);
+    let change = change_of(operands)?;
+    if item.kind != SelectedKind::Symbol {
+        return Err("only a placed part has these texts".to_string());
+    }
+    let symbol = (engine.document().symbols.iter())
+        .find(|s| s.uuid == item.uuid)
+        .ok_or("the part is no longer on this sheet")?;
+    let command = part_text_command(symbol, &which, &change, (&call.ids).next_id())?;
+    unless_locked(engine, &command)?;
+    Ok(PartTextEdit {
+        command,
+        item,
+        which,
+        shown: if change.changes_face() {
+            RunShown::COMMAND_FONTS_CHECKED
+        } else {
+            RunShown::COMMAND
+        },
     })
 }
 
 /// The change the operands name.
-fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
-    let flag = |name: &str| match args.operand(name) {
+fn change_of(operands: &OperandValues) -> Result<PartTextChange, String> {
+    let flag = |name: &str| match operands.get(name) {
         Some(OperandValue::Bool(on)) => Some(*on),
         _ => None,
     };
-    let at = match args.operand("at") {
-        Some(_) => Some(properties::coordinate(&args.operands.values, "at")?),
+    let at = match operands.get("at") {
+        Some(_) => Some(coordinate(operands, "at")?),
         None => None,
     };
-    let font = match args.operand("font") {
+    let font = match operands.get("font") {
         Some(_) => {
-            let family = text(args, "font")?.trim().to_string();
+            let family = text(operands, "font")?.trim().to_string();
             Some((!family.is_empty()).then_some(family))
         }
         None => None,
@@ -196,17 +260,17 @@ fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
         shown: flag("shown"),
         show_name: flag("show_name"),
         at,
-        rotation: match args.operand("rotation") {
+        rotation: match operands.get("rotation") {
             Some(OperandValue::Angle(degrees)) => Some(*degrees),
             _ => None,
         },
-        font_size: match args.operand("font_size") {
+        font_size: match operands.get("font_size") {
             Some(OperandValue::Length(mm)) => Some(*mm),
             _ => None,
         },
         font,
-        justify_h: word(args, "justify_h", h_align)?,
-        justify_v: word(args, "justify_v", v_align)?,
+        justify_h: word(operands, "justify_h", h_align)?,
+        justify_v: word(operands, "justify_v", v_align)?,
         bold: flag("bold"),
         italic: flag("italic"),
     })
@@ -214,12 +278,12 @@ fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
 
 /// The word operand `name` read by `parse`; `None` when left out.
 fn word<T>(
-    args: &CommandArgs,
+    operands: &OperandValues,
     name: &str,
     parse: fn(&str) -> Result<T, String>,
 ) -> Result<Option<T>, String> {
-    match args.operand(name) {
-        Some(_) => parse(text(args, name)?.trim()).map(Some),
+    match operands.get(name) {
+        Some(_) => parse(text(operands, name)?.trim()).map(Some),
         None => Ok(None),
     }
 }
@@ -246,46 +310,10 @@ fn v_align(word: &str) -> Result<VAlign, String> {
     }
 }
 
-fn set_part_text_body(
-    app: &mut Signex,
-    item: SelectedItem,
-    which: &PartText,
-    change: &PartTextChange,
-) -> Placed {
-    if item.kind != SelectedKind::Symbol {
-        return Err(PlacedRefusal::new("only a placed part has these texts"));
-    }
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-    let symbol = engine
-        .document()
-        .symbols
-        .iter()
-        .find(|s| s.uuid == item.uuid)
-        .ok_or_else(|| PlacedRefusal::new("the part is no longer on this sheet"))?;
-    let id = (&app.call_context(()).ids).next_id();
-    let command = part_text_command(symbol, which, change, id).map_err(PlacedRefusal::new)?;
-    app.apply_placed_edit(command)?;
-    if change.changes_face() {
-        app.report_missing_fonts_for_active_document();
-    }
-    let mut answer = app.placed_answer(item)?;
-    answer["part_text"] = stored_part_text(app, item, which);
-    Ok(answer)
-}
-
 /// The text `which` of the part `item` as stored after the edit, for the
 /// answer; `null` when the part has none.
-fn stored_part_text(app: &Signex, item: SelectedItem, which: &PartText) -> Value {
-    let Some(symbol) = (app.document_state.edit_engine()).and_then(|engine| {
-        engine
-            .document()
-            .symbols
-            .iter()
-            .find(|s| s.uuid == item.uuid)
-    }) else {
+fn stored_part_text(sheet: &SchematicSheet, item: SelectedItem, which: &PartText) -> Value {
+    let Some(symbol) = sheet.symbols.iter().find(|s| s.uuid == item.uuid) else {
         return Value::Null;
     };
     let (word, prop, show_name) = match which {
@@ -333,7 +361,3 @@ fn v_word(align: VAlign) -> &'static str {
         VAlign::Bottom => "bottom",
     }
 }
-
-#[cfg(test)]
-#[path = "part_text_tests.rs"]
-mod tests;

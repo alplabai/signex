@@ -1,6 +1,7 @@
 //! The Properties edits of one placed object that run in the core (#2326):
-//! `set_net_tie` (#1277), `set_text_note_format`, `set_text_note_frame` and
-//! `set_text_note_size` (#1114). The Properties rows plan the same engine
+//! `set_net_tie` (#1277), `set_symbol_parameter` (#2418),
+//! `set_text_note_format`, `set_text_note_frame` and `set_text_note_size`
+//! (#1114). The Properties rows plan the same engine
 //! commands here. Rules: docs/CLI.md, "Editing placed objects" and "Rich text
 //! notes".
 
@@ -41,6 +42,23 @@ impl DocumentState {
             Ok(ObjectEdit {
                 command: net_tie_command(sheet, item, *on)?,
                 adds: vec![("net_tie", json!(on))],
+            })
+        })
+    }
+
+    /// `set_symbol_parameter id=.. name=.. [value=..] [document=..]`. Left
+    /// out, the value is empty.
+    pub(super) fn plan_set_symbol_parameter(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_object_edit(call, operands, |_, item| {
+            let name = text(operands, "name")?.trim();
+            let value = text(operands, "value").unwrap_or_default();
+            Ok(ObjectEdit {
+                command: parameter_command(item, name, value)?,
+                adds: vec![("parameter", json!({ "name": name, "value": value }))],
             })
         })
     }
@@ -144,19 +162,31 @@ fn object_edit(
     operands: &OperandValues,
     edit: impl FnOnce(&SchematicSheet, SelectedItem) -> Result<ObjectEdit, String>,
 ) -> Result<(Command, Value), String> {
-    let id = object_id(operands)?;
-    let engine = engine.ok_or("no schematic is open")?;
+    let (engine, item) = named_object(engine, operands)?;
     let sheet = engine.document();
-    let item = placed_object(sheet, id)?;
     let ObjectEdit { command, adds } = edit(sheet, item)?;
-    if let Some(reason) = engine.lock_refusal(&command) {
-        return Err(reason);
-    }
+    unless_locked(engine, &command)?;
     let mut answer = placed_answer(&object_after(sheet, item, &command), item)?;
     for (key, value) in adds {
         answer[key] = value;
     }
     Ok((command, answer))
+}
+
+/// The engine of an open sheet and the object the `id` operand names there.
+pub(super) fn named_object<'a>(
+    engine: Option<&'a Engine>,
+    operands: &OperandValues,
+) -> Result<(&'a Engine, SelectedItem), String> {
+    let id = object_id(operands)?;
+    let engine = engine.ok_or("no schematic is open")?;
+    let item = placed_object(engine.document(), id)?;
+    Ok((engine, item))
+}
+
+/// The lock's reason when one holds what `command` touches.
+pub(super) fn unless_locked(engine: &Engine, command: &Command) -> Result<(), String> {
+    engine.lock_refusal(command).map_or(Ok(()), Err)
 }
 
 /// The `id` operand as an object id.
@@ -275,6 +305,32 @@ pub(crate) fn net_tie_command(
         symbol_id: item.uuid,
         flag: SymbolFlag::NetTie,
         value: on,
+    })
+}
+
+/// The command that sets the parameter `name` of the placed part `item` to
+/// `value`. The designator, value and footprint have commands of their own.
+pub(crate) fn parameter_command(
+    item: SelectedItem,
+    name: &str,
+    value: &str,
+) -> Result<Command, String> {
+    let name = name.trim();
+    if item.kind != SelectedKind::Symbol {
+        return Err("only a placed part has parameters".to_string());
+    }
+    if name.is_empty() {
+        return Err("a parameter needs a name".to_string());
+    }
+    if signex_engine::is_reserved_symbol_key(name) {
+        return Err(format!(
+            "`{name}` has its own row and command; it is not a parameter"
+        ));
+    }
+    Ok(Command::SetSymbolField {
+        symbol_id: item.uuid,
+        key: name.to_string(),
+        value: value.to_string(),
     })
 }
 

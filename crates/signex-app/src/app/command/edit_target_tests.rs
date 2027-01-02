@@ -87,7 +87,7 @@ fn a_placement_naming_a_document_lands_on_that_sheet_and_not_the_shown_one() {
     assert_eq!(app.document_state.agent_edits.owed, DocumentPatch::NONE);
 }
 
-/// Pins inventory row 22, `on_edit_target`, route 2 (`run_edit` without
+/// Pins inventory row 22, `on_edit_target`, route 2 (no
 /// `document`, which never reaches `on_edit_target`): the placement acts on
 /// the edit target, the shown sheet a, with b open and untouched.
 #[test]

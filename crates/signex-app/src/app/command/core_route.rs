@@ -7,37 +7,52 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
-use signex_engine::{Command, StepOrigin};
-use signex_i18n::t;
+use signex_engine::{Command, EngineNotice, StepOrigin};
+use signex_i18n::{I18n, t};
 use signex_i18n_ids::{MessageId, Translatable};
 use signex_types::project::RailProblem;
 
+use super::agent_edits::{StepEdit, run_as_one_step};
 use super::copper_findings::run_board_then_check;
 use super::document_operands::named;
+use super::footprint_sketch_operands::run_sketch_move;
 use super::operand_handlers::{AppRoute, refused};
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
 use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
+use super::rich_note_operands::close_note_editor;
+use super::sheet_sync_operands::write_child_ports;
 use super::timing_operands::leaves_timing_drafts;
-use super::window_values::with_window_values;
-use super::{CommandArgs, CommandOutcome, Ran};
+use super::window_values::{
+    implied_board, indexed_names, linked_sheet, paste_facts, reuse_folders, sheets_above,
+    view_grid_mm, with_window_values,
+};
+use super::{CommandArgs, CommandOutcome, Ran, operand_str};
 use crate::app::Signex;
-use crate::app::core::call_context::CallContext;
+use crate::app::board_reuse::{reuse_block_refused, run_reuse_block};
+use crate::app::core::call_context::{CallContext, ShownDesignators};
 use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
+use crate::app::engine_notices::notice_line;
+use crate::app::output_job::run_job_edit;
 use crate::app::project_sheets::log_refusal;
 use crate::app::project_tab::font_problem_words;
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rule_refusal, run_rules_plan};
+use crate::app::runtime::designators::log_designator_refusal;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
+use crate::app::state::commands::board_part_swap::swap_refusal;
+use crate::app::state::commands::checklist::problem_refusal;
 use crate::app::state::commands::modules::refused_why;
+use crate::app::state::commands::object_texts::DesignatorRefusal;
 use crate::app::state::commands::project_data::rail_refused;
+use crate::app::state::commands::properties::placed_answer;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
-    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, ReadSheet,
-    SheetAnswer, SheetPlan,
+    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan,
+    ReadObject, ReadSheet, SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::state::{ProjectId, lands_timing_source_first};
@@ -68,7 +83,7 @@ pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)"
 /// Run a command of the core. `own_step` is the transport of a request that is
 /// an undo step of its own on a sheet, and that step's label. The typing run
 /// on the command's sheet ends before and after it, also when it is refused;
-/// a command that edits no sheet leaves it.
+/// a command that does not aim at a sheet leaves it (`leaves_typing_run`).
 pub(super) fn run_core(
     app: &mut Signex,
     command: &AppCommandId,
@@ -78,7 +93,7 @@ pub(super) fn run_core(
 ) -> Ran {
     let args = &*with_window_values(app, command, args);
     let target = named(app, args);
-    let sheet = command_sheet(app, args, &target).filter(|_| command.as_str() != "clear_preview");
+    let sheet = command_sheet(app, args, &target).filter(|_| !leaves_typing_run(app, command));
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
         if lands_timing_source_first(command.as_str()) && !leaves_timing_drafts(app, command, sheet)
@@ -92,7 +107,16 @@ pub(super) fn run_core(
         .map(str::to_string);
     let call = CallContext {
         person_busy,
+        shown_designators: designators_in_view(app, command, args, sheet.as_deref()),
         implied_sheet: implied_sheet(app, args),
+        indexed_names: indexed_names(app, command, &target),
+        sheets_above: sheets_above(app, command, sheet.as_deref()),
+        view_grid_mm: view_grid_mm(app, command),
+        paste: paste_facts(app, command, sheet.as_deref()),
+        reuse_folders: reuse_folders(app, command),
+        implied_board: implied_board(app, command, args),
+        linked_sheet: linked_sheet(app, command, args),
+        from_view: args.context.from_view,
         ..app.call_context(target)
     };
     let ran = plan_and_run(app, command, handler, &call, args, own_step);
@@ -100,6 +124,51 @@ pub(super) fn run_core(
         app.document_state.end_typing_run_on(sheet);
     }
     ran
+}
+
+/// Whose designators `sheet` shows, when `command` sets one and `sheet` is
+/// the one in view. Only then: it walks what the open projects reach.
+fn designators_in_view(
+    app: &Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    sheet: Option<&Path>,
+) -> Option<ShownDesignators> {
+    let sets_one = command.as_str() == "set_object_text"
+        && operand_str(args, "field").is_some_and(|field| field.trim() == "designator");
+    sheet
+        .filter(|sheet| sets_one && app.document_state.active_path.as_deref() == Some(*sheet))
+        .map(|sheet| app.shown_designators(sheet))
+}
+
+/// Whether the typing run on the sheet `command` names, or on the one in
+/// view, goes on: these name a sheet only to find its project, or edit
+/// nothing. A command aimed at the sheet ends the run, also when it is refused
+/// (docs/DECISIONS.md, 2027-01-02).
+fn leaves_typing_run(app: &Signex, command: &AppCommandId) -> bool {
+    matches!(
+        command.as_str(),
+        "add_module_members"
+            | "clear_preview"
+            | "create_module"
+            | "delete_module"
+            | "project_add_checklist_item"
+            | "project_remove_checklist_item"
+            | "project_set_board_coordinate_limit"
+            | "project_set_checklist_item"
+            | "project_set_checklist_state"
+            | "set_net_drawing_policy"
+    ) || !takes_document(app, command)
+}
+
+/// Whether `command` can name its document. One that cannot (an Export Job's,
+/// named by `path`) edits no sheet, the one in view included.
+pub(super) fn takes_document(app: &Signex, command: &AppCommandId) -> bool {
+    (app.commands.row(command.as_str())).is_some_and(|row| {
+        row.operands
+            .iter()
+            .any(|operand| operand.name == "document")
+    })
 }
 
 /// The sheet edits go to when the call names no `document`. The shell picks
@@ -142,8 +211,9 @@ fn plan_and_run(
     {
         return waiting;
     }
-    // What a run starts in the background: a footprint's, or the check a
-    // board edit is answered after.
+    // What a run starts in the background: a footprint's, the check a board
+    // edit is answered after, the read of a DXF file, or the write of an
+    // Export Job's file.
     let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
@@ -157,6 +227,34 @@ fn plan_and_run(
                 }
             })
         }
+        CommandPlan::ChildPorts(plan) => {
+            let parent = plan.parent.clone();
+            let names_document = args.operand("document").is_some();
+            let (outcome, task) = run_grouped(app, &parent, own_step, names_document, |app| {
+                write_child_ports(app, plan, &call.ids)
+            });
+            started = task;
+            Ok(outcome)
+        }
+        CommandPlan::SheetWithImage { plan, picked } => {
+            let outcome = run_sheet(app, plan, own_step, args.operand("document").is_some())?;
+            app.document_state.note_image_copy(&picked);
+            Ok(outcome)
+        }
+        CommandPlan::RelinkImages(plan) => {
+            let target = plan.target.clone();
+            let names_document = args.operand("document").is_some();
+            let (outcome, task) = run_grouped(app, &target, own_step, names_document, |app| {
+                app.run_relink(plan)
+            });
+            started = task;
+            Ok(outcome)
+        }
+        CommandPlan::NoteSource { plan, note } => {
+            let outcome = run_sheet(app, plan, own_step, args.operand("document").is_some())?;
+            close_note_editor(app, note);
+            Ok(outcome)
+        }
         CommandPlan::ClearPreview(sheet) => {
             let cleared = app.document_state.clear_preview_at(&sheet);
             Ok(CommandOutcome::Answered(json!({ "cleared": cleared })))
@@ -166,6 +264,18 @@ fn plan_and_run(
         CommandPlan::BoardThenCheck(plan) => {
             let (outcome, check) = run_board_then_check(app, command, args, plan)?;
             started = check;
+            Ok(outcome)
+        }
+        CommandPlan::PartSwap(plan) => {
+            let kind = plan.kind;
+            app.run_part_swap(plan)
+                .map(CommandOutcome::Answered)
+                .map_err(|why| swap_refusal(kind, why))
+        }
+        CommandPlan::ReuseBlock(plan) => Ok(CommandOutcome::Answered(run_reuse_block(app, plan)?)),
+        CommandPlan::ImportDxf(plan) => {
+            let (outcome, read) = app.start_dxf_import(command, args, plan);
+            started = read;
             Ok(outcome)
         }
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
@@ -184,10 +294,56 @@ fn plan_and_run(
             started = task;
             Ok(CommandOutcome::Answered(answer))
         }
+        CommandPlan::SketchMove(plan) => {
+            let (outcome, solve) = run_sketch_move(app, (command, args), plan)?;
+            started = solve;
+            Ok(outcome)
+        }
+        CommandPlan::Job(plan) => {
+            let (outcome, write) = run_job_edit(app, command, args, plan);
+            started = write;
+            Ok(outcome)
+        }
     });
     match ran {
         Ok(outcome) => (outcome, started),
         Err(refusal) => refuse(app, refusal, args.context.from_view),
+    }
+}
+
+/// Run `write`, which makes its own group of sheet changes, when the sheet at
+/// `sheet` takes an edit, and answer it. `names_document`: the call named that
+/// sheet, which need not be the one edits go to. The sheets `write` brings in
+/// join the step of a request (`own_step`).
+fn run_grouped(
+    app: &mut Signex,
+    sheet: &Path,
+    own_step: Option<(StepOrigin, String)>,
+    names_document: bool,
+    write: impl FnOnce(&mut Signex) -> Result<Value, String>,
+) -> Ran {
+    let on_target = |app: &mut Signex| {
+        run_on_target(app, RunShown::COMMAND, |app| {
+            Ok(Planned {
+                commands: Vec::new(),
+                kept: write(app)?,
+                step: None,
+            })
+        })
+    };
+    let run = |app: &mut Signex| {
+        let landed = if names_document {
+            app.on_edit_target(sheet, on_target)
+        } else {
+            on_target(app)
+        };
+        landed.map_or_else(refused, |landed| {
+            (CommandOutcome::Answered(landed.kept), Task::none())
+        })
+    };
+    match own_step {
+        Some(step) => run_as_one_step(app, sheet, step, StepEdit::InStep(Box::new(run))),
+        None => run(app),
     }
 }
 
@@ -211,9 +367,28 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
             }
             ran => ran,
         },
+        PlanRefusal::Warned { warned_as, reason } => {
+            if !from_view {
+                let warned = warned_as.arg("why", reason.as_str());
+                let line = Notice::new(NoticeLevel::Warning, warned);
+                log_notice(&app.ui_state.i18n, &line);
+            }
+            refused(reason)
+        }
+        PlanRefusal::ReuseBlock(not) => {
+            let not = reuse_block_refused(app, not);
+            // The menu says it in Messages, with the reader's own text.
+            refused(if from_view { not.said } else { not.why })
+        }
         PlanRefusal::ChildReference { refusal, reason } => {
             log_refusal(&refusal);
             refused(reason)
+        }
+        PlanRefusal::Designator(refusal) => {
+            if let DesignatorRefusal::PlacementUnknown(why) = refusal {
+                log_designator_refusal(why);
+            }
+            refused(refusal.reason())
         }
         PlanRefusal::OnEditor { path, reason } => match app.editor_edit_refusal(&path) {
             Some(barred) => refused(barred),
@@ -271,6 +446,10 @@ fn run_sheet(
             transport,
             label,
             notices: std::mem::take(&mut notices),
+            keeps: match &answer {
+                SheetAnswer::Object(object) => Some(object.item),
+                _ => None,
+            },
         }))
     });
     let work = work(commands, step);
@@ -300,6 +479,14 @@ fn run_sheet(
             let engine = (app.document_state.engines.get(&sheet))
                 .ok_or_else(|| "the sheet is not open".to_string())?;
             CommandOutcome::Answered(read(engine.document(), &landed.notices, landed.changed))
+        }
+        SheetAnswer::Object(ReadObject { item, adds }) => {
+            let engine = (app.document_state.engines.get(&sheet))
+                .ok_or_else(|| "the sheet is not open".to_string())?;
+            let mut answer = placed_answer(engine.document(), item)?;
+            let word = |notice: &EngineNotice| notice_line(&I18n::en_us(), notice);
+            adds(engine.document(), &landed.notices, &word, &mut answer);
+            CommandOutcome::Answered(answer)
         }
     })
 }
@@ -394,6 +581,10 @@ fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal
     };
     let read = match answer {
         ProjectAnswer::Planned(answer) => return Ok(answer),
+        ProjectAnswer::Checklist { user, adds_item } => {
+            let docs = &app.document_state;
+            return Ok(docs.checklist_edit_answer(project, &user, changed, adds_item));
+        }
         ProjectAnswer::Read(read) => read,
     };
     let docs = &app.document_state;
@@ -444,6 +635,8 @@ fn run_project_edit(
         }
         ProjectEdit::Font(command) => (app.apply_project_font(project, &command))
             .map_err(|problem| PlanRefusal::Named(font_problem_words(&problem))),
+        ProjectEdit::Checklist(command) => (app.apply_project_checklist(project, &command))
+            .map_err(|problem| PlanRefusal::Named(problem_refusal(&problem))),
     }
 }
 
