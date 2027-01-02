@@ -48,6 +48,7 @@ pub(crate) struct Policy {
 pub(crate) struct Log {
     lines: Arc<Mutex<Vec<String>>>,
     lost: Arc<AtomicBool>,
+    rows_gone: Arc<AtomicBool>,
     listing_cleared: Arc<AtomicBool>,
 }
 
@@ -66,6 +67,12 @@ impl Log {
     /// and a status read names them.
     pub(crate) fn lose_locks(&self) {
         self.lost.store(true, Ordering::SeqCst);
+    }
+
+    /// From now on a read of a row answers 404. Locks are answered as
+    /// before; a deleted row has none (`Policy::lock_not_found`).
+    pub(crate) fn lose_rows(&self) {
+        self.rows_gone.store(true, Ordering::SeqCst);
     }
 
     /// The lines that are lock routes or row writes, in order.
@@ -133,6 +140,10 @@ fn answer(mut stream: TcpStream, policy: Policy, log: &Log) {
         if releases { " release=yes" } else { "" }
     ));
     let lost = log.lost.load(Ordering::SeqCst);
+    let policy = Policy {
+        row_present: policy.row_present && !log.rows_gone.load(Ordering::SeqCst),
+        ..policy
+    };
     let listed = !log.listing_cleared.load(Ordering::SeqCst);
     let (status, body) = reply(method, path, has_lock, policy, (lost, listed));
     let response = format!(

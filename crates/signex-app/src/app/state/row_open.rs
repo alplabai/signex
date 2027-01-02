@@ -55,6 +55,24 @@ impl DocumentState {
         is_library_open && self.tab_holding(&address.synthetic_tab_path()).is_none()
     }
 
+    /// The title of the tab that shows the draft of the row at `address`,
+    /// held from a closed tab, when the stored row could not be read: its
+    /// edits stay reachable. `None` shows nothing: no unsaved work is held
+    /// (`is_unsaved`, text typed into its view included), or the row gets no
+    /// tab any more ([`Self::is_row_still_to_open`]).
+    pub(crate) fn unread_row_draft(
+        &self,
+        address: &EditorAddress,
+        is_library_open: bool,
+        is_unsaved: bool,
+    ) -> Option<String> {
+        if !is_unsaved || !self.is_row_still_to_open(address, is_library_open) {
+            return None;
+        }
+        let draft = self.row_drafts.get(address)?;
+        Some(draft.row.internal_pn.as_str().to_string())
+    }
+
     /// Give the row at `address`, whose draft is held, a new active tab.
     pub(crate) fn attach_row_tab(&mut self, address: &EditorAddress, title: String) {
         let path = address.synthetic_tab_path();
@@ -80,6 +98,7 @@ mod tests {
 
     use super::*;
     use crate::app::Signex;
+    use crate::library::state::ComponentPreviewState;
 
     const ANY: [RowLibrary; 3] = [RowLibrary::NotOpen, RowLibrary::OnServer, RowLibrary::Local];
 
@@ -131,5 +150,26 @@ mod tests {
         docs.attach_row_tab(&row(1), "R-1".into());
         assert!(!docs.is_row_still_to_open(&row(1), true), "it has a tab");
         assert!(docs.is_row_still_to_open(&row(2), true), "another row");
+    }
+
+    #[test]
+    fn a_row_that_cannot_be_read_shows_only_unsaved_work_held_without_a_tab() {
+        let mut docs = docs();
+        let stored = crate::library::component_preview::test_row();
+        let part = stored.internal_pn.as_str().to_string();
+        let preview = ComponentPreviewState::from_row(stored);
+        docs.row_drafts.insert(row(1), preview.draft);
+
+        let held = docs.unread_row_draft(&row(1), true, true);
+        assert_eq!(held, Some(part));
+        let clean = docs.unread_row_draft(&row(1), true, false);
+        assert_eq!(clean, None, "a clean draft is stale");
+        let closed = docs.unread_row_draft(&row(1), false, true);
+        assert_eq!(closed, None, "its library closed");
+        let unknown = docs.unread_row_draft(&row(2), true, true);
+        assert_eq!(unknown, None, "no draft is held");
+        docs.attach_row_tab(&row(1), "R-1".into());
+        let shown = docs.unread_row_draft(&row(1), true, true);
+        assert_eq!(shown, None, "a tab shows it already");
     }
 }

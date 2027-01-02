@@ -28,6 +28,9 @@ pub enum OpenLock {
 pub(crate) struct RowOpen {
     pub address: EditorAddress,
     pub taker: TakerAccess,
+    /// The row has an unsaved draft without a tab: it is shown also when the
+    /// row cannot be read, so its lock is then the landing's to keep.
+    pub is_draft_held: bool,
     pub library: LibraryAccess,
     /// Its place behind a release of the row still on its way.
     pub turn: Turn,
@@ -50,6 +53,7 @@ fn open_blocking(open: &RowOpen) -> OpenedRow {
     let RowOpen {
         address,
         taker,
+        is_draft_held,
         library,
         turn,
     } = open;
@@ -60,7 +64,7 @@ fn open_blocking(open: &RowOpen) -> OpenedRow {
         .map(Box::new)
         .map_err(|error| error.to_string());
     // No editor opens, so nothing would ever give the lock up.
-    if row.is_err() && matches!(lock, OpenLock::Held(_)) {
+    if row.is_err() && !is_draft_held && matches!(lock, OpenLock::Held(_)) {
         // A failed release is reported, not retried: the lock lapses.
         if let Err(error) = taker.release() {
             tracing::warn!(target: "signex::library", row = %taker.held.label(), %error, "row lock release failed; it lapses on the server");

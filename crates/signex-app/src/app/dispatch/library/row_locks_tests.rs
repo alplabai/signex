@@ -405,6 +405,85 @@ fn closing_the_editor_releases_the_lock() {
     );
 }
 
+/// Open a row, type an MPN when `edited`, close its tab, and open it again
+/// once the server no longer answers a read of it.
+fn reopen_with_the_row_unread(f: &mut Fixture, edited: bool) -> EditorAddress {
+    let address = f.address();
+    f.open(&address);
+    if edited {
+        let task = f.app.update(Message::Library(LibraryMessage::EditorEvent {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row_id: address.row_id,
+            msg: EditorMsg::SupplyPrimarySetMpn("EDITED-MPN".into()),
+        }));
+        run_task(&mut f.app, task);
+    }
+    assert_eq!(f.app.row_has_unsaved_edits(&address), edited);
+    f.close(&address);
+    assert!(!f.tab_is_open(&address));
+    f.log.lose_rows();
+    f.open(&address);
+    address
+}
+
+/// #4573: the edits kept from the closed tab open under the row's lock.
+#[test]
+fn unsaved_edits_of_an_unreadable_row_open_and_keep_the_lock() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy::default());
+
+    let address = reopen_with_the_row_unread(&mut f, true);
+
+    assert!(f.tab_is_open(&address), "the edits can be reached");
+    assert!(f.app.row_has_unsaved_edits(&address));
+    assert_eq!(caught.count("Its unsaved edits are shown."), 1);
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.holds(&address), "the lock taken for the open is kept");
+
+    f.close(&address);
+    assert!(!f.holds(&address), "and given up with the tab");
+}
+
+/// #4573: the server knows no lock of a row that was deleted, so the edits
+/// open without one and there is none to give up.
+#[test]
+fn unsaved_edits_of_a_deleted_row_open_without_a_lock() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy {
+        lock_not_found: true,
+        ..Policy::default()
+    });
+
+    let address = reopen_with_the_row_unread(&mut f, true);
+
+    assert!(f.tab_is_open(&address), "the edits can be reached");
+    assert!(f.app.row_has_unsaved_edits(&address));
+    assert_eq!(caught.count("Its unsaved edits are shown."), 1);
+    assert!(!f.app.library.database.locks.is_held(&address));
+    assert!(!f.holds(&address));
+
+    f.close(&address);
+    let traffic = f.log.lock_traffic();
+    assert!(
+        !traffic.iter().any(|l| deletes_lock(l)),
+        "no release is sent: {traffic:?}"
+    );
+}
+
+#[test]
+fn an_unreadable_row_without_unsaved_edits_opens_nothing() {
+    let caught = OwnLines::begin();
+    let mut f = fixture(Policy::default());
+
+    let address = reopen_with_the_row_unread(&mut f, false);
+
+    assert!(!f.tab_is_open(&address));
+    assert!(caught.said("Could not open a row of R"));
+    assert!(!f.app.library.database.locks.is_held(&address));
+    assert!(!f.holds(&address), "the lock is given up");
+}
+
 #[test]
 fn a_row_another_user_holds_opens_read_only_naming_them() {
     let caught = OwnLines::begin();

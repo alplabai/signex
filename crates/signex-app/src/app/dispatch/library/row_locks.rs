@@ -3,6 +3,7 @@
 //! only moves their results into the model.
 
 use iced::Task;
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_library::ComponentRow;
 
 use crate::app::state::{RowHolder, refuse_held_row};
@@ -159,9 +160,11 @@ fn open_locked_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
     app.library.mounts.keep_open(&at);
     let held = Held::new(at, &address, app.command_subject());
     let turn = app.library.database.locks.next_turn(&held);
+    let is_draft_held = app.row_has_unsaved_edits(&address);
     open_task(RowOpen {
         address,
         taker: app.as_taker(held),
+        is_draft_held,
         library,
         turn,
     })
@@ -219,22 +222,25 @@ fn keep_or_give_up(
     row: Result<Box<ComponentRow>, String>,
     lock: OpenLock,
 ) -> Task<Message> {
-    let row = match row {
-        Ok(row) => *row,
-        Err(why) => {
-            crate::diagnostics::log_warning(format!(
-                "Could not open a row of {}: {why}",
-                address.table
-            ));
-            app.sync_diagnostics_panel_ctx();
+    let is_library_open = app.library.library_at(&address.library_path).is_some();
+    let (title, row) = match row {
+        Ok(_) if !(app.document_state).is_row_still_to_open(&address, is_library_open) => {
             return give_up(app, lock);
         }
+        Ok(row) => (row.internal_pn.as_str().to_string(), Some(*row)),
+        Err(why) => match unread_row_draft(app, &address, &why) {
+            Some(title) => (title, None),
+            None => {
+                crate::diagnostics::log_warning(format!(
+                    "Could not open a row of {}: {why}",
+                    address.table
+                ));
+                app.sync_diagnostics_panel_ctx();
+                return give_up(app, lock);
+            }
+        },
     };
-    let is_library_open = app.library.library_at(&address.library_path).is_some();
-    if !(app.document_state).is_row_still_to_open(&address, is_library_open) {
-        return give_up(app, lock);
-    }
-    let title = row.internal_pn.as_str().to_string();
+
     match lock {
         OpenLock::Held(held) => app.library.database.locks.hold(address.clone(), held),
         OpenLock::Refused { holder } => {
@@ -252,7 +258,10 @@ fn keep_or_give_up(
             app.sync_diagnostics_panel_ctx();
         }
     }
-    app.finish_open_component_row(address, row)
+    match row {
+        Some(row) => app.finish_open_component_row(address, row),
+        None => show_row_tab(app, &address, title),
+    }
 }
 
 fn row_lock_renewed(app: &mut Signex, address: &EditorAddress, outcome: &TickOutcome) {
@@ -296,11 +305,34 @@ fn finish_open_component_row(
 }
 
 /// A new tab for the row at `address`, whose draft is held, in front.
-fn show_row_tab(app: &mut Signex, address: &EditorAddress, title: String) -> Task<Message> {
+pub(super) fn show_row_tab(
+    app: &mut Signex,
+    address: &EditorAddress,
+    title: String,
+) -> Task<Message> {
     app.park_active_schematic_session();
     app.document_state.attach_row_tab(address, title);
     app.refresh_panel_ctx();
     app.resolve_open_preview_tab(address)
+}
+
+/// The title of the tab that shows the unsaved draft held for the row at
+/// `address`, whose stored row could not be read (`why`); Messages then says
+/// so. `None` when there is nothing to show.
+pub(super) fn unread_row_draft(
+    app: &mut Signex,
+    address: &EditorAddress,
+    why: &str,
+) -> Option<String> {
+    let is_library_open = app.library.library_at(&address.library_path).is_some();
+    let is_unsaved = app.row_has_unsaved_edits(address);
+    let title = (app.document_state).unread_row_draft(address, is_library_open, is_unsaved)?;
+    let line = Translatable::new(ids::LIBRARY_ROW_UNREAD_DRAFT_SHOWN)
+        .arg("part", title.clone())
+        .arg("why", why.to_owned());
+    crate::diagnostics::log_warning(line.render_en_us());
+    app.sync_diagnostics_panel_ctx();
+    Some(title)
 }
 
 fn sync_row_edit_locks(app: &mut Signex) -> Task<Message> {

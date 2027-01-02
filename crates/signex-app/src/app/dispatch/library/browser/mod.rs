@@ -736,7 +736,8 @@ fn handle_open_component_row(
 }
 
 /// Read the row at `address` from its local library and open its tab. A
-/// failed read leaves no empty tab behind.
+/// failed read leaves no empty tab behind; an unsaved draft of the row is
+/// shown instead (#4573).
 fn open_local_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
     let EditorAddress {
         library_path,
@@ -750,6 +751,9 @@ fn open_local_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
     let row = match row_result {
         Ok(r) => r,
         Err(e) => {
+            if let Some(title) = row_locks::unread_row_draft(app, &address, &e.to_string()) {
+                return row_locks::show_row_tab(app, &address, title);
+            }
             tracing::warn!(target: "signex::library", error = %e, "open component row: read_row failed");
             return Task::none();
         }
