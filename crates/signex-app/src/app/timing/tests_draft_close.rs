@@ -118,6 +118,28 @@ fn close_project_asks_first_while_a_timing_draft_is_refused() {
     assert_eq!(app.document_state.projects.len(), 1, "the project stays");
 }
 
+/// Path 3: Close Project also drops a sheet that only sits in the project's
+/// folder, its tab of no project (#4569).
+#[test]
+fn close_project_asks_about_a_refused_timing_draft_on_a_sheet_it_does_not_list() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _) = project_with(dir.path(), vec![("main.snxsch", empty_sheet())]);
+    let project = app.document_state.projects[0].id;
+    let loose = dir.path().join("loose.snxsch");
+    add_sheet_with(&mut app, &loose, sheet_with_diagram());
+    select(&mut app, diagram_id());
+    type_source(&mut app, TYPED);
+    refuse_the_draft_on(&mut app, &loose);
+    let docs = &app.document_state;
+    let tab = (docs.tabs.iter()).find(|tab| tab.path == loose);
+    assert_eq!(tab.expect("its tab").project_id, None, "fixture");
+    assert!(docs.document_project(&loose).is_none(), "fixture");
+
+    assert!(app.ask_before_closing_project(project, true), "it asks");
+
+    assert_kept_and_asked(&app, &loose);
+}
+
 /// Path 3, after the prompt's Save All: a source typed while it wrote, and
 /// refused, asks as well.
 #[test]
