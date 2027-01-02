@@ -18,7 +18,7 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::commands::planned_in_test;
 use crate::keymap::AppCommandId;
 
 pub(in crate::app) mod board_edit_bar_tests;
@@ -197,10 +197,9 @@ fn an_edit_that_names_no_board_is_refused() {
         let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
         let mut unnamed = args.operands.values.clone();
         unnamed.remove("document");
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(name, _)| *name == id)
-            .expect("a command of the core");
-        let plan = handler(
+
+        let plan = planned_in_test(
+            id,
             &app.document_state,
             &app.call_context(named(&app, &args)),
             &unnamed,

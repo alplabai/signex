@@ -236,6 +236,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SET_LAYER_STACK,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2401: per-layer copper sizes of vias or pads; the Via and Pad
@@ -249,6 +250,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SET_LAYER_SIZES,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2242: a pad's copper shape with its trapezoid delta or custom
@@ -262,6 +264,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SET_PAD_SHAPE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2578: a pour's Corners and Corner Size rows in agent form. One undo
@@ -275,6 +278,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: SET_POUR_CORNERS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2579: a pour's Fill Mode and hatch rows in agent form. One undo step.
@@ -287,6 +291,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: SET_POUR_FILL,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2580: a pour's Thermal Relief switch, spoke width and air gap, the
@@ -300,6 +305,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SET_POUR_THERMAL_RELIEF,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2593: a footprint pad's own thermal relief air gap, spoke width and
@@ -313,6 +319,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SET_PAD_THERMAL_RELIEF,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2363: the Layers panel's board view configuration, on the named
@@ -351,6 +358,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         // Layer colours are saved with the board (2026-11-18).
         flags: CommandFlags::MUTATES,
         operands: super::operands::LAYER_COLOR,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // 2026-11-18: Layer colour... on a layer tab; the palette opens it for
@@ -377,6 +385,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         // A CLI or an agent names the board.
         flags: CommandFlags::MUTATES,
         operands: super::operands::DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

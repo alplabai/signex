@@ -2,6 +2,7 @@ use iced::Task;
 
 use super::super::*;
 use crate::app::handlers::document_files::pcb_open_finished;
+use crate::app::handlers::selection_transform::turn_by_active_bar;
 
 impl Signex {
     /// Edit-command message handler (namespaced family, ADR-0001 D3).
@@ -96,19 +97,23 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
             Task::batch([rerun, app.finish_update()])
         }
         EditMsg::RotateSelectedClockwise => {
-            let task = app.handle_selection_rotate_requested(true);
+            let task = app.handle_selection_rotate_requested(true, "rotate_clockwise");
             Task::batch([task, app.finish_update()])
         }
         EditMsg::RotateSelectedCounterclockwise => {
-            let task = app.handle_selection_rotate_requested(false);
+            let task = app.handle_selection_rotate_requested(false, "rotate_counterclockwise");
             Task::batch([task, app.finish_update()])
         }
         EditMsg::MirrorSelectedX => {
-            let task = app.handle_selection_mirror_x_requested();
+            let task = app.handle_selection_mirror_x_requested("mirror_y");
             Task::batch([task, app.finish_update()])
         }
         EditMsg::MirrorSelectedY => {
-            let task = app.handle_selection_mirror_y_requested();
+            let task = app.handle_selection_mirror_y_requested("mirror_x");
+            Task::batch([task, app.finish_update()])
+        }
+        EditMsg::ActiveBarTurn(action) => {
+            let task = turn_by_active_bar(app, &action);
             Task::batch([task, app.finish_update()])
         }
         EditMsg::FlipSelection => {

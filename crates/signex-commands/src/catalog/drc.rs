@@ -132,6 +132,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::WAIVE_DRC_VIOLATION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -143,6 +144,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::DRC_VIOLATION,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2940: fix findings by rule kind, never waiving one and never
@@ -225,6 +227,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_ADD,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -236,6 +239,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_SET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -247,6 +251,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_ONE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -258,6 +263,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_ENABLE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -318,6 +324,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_MATRIX_SET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -329,6 +336,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_SET_CREATE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -340,6 +348,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_SET_EDIT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -351,6 +360,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_SET_APPLY,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -362,6 +372,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_SET_APPLY,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -385,6 +396,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::RULES_PRESET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
 ];

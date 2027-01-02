@@ -66,6 +66,7 @@ pub(super) const ERC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::OPTIONAL_DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
 ];

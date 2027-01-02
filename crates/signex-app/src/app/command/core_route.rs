@@ -12,7 +12,7 @@ use signex_i18n::{I18n, t};
 use signex_i18n_ids::{MessageId, Translatable};
 use signex_types::project::RailProblem;
 
-use super::agent_edits::{StepEdit, run_as_one_step};
+use super::agent_edits::{StepEdit, run_as_one_step, runs_old_on_a_copy};
 use super::copper_findings::run_board_then_check;
 use super::document_operands::named;
 use super::footprint_sketch_operands::run_sketch_move;
@@ -20,6 +20,7 @@ use super::operand_handlers::{AppRoute, refused};
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
 use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
+use super::request::admission_refusal;
 use super::rich_note_operands::close_note_editor;
 use super::sheet_sync_operands::write_child_ports;
 use super::timing_operands::leaves_timing_drafts;
@@ -32,6 +33,7 @@ use crate::app::Signex;
 use crate::app::board_reuse::{reuse_block_refused, run_reuse_block};
 use crate::app::core::call_context::{CallContext, ShownDesignators};
 use crate::app::core::event::{Notice, NoticeLevel};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::engine_notices::notice_line;
@@ -56,39 +58,71 @@ use crate::app::state::commands::{
     LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan,
     ReadObject, ReadSheet, SheetAnswer, SheetPlan, VariantRefusal,
 };
+use crate::app::state::copy_run::CopyRun;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::state::{ProjectId, lands_timing_source_first};
 use crate::extension::EditKind;
 use crate::keymap::AppCommandId;
 
-/// Run `command` from its operands by `route`.
+/// What a command runs by.
+#[derive(Clone, Copy)]
+pub(super) enum RunBy<'a> {
+    /// The right admission gave its request.
+    Right(&'a RunRight),
+    /// A preview's copy of the sheet: what runs on it is thrown away.
+    Copy(&'a CopyRun),
+}
+
+/// Run `command` from its operands by `route`. The core asks what it runs by
+/// where it plans; for any other route it is asked here.
 pub(super) fn run_route(
     app: &mut Signex,
-    command: &AppCommandId,
+    (command, by): (&AppCommandId, RunBy<'_>),
     route: AppRoute,
     args: &CommandArgs,
 ) -> Ran {
+    let is_core = matches!(route, CommandRoute::Core(_));
+    if !is_core && let Some(refusal) = old_route_refusal(app, command, by) {
+        return refusal;
+    }
     match route {
         CommandRoute::GuiOnly
         | CommandRoute::Shell(None)
         | CommandRoute::Query(_)
         | CommandRoute::Outside(_) => refused(NOT_RUN),
         CommandRoute::Handler(handler) | CommandRoute::Shell(Some(handler)) => handler(app, args),
-        CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
+        CommandRoute::Core(handler) => run_core(app, (command, by), handler, args, None),
         CommandRoute::Report(report) => run_core_query(app, command, report, args),
     }
 }
 
+/// The refusal of a command the core does not plan, when it may not run: its
+/// right is not for it, or a preview has no old handler for it.
+fn old_route_refusal(app: &Signex, command: &AppCommandId, by: RunBy<'_>) -> Option<Ran> {
+    match by {
+        RunBy::Right(right) => {
+            let refused = (app.document_state.admission).accept_run(right, command);
+            let reason = admission_refusal(command, refused.err()?);
+            Some((CommandOutcome::Disabled { reason }, Task::none()))
+        }
+        RunBy::Copy(_) => (!runs_old_on_a_copy(command)).then(|| refused(NOT_PREVIEWED)),
+    }
+}
+
+/// The refusal of an edit a preview has no handler for.
+const NOT_PREVIEWED: &str = "a preview does not run this edit";
+
 /// The refusal of a command nothing runs from operands.
 pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)";
 
-/// Run a command of the core. `own_step` is the transport of a request that is
-/// an undo step of its own on a sheet, and that step's label. The typing run
-/// on the command's sheet ends before and after it, also when it is refused;
-/// a command that does not aim at a sheet leaves it (`leaves_typing_run`).
+/// Run a command of the core, planned `by` its right or a copy. `own_step` is
+/// the transport of a request that is an undo step of its own on a sheet, and
+/// that step's label. The typing run on the command's sheet ends before and
+/// after it, also when it is refused; a command that does not aim at a sheet
+/// leaves it (`leaves_typing_run`).
 pub(super) fn run_core(
     app: &mut Signex,
-    command: &AppCommandId,
+    (command, by): (&AppCommandId, RunBy<'_>),
     handler: CoreHandler,
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
@@ -124,7 +158,7 @@ pub(super) fn run_core(
             .flatten(),
         ..app.call_context(target)
     };
-    let ran = plan_and_run(app, command, handler, &call, args, own_step);
+    let ran = plan_and_run(app, (command, by), handler, &call, args, own_step);
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
     }
@@ -213,13 +247,17 @@ fn command_sheet(
 
 fn plan_and_run(
     app: &mut Signex,
-    command: &AppCommandId,
+    (command, by): (&AppCommandId, RunBy<'_>),
     handler: CoreHandler,
     call: &CommandCall,
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let planned = handler(&app.document_state, call, &args.operands.values);
+    let (docs, operands) = (&app.document_state, &args.operands.values);
+    let planned = match by {
+        RunBy::Right(right) => handler.plan(right, docs, command, call, operands),
+        RunBy::Copy(copy) => handler.plan_on_copy(copy, docs, call, operands),
+    };
     if matches!(planned, Err(PlanRefusal::DiagramNotOpen(_)))
         && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
     {

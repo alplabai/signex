@@ -73,6 +73,7 @@ pub(super) const BOM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: BOM_ALTERNATE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -84,6 +85,7 @@ pub(super) const BOM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: BOM_ALTERNATE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -95,6 +97,7 @@ pub(super) const BOM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: BOM_ALTERNATE_ORDER,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     // Queries: they read the documents and the libraries, and change nothing.

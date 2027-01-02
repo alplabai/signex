@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use signex_i18n::{ids, t};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
+use crate::app::command::request::with_right;
 use crate::app::command::{CommandArgs, CommandOutcome, ReplayRefusal};
 use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
@@ -786,8 +787,10 @@ fn replay_logged_command(app: &mut Signex, seq: u64) -> Task<Message> {
         let texts = row.operand_texts();
         app.replay_operands(&command, row.operands.clone(), &texts)
     } else {
-        app.run_window_replay(&command, &CommandArgs::none(), |app| {
-            app.replay_without_operands(&row, &command)
+        app.run_window_replay(&command, &CommandArgs::none(), |app, right| {
+            with_right(app, right, |app| {
+                app.replay_without_operands(&row, &command)
+            })
         })
         .map_err(ReplayRefusal::Request)
     };

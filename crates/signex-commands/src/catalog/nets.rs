@@ -80,6 +80,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::COLOR_NET,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -102,6 +103,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -147,6 +149,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::ASSIGN_NET_CLASS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     // #2416: Design ▸ Net Classes opens the panel of the project's net-class
@@ -227,6 +230,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::ADD_NET_CLASS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -238,6 +242,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::RENAME_NET_CLASS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -249,6 +254,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::NET_CLASS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -260,6 +266,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::NET_CLASS_RULES,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -271,6 +278,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::ASSIGN_BOARD_NET_CLASS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     // #2403: the board net `net` names, else that of the selection or of

@@ -74,6 +74,7 @@ fn command_edits_shown_sheet(message: &Message) -> bool {
                 | EditMsg::RotateSelectedCounterclockwise
                 | EditMsg::MirrorSelectedX
                 | EditMsg::MirrorSelectedY
+                | EditMsg::ActiveBarTurn(_)
                 | EditMsg::FlipSelection
                 | EditMsg::Copy
                 | EditMsg::Cut

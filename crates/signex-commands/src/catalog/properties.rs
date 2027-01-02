@@ -75,6 +75,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
         operands: operands::PART_ON_DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -102,6 +103,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         // the dialog's Change does (#1297, #2954, docs/CLI.md).
         flags: CommandFlags::MUTATES,
         operands: super::bom::CHANGE_COMPONENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -148,6 +150,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SYMBOL_PARAMETER,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2953: the Object List's inline edits run this, as Properties' rows
@@ -161,6 +164,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::OBJECT_TEXT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #4070: a part's designator, value or parameter text on the sheet,
@@ -174,6 +178,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::part_text::PART_TEXT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // A sheet variable `${NAME}` and expressions resolve; the Properties
@@ -187,6 +192,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SHEET_VARIABLE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #1114, mockup row 203: a text note's Format row, Plain or Rich text.
@@ -199,6 +205,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::TEXT_NOTE_FORMAT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #1114, mockup row 203: a rich note's Frame and Size sections, Apply of
@@ -213,6 +220,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::TEXT_NOTE_FRAME,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -224,6 +232,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::TEXT_NOTE_SIZE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #3522, mockup #m231: a timing diagram's Properties (Source, Template,
@@ -238,6 +247,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::SET_TIMING_DIAGRAM,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -249,6 +259,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::RICH_NOTE_APPLY,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -323,6 +334,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::NET_TIE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2407, #2582: lock or unlock the selected tracks, vias, arcs, strings,
@@ -337,6 +349,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::BOARD_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -348,6 +361,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::BOARD_ITEMS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
 ];

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use signex_engine::Command;
 use signex_types::schematic::{Junction, Point};
 
-use super::commands::{CORE_COMMANDS, CommandPlan, CoreHandler, PlanRefusal};
+use super::commands::{CommandPlan, PlanRefusal, planned_in_test};
 use super::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
 use super::{InView, TabSaveStep};
 use crate::app::command::queries::tests::{app_with, path};
@@ -74,25 +74,21 @@ fn a_finished_run_keeps_the_patch_of_the_sheet_named_apart() {
 fn an_edit_without_a_document_is_planned_for_the_sheet_of_its_call() {
     let app = two_sheets();
     let operands = OperandValues::from([("at".to_string(), OperandValue::Point(50.8, 50.8))]);
-    let plan = |handler: CoreHandler, implied_sheet: Option<PathBuf>| {
+    let plan = |name: &str, implied_sheet: Option<PathBuf>| {
         let call = CallContext {
             implied_sheet,
             ..app.call_context(Err("no document named".to_string()))
         };
-        handler(&app.document_state, &call, &operands)
+        planned_in_test(name, &app.document_state, &call, &operands)
     };
     for name in ["place_junction", "place_no_connect", "add_bus_entry"] {
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(id, _)| *id == name)
-            .expect("a command of the core");
-
         for file in ["a.snxsch", "b.snxsch"] {
-            let Ok(CommandPlan::Sheet(plan)) = plan(*handler, Some(path(file))) else {
+            let Ok(CommandPlan::Sheet(plan)) = plan(name, Some(path(file))) else {
                 panic!("{name}: not planned for {file}");
             };
             assert_eq!(plan.sheet, path(file), "{name}");
         }
-        let nowhere = plan(*handler, None);
+        let nowhere = plan(name, None);
         assert!(
             matches!(&nowhere, Err(PlanRefusal::Text(why)) if why == "no schematic is open"),
             "{name}: {nowhere:?}"
@@ -106,10 +102,6 @@ fn an_edit_without_a_document_is_planned_for_the_sheet_of_its_call() {
 fn an_edit_that_names_a_document_is_planned_for_it_and_not_for_the_implied_sheet() {
     let app = two_sheets();
     for name in ["place_junction", "place_no_connect", "add_bus_entry"] {
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(id, _)| *id == name)
-            .expect("a command of the core");
-
         for (named, implied) in [("a.snxsch", "b.snxsch"), ("b.snxsch", "a.snxsch")] {
             let document = DocumentTarget::Path(path(named).display().to_string());
             let call = CallContext {
@@ -121,7 +113,8 @@ fn an_edit_that_names_a_document_is_planned_for_it_and_not_for_the_implied_sheet
                 ("document".to_string(), OperandValue::Document(document)),
             ]);
 
-            let Ok(CommandPlan::Sheet(plan)) = handler(&app.document_state, &call, &operands)
+            let Ok(CommandPlan::Sheet(plan)) =
+                planned_in_test(name, &app.document_state, &call, &operands)
             else {
                 panic!("{name}: not planned for {named}");
             };

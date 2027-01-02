@@ -72,7 +72,23 @@ only reports: nothing is refused or undone. It covers runs through the request p
 does not see work that lands later by its own message, or a file written
 straight to disk (an edit of a closed job, notebook or diagram is one), so no
 line is no proof that a command stayed inside its class. A row that declares
-no class writes none of these lines; no built-in row declares one yet.
+no class writes none of these lines.
+
+Of the 686 built-in rows, 252 declare a class (2027-01-02): 180 `named` and 72
+`project`. The class comes from reading the command's code; the ones a run has
+confirmed are listed apart, in `write_footprint_confirmed.txt`. The last column
+of `catalog.golden.tsv` shows each row's class. The other 434 rows declare none:
+
+- 347 write no document of their own, or are window commands whose edit has a
+  command of its own. No class says so, and whether to add one waits for a
+  decision;
+- 29 are unclear: reading their code gave no single class;
+- 27 write a file no class covers, such as an Export Job or a notebook;
+- 25 were given a class that is not settled yet;
+- 6 are held back one by one. The reach of `undo`, `redo`, `revert` and
+  `restore_revisions` is not settled yet. `update_pcb_from_schematic` picks its
+  project itself. `set_job_gerber_legend_clip` came after the census and writes
+  an Export Job file.
 
 A line is at most 64 KiB. An edit over that first drops its `sub_steps`
 (#4132; the `group` still names the call, and the line stays whole and

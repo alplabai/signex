@@ -24,12 +24,14 @@ use crate::command::catalog::{
     built_in_rows,
 };
 use crate::keymap::AppCommandId;
+use crate::keymap::capability::Capability;
 
 static ROW: CommandMetadata = CommandMetadata {
     id: "greet_from_outside",
     category: "query",
     label: command_ids::CMD_DUPLICATE,
     flags: CommandFlags::RUNS_HEADLESS,
+    capability: Some(Capability::Read),
     operands: &[
         Operand {
             name: "name",
@@ -164,7 +166,7 @@ fn a_call_carries_the_registry_s_own_catalog() {
 
     let catalog = InstalledCatalog::new([&ROW]).expect("one row");
     app.commands = CommandRegistryBuilder::new(catalog)
-        .core([(ROW.id, refuses_by_its_catalog as CoreHandler)])
+        .core([(ROW.id, CoreHandler::new(refuses_by_its_catalog))])
         .build()
         .expect("one id");
     let shared = address(app.commands.catalog());

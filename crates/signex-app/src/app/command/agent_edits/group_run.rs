@@ -18,25 +18,46 @@ use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
 use super::land::{record_served_step, revision_now};
 use super::placed_run::AskedRun;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
-use crate::app::command::core_route::run_route;
+use crate::app::command::core_route::{RunBy, run_route};
 use crate::app::command::window_values::with_window_values;
+use crate::app::core::ports::admission::RunRight;
 use crate::app::projector::{RefreshScope, log_notice};
+use crate::app::state::copy_run::{CopyRun, WRITES_ANOTHER_SHEET};
 use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
 use crate::app::{Message, Signex};
 use crate::extension::EditKind;
 
 use super::super::CommandOutcome;
 
-/// Run `edits` on `sheets` (the call's own sheet is `call_path`), each at the
-/// revision `expected` names. What their handlers say in Messages is true only
-/// if the list lands, so those Info lines are held once the checks have passed
-/// ([`run_listed`]) and shown after the commit, or dropped with the rollback.
+/// What the edits of a list run by.
+#[derive(Clone, Copy)]
+enum ListBy<'a> {
+    /// Each by its own right, in the order of the edits.
+    Rights(&'a [RunRight]),
+    /// All by the copy of a preview.
+    Copy(&'a CopyRun),
+}
+
+impl<'a> ListBy<'a> {
+    fn of_edit(self, index: usize) -> RunBy<'a> {
+        match self {
+            Self::Rights(rights) => RunBy::Right(&rights[index]),
+            Self::Copy(copy) => RunBy::Copy(copy),
+        }
+    }
+}
+
+/// Run `edits`, each by the right beside it, on `sheets` (the call's own
+/// sheet is `call_path`), each at the revision `expected` names. What their
+/// handlers say in Messages is true only if the list lands, so those Info
+/// lines are held once the checks have passed ([`run_listed`]) and shown after
+/// the commit, or dropped with the rollback.
 pub(super) fn run_group(
     app: &mut Signex,
     call_path: &Path,
     sheets: &[PathBuf],
     expected: &HashMap<PathBuf, u64>,
-    edits: &[Prepared],
+    edits: (&[Prepared], &[RunRight]),
     label: String,
 ) -> Ran {
     let ran = run_listed(app, call_path, sheets, expected, edits, label);
@@ -46,34 +67,36 @@ pub(super) fn run_group(
 
 /// Run `edits` on `sheets` as a list runs them, judged as the list is, and
 /// stop before the commit: what each answered, or why the list is refused.
-/// The engines are the caller's to throw away (a preview's copies). The
-/// Info lines the handlers raised are dropped, as are their tasks; a sheet
-/// an edit brings in unnamed refuses the preview.
+/// The engine they run on is the one of `copy`, the caller's to throw away.
+/// The Info lines the handlers raised are dropped, as are their tasks; a
+/// sheet an edit brings in unnamed refuses the preview.
 pub(super) fn run_uncommitted(
     app: &mut Signex,
+    copy: &CopyRun,
     sheets: &[PathBuf],
     edits: &[Prepared],
 ) -> Result<(Vec<Value>, ListNets), String> {
     crate::diagnostics::hold_info();
-    let ran = run_judged(app, sheets, edits);
+    let ran = run_judged(app, copy, sheets, edits);
     crate::diagnostics::release_held_info(false);
     ran
 }
 
 fn run_judged(
     app: &mut Signex,
+    copy: &CopyRun,
     sheets: &[PathBuf],
     edits: &[Prepared],
 ) -> Result<(Vec<Value>, ListNets), String> {
     app.document_state.begin_sheets(sheets)?;
-    let mut ran = run_edits(app, sheets, edits);
+    let mut ran = run_edits(app, sheets, edits, ListBy::Copy(copy));
     let refusal = ran
         .failure
         .take()
         .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
         .or_else(|| {
             (!app.document_state.agent_edits.joined.is_empty())
-                .then(|| "an edit writes a sheet the call did not name".to_string())
+                .then(|| WRITES_ANOTHER_SHEET.to_string())
         });
     if let Some(reason) = refusal {
         app.document_state.roll_back_sheets(sheets);
@@ -106,7 +129,7 @@ struct Executed {
 /// handler would do is owed per sheet until the group lands. The sheets an
 /// edit wrote without the call naming them (#2501) stay in
 /// `agent_edits.joined`: they commit and roll back with the named ones.
-fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Executed {
+fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared], by: ListBy<'_>) -> Executed {
     app.document_state.agent_edits.touched = sheets.to_vec();
     app.document_state.agent_edits.listing = true;
     let mut ran = Executed {
@@ -129,7 +152,8 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         watch.before(app, &edit.path);
         let args = with_window_values(app, &edit.id, &edit.args);
         let asked = AskedRun::of(app, &edit.path, &edit.id, &args);
-        let done = run_route(app, &edit.id, edit.handler.clone(), &args);
+        let asked_by = (&edit.id, by.of_edit(index));
+        let done = run_route(app, asked_by, edit.handler.clone(), &args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         (ran.touched).extend(watch.after(app, index, &edit.path, taken));
@@ -154,12 +178,13 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
                 ran.results.push(answer);
             }
             (CommandOutcome::Disabled { reason }, _) => {
-                ran.failure = Some(format!(
-                    "edit {} (`{}`): {}",
-                    index + 1,
-                    edit.id.as_str(),
-                    signex_i18n::RenderTranslatable::render_en_us(&reason)
-                ));
+                let why = signex_i18n::RenderTranslatable::render_en_us(&reason);
+                // Said of the whole preview, as `run_judged` says it.
+                ran.failure = Some(if why == WRITES_ANOTHER_SHEET {
+                    why
+                } else {
+                    format!("edit {} (`{}`): {why}", index + 1, edit.id.as_str())
+                });
                 break;
             }
             (other, _) => {
@@ -220,7 +245,7 @@ fn run_listed(
     call_path: &Path,
     sheets: &[PathBuf],
     expected: &HashMap<PathBuf, u64>,
-    edits: &[Prepared],
+    (edits, rights): (&[Prepared], &[RunRight]),
     label: String,
 ) -> Ran {
     // The call's own sheet is always checked, and first; the others when an
@@ -253,7 +278,7 @@ fn run_listed(
     if let Err(reason) = app.document_state.begin_sheets(sheets) {
         return refused(reason);
     }
-    let mut ran = run_edits(app, sheets, edits);
+    let mut ran = run_edits(app, sheets, edits, ListBy::Rights(rights));
     // A wire's open end is judged on the document the whole list leaves.
     if let Some(reason) = ran
         .failure

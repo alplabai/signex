@@ -66,6 +66,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::APPLY_BOARD_SCHEMATIC_DIFFERENCES,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     // #2460: the board status bar's counters, with the parts not placed,
@@ -105,6 +106,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: footprint_operands::FOOTPRINT_CHOICE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2937: every part's footprint, and whether an open library has it.
@@ -132,6 +134,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: footprint_operands::FOOTPRINT_SWAP,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
 ];

@@ -8,7 +8,7 @@ use super::CommandArgs;
 use super::document_operands::named;
 use crate::app::core::call_context::CallIds;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
+use crate::app::state::commands::{CommandPlan, planned_in_test};
 use crate::keymap::AppCommandId;
 
 #[test]
@@ -68,11 +68,8 @@ fn a_new_object_and_a_new_length_group_take_their_id_from_the_call() {
         let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
         let mut call = app.call_context(named(&app, &args));
         call.ids = CallIds::new(SequentialIds::default());
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(id, _)| *id == name)
-            .expect("a command of the core");
 
-        let plan = handler(&app.document_state, &call, &args.operands.values);
+        let plan = planned_in_test(name, &app.document_state, &call, &args.operands.values);
 
         let Ok(CommandPlan::Board(plan)) = plan else {
             panic!("{name} is not planned: {plan:?}");

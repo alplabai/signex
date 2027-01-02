@@ -3,7 +3,7 @@
 //! a handler here or in the shell's own table (`shell_commands.rs`), or a
 //! handler or a query in the core (`state/commands/`, `state/queries/`). One
 //! that declares operands and has none is refused
-//! ([`Signex::run_operands`]), so no caller is ever told `Ran` for operands
+//! ([`run_operands`]), so no caller is ever told `Ran` for operands
 //! nobody read. There is no flag to switch: a handler is code that reads them.
 //!
 //! A handler runs the same app commit path as the click or the button of the
@@ -12,11 +12,13 @@
 //! is not gated by what the active tab can do.
 
 use iced::Task;
+#[cfg(any(test, feature = "__internal_tests"))]
+use signex_commands::admission::RuleId;
 use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
 use super::board_operands as board;
-use super::core_route::{NOT_RUN, run_route};
+use super::core_route::{NOT_RUN, RunBy, run_route};
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
@@ -29,6 +31,8 @@ use super::one_state_edits::after_two_states;
 use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::queries::{SHELL_QUERIES, ShellQueryHandler, read_then_edit};
+#[cfg(any(test, feature = "__internal_tests"))]
+use super::request::admission_reason;
 use super::reuse_operands as snippet;
 use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
@@ -36,13 +40,14 @@ use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
+use crate::app::core::ports::admission::RunRight;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::notebook_references::commands as notebook;
 use crate::app::rooms;
 use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
-use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::commands::core_commands;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS, COUNTING_QUERIES};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
@@ -405,7 +410,7 @@ pub(crate) fn with_built_in_routes(catalog: InstalledCatalog) -> AppCommandsBuil
     CommandRegistryBuilder::new(catalog)
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
-        .core(CORE_COMMANDS.iter().copied())
+        .core(core_commands())
         .queries(CORE_QUERIES.iter().copied())
         .reading_queries(READING_QUERIES.iter().copied())
         .counting_queries(COUNTING_QUERIES.iter().copied())
@@ -455,7 +460,7 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 /// The ids that run their operands.
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
-    let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
+    let core = core_commands().map(|(id, _)| id);
     let reports = CORE_REPORTS.iter().map(|(id, _)| *id);
     let shell = (SHELL_COMMANDS.iter()).filter_map(|(id, handler)| handler.map(|_| *id));
     (HANDLERS.iter().map(|(id, _)| *id))
@@ -485,21 +490,31 @@ pub(crate) fn picks_its_own_project(catalog: &InstalledCatalog, command: &AppCom
     (catalog.row(command.as_str())).is_some_and(|meta| meta.picks_own_project)
 }
 
-impl Signex {
-    /// Run `command` from the operands in `args`: its registered handler
-    /// (`Signex::commands`). A command with no handler, the window's own
-    /// included, is refused. One that names its document (`document`) is
-    /// run on that document, with ids made unique first and without the
-    /// active tab's enablement; one that [picks its own
-    /// project](picks_its_own_project) runs without that gate but not past a
-    /// full-window surface (#3175); any other is behind the same enablement
-    /// gate as a dispatch.
-    pub(crate) fn run_operands(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
-        run_operands(self, command, args)
-    }
+/// Run `command` from the operands in `args`, once, on the `right` admission
+/// gave it: its registered handler (`Signex::commands`). A command with no
+/// handler, the window's own included, is refused. One that names its
+/// document (`document`) is run on that document, with ids made unique first
+/// and without the active tab's enablement; one that [picks its own
+/// project](picks_its_own_project) runs without that gate but not past a
+/// full-window surface (#3175); any other is behind the same enablement gate
+/// as a dispatch.
+pub(crate) fn run_operands(
+    app: &mut Signex,
+    right: RunRight,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Ran {
+    run_on_right(app, &right, command, args)
 }
 
-fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+/// [`run_operands`] on a right held by it, also for the run again on sheets
+/// that had to be read first and were at hand.
+pub(super) fn run_on_right(
+    app: &mut Signex,
+    right: &RunRight,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Ran {
     let Some(route) = operand_route(&app.commands, command) else {
         return refused(NOT_RUN);
     };
@@ -538,9 +553,9 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(&app.commands, command) {
-        agent::run_command_as_step(app, command, args, route, StepOrigin::Socket)
+        agent::run_command_as_step(app, (command, right), args, route, StepOrigin::Socket)
     } else {
-        run_route(app, command, route, args)
+        run_route(app, (command, RunBy::Right(right)), route, args)
     };
     let is_refused = matches!(ran.0, CommandOutcome::Disabled { .. });
     // Refused with nothing applied: the sheets it joins are of two states.
@@ -558,7 +573,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     // Its plan asked for a project or its sheets, the same way.
     if let Some(wanted) = app.document_state.take_sheets_wanted()
         && matches!(ran.0, CommandOutcome::Disabled { .. })
-        && let Some(read) = read_then_edit(app, command, args, wanted)
+        && let Some(read) = read_then_edit(app, (command, right), args, wanted)
     {
         return read;
     }
@@ -567,4 +582,26 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
 
 pub(crate) fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
+}
+
+#[cfg(any(test, feature = "__internal_tests"))]
+impl Signex {
+    /// [`run_operands`] for a test that has no request around it: on the
+    /// right the installed admission gives whoever the command runs for.
+    pub(crate) fn run_operands(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
+        match asked_right(self, command) {
+            Ok(right) => run_operands(self, right, command, args),
+            Err(RuleId::NoCatalogRow) => refused(NOT_RUN),
+            Err(rule) => refused(admission_reason(command, rule)),
+        }
+    }
+}
+
+/// The right a test runs `command` on, asked of the installed admission and
+/// not journaled.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) fn asked_right(app: &Signex, command: &AppCommandId) -> Result<RunRight, RuleId> {
+    let (subject, row) = (app.command_subject(), app.command_metadata(command));
+    let admission = &app.document_state.admission;
+    (admission.admit_run(&subject, row, None)).map_err(|decision| decision.rule)
 }

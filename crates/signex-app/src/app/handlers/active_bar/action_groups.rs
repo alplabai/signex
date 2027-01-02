@@ -106,16 +106,12 @@ fn handle_active_bar_action(
         ActiveBarAction::DrawFullCircle => {
             app.update(Message::Tool(ToolMessage::SelectTool(Tool::Circle)))
         }
-        ActiveBarAction::RotateSelection => {
-            app.update(Message::Edit(EditMsg::RotateSelectedCounterclockwise))
+        ActiveBarAction::RotateSelection
+        | ActiveBarAction::RotateSelectionCW
+        | ActiveBarAction::FlipSelectedX
+        | ActiveBarAction::FlipSelectedY => {
+            app.update(Message::Edit(EditMsg::ActiveBarTurn(action)))
         }
-        ActiveBarAction::RotateSelectionCW => {
-            app.update(Message::Edit(EditMsg::RotateSelectedClockwise))
-        }
-        // Axes are crossed on purpose, like the `mirror_x` / `mirror_y`
-        // keys: see the "Visual-flip semantics" note in command/bridge.rs.
-        ActiveBarAction::FlipSelectedX => app.update(Message::Edit(EditMsg::MirrorSelectedY)),
-        ActiveBarAction::FlipSelectedY => app.update(Message::Edit(EditMsg::MirrorSelectedX)),
         // "Select → Connection": if a wire/bus/junction/label is already
         // selected, expand it to its connected net geometry. Otherwise
         // fall through to the Select tool.

@@ -22,16 +22,21 @@ use std::path::{Path, PathBuf};
 
 use signex_commands::catalog::all_metadata;
 use signex_engine::{Engine, EngineError};
+use signex_types::schematic::{
+    Label, LabelType, Point, SchDrawing, SchTimingDiagram, SchematicSheet,
+};
+use uuid::Uuid;
 
 use super::write_check::RunWrites;
 use super::write_check_tests::{
-    NAMED, UNDECLARED, app_running, changes_a, changes_a_and_b, changes_a_and_leaves_a_task,
-    changes_nothing, request_on, run, writes_a_closed_file,
+    NAMED, UNDECLARED, app_running, app_with_a, changes_a, changes_a_and_b,
+    changes_a_and_leaves_a_task, changes_nothing, request_on, run, writes_a_closed_file,
 };
 use super::{CommandArgs, CommandRequest};
 use crate::app::Signex;
 use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::{Ran, document_operands};
+use crate::keymap::AppCommandId;
 
 const CONFIRMED: &str = include_str!("testdata/write_footprint_confirmed.txt");
 
@@ -40,8 +45,30 @@ const CONFIRMED: &str = include_str!("testdata/write_footprint_confirmed.txt");
 /// change, other documents of the project being open beside it.
 type ConfirmingRun = fn(&Path) -> (Signex, CommandRequest);
 
-/// One run per command whose row declares a class. Empty while none does.
-const RUNS: &[ConfirmingRun] = &[];
+/// At most one run per command whose row declares a class. Most have none yet:
+/// their class is declared and not confirmed.
+const RUNS: &[ConfirmingRun] = &[binds_a_timing_lane];
+
+/// `bind_timing_lane` on the sheet `a`: its lane 0, bound to no net, bound to
+/// the net CLK of the sheet.
+fn binds_a_timing_lane(dir: &Path) -> (Signex, CommandRequest) {
+    let id = Uuid::from_u128(0x2326_0001);
+    let source = r#"{ signal: [{ name: "clk", wave: "p..." }] }"#;
+    let at = Point::new(100.0, 100.0);
+    let diagram = SchTimingDiagram::new(id, at, source.to_string(), [0.0, 0.0]);
+    let a = SchematicSheet {
+        labels: vec![Label::new("CLK", Point::new(0.0, 0.0), LabelType::Net)],
+        drawings: vec![SchDrawing::TimingDiagram(diagram)],
+        ..Default::default()
+    };
+    let app = app_with_a(dir, a);
+    let document = format!("document={}", dir.join("a.snxsch").display());
+    let diagram = format!("id={id}");
+    let operands = [document.as_str(), &diagram, "lane=0", "net=CLK"];
+    let command = AppCommandId::new("bind_timing_lane").expect("a catalog id");
+    let args = (app.parse_operands(&command, &operands)).expect("operands parse");
+    (app, CommandRequest::new(command, args))
+}
 
 /// The command `confirming` runs, and whether that run confirms its class.
 fn confirmed_by(confirming: impl FnOnce(&Path) -> (Signex, CommandRequest)) -> (String, bool) {

@@ -24,6 +24,7 @@ mod picked_file;
 mod recovery_copy;
 mod repository_write;
 mod root_grants;
+mod run_right;
 mod stamp;
 mod standalone_read;
 mod tickets;
@@ -47,6 +48,7 @@ pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) use recovery_copy::recovery_stamp_for_tests;
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
+pub(crate) use run_right::{RunRight, decision_of};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
 
@@ -63,6 +65,8 @@ pub(crate) struct Admission {
     confine: ConfineRule,
     /// The store roots bound so far, which scopes are stamped over.
     roots: BoundRoots,
+    /// Marks the rights to run a command that this admission gave.
+    issuer: run_right::IssuerMark,
 }
 
 /// What admission reads of the command asked for (D7).
@@ -133,6 +137,7 @@ impl Admission {
             service,
             confine,
             roots: BoundRoots::default(),
+            issuer: run_right::IssuerMark::default(),
         };
         (admission, handle)
     }
@@ -341,6 +346,8 @@ mod refusal_table_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
 pub(crate) mod repository_write_tests;
+#[cfg(test)]
+mod run_right_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]

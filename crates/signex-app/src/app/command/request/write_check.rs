@@ -1,7 +1,9 @@
 //! The check after a command's run (ADR-0008 D10): the documents it changed
 //! against the ones its class admits (`state/admitted_writes.rs`). It only
 //! reports. Nothing is refused or undone, and the run's outcome stays what it
-//! was, until the census has verified every class.
+//! was, until every class is verified. A class a row declares comes from
+//! reading its code; the ones a run has confirmed are counted apart
+//! (`write_footprint_confirmed_tests.rs`).
 //!
 //! What it does not see, and its report says so:
 //! - work that lands later by its own message, after the run ended. That a
@@ -21,8 +23,11 @@
 //! So a silent check is no proof: a run it saw change nothing may have written
 //! where it does not look, and confirms no class ([`RunWrites::Nothing`]).
 //!
-//! The person's typed values that a request lands first land on the document
-//! the request acts on, which every class covers.
+//! The person's typed values that a request lands first mostly land on the
+//! document the request acts on, which every class covers. A known limit:
+//! `apply_edits`, and Undo in the window, first land the typed timing sources
+//! of every sheet. Those count as the run's changes, so the check can report
+//! a sheet that only the person's own typing changed.
 
 use std::path::PathBuf;
 

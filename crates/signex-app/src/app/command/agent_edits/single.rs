@@ -7,9 +7,10 @@ use std::path::Path;
 use signex_engine::StepOrigin;
 
 use crate::app::Signex;
-use crate::app::command::core_route::{run_core, run_route};
+use crate::app::command::core_route::{RunBy, run_core, run_route};
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{AppCommands, AppRoute, refused};
+use crate::app::core::ports::admission::RunRight;
 use crate::app::projector::RefreshScope;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::sheet_change::{LandedStep, StepEnd, StepStart};
@@ -32,33 +33,35 @@ pub(crate) fn runs_as_one_step(commands: &AppCommands, command: &AppCommandId) -
     step_refusal(commands, command).is_none()
 }
 
-/// Run `command` by `route`, for a request that came over `transport`, inside
-/// one engine transaction on the sheet its `document` names. What it changed
-/// becomes one step stamped with a new group and labelled "Command client:
-/// <command> on <file>"; a refusal rolls back. A sheet the command brings in
-/// (`join_agent_step`, #2501) commits under the same group, recorded as a
-/// cross-sheet agent step. The step is opened and closed here around an old
-/// handler, and around a command of the core that edits a sheet other than the
-/// one it names; for any other command of the core, the core makes it.
+/// Run `command` by `route` and its `right`, for a request that came over
+/// `transport`, inside one engine transaction on the sheet its `document`
+/// names. What it changed becomes one step stamped with a new group and
+/// labelled "Command client: <command> on <file>"; a refusal rolls back. A
+/// sheet the command brings in (`join_agent_step`, #2501) commits under the
+/// same group, recorded as a cross-sheet agent step. The step is opened and
+/// closed here around an old handler, and around a command of the core that
+/// edits a sheet other than the one it names; for any other command of the
+/// core, the core makes it.
 pub(crate) fn run_command_as_step(
     app: &mut Signex,
-    command: &AppCommandId,
+    (command, right): (&AppCommandId, &RunRight),
     args: &CommandArgs,
     route: AppRoute,
     transport: StepOrigin,
 ) -> Ran {
+    let asked_by = (command, RunBy::Right(right));
     // No sheet named or loaded: the handler says so itself.
     let Ok(path) = named_sheet(app, args, "the command") else {
-        return run_route(app, command, route, args);
+        return run_route(app, asked_by, route, args);
     };
     let label = super::step_label::command_on(command.as_str(), &file_name(&path));
     let edit = if let CommandRoute::Core(handler) = route {
         StepEdit::MakesItsStep(Box::new(move |app: &mut Signex, step| {
-            run_core(app, command, handler, args, Some(step))
+            run_core(app, asked_by, handler, args, Some(step))
         }))
     } else {
         StepEdit::InStep(Box::new(move |app: &mut Signex| {
-            run_route(app, command, route, args)
+            run_route(app, asked_by, route, args)
         }))
     };
     run_as_one_step(app, &path, (transport, label), edit)

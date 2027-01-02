@@ -25,6 +25,7 @@ pub(super) const ANNOTATE: &[CommandMetadata] = &[
         flags: CommandFlags::MUTATES,
         // #2470: `document` names a sheet of the project to number.
         operands: operands::OPTIONAL_DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -36,6 +37,7 @@ pub(super) const ANNOTATE: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: operands::OPTIONAL_DOCUMENT,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -60,6 +62,7 @@ pub(super) const ANNOTATE: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::REANNOTATE_BOARD,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #1312: Back Annotate, from a schematic or (Update Schematics) a board
@@ -74,6 +77,7 @@ pub(super) const ANNOTATE: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES,
         operands: operands::BACK_ANNOTATE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
 ];

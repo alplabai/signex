@@ -9,7 +9,7 @@ use super::{
     CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY, QueryRoute, ShellQuery,
 };
 use crate::app::command::built_in_commands;
-use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::commands::core_commands;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::state::reads::READING_QUERIES;
 use crate::command::catalog::{
@@ -148,7 +148,7 @@ fn a_command_registered_twice_fails_the_construction() {
     );
 
     let core_and_handler = builder()
-        .core(CORE_COMMANDS.iter().copied())
+        .core(core_commands())
         .handlers([("bind_timing_lane", 1)])
         .build();
     assert_eq!(

@@ -15,7 +15,7 @@ use super::run_command_as_step;
 use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top};
-use crate::app::command::operand_handlers::{OperandHandler, refused};
+use crate::app::command::operand_handlers::{OperandHandler, asked_right, refused};
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::edit_tail_seam_tests::messages::{
@@ -40,7 +40,8 @@ fn one_step(app: &mut Signex, document: &std::path::Path, handler: OperandHandle
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&id, &refs).expect("operands parse");
     let route = CommandRoute::Handler(handler);
-    run_command_as_step(app, &id, &args, route, StepOrigin::Socket)
+    let right = asked_right(app, &id).expect("the person may run it");
+    run_command_as_step(app, (&id, &right), &args, route, StepOrigin::Socket)
 }
 
 fn refusal(outcome: CommandOutcome) -> String {

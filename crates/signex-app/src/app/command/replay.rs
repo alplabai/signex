@@ -6,8 +6,9 @@
 use iced::Task;
 use serde_json::{Map, Value};
 
-use super::{CommandArgs, CommandOutcome, OperandError, RequestOutcome};
+use super::{CommandArgs, CommandOutcome, OperandError, RequestOutcome, run_operands};
 use crate::app::agent::Origin;
+use crate::app::core::ports::admission::RunRight;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -40,8 +41,9 @@ impl Signex {
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
+        right: RunRight,
     ) -> (CommandOutcome, Task<Message>) {
-        run_headless_operands(self, command, args)
+        run_headless_operands(self, command, args, right)
     }
 }
 
@@ -53,9 +55,11 @@ fn replay_operands(
 ) -> Result<Task<Message>, ReplayRefusal> {
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
     let args = (app.parse_operands(command, &refs)).map_err(ReplayRefusal::Operands)?;
-    app.run_window_replay(command, &args, |app| {
+    app.run_window_replay(command, &args, |app, right| {
         let (_, task) = app.logged_command(command, operands, None, |app| {
-            app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
+            app.with_origin(Origin::Person, |app| {
+                run_operands(app, right, command, &args)
+            })
         });
         task
     })
@@ -66,6 +70,7 @@ fn run_headless_operands(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
+    right: RunRight,
 ) -> (CommandOutcome, Task<Message>) {
-    app.journaled(command, args, |app| app.run_operands(command, args))
+    app.journaled(command, args, |app| run_operands(app, right, command, args))
 }

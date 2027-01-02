@@ -453,6 +453,20 @@ const NOT_YET_IN_LISTS: &[&str] = &[
     "apply_rich_note_edit",
 ];
 
+/// The commands of a list whose handler has not moved to the core, each with
+/// what it writes. A preview runs them through that handler on the copy of its
+/// sheet; they make no plan, so `CopyRun::takes` cannot look at one. Every row
+/// needs a case in `old_handlers_tests.rs`, and goes when its command moves.
+pub(super) const OLD_HANDLERS_ON_A_COPY: &[(&str, &str)] = &[
+    ("change_component", "the part on the sheet"),
+    ("place_component", "a part on the sheet"),
+];
+
+/// Whether a preview runs `command` by its old handler.
+pub(in crate::app::command) fn runs_old_on_a_copy(command: &AppCommandId) -> bool {
+    (OLD_HANDLERS_ON_A_COPY.iter()).any(|(id, _)| *id == command.as_str())
+}
+
 /// Commands a list carries on a sheet that also edit a board their
 /// `document` names (#2877): a list step naming a board is refused.
 const SHEET_OR_BOARD: &[&str] = &[

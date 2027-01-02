@@ -27,6 +27,8 @@ mod wire;
 #[cfg(test)]
 mod group_run_tests;
 #[cfg(test)]
+mod old_handlers_tests;
+#[cfg(test)]
 mod order_tests;
 #[cfg(test)]
 mod registered_edit_tests;
@@ -46,3 +48,4 @@ pub(super) use single::{
 pub use wire::edit_refusal;
 #[cfg(test)]
 pub(super) use wire::list_refusal;
+pub(super) use wire::runs_old_on_a_copy;

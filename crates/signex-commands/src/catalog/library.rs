@@ -308,6 +308,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Symbol),
         flags: CommandFlags::MUTATES,
         operands: SYMBOL_ELLIPTICAL_ARC,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -319,6 +320,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Symbol),
         flags: CommandFlags::MUTATES,
         operands: SYMBOL_BEZIER,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -330,6 +332,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Symbol),
         flags: CommandFlags::MUTATES,
         operands: SYMBOL_ROUND_RECTANGLE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -341,6 +344,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Symbol),
         flags: CommandFlags::MUTATES,
         operands: SYMBOL_PIE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #2817: the Pin table tab's bulk edit and Paste rows (mockup row 122b)
@@ -355,6 +359,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Symbol),
         flags: CommandFlags::MUTATES,
         operands: SYMBOL_PINS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #3013: the edits of Move Selection By and Align Selection (mockup row
@@ -369,6 +374,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::MUTATES,
         operands: FOOTPRINT_MOVE_PADS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -380,6 +386,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::MUTATES,
         operands: FOOTPRINT_ALIGN_PADS,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // SS-0b part 4 (#3720): one sketch drag tick on a named Point or Line;
@@ -393,6 +400,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::MUTATES,
         operands: FOOTPRINT_SKETCH_MOVE,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::NamedDocument),
         ..CommandMetadata::DEFAULT
     },
     // #3013: the library dialogs' actions (mockup rows 132-138), each run
@@ -418,6 +426,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: LIBRARY_UPDATES,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -453,6 +462,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: NEW_LIBRARY,
+        write_footprint: Some(crate::write_footprint::WriteFootprint::WholeProject),
         ..CommandMetadata::DEFAULT
     },
     // #2944: the library row writes (docs/CLI.md, "Library rows").

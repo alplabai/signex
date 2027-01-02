@@ -12,7 +12,12 @@ use crate::app::Signex;
 use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
+use crate::app::core::operand_value::OperandValues;
+use crate::app::state::DocumentState;
 use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::app::state::commands::{
+    AskedAs, CommandCall, CommandPlan, CoreHandler, PlanRefusal, RunShown, SheetAnswer, SheetPlan,
+};
 use crate::command::catalog::{
     CommandFlags, CommandMetadata, InstalledCatalog, Operand, OperandKind, all_metadata,
     built_in_catalog,
@@ -49,18 +54,37 @@ fn run_list(app: &mut Signex, command: &str, edit: &str) -> Value {
     }
 }
 
+/// The plan of the same edit, for the core.
+fn plans_to_delete_wire_a(
+    _: &DocumentState,
+    _: &CommandCall,
+    _: &OperandValues,
+) -> Result<CommandPlan, PlanRefusal> {
+    let items = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
+    Ok(CommandPlan::Sheet(SheetPlan {
+        sheet: path(SHEET),
+        commands: vec![Command::DeleteSelection { items }],
+        answer: SheetAnswer::Ran,
+        shown: RunShown::COMMAND,
+        asked: AskedAs::Operands,
+        notices: Vec::new(),
+    }))
+}
+
 /// `duplicate` is an undoable edit in the catalog with no built-in operand
-/// handler, so only the app's own registry can give the list one.
+/// handler, so only the app's own registry can give the list one. It is a
+/// handler of the core: a preview runs no other that it does not list
+/// (`OLD_HANDLERS_ON_A_COPY`).
 #[test]
 fn a_sheet_edit_registered_only_at_construction_runs_in_an_edit_list() {
     let mut app = app_with(&[(SHEET, 300)]);
-    let table: [(&'static str, OperandHandler); 3] = [
+    let table: [(&'static str, OperandHandler); 2] = [
         ("apply_edits", apply_edits),
         ("preview_edits", preview_edits),
-        ("duplicate", deletes_wire_a),
     ];
     app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .handlers(table)
+        .core([("duplicate", CoreHandler::new(plans_to_delete_wire_a))])
         .build()
         .expect("each id once");
 

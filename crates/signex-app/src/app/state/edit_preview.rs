@@ -71,22 +71,6 @@ impl DocumentState {
         (engine.revision() == preview.base_revision).then_some(preview)
     }
 
-    /// Take the engine of the sheet at `path` out of the engines, for a
-    /// preview to stand a copy in its place (`swap_engine` puts it back).
-    pub(crate) fn take_engine(&mut self, path: &Path) -> Option<signex_engine::Engine> {
-        self.engines.remove(path)
-    }
-
-    /// Put `engine` as the engine of the sheet at `path`; the one it
-    /// replaced, if any.
-    pub(crate) fn swap_engine(
-        &mut self,
-        path: &Path,
-        engine: signex_engine::Engine,
-    ) -> Option<signex_engine::Engine> {
-        self.engines.insert(path.to_path_buf(), engine)
-    }
-
     /// The ghost the canvas of the sheet at `path` draws.
     pub(crate) fn pending_ghost(&self, path: &Path) -> Option<PendingGhost> {
         self.live_preview(path).map(|preview| PendingGhost {

@@ -24,7 +24,9 @@ use super::{AgentMsg, ConnectionId, Origin, Status};
 use crate::app::answer_guard::AnswerGuard;
 use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
-use crate::app::core::ports::admission::{Action, ConsentRequest, ModeFacts};
+use crate::app::core::ports::admission::{
+    Action, ConsentRequest, ModeFacts, RunRight, decision_of,
+};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict};
@@ -219,7 +221,8 @@ pub(super) fn denial_reason(command: &AppCommandId, rule: RuleId) -> String {
 /// the person's answer needs.
 struct AgentAdmission {
     class: PermissionClass,
-    decision: Decision,
+    /// The right it may run on, or the decision that gives none.
+    asked: Result<RunRight, Decision>,
     /// The named document's name and its project's file (not looked up for
     /// a read, which never waits).
     named: Option<(String, Option<PathBuf>)>,
@@ -262,21 +265,21 @@ impl Signex {
 
     /// Work of `peer` let in before meets admission again before it runs
     /// (#3684; ADR-0008 D7, D9), under the `subject` it was stamped with: the
-    /// rule when admission now denies it. A mode that now asks lets it run
-    /// when the person's recorded answer let it in (`Answered`) or the mode
-    /// did and its change is still to be made (`NotStarted`); it denies work
-    /// whose change is made (`Applied`, `owed-work`) until park-and-ask
-    /// lands (#3731). The client's own `mode` was met on arrival and can
-    /// only have refused then, so it is not needed here. The decision is
-    /// journaled (D7).
-    pub(super) fn owed_refusal(
+    /// right it runs on now, or the rule when admission denies it. A mode that
+    /// now asks lets it run when the person's recorded answer let it in
+    /// (`Answered`) or the mode did and its change is still to be made
+    /// (`NotStarted`); it denies work whose change is made (`Applied`,
+    /// `owed-work`) until park-and-ask lands (#3731). The client's own `mode`
+    /// was met on arrival and can only have refused then, so it is not needed
+    /// here. The decision is journaled (D7).
+    pub(super) fn owed_right(
         &mut self,
         subject: &Subject,
         peer: &AgentPeer,
         (command, args): (&AppCommandId, &CommandArgs),
         let_in: OwedWork,
-    ) -> Option<RuleId> {
-        owed_refusal(self, subject, peer, (command, args), let_in)
+    ) -> Result<RunRight, RuleId> {
+        owed_right(self, subject, peer, (command, args), let_in)
     }
 
     /// Admission's gate for a socket request (#2274; ADR-0008 D7), after the
@@ -411,8 +414,8 @@ fn admit_agent(
     asked: Option<AgentPermissionMode>,
     let_in: Option<OwedWork>,
 ) -> AgentAdmission {
-    let action = Action::of(app.command_metadata(command));
-    let class = match action {
+    let row = app.command_metadata(command);
+    let class = match Action::of(row) {
         Action::Row {
             capability: Some(capability),
             ..
@@ -436,30 +439,29 @@ fn admit_agent(
         },
         owed: let_in.and_then(OwedWork::owed_mark),
     };
-    let decision = app
-        .document_state
-        .admission
-        .decide(subject, &action, Some(&facts));
+    let admission = &app.document_state.admission;
+    let asked = admission.admit_run(subject, row, Some(&facts));
     AgentAdmission {
         class,
-        decision,
+        asked,
         named,
     }
 }
 
-fn owed_refusal(
+fn owed_right(
     app: &mut Signex,
     subject: &Subject,
     peer: &AgentPeer,
     (command, args): (&AppCommandId, &CommandArgs),
     let_in: OwedWork,
-) -> Option<RuleId> {
+) -> Result<RunRight, RuleId> {
     let what = (command, args);
-    let decision = app
+    let asked = app
         .admit_agent(subject, peer, what, None, Some(let_in))
-        .decision;
+        .asked;
+    let decision = decision_of(&asked);
     app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-    (decision.verdict == PermissionVerdict::Refuse).then_some(decision.rule)
+    asked.map_err(|decision| decision.rule)
 }
 
 fn permission_gate(
@@ -467,14 +469,18 @@ fn permission_gate(
     request: &CommandRequest,
     asked: Option<AgentPermissionMode>,
 ) -> Option<(Verdict, Task<Message>)> {
-    let peer = app.agent_peer();
+    let origin = app.agent.origin.clone();
+    let peer = peer_of(&origin);
     let subject = app.agent_subject();
     let what = (&request.command, &request.args);
+    // Let in, its right goes unused: the request path asks again for its own
+    // run.
     let AgentAdmission {
         class,
-        decision,
+        asked,
         named,
     } = app.admit_agent(&subject, &peer, what, asked, None);
+    let decision = decision_of(&asked);
     let command = request.command.as_str();
     let outcome = match (decision.verdict, &named) {
         (PermissionVerdict::Ask, None) => Decision::deny(decision.rule),
@@ -499,7 +505,7 @@ fn permission_gate(
                 request: request.clone(),
                 document,
                 project,
-                origin: app.agent.origin.clone(),
+                origin,
                 subject,
             };
             Some(app.park_for_approval(pending))

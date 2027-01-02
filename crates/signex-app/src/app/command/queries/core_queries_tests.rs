@@ -13,7 +13,8 @@ use super::tests::{SHEET, WIRE_A, answer, app_with, path, refusal, uid};
 use super::{ShellQueryHandler, query_command_ids};
 use crate::app::Signex;
 use crate::app::agent::tests::app_at_work;
-use crate::app::command::core_route::run_route;
+use crate::app::command::core_route::{RunBy, run_route};
+use crate::app::command::operand_handlers::asked_right;
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::OperandValues;
@@ -225,9 +226,11 @@ fn finds_no_diagram(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -
 fn the_router_puts_a_querys_catalog_texts_into_words() {
     let mut app = app_at_work();
     let command = AppCommandId::new("describe").expect("a valid id");
+    let right = asked_right(&app, &command).expect("the person may ask it");
     let mut ask = |query: CoreQuery| {
         let route = CommandRoute::Report(query);
-        let (outcome, task) = run_route(&mut app, &command, route, &CommandArgs::none());
+        let by = (&command, RunBy::Right(&right));
+        let (outcome, task) = run_route(&mut app, by, route, &CommandArgs::none());
         assert_eq!(task.units(), 0);
         outcome
     };

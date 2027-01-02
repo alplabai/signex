@@ -15,7 +15,8 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 
 use super::args::{InvocationContext, Operands};
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::request::right_to_run;
+use super::{CommandArgs, CommandOutcome, OperandValue, run_operands};
 use crate::app::Signex;
 use crate::app::document_ids::DocumentTarget;
 use crate::keymap::AppCommandId;
@@ -142,14 +143,26 @@ pub(crate) fn ran(id: &str) -> bool {
 
 /// Run a GUI command again with the operands [`run`] first built for it, as
 /// the person's command (#3756): Save as Snippet once the reuse listing it
-/// waited for has landed.
+/// waited for has landed. Admission is asked again, as for any work that
+/// waited (ADR-0008 D9). Only a command run from the view waits so; an
+/// agent's or the CLI's listing goes back to its own caller.
 pub(crate) fn rerun(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
     let mut args = args.clone();
     args.context.from_view = true;
     let serving = std::mem::replace(&mut app.agent.serving, false);
-    let ran = app.run_operands(command, &args);
+    let ran = run_admitted(app, command, &args);
     app.agent.serving = serving;
     ran
+}
+
+/// Run `command` on the right of whoever it runs for: the one its request
+/// handed over, or one asked for here when a gesture or a listing that landed
+/// brought it.
+fn run_admitted(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    match right_to_run(app, command, args) {
+        Ok(right) => run_operands(app, right, command, args),
+        Err(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
+    }
 }
 
 /// Run `id`'s operand handler on the document at `document` with
@@ -188,7 +201,7 @@ pub(crate) fn run(
                 },
                 ..CommandArgs::none()
             };
-            app.run_operands(&command, &args)
+            run_admitted(app, &command, &args)
         }
         None => (not_available(), Task::none()),
     };

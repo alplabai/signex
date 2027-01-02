@@ -445,7 +445,7 @@ fn every_command_runs_its_operands_as_it_is_registered() {
     let runs = |route: AppRoute| match route {
         CommandRoute::Handler(handler) => Some(("old table", handler as usize)),
         CommandRoute::Shell(Some(handler)) => Some(("shell", handler as usize)),
-        CommandRoute::Core(handler) => Some(("core", handler as usize)),
+        CommandRoute::Core(handler) => Some(("core", handler.address())),
         CommandRoute::Report(report) => Some(("report", report.answer as usize)),
         CommandRoute::Outside(outside) => panic!("{outside:?} is not built in"),
         CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,

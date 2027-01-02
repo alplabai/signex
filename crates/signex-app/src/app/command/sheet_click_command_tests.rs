@@ -20,7 +20,7 @@ use crate::app::handlers::canvas::placement_tests::{click, grid, sheet_shape};
 use crate::app::handlers::editing_commands::net_color_driver::{add_sheet_with, set_sheet_grid};
 use crate::app::state::commands::harness::connector_from_clicks;
 use crate::app::state::commands::wires::corner_token;
-use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
+use crate::app::state::commands::{CommandPlan, planned_in_test};
 use crate::keymap::AppCommandId;
 
 const WIRE: Uuid = Uuid::from_u128(0x4418_0001);
@@ -364,11 +364,13 @@ fn what_a_command_makes_takes_its_id_from_the_call() {
         let args = CommandArgs::parse_operands(&id(case.command), &operands).expect("operands");
         let mut call = app.call_context(named(&app, &args));
         call.ids = CallIds::new(unused_ids());
-        let (_, handler) = (CORE_COMMANDS.iter())
-            .find(|(name, _)| *name == case.command)
-            .expect("a command of the core");
 
-        let plan = handler(&app.document_state, &call, &args.operands.values);
+        let plan = planned_in_test(
+            case.command,
+            &app.document_state,
+            &call,
+            &args.operands.values,
+        );
 
         let Ok(CommandPlan::Sheet(plan)) = plan else {
             panic!("{} is not planned: {plan:?}", case.kind);

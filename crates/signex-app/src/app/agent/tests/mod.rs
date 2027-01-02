@@ -74,6 +74,7 @@ mod refusals;
 mod reply_messages;
 mod request_path;
 mod round_trip;
+mod run_rights;
 mod save_settled;
 mod sheet_click_commands;
 mod sheet_entry_sync;
