@@ -259,7 +259,8 @@ fn switch_branch_of(app: &mut Signex, dir: &Path) {
 /// branch switch after it was sent or without one.
 fn lines_on_library_b(app: &mut Signex, (a, b): (&Path, &Path), is_switched: bool) -> usize {
     let named = b.join("B.snxlib").display().to_string();
-    let before = crate::diagnostics::logged_count(&named);
+    // The read's lines are logged when its result lands in `update`.
+    let caught = OwnLines::begin();
     let args = json!({"document": doc(a), "dry_run": true});
     let pending = call_pending(app, "update_pcb_from_schematic", args);
     if is_switched {
@@ -267,7 +268,7 @@ fn lines_on_library_b(app: &mut Signex, (a, b): (&Path, &Path), is_switched: boo
     }
     let reply = settle_pending(app, pending);
     assert_eq!(reply["status"], "answered", "{reply}");
-    crate::diagnostics::logged_count(&named) - before
+    caught.count(&named)
 }
 
 /// A run that starts again after a branch switch reads the libraries of the
