@@ -106,16 +106,17 @@ impl DocumentState {
                 editor.draft.cascade_owed = owed;
                 editor.is_dirty()
             }),
-            WrittenContainer::Footprint(saved) => {
-                self.footprint_editors.get_mut(path).map(|editor| {
-                    editor.draft.take_saved_versions(&versions);
-                    editor.draft.take_saved_models(&saved.models);
-                    editor.draft.baseline = saved;
-                    editor.draft.is_baseline_saved = true;
-                    editor.draft.cascade_owed = owed;
-                    editor.is_dirty()
-                })
-            }
+            WrittenContainer::Footprint {
+                file: saved,
+                disk_grids,
+            } => self.footprint_editors.get_mut(path).map(|editor| {
+                editor.draft.take_saved_versions(&versions);
+                editor.draft.take_saved_models(&saved.models);
+                editor.draft.baseline = saved;
+                editor.draft.disk_grids = disk_grids;
+                editor.draft.cascade_owed = owed;
+                editor.is_dirty()
+            }),
         };
         // Rows a failed cascade left behind are an unsaved obligation: the
         // tab dot, the close prompt and the quit guard cover it, and the

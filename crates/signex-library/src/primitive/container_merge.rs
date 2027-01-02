@@ -231,9 +231,9 @@ impl FootprintFile {
     }
 
     /// The footprint counterpart of [`SymbolFile::holds_content_of`], with the
-    /// embedded models. The snap grids are not compared: a save keeps another
-    /// window's, so the file may hold others than its editor
-    /// ([`Self::holds_grids_of`]).
+    /// embedded models. The snap grids are compared on their own
+    /// ([`Self::holds_grids_of`]): a save keeps another window's, so the file
+    /// may hold others than its editor.
     pub fn holds_content_of(&self, baseline: &FootprintFile) -> bool {
         self.display_name == baseline.display_name
             && same_items(&self.footprints, &baseline.footprints)

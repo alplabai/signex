@@ -174,14 +174,16 @@ impl DocumentState {
         let Some(old) = self.footprint_editors.get(path) else {
             return false;
         };
-        let (baseline, generation, zoom_step) = (
+        let (baseline, disk_grids, generation, zoom_step) = (
             old.draft.baseline.clone(),
+            old.draft.disk_grids.clone(),
             old.draft.save_generation,
             old.gui.zoom_step,
         );
         let mut editor = FootprintDocument::reloaded(path.to_path_buf(), file)
             .with_global_snap_disabled(!is_snap_enabled);
         editor.draft.baseline = baseline;
+        editor.draft.disk_grids = disk_grids;
         editor.draft.save_generation = generation;
         editor.gui.zoom_step = zoom_step;
         editor.mark_dirty();

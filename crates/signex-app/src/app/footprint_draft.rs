@@ -11,7 +11,7 @@
 //! file and the pad↔sketch attribute mirror it runs.
 
 use signex_library::primitive::footprint::{PadKind as LibPadKind, PadShape as LibPadShape};
-use signex_library::{Footprint, FootprintFile};
+use signex_library::{Footprint, FootprintFile, FpGrid};
 use signex_sketch::attr::{
     ChamferedCorners as SkChamferedCorners, CustomPadShape, DrillSpec, PadShape as SkPadShape,
     PadStackOverrides,
@@ -34,9 +34,10 @@ pub struct FootprintDraft {
     /// before the load repairs are cleared, so a repaired footprint counts as
     /// changed.
     pub baseline: FootprintFile,
-    /// Whether `baseline` is what this editor last saved, not what it loaded:
-    /// the file may then hold another window's snap grids (#4566).
-    pub(crate) is_baseline_saved: bool,
+    /// The snap grids the file held when this editor last loaded or saved it.
+    /// Beside `baseline`, whose grids are this editor's own: a save keeps
+    /// another window's where this editor left them alone (#4566).
+    pub(crate) disk_grids: Vec<FpGrid>,
     /// Which footprint within the file is currently being edited. The
     /// Footprint Library left-dock panel and the canvas tab strip drive this;
     /// defaults to the first footprint.
@@ -92,8 +93,8 @@ impl FootprintDraft {
     ) -> Self {
         Self {
             file,
+            disk_grids: baseline.grids.clone(),
             baseline,
-            is_baseline_saved: false,
             active_idx: 0,
             content,
             // An arc repaired on load differs from what is on disk, so the

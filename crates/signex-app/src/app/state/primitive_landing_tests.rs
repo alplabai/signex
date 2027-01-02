@@ -51,7 +51,8 @@ fn written(snapshot: PrimitiveSnapshot, owed: Vec<Uuid>) -> PrimitiveWritten {
         PrimitiveSnapshot::Footprint { mut file, .. } => {
             file.footprints[0].version = "9.9.9".into();
             let id = file.footprints[0].uuid;
-            (WrittenContainer::Footprint(file), id)
+            let disk_grids = file.grids.clone();
+            (WrittenContainer::Footprint { file, disk_grids }, id)
         }
     };
     PrimitiveWritten {

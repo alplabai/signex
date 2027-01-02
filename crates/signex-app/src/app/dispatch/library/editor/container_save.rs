@@ -45,6 +45,9 @@ pub(super) struct ContainerSave {
     /// The embedded models of the written footprint file (#3107); empty for
     /// a symbol file.
     pub models: signex_library::EmbeddedModels,
+    /// The snap grids the footprint file holds after the save, another
+    /// window's where this editor left them alone; empty for a symbol file.
+    pub grids: Vec<signex_library::FpGrid>,
     /// Another writer changed a primitive this editor changed too
     /// (`merge.overwritten`), and nothing was written (#3197).
     pub conflicted: bool,
@@ -155,6 +158,7 @@ pub(super) fn save_symbol_container(
         merge,
         versions,
         models: Default::default(),
+        grids: Vec::new(),
         conflicted,
     })
 }
@@ -171,6 +175,7 @@ pub(super) fn save_footprint_container(
     let mut merge = ContainerMerge::default();
     let mut versions = std::collections::HashMap::new();
     let mut models = signex_library::EmbeddedModels::default();
+    let mut grids = Vec::new();
     let mut conflicted = false;
     rewrite_primitive_file(library, path, commit_message, &mut |current| {
         let whole = || {
@@ -192,6 +197,8 @@ pub(super) fn save_footprint_container(
             return Err(would_be_empty("footprint"));
         }
         merge = m;
+        // Also when there is nothing to write: these are the file's own then.
+        grids.clone_from(&file.grids);
         if merge.is_empty() {
             return Ok(None);
         }
@@ -219,6 +226,7 @@ pub(super) fn save_footprint_container(
         merge,
         versions,
         models,
+        grids,
         conflicted,
     })
 }

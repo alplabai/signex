@@ -474,10 +474,10 @@ impl FileReader for FootprintKind {
 
     fn known_content(&self, docs: &DocumentState, path: &Path) -> Option<KnownContent> {
         let draft = &docs.footprint_editors.get(path)?.draft;
-        Some(KnownContent::Footprint {
-            baseline: Box::new(draft.baseline.clone()),
-            is_saved: draft.is_baseline_saved,
-        })
+        Some(KnownContent::Footprint(Box::new(FootprintFile {
+            grids: draft.disk_grids.clone(),
+            ..draft.baseline.clone()
+        })))
     }
 }
 

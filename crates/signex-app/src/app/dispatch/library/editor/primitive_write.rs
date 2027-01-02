@@ -368,7 +368,10 @@ fn write_footprint(
         &context.others,
     );
     Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
-        file: WrittenContainer::Footprint(file),
+        file: WrittenContainer::Footprint {
+            file,
+            disk_grids: save.grids,
+        },
         versions: save.versions,
         commit_message: format!("Save footprint {name}"),
         library: context.through.clone(),

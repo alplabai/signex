@@ -616,6 +616,69 @@ fn a_footprint_restore_over_changed_grids_or_models_is_refused() {
     refuse_over_footprint_change(&text(&with_model), &text(&without));
 }
 
+/// The footprint file at `path` rewritten with `grids`, by another program.
+fn write_grids(path: &Path, grids: Vec<FpGrid>) {
+    let bytes = std::fs::read(path).expect("the file");
+    let mut file = FootprintFile::from_bytes(&bytes).expect("a footprint file");
+    file.grids = grids;
+    std::fs::write(path, file.to_toml_string().expect("encode")).expect("an outside change");
+}
+
+/// A footprint file open with its first version committed, given `theirs` as
+/// its snap grids by another window, then saved here with `description`: the
+/// save kept those grids. Also gives the text of that first version.
+fn footprint_saved_here(theirs: &[FpGrid], description: &str) -> (Scene, String, PathBuf, String) {
+    let name = "part.snxfpt";
+    let mut s = scene();
+    let (first, second) = (library_text(name, "old"), library_text(name, "new"));
+    let (sha, path) = library_file(&mut s, name, &first, &second);
+    // Version control is off, so no commit of the save is waited for.
+    s.app.document_state.projects[0].data.enable_git = false;
+    write_grids(&path, theirs.to_vec());
+    let editor = s.app.document_state.footprint_editors.get_mut(&path);
+    let editor = editor.expect("open");
+    assert!(editor.draft.baseline.grids.is_empty(), "it read none");
+    editor.draft.file.footprints[0].description = description.into();
+    editor.mark_dirty();
+    s.app.save_primitive_tab_blocking(&path).expect("saved");
+
+    let saved = FootprintFile::from_bytes(on_disk(&path).as_bytes()).expect("it reads");
+    assert_eq!(saved.grids, theirs);
+    assert_eq!(saved.footprints[0].description, description);
+    assert!(!s.app.document_state.is_document_dirty(&path));
+    (s, sha, path, first)
+}
+
+/// Another program changed only the snap grids after a save here (#4566): to
+/// some of its own, or back to those the editor here shows.
+#[test]
+fn a_footprint_restore_over_grids_changed_after_a_save_is_refused() {
+    let two = vec![FpGrid::base(), FpGrid::base()];
+    for (kept, changed) in [(Vec::new(), two.clone()), (two, Vec::new())] {
+        let (mut s, sha, path, _) = footprint_saved_here(&kept, "edited here");
+        write_grids(&path, changed);
+        let theirs = on_disk(&path);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), theirs);
+        let said = said(&s.app);
+        assert!(said.contains("It was not restored"), "{said}");
+    }
+}
+
+/// The grids of another window that a save here kept are known, also when
+/// that save had nothing to write.
+#[test]
+fn a_footprint_restore_over_grids_a_save_kept_goes_ahead() {
+    let theirs = [FpGrid::base(), FpGrid::base()];
+    for description in ["edited here", ""] {
+        let (mut s, sha, path, first) = footprint_saved_here(&theirs, description);
+        restore_shown(&mut s, &sha);
+
+        assert_eq!(on_disk(&path), first);
+    }
+}
+
 /// The files the document store restores. No kind claims `.txt`, so no sheet
 /// is opened from such a file; one that is held is restored as what it is.
 const STORED: [&str; 4] = ["flow.snxsch", "flow.txt", "flow.snxpcb", "flow.snxblk"];

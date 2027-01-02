@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use signex_engine::pcb::BoardEngine;
 use signex_engine::{NetClassCommand, ProjectGeneralCommand};
 use signex_i18n::RenderTranslatable as _;
-use signex_library::{Footprint, RowId, Symbol};
+use signex_library::{Footprint, FpGrid, RowId, Symbol};
 use signex_notebook::NotebookDocument;
 use signex_types::net_class::NetClass;
 
@@ -218,6 +218,26 @@ fn a_footprint_copy_follows_the_snap_switch() {
         assert_eq!(is_disabled, !is_snap_enabled);
         assert!(docs.is_document_dirty(path));
     }
+}
+
+/// The file holds the grids of another window, which a save here kept: a
+/// restore after the copy went in compares with them (#4566).
+#[test]
+fn a_footprint_copy_keeps_the_file_it_is_compared_with() {
+    let path = Path::new("/w/f.snxfpt");
+    let mut docs = state();
+    let file = FootprintFile::from_footprint(Footprint::empty("F"));
+    let mut editor = FootprintDocument::new(path.to_path_buf(), file);
+    let theirs = vec![FpGrid::base(), FpGrid::base()];
+    editor.draft.disk_grids.clone_from(&theirs);
+    docs.footprint_editors.insert(path.to_path_buf(), editor);
+
+    let copy = FootprintFile::from_footprint(Footprint::empty("Copied"));
+    assert!(docs.take_footprint_copy(path, copy, true));
+    let draft = &docs.footprint_editors[path].draft;
+    assert_eq!(draft.file.footprints[0].name, "Copied");
+    assert_eq!(draft.baseline.footprints[0].name, "F", "the file's");
+    assert_eq!(draft.disk_grids, theirs);
 }
 
 #[test]

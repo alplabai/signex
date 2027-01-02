@@ -113,12 +113,9 @@ pub struct Revision {
 pub enum KnownContent {
     /// The symbols the open editor loaded or last saved.
     Symbol(Box<SymbolFile>),
-    /// The file the open editor loaded or, when `is_saved`, last saved: the
-    /// file may then hold another window's snap grids.
-    Footprint {
-        baseline: Box<FootprintFile>,
-        is_saved: bool,
-    },
+    /// The footprints and models the open editor loaded or last saved, with
+    /// the snap grids the file held then.
+    Footprint(Box<FootprintFile>),
     /// The stamp of the library file its open tables were read from. A change
     /// of the same length within one clock tick of the file system is not
     /// seen, as by the poll that watches the file.
@@ -132,11 +129,8 @@ impl KnownContent {
             // Read as it was opened: a repaired draft knows the repaired text.
             Self::Symbol(known) => SymbolFile::from_bytes_repairing(held)
                 .is_ok_and(|(file, _)| file.holds_content_of(known)),
-            Self::Footprint { baseline, is_saved } => {
-                FootprintFile::from_bytes(held).is_ok_and(|file| {
-                    file.holds_content_of(baseline) && (*is_saved || file.holds_grids_of(baseline))
-                })
-            }
+            Self::Footprint(known) => FootprintFile::from_bytes(held)
+                .is_ok_and(|file| file.holds_content_of(known) && file.holds_grids_of(known)),
             Self::Library(known) => {
                 libraries_changed(&[(path.to_path_buf(), Some(*known))]).is_empty()
             }

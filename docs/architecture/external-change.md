@@ -124,14 +124,13 @@ deleted file is written again. It records the restored bytes as the baseline.
 A History restore of a symbol, a footprint or a library is compared as well
 (#4566), under the library's write lock and with no recorded baseline: the file
 must still hold the symbols or footprints its open editor loaded or last saved,
-with the embedded models a footprint attaches, or carry the stamp of the library
+with the embedded models a footprint attaches and the snap grids a footprint
+file held then (another window's, where a save here kept them), or carry the stamp of the library
 file the open tables were really read from. Otherwise nothing is
 restored. A symbol or footprint raises the card, which says so; a library, which
 is no document to overwrite, is told in the restore's own error card, and one
-being read again asks to try in a moment. Not noticed: a change of a footprint
-file's snap grids alone once its editor has saved (that save keeps another
-window's grids), and a change of a library of the same length within one clock
-tick of the file system.
+being read again asks to try in a moment. Not noticed: a change of a library of
+the same length within one clock tick of the file system.
 
 Such a file that cannot be read (another program left merge markers in it) is
 known to nobody, also after the library poll passed it. The first restore is
