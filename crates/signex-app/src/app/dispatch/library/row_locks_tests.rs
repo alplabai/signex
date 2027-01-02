@@ -15,7 +15,7 @@ use signex_library::adapters::database::{DatabaseAdapter, LockTarget};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use crate::app::core::origin::Origin;
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::layout_probe::lay_out_texts;
 use crate::library::access::asker_of;
 use crate::library::edit_locks::{Block, RowLockMsg, TickOutcome, tick};
@@ -27,6 +27,7 @@ use crate::library::writes::lock_server_tests::{
 use crate::library::writes::test_support::run_task;
 use crate::library::writes::{WriteDone, WriteKind, WritePermit, write_task};
 use crate::persist::run_task::outputs;
+use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
 struct Fixture {
@@ -482,6 +483,48 @@ fn an_unreadable_row_without_unsaved_edits_opens_nothing() {
     assert!(caught.said("Could not open a row of R"));
     assert!(!f.app.library.database.locks.is_held(&address));
     assert!(!f.holds(&address), "the lock is given up");
+}
+
+/// A quit called off in its last wait (#4567) leaves the row's lock held, as
+/// its editor is still open; the quit that goes through gives it up.
+#[test]
+fn a_quit_called_off_in_its_last_wait_keeps_the_rows_lock() {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    f.open(&address);
+    f.app.ui_state.main_window_opened = true;
+    f.app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let mut driver = TaskDriver::new();
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    let last_wait = f.app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(f.app.ui_state.app_quit_confirm.is_none(), "fixture");
+    let edited = f.file.with_extension("snxsch");
+    f.app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut f.app, last_wait)
+        .expect("the quit settled");
+    assert!(f.app.ui_state.app_quit_confirm.is_some(), "the quit asks");
+    driver
+        .send(&mut f.app, choose(ProjectCloseChoice::Cancel))
+        .expect("Cancel settled");
+
+    assert!(!driver.has_exited());
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.holds(&address), "the adapter sends the lock with writes");
+
+    for message in [
+        Message::Window(WindowMsg::QuitRequested),
+        choose(ProjectCloseChoice::DiscardAll),
+    ] {
+        driver.send(&mut f.app, message).expect("the quit settled");
+    }
+    assert!(driver.has_exited(), "Discard All exits");
+    let traffic = f.log.lock_traffic();
+    assert!(
+        traffic.iter().any(|l| deletes_lock(l)),
+        "the lock is given up: {traffic:?}"
+    );
 }
 
 #[test]

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{AgentMsg, Input, app_in, ask_with_task, connection, line};
 use crate::app::agent::journal::tests_support::sink_read;
 use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report};
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::task_driver::TaskDriver;
 use crate::test_scope::OwnLines;
 
@@ -969,6 +969,45 @@ fn a_connection_open_at_quit_gets_a_closed_line() {
     assert_eq!(events, ["accepted", "closed"], "{entries:?}");
     assert_eq!(entries[1].reason.as_deref(), Some("app quit"));
     assert!(f.app.agent.connections.is_empty());
+}
+
+/// A quit called off in its last wait (#4567) leaves the connection open and
+/// writes no `closed` line; the quit that goes through closes the main
+/// window first and has the line on disk before it exits.
+#[test]
+fn a_connection_outlives_a_quit_called_off_in_its_last_wait() {
+    let mut f = fixture();
+    f.app.ui_state.main_window_opened = true;
+    f.app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    f.send(AgentMsg::ConnectionOpened { pid: Some(9) });
+    let events = |f: &Fixture| -> Vec<String> {
+        let entries = f.access().entries;
+        entries.iter().map(|e| e.event.clone()).collect()
+    };
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    let last_wait = f.app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(f.app.ui_state.app_quit_confirm.is_none(), "fixture");
+    let edited = f.dir.path().join("a.snxsch");
+    f.app.document_state.mark_document_dirty(&edited);
+    f.driver.settle(&mut f.app, last_wait).unwrap();
+    assert!(f.app.ui_state.app_quit_confirm.is_some(), "the quit asks");
+    f.driver
+        .send(&mut f.app, choose(ProjectCloseChoice::Cancel))
+        .unwrap();
+
+    assert!(!f.driver.has_exited());
+    assert_eq!(f.app.agent.connections.len(), 1, "still connected");
+    assert_eq!(events(&f), ["accepted"]);
+
+    for message in [
+        Message::Window(WindowMsg::QuitRequested),
+        choose(ProjectCloseChoice::DiscardAll),
+    ] {
+        f.driver.send(&mut f.app, message).unwrap();
+    }
+    assert!(f.driver.has_exited(), "Discard All exits");
+    assert_eq!(events(&f), ["accepted", "closed"]);
 }
 
 /// What a project may see of a client's rights.
