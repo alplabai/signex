@@ -26,8 +26,8 @@ use crate::app::handlers::dock::project_navigation::folder_moved_away;
 use crate::app::handlers::document_files::{FileContent, FileWrite, run_file_save};
 use crate::app::path_ops::PathOpId;
 use crate::app::state::{
-    AdmittedSave, DiagramSaveWrite, DiskCheck, ErrorNotice, FileSaveAnswers, FileSaveRequest,
-    StoreAnswers,
+    AdmittedSave, DiagramOpen, DiagramSaveWrite, DiskCheck, ErrorNotice, FileSaveAnswers,
+    FileSaveRequest, StoreAnswers,
 };
 use crate::app::{Message, Signex};
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
@@ -192,23 +192,14 @@ fn diagram_write(path: &Path, write: DiagramSaveWrite) -> (AdmittedSave, FileWri
 }
 
 fn open_block_diagram_file(app: &mut Signex, path: PathBuf) -> Task<Message> {
-    if app
-        .document_state
-        .block_diagrams
-        .editors
-        .contains_key(&path)
-    {
-        // Focusing the tab checks it against the sheets (#3179).
-        app.show_block_diagram_tab(&path);
-        return app.check_block_diagram_sync(&path);
-    }
-    if !app
-        .document_state
-        .block_diagrams
-        .opening
-        .insert(path.clone())
-    {
-        return Task::none();
+    match app.document_state.plan_diagram_open(&path) {
+        DiagramOpen::Show => {
+            // Focusing the tab checks it against the sheets (#3179).
+            app.show_block_diagram_tab(&path);
+            return app.check_block_diagram_sync(&path);
+        }
+        DiagramOpen::AlreadyReading => return Task::none(),
+        DiagramOpen::Read => {}
     }
     let read_path = path.clone();
     Task::perform(

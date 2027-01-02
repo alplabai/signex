@@ -8,6 +8,7 @@
 use signex_commands::admission::Subject;
 
 use super::*;
+use crate::app::state::{PrimitiveOpen, PrimitiveOpenAnswers};
 use crate::library::access::LibraryAsker;
 use crate::library::refresh::RefreshFollowUp;
 
@@ -278,105 +279,54 @@ fn open_primitive(
     asked_by: &Subject,
 ) -> anyhow::Result<Task<Message>> {
     let path = app.resolve_held_spelling_now(path);
-    // A stock primitive is read-only: edit a copy in the user's library
-    // instead of opening the stock file (#813).
-    if let Some(kind) = app
+    let stock = app
         .library
-        .stock_primitive_kind(&path, app.identity_fold_for(&path))
-    {
-        // The footprint editor release gate applies to the copy too.
-        if kind == crate::library::stock_copy::StockPrimitiveKind::Footprint
-            && !crate::feature_flags::FOOTPRINT_EDITOR_ENABLED
-        {
-            return Ok(Task::none());
-        }
-        return Ok(app.request_stock_copy(path, kind, asked_by));
-    }
-    // Already open? Just activate the existing tab.
-    if let Some(idx) = app.document_state.tabs.iter().position(|t| t.path == path) {
-        if idx != app.document_state.active_tab {
-            if app.sheet_switch_refused_in_window("Opening a symbol or footprint") {
-                return Ok(Task::none());
+        .stock_primitive_kind(&path, app.identity_fold_for(&path));
+    let answers = PrimitiveOpenAnswers {
+        stock,
+        // Gated off for release: no editable footprint tab then. Read-only
+        // preview and Pick Footprint of existing files stay available.
+        has_footprint_editor: crate::feature_flags::FOOTPRINT_EDITOR_ENABLED,
+        from_tree,
+    };
+    let plan = app.document_state.plan_primitive_open(&path, answers)?;
+    Ok(match plan {
+        PrimitiveOpen::CopyStock(kind) => app.request_stock_copy(path, kind, asked_by),
+        PrimitiveOpen::ShowTab(idx) => {
+            if idx != app.document_state.active_tab {
+                if app.sheet_switch_refused_in_window("Opening a symbol or footprint") {
+                    return Ok(Task::none());
+                }
+                app.park_active_schematic_session();
+                app.document_state.active_tab = idx;
+                app.sync_active_tab();
             }
-            app.park_active_schematic_session();
-            app.document_state.active_tab = idx;
-            app.sync_active_tab();
+            Task::none()
         }
-        return Ok(Task::none());
-    }
-
-    // A dirty draft parked by a tab close wins over the disk copy, and
-    // is reachable even if the file has since vanished or broke. A
-    // parked editor that is clean is stale and is replaced below.
-    if app.document_state.is_document_dirty(&path) {
-        let parked_kind = if app.document_state.symbol_editors.contains_key(&path) {
-            Some(crate::app::TabKind::SymbolEditor(path.clone()))
-        } else if app.document_state.footprint_editors.contains_key(&path) {
-            Some(crate::app::TabKind::FootprintEditor(path.clone()))
-        } else {
-            None
-        };
-        if let Some(kind) = parked_kind {
-            let title = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let project_id = app.document_state.project_for_path(&path).map(|p| p.id);
+        PrimitiveOpen::ShowHeld(kind) => {
             app.park_active_schematic_session();
-            app.document_state.tabs.push(crate::app::TabInfo {
-                title,
-                path: path.clone(),
-                project_id,
-                kind,
-            });
-            app.document_state.active_tab = app.document_state.tabs.len() - 1;
-            app.document_state.active_path = None;
+            app.document_state.reattach_held_draft(path, kind);
             app.refresh_panel_ctx();
-            return Ok(Task::none());
+            Task::none()
         }
-    }
-
-    // Dispatch on extension. `.snxsym` → Symbol; `.snxfpt` →
-    // Footprint. Anything else is rejected with a tracing warn so
-    // a stray dispatch from the project tree doesn't push a
-    // bogus tab.
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-
-    let job = match ext.as_str() {
         // The project tree's open reads through its admitted command.
-        "snxsym" if from_tree => return Ok(app.begin_tree_symbol_read(path)),
-        "snxsym" => crate::app::document_read::ReadJob::DirectSymbol,
-        "snxfpt" => {
-            // Footprint editor gated off for release.
-            // A `.snxfpt` opened from the tree / file dialog must
-            // not push an editable FootprintEditor tab. Read-only
-            // preview + Pick-Footprint binding of existing files
-            // stay available elsewhere. Flip
-            // `feature_flags::FOOTPRINT_EDITOR_ENABLED` to re-enable.
-            if !crate::feature_flags::FOOTPRINT_EDITOR_ENABLED {
-                // A deliberate release gate, not a failure — stays
-                // silent, and must not raise the error card.
+        PrimitiveOpen::ReadTreeSymbol => app.begin_tree_symbol_read(path),
+        // The read + parse run off the UI thread; the tab is installed by
+        // `handle_document_read_finished` (#859).
+        PrimitiveOpen::Read(job) => app.begin_document_read(path, job, asked_by),
+        PrimitiveOpen::NoFootprintEditor => {
+            // A deliberate release gate, not a failure: silent for a stock
+            // part, and never the error card.
+            if stock.is_none() {
                 tracing::info!(
                     target: "signex::library",
                     path = %path.display(),
                     "open primitive: footprint editor disabled (release gate) — ignoring .snxfpt open",
                 );
-                return Ok(Task::none());
             }
-            crate::app::document_read::ReadJob::Footprint { from_tree }
+            Task::none()
         }
-        other => anyhow::bail!(
-            "{} is not a symbol or footprint file (.{other})",
-            path.display()
-        ),
-    };
-    // The read + parse run off the UI thread; the tab is installed by
-    // `handle_document_read_finished` (#859).
-    Ok(app.begin_document_read(path, job, asked_by))
+    })
 }
 
 fn handle_primitive_editor_event(

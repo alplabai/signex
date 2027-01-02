@@ -321,10 +321,8 @@ impl crate::app::Signex {
         path: &Path,
         outcome: &str,
     ) -> anyhow::Result<()> {
-        match self.document_state.pending_path_ops.blocking_start(path) {
-            Some(conflict) => anyhow::bail!(refusal(&conflict, path, outcome)),
-            None => Ok(()),
-        }
+        self.document_state
+            .refuse_start_while_path_op(path, outcome)
     }
 }
 

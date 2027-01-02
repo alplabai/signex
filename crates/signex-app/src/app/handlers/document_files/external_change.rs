@@ -267,13 +267,7 @@ fn alias_if_open(
     let Some(real) = disk.real_path.as_deref() else {
         return false;
     };
-    let held = app
-        .document_state
-        .document_saves
-        .alias_of(path, real, |held| {
-            app.document_state.tabs.iter().any(|tab| tab.path == held)
-        });
-    let Some(held) = held else {
+    let Some(held) = app.document_state.open_through_link(path, real) else {
         return false;
     };
     crate::diagnostics::log_info(format!(

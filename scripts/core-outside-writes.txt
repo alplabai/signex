@@ -132,9 +132,10 @@ group accessors 2
 #   app/state/job_drafts.rs edits the draft of an Export Job (#2326). 66 once
 #   app/state/document_identity.rs gives an open sheet the id of its saved copy,
 #   64 once app/state/restore_landing.rs decides what a finished restore does to
-#   its document (#2326).
+#   its document (#2326). 62 once app/state/document_open.rs says what an open
+#   does and counts a block diagram as being read (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 64
+group documents 62
 field documents document_ids
 field documents engines
 field documents boards

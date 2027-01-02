@@ -10,6 +10,7 @@ use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
 use crate::app::engine_ids::app_ids;
 use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
+use crate::app::state::{FileOpen, NoTabOpen, ProjectOpen, companion_project, held_by_run};
 use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
@@ -170,18 +171,12 @@ impl Signex {
         is_open_result_superseded(self, path, result)
     }
 
-    /// #478 review — dedup guard shared by `open_schematic_file` /
-    /// `open_pcb_file`. Mirrors the activate-existing convention in
-    /// `handle_open_primitive`: if `path` already has a tab, activate
-    /// it. If it doesn't, but an async open for it is already in
-    /// flight (spawned by a previous call, not yet completed), do
-    /// nothing and let that completion create the tab — spawning a
-    /// second `Task::perform` for the same path would let both
-    /// completions push a tab aliasing one `document_state.engines`
-    /// entry, and closing one would orphan the other. Returns `true`
-    /// when the caller must stop and not spawn a new open `Task`.
-    fn activate_or_skip_duplicate_open(&mut self, path: &std::path::Path) -> bool {
-        activate_or_skip_duplicate_open(self, path)
+    /// #478 review — the first step of `open_schematic_file` and
+    /// `open_pcb_file`, run as the core plans it
+    /// (`DocumentState::plan_file_open`). `true` when the open ends with it:
+    /// the document is shown, being read already, or being saved.
+    fn finish_open_without_read(&mut self, path: &std::path::Path) -> Result<bool> {
+        finish_open_without_read(self, path)
     }
 
     /// Is the companion `.snxprj` being moved or rewritten? Then this sheet
@@ -585,7 +580,6 @@ pub(crate) fn open_primitive_file(
 /// library stays recorded as pending and is never spawned, so the project
 /// opens with no libraries mounted and nothing logs a failure.
 pub(crate) fn open_project_file(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
-    app.refuse_start_while_path_op(&path, "opened")?;
     let (_, mount_task) = app.load_or_activate_project(&path)?;
     // Success path only: `?` above returns before a project that
     // failed to load can be recorded.
@@ -598,57 +592,29 @@ fn load_or_activate_project(
     app: &mut Signex,
     project_path: &std::path::Path,
 ) -> Result<(crate::app::state::ProjectId, iced::Task<Message>)> {
-    // Reopening a project whose `.snxprj` is being moved or patched would
-    // mount the new library path under a rename that may still roll back.
-    app.refuse_start_while_path_op(project_path, "opened")?;
-    if let Some(existing) = app
-        .document_state
-        .projects
-        .iter()
-        .find(|p| p.path == project_path)
-    {
-        let id = existing.id;
-        app.document_state.active_project = Some(id);
-        return Ok((id, iced::Task::none()));
-    }
     // The same project reached through a symlinked folder or file is one
     // project (#1827). A few `stat`s, beside the synchronous parse below.
-    if let Some(id) = app.loaded_project_aliasing(project_path) {
-        crate::diagnostics::log_info(format!(
-            "[open] {} is the same project as one already open; showing that one",
-            super::save::file_label(project_path)
-        ));
-        app.document_state.active_project = Some(id);
-        return Ok((id, iced::Task::none()));
-    }
-    // A write of this file is still running (its project may have been
-    // closed since): parsing now would load the old bytes as clean.
-    if app.document_state.document_saves.is_saving(project_path) {
-        anyhow::bail!(
-            "A save to that project file is still running, so it was not opened; \
-                 try again once it finishes: {}",
-            super::save::file_label(project_path)
-        );
+    let linked = || app.loaded_project_aliasing(project_path);
+    match (app.document_state).plan_project_open(project_path, linked)? {
+        ProjectOpen::Show(id) => {
+            app.document_state.active_project = Some(id);
+            return Ok((id, iced::Task::none()));
+        }
+        ProjectOpen::ShowLinked(id) => {
+            crate::diagnostics::log_info(format!(
+                "[open] {} is the same project as one already open; showing that one",
+                super::save::file_label(project_path)
+            ));
+            app.document_state.active_project = Some(id);
+            return Ok((id, iced::Task::none()));
+        }
+        ProjectOpen::Read => {}
     }
     // A headless `signex-cli` run is editing it with no window: opening
     // it here would be a second editor of one file (#1924). The claim is
     // the shared lock a window holds while the project is open.
     if let Err((pid, entry)) = app.claim_project(project_path) {
-        // A run that has the lock and has not written its entry yet has no
-        // process to name, and no entry to remove.
-        let Some(pid) = pid else {
-            anyhow::bail!(
-                "{} is being edited by another signex-cli run, so it was not opened. \
-                     Open it again when that run has ended.",
-                super::save::file_label(project_path)
-            );
-        };
-        anyhow::bail!(
-            "{} is being edited by a headless signex-cli run (process {pid}), so it was \
-                 not opened. Open it again when that run has ended; if none is running, \
-                 remove {entry}",
-            super::save::file_label(project_path)
-        );
+        return Err(held_by_run(project_path, pid, &entry));
     }
     let mut data = signex_types::project::parse_project(project_path)
         .with_context(|| format!("parse project {}", project_path.display()))?;
@@ -759,27 +725,20 @@ fn is_open_result_superseded<T, E>(
     true
 }
 
-fn activate_or_skip_duplicate_open(app: &mut Signex, path: &std::path::Path) -> bool {
-    if app.activate_tab_for_path(path) {
-        return true;
-    }
-    // A save is still writing `path`: a read now would return the old
-    // bytes as a clean tab. The write lands as the re-keyed tab.
-    if app.document_state.document_saves.is_saving(path) {
-        crate::diagnostics::log_warning(format!(
+fn finish_open_without_read(app: &mut Signex, path: &std::path::Path) -> Result<bool> {
+    match app.document_state.plan_file_open(path)? {
+        FileOpen::ShowTab => {
+            app.activate_tab_for_path(path);
+        }
+        FileOpen::BeingSaved => crate::diagnostics::log_warning(format!(
             "[open] A save to that file (or a case variant of its name) is still running, \
                  so it was not opened; try again once it finishes: {}",
             super::save::file_label(path)
-        ));
-        return true;
+        )),
+        FileOpen::AlreadyReading => {}
+        FileOpen::WithItsProject => return Ok(false),
     }
-    if !app.document_state.pending_opens.contains(path) {
-        return false;
-    }
-    // This open meets one started behind the person's tab: they asked
-    // for the board, so it comes to the front when the read lands (#3044).
-    app.document_state.bring_pending_open_forward(path);
-    true
+    Ok(true)
 }
 
 fn companion_project_is_busy(app: &Signex, companion: &std::path::Path) -> bool {
@@ -806,6 +765,25 @@ fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
     true
 }
 
+/// Open the project of the sheet or board at `path`, if it has one beside
+/// it, so the document's tab belongs to it. Best effort: a missing or
+/// unparseable project file does not keep the document shut. The task holds
+/// its cold `.snxlib` mounts (#99 part 2c).
+fn open_companion_project(app: &mut Signex, path: &std::path::Path) -> iced::Task<Message> {
+    let Some(companion) = companion_project(path) else {
+        return iced::Task::none();
+    };
+    if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
+        match app.load_or_activate_project(&companion) {
+            Ok((_, mount_task)) => return mount_task,
+            Err(error) => {
+                crate::diagnostics::log_error("Failed to load companion project", &error);
+            }
+        }
+    }
+    iced::Task::none()
+}
+
 /// Open the sheet at `path`.
 pub(crate) fn open_schematic_file(
     app: &mut Signex,
@@ -825,44 +803,16 @@ fn open_schematic_resolved(
     path: PathBuf,
     asked_by: &Subject,
 ) -> Result<iced::Task<Message>> {
-    app.refuse_start_while_path_op(&path, "opened")?;
-    if app.activate_or_skip_duplicate_open(&path) {
+    if app.finish_open_without_read(&path)? {
         return Ok(iced::Task::none());
     }
 
-    // Try to load the companion project so the schematic tab gets
-    // a `project_id` via `project_for_path`. Best-effort: a missing
-    // or unparseable `.snxprj` doesn't block opening the loose
-    // schematic.
-    let mut companion_mounts = iced::Task::none();
-    if let Some(dir) = path.parent() {
-        let stem = path
-            .file_stem()
-            .and_then(|segment| segment.to_str())
-            .unwrap_or("");
-        let companion = dir.join(format!("{stem}.snxprj"));
-        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
-            match app.load_or_activate_project(&companion) {
-                // The companion project's cold `.snxlib` mounts
-                // prepare off-thread (#99 part 2c); its task is
-                // batched with this document's own read below so
-                // neither waits on the other.
-                Ok((_, mount_task)) => companion_mounts = mount_task,
-                Err(error) => {
-                    crate::diagnostics::log_error("Failed to load companion project", &error);
-                }
-            }
-        }
-    }
+    let companion_mounts = open_companion_project(app, &path);
     let title = path
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_string())
         .unwrap_or_else(|| "Schematic".to_string());
-    // Parked-engine restore — the same rule as the project-tree
-    // open path. Reparsing from disk would discard
-    // edits the user made before closing the tab.
-    if app.document_state.engines.contains_key(&path) && app.document_state.is_document_dirty(&path)
-    {
+    if app.document_state.plan_sheet_without_tab(&path) == NoTabOpen::ShowHeld {
         app.attach_parked_schematic_tab(path, title);
         return Ok(iced::Task::none());
     }
@@ -916,41 +866,17 @@ fn open_pcb_resolved(
     path: PathBuf,
     asked_by: &Subject,
 ) -> Result<iced::Task<Message>> {
-    app.refuse_start_while_path_op(&path, "opened")?;
-    if app.activate_or_skip_duplicate_open(&path) {
+    if app.finish_open_without_read(&path)? {
         return Ok(iced::Task::none());
     }
 
-    // Same companion-project resolution as `open_schematic_file` so
-    // the PCB tab can resolve `project_id` for project-scoped
-    // handlers.
-    let mut companion_mounts = iced::Task::none();
-    if let Some(dir) = path.parent() {
-        let stem = path
-            .file_stem()
-            .and_then(|segment| segment.to_str())
-            .unwrap_or("");
-        let companion = dir.join(format!("{stem}.snxprj"));
-        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
-            match app.load_or_activate_project(&companion) {
-                // The companion project's cold `.snxlib` mounts
-                // prepare off-thread (#99 part 2c); its task is
-                // batched with this document's own read below so
-                // neither waits on the other.
-                Ok((_, mount_task)) => companion_mounts = mount_task,
-                Err(error) => {
-                    crate::diagnostics::log_error("Failed to load companion project", &error);
-                }
-            }
-        }
-    }
+    let companion_mounts = open_companion_project(app, &path);
     let title = path
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_string())
         .unwrap_or_else(|| "PCB".to_string());
-    // A board parked when its dirty tab closed holds the unsaved edits;
-    // reading the file would discard them (#2149).
-    if app.attach_parked_pcb_tab(path.clone(), title.clone()) {
+    if app.document_state.plan_board_without_tab(&path) == NoTabOpen::ShowHeld {
+        app.attach_parked_pcb_tab(path, title);
         return Ok(iced::Task::none());
     }
     // Read + parse off the UI thread — same reasoning as
