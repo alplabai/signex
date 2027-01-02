@@ -121,7 +121,8 @@ impl DocumentState {
     }
 
     /// `place_junction at=x,y`. On a junction that is there it runs without a
-    /// change, so an edit list keeps its other items (#4059).
+    /// change and answers that junction's id with `added: false`, so an edit
+    /// list keeps its other items (#4059). A junction it adds only runs.
     pub(super) fn plan_place_junction(
         &self,
         call: &CommandCall,
@@ -133,6 +134,7 @@ impl DocumentState {
                 (self.engines.get(sheet)).and_then(|engine| junction_on(engine.document(), at));
             if let Some(id) = there {
                 return Ok(SheetPlan {
+                    answer: SheetAnswer::Planned(junction_already_there(id)),
                     notices: vec![already_there(id, at)],
                     ..placed(sheet, RunShown::PLACED, Vec::new())
                 });
@@ -236,6 +238,17 @@ fn placed(sheet: &Path, shown: RunShown, commands: Vec<Command>) -> SheetPlan {
         asked: AskedAs::Operands,
         notices: Vec::new(),
     }
+}
+
+/// The answer of a junction asked for where `id` already is: that junction,
+/// and that nothing was added. `changed` is filled in by the run.
+fn junction_already_there(id: Uuid) -> serde_json::Value {
+    serde_json::json!({
+        "id": id.to_string(),
+        "kind": "junction",
+        "added": false,
+        "changed": false,
+    })
 }
 
 /// The Messages line of a junction asked for where `id` already is.

@@ -627,7 +627,14 @@ fn a_junction_that_is_already_there_is_not_refused_on_a_channel_view() {
     click(&mut app, FREE);
     let outcome = run(&mut app, "place_junction", &["at=50.8,50.8"]);
 
-    assert_eq!(outcome, CommandOutcome::Ran);
+    // The answer names the dot that is there and that nothing was added (#4059).
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["added"], false, "{answer}");
+    assert_eq!(answer["changed"], false, "{answer}");
+    assert_eq!(answer["kind"], "junction", "{answer}");
+    assert!(answer["id"].is_string(), "{answer}");
     assert_eq!(document(&app, file), before);
     assert_eq!(said_in(&caught), Vec::<String>::new());
 }
