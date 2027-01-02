@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::app::command::enablement::is_enabled;
 use crate::app::handlers::document_files::new_project::NewProjectPlan;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::rail_rename::RailRename;
 use crate::app::{EditMsg, InputMsg, Message, Signex, TextEditState, WindowKind};
 use crate::canvas::CanvasEvent;
 use crate::keymap::AppCommandId;
@@ -330,6 +331,39 @@ fn save_as_takes_the_typed_text_along() {
     assert_eq!(app.sheet_of_typed_text().as_ref(), Some(&saved_as));
     assert!(app.settle_text_edit_on(&saved_as));
     assert_applied(&app, &saved_as);
+}
+
+/// A rail's new name that waits for its project on `sheet`, as one typed in
+/// Properties does.
+fn queue_rail_name(app: &mut Signex, sheet: &Path) {
+    let rename = RailRename::new(sheet.into(), LABEL, "+3V3".into(), "+5V".into());
+    app.document_state.rail_rename.queue.push_back(rename);
+}
+
+#[test]
+fn save_as_takes_a_waiting_rail_name_along() {
+    let (dir, mut app, a, _b) = two_sheets(false);
+    queue_rail_name(&mut app, &a);
+    let saved_as = dir.path().join("saved-as.snxsch");
+
+    assert!(app.rekey_active_schematic(saved_as.clone(), |_| false));
+
+    let queue = &app.document_state.rail_rename.queue;
+    let sheets: Vec<&Path> = queue.iter().map(|r| r.sheet.as_path()).collect();
+    assert_eq!(sheets, [saved_as.as_path()]);
+}
+
+/// Only a name typed on the sheet holds a close (#4571); one typed in
+/// Properties goes with its sheet, as before (#3320).
+#[test]
+fn a_rail_name_typed_in_properties_holds_no_close() {
+    let (_dir, mut app, a, _b) = two_sheets(false);
+    queue_rail_name(&mut app, &a);
+    assert!(app.settle_text_edit_on(&a), "nothing holds");
+
+    tab(&mut app, TabMessage::CloseClicked(0));
+
+    assert!(!app.has_tab_for(&a), "closed");
 }
 
 #[test]
