@@ -7,11 +7,11 @@ use signex_engine::Engine;
 use signex_engine::pcb::BoardEngine;
 use signex_types::schematic::SchematicSheet;
 
-use super::{CardSaveAs, CopyAsked, TabInView};
+use super::{CardSaveAs, CopyAsked, CopyName, PrimitiveSaveAs, TabInView, copy_name};
 use crate::app::DocumentKey;
 use crate::app::board_reuse::tests::board;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, DraftFile};
 use crate::app::{TabInfo, TabKind};
 
 const A: &str = "/w/a.snxsch";
@@ -170,19 +170,67 @@ fn a_board_may_be_saved_onto_its_own_file() {
     assert!(docs.check_save_as(&as_a_sheet, in_view).is_err());
 }
 
+/// What the Save As of the symbol `s` does, whose picked name is `picked` and
+/// its file `to`; `found` is what the disk has there.
+fn symbol_to(
+    docs: &DocumentState,
+    picked: &str,
+    to: &str,
+    found: DraftFile,
+) -> Result<PrimitiveSaveAs, String> {
+    let (from, to) = (Path::new(SYMBOL), Path::new(to));
+    docs.plan_primitive_save_as(from, Path::new(picked), to, "snxsym", || found)
+        .map_err(|why| why.to_string())
+}
+
+fn symbol_plan(name: CopyName, is_own_file: bool) -> Result<PrimitiveSaveAs, String> {
+    Ok(PrimitiveSaveAs { name, is_own_file })
+}
+
 #[test]
 fn a_symbol_is_copied_to_a_symbol_file_that_nothing_restores() {
     let mut docs = scene();
-    let (from, to) = (Path::new(SYMBOL), Path::new("/w/t.snxsym"));
-    let asked = |docs: &DocumentState, to: &Path| {
-        docs.check_primitive_save_as(from, to, to, "snxsym")
-            .map_err(|why| why.to_string())
-    };
-    assert_eq!(asked(&docs, to), Ok(()));
-    let project = asked(&docs, Path::new("/w/p.snxprj")).expect_err("refused");
+    let to = "/w/t.snxsym";
+    let asked = |docs: &DocumentState, to: &str| symbol_to(docs, to, to, DraftFile::Missing);
+    let copied = symbol_plan(CopyName::AsPicked, false);
+    assert_eq!(asked(&docs, to), copied);
+    let project = asked(&docs, "/w/p.snxprj").expect_err("refused");
     assert!(project.contains("project file"), "{project}");
     docs.pending_restores.begin(to.into()).expect("it begins");
     assert!(asked(&docs, to).is_err());
+}
+
+/// The dialog asked about the name as it was picked. A name completed here
+/// is another file, which nobody agreed to replace.
+#[test]
+fn a_completed_name_that_is_taken_is_not_written() {
+    let docs = scene();
+    let to = "/w/t.snxsym";
+    let asked = |picked: &str, found| symbol_to(&docs, picked, to, found);
+    let completed = symbol_plan(CopyName::Completed, false);
+    assert_eq!(asked("/w/t", DraftFile::Missing), completed);
+    let taken = symbol_plan(CopyName::Taken, false);
+    assert_eq!(asked("/w/t", DraftFile::OnDisk), taken);
+    let replaced = symbol_plan(CopyName::AsPicked, false);
+    assert_eq!(asked(to, DraftFile::OnDisk), replaced);
+
+    let to = Path::new(to);
+    let unasked = copy_name(to, to, || panic!("the disk is not asked"));
+    assert_eq!(unasked, CopyName::AsPicked);
+}
+
+/// Any spelling of the symbol's own file is that file (#2676), and its name
+/// without the extension is a file nobody was asked about.
+#[test]
+fn a_symbol_saved_onto_its_own_file_moves_nothing() {
+    let docs = scene();
+    let asked = |picked: &str, to: &str| symbol_to(&docs, picked, to, DraftFile::OnDisk);
+    for own in [SYMBOL, "/w/S.snxsym", "/w/x/../s.snxsym"] {
+        let plan = symbol_plan(CopyName::AsPicked, true);
+        assert_eq!(asked(own, own), plan, "{own}");
+    }
+    let taken = symbol_plan(CopyName::Taken, true);
+    assert_eq!(asked("/w/s", SYMBOL), taken);
 }
 
 #[test]

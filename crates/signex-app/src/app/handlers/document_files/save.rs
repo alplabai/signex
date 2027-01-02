@@ -13,8 +13,8 @@ use crate::app::state::document_kinds::{
 };
 use crate::app::state::library_entry::is_inside_project;
 use crate::app::state::{
-    CopyAsked, DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed, SaveRequest,
-    SaveTurn, TabInView, TabSaveStep, plan_draft_save, save_order,
+    CopyAsked, CopyName, DraftFile, DraftSave, FileListing, InView, SaveCause, SavePressed,
+    SaveRequest, SaveTurn, TabInView, TabSaveStep, copy_name, plan_draft_save, save_order,
 };
 
 /// Messages trims an entry to this many bytes.
@@ -66,6 +66,17 @@ pub(super) fn log_extension_appended(resolved: &std::path::Path) {
         "[save-as] No file extension given; saving as {}",
         resolved.display()
     ));
+}
+
+/// Say what became of the name picked for a Save As to `to`; whether the save
+/// goes on.
+fn goes_on_as_named(name: CopyName, to: &Path) -> bool {
+    match name {
+        CopyName::AsPicked => {}
+        CopyName::Completed => log_extension_appended(to),
+        CopyName::Taken => log_appended_extension_refused(to),
+    }
+    name != CopyName::Taken
 }
 
 /// A save refused for too many foreign TSV columns gets one Messages
@@ -517,12 +528,14 @@ fn save_sheet_as(
     // asked about overwriting it, so nothing is written.
     let picked = path;
     let path = super::with_primitive_extension(picked.clone(), extension);
-    if path != picked {
+    let on_disk = || {
         if path.exists() {
-            log_appended_extension_refused(&path);
-            return Ok(iced::Task::none());
+            return DraftFile::OnDisk;
         }
-        log_extension_appended(&path);
+        DraftFile::Missing
+    };
+    if !goes_on_as_named(copy_name(&picked, &path, on_disk), &path) {
+        return Ok(iced::Task::none());
     }
     let asked = CopyAsked {
         from: from_path,
@@ -557,19 +570,19 @@ fn handle_save_primitive_as(
     from_path: &std::path::Path,
     picked_path: &std::path::Path,
 ) -> Result<iced::Task<Message>> {
-    // The OS dialog only confirmed overwriting the name the user
-    // typed. When we append the extension the target is a different
-    // file the user was never asked about, so refuse if it exists.
     let extension = super::primitive_extension(from_path);
     let resolved = super::with_primitive_extension(picked_path.to_path_buf(), extension);
     let to_path = resolved.as_path();
-    (app.document_state).check_primitive_save_as(from_path, picked_path, to_path, extension)?;
-    if to_path != picked_path {
+    let on_disk = || {
         if to_path.exists() {
-            log_appended_extension_refused(to_path);
-            return Ok(iced::Task::none());
+            return DraftFile::OnDisk;
         }
-        log_extension_appended(to_path);
+        DraftFile::Missing
+    };
+    let docs = &app.document_state;
+    let plan = docs.plan_primitive_save_as(from_path, picked_path, to_path, extension, on_disk)?;
+    if !goes_on_as_named(plan.name, to_path) {
+        return Ok(iced::Task::none());
     }
     // Onto its own file, in any spelling (#2676; Caner, 2026-11-29), it
     // is the person's Ctrl+S, with no re-key: merged into what is on disk,
@@ -578,7 +591,7 @@ fn handle_save_primitive_as(
     // of being replaced (#3197).
     // A name spelled another way is not written, so Messages says which
     // file was saved instead (#3320).
-    if app.is_save_as_onto_own_file(from_path, to_path) {
+    if plan.is_own_file {
         let task = app.save_primitive_tab_explicitly(from_path)?;
         if from_path != to_path {
             crate::diagnostics::log_info(spelling_merged_line(to_path, from_path));

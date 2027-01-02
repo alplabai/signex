@@ -11,7 +11,7 @@ use signex_types::format::FormatError;
 
 use super::document_kinds::{claimed_save_as, has_sheet_extension, refuse_other_kinds_name};
 use super::sheet_refs::file_label;
-use super::{DocumentState, names_own_file};
+use super::{DocumentState, DraftFile, names_own_file};
 use crate::app::document::DocumentKey;
 use crate::app::file_extension::has_extension;
 
@@ -43,6 +43,39 @@ pub(crate) enum CardSaveAs {
     /// Save As may not: a board has none there.
     OfPath,
     OfTab,
+}
+
+/// The file a Save As goes to, by the name the person picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CopyName {
+    /// As picked: the dialog asked about a file that is there.
+    AsPicked,
+    /// With the kind's extension, which the name lacked.
+    Completed,
+    /// The name with its extension is a file nobody was asked about: nothing
+    /// is written.
+    Taken,
+}
+
+/// What the Save As of a symbol or a footprint does.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PrimitiveSaveAs {
+    pub(crate) name: CopyName,
+    /// Onto its own file, in any spelling: the person's Ctrl+S of it, and
+    /// nothing moves.
+    pub(crate) is_own_file: bool,
+}
+
+/// How a Save As goes to `to`, which is what the person `picked` with its
+/// kind's extension. `on_disk` is asked only about a completed name.
+pub(crate) fn copy_name(picked: &Path, to: &Path, on_disk: impl FnOnce() -> DraftFile) -> CopyName {
+    if picked == to {
+        return CopyName::AsPicked;
+    }
+    match on_disk() {
+        DraftFile::OnDisk => CopyName::Taken,
+        DraftFile::Missing => CopyName::Completed,
+    }
 }
 
 /// Refuse a Save As of a document of extension `ext` onto a project file
@@ -129,22 +162,28 @@ impl DocumentState {
         Ok(())
     }
 
-    /// Whether the Save As of the symbol or footprint at `from` may go to
-    /// `to`, which is what the person `picked` with its extension.
-    pub(crate) fn check_primitive_save_as(
+    /// What the Save As of the symbol or footprint at `from` to `to` does;
+    /// `to` is what the person `picked` with its extension, and `on_disk` as
+    /// for [`copy_name`]. An error refuses it.
+    pub(crate) fn plan_primitive_save_as(
         &self,
         from: &Path,
         picked: &Path,
         to: &Path,
         extension: &str,
-    ) -> Result<()> {
+        on_disk: impl FnOnce() -> DraftFile,
+    ) -> Result<PrimitiveSaveAs> {
         self.refuse_while_path_op(from, "saved")?;
         self.refuse_while_path_op(picked, "saved")?;
         // Re-keying onto a file whose restore is still running (even a
         // cancelled one) would let the restore overwrite this save; say so
         // before the generic "already open" refusal can.
         self.refuse_save_while_restoring(to)?;
-        refuse_save_as_target(to, extension)
+        refuse_save_as_target(to, extension)?;
+        Ok(PrimitiveSaveAs {
+            name: copy_name(picked, to, on_disk),
+            is_own_file: names_own_file(from, to),
+        })
     }
 
     /// Whether the file `path` names is held under another path than `own`.
