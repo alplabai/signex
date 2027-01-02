@@ -5,6 +5,7 @@
 
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
+use crate::app::engine_ids::app_ids;
 use crate::app::state::WaiverFollow;
 
 impl Signex {
@@ -22,7 +23,10 @@ fn reconcile_document_ids(app: &mut Signex) -> Vec<DocumentKey> {
         .filter_map(DocumentKey::of)
         .collect();
     let mut repaired = Vec::new();
-    for repair in app.document_state.repair_document_ids(&opened) {
+    for repair in app
+        .document_state
+        .repair_document_ids(&opened, &mut app_ids())
+    {
         if let Some(repeated) = &repair.repeated {
             let (label, owner) = (&repeated.document, &repeated.owner);
             crate::diagnostics::log_warning(format!(

@@ -367,6 +367,23 @@ fn locate_from_the_project_tab_repoints_and_closes_the_dialog() {
     assert_eq!(open_path(&app), Some(b), "the next queued dialog opened");
 }
 
+/// Located at a library the project lists already, the missing one's entry
+/// goes: no library is listed twice.
+#[test]
+fn locating_a_library_the_project_lists_already_drops_the_missing_entry() {
+    let (mut app, _task) = Signex::new();
+    let (a, b, _, _dir) = two_missing(&mut app);
+    crate::library::commands::create_library_file(&b, &Default::default()).unwrap();
+    let _ = app.repoint_missing_library(&a, b.clone());
+    let project = &app.document_state.projects[0];
+    let data = &project.data;
+    let listed: Vec<_> = (data.libraries.iter())
+        .map(|entry| data.resolve_library_path(entry))
+        .collect();
+    assert_eq!(listed, std::slice::from_ref(&b));
+    assert!(app.document_state.is_document_dirty(&project.path));
+}
+
 /// The picked library replaces the missing one in the project, so it ranks
 /// as a project library against an installed copy sharing its id (#1908).
 #[test]

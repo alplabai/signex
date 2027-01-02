@@ -355,17 +355,12 @@ impl OpenDocumentKind for BoardKind {
         app.rekey_copper_checks(old, new, moved);
     }
 
-    /// Open and parked boards, their save revisions, and the two modes.
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        let docs = &app.document_state;
-        let modes = &app.interaction_state;
-        let sketch = modes.board_sketch.as_ref().map(|s| &s.board_path);
-        let scene = modes.board_3d.as_ref().map(|s| &s.board_path);
+    /// Open and parked boards, and their save revisions. The shell names the
+    /// board of the sketch mode and of the 3D view itself.
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         (docs.boards.keys())
             .chain(docs.parked_pcb_boards.keys())
             .chain(docs.pcb_revisions.keys())
-            .chain(sketch)
-            .chain(scene)
             .cloned()
             .collect()
     }

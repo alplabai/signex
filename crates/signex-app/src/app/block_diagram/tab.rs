@@ -118,20 +118,9 @@ fn close_block_diagram_tab(app: &mut Signex, idx: usize, keep_session: bool) -> 
     else {
         return Task::none();
     };
-    app.document_state.tabs.remove(idx);
-    let diagrams = &mut app.document_state.block_diagrams;
-    let keep = diagrams.saving.contains(&path)
-        || diagrams.editors.get(&path).is_some_and(|e| e.is_dirty());
-    if !keep {
-        diagrams.editors.remove(&path);
+    app.document_state.take_tab(idx);
+    if app.document_state.release_closed_diagram(&path) {
         app.document_view.block_diagrams.remove(&path);
-        // A later open starts its own disk baseline.
-        app.document_state.document_saves.forget_disk_records(&path);
-    }
-    let len = app.document_state.tabs.len();
-    let active = app.document_state.active_tab;
-    if active > 0 && (idx < active || active >= len) {
-        app.document_state.active_tab = active - 1;
     }
     if keep_session {
         app.settle_document_tiling();

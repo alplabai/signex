@@ -4,12 +4,12 @@
 //! completion forgets the documents of what it removed. While it runs the path
 //! is registered in `pending_path_ops`.
 
-use super::exclude_dirty::drop_gone_documents;
+use super::exclude_dirty::drop_gone_views;
 use super::*;
 use crate::app::handlers::document_files::store_path_op::DeleteFiles;
 use crate::app::path_op_jobs::{DeleteJob, run_blocking};
 use crate::app::path_ops::{DeleteDone, DeleteIo, DeleteRequest, PathOpKind};
-use crate::app::project_entry_disk::{EntryPatch, remove_entries};
+use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::scope::{CaseFold, path_is_under, path_key_with};
 use crate::io_ports::BinRefusal;
 use signex_i18n::RenderTranslatable;
@@ -232,27 +232,10 @@ impl Signex {
         let Some(idx) = state.tree_path.first().copied() else {
             return false;
         };
-        let Some(loaded) = self.document_state.projects.get_mut(idx) else {
+        let Some(id) = self.document_state.projects.get(idx).map(|p| p.id) else {
             return false;
         };
-        let project_path = loaded.path.clone();
-        let (dir, fold) = (loaded.dir().to_path_buf(), loaded.case_fold);
-        // By resolved path, not file name: a sheet registered from a
-        // subdirectory is `sub/Power.snxsch` (#1367).
-        let mut mutated = remove_entries(&mut loaded.data, &dir, &state.target_path, fold);
-        // A pending registration too, in case the user saved-then-removed
-        // within a single session before materialise ran.
-        let pending_before = loaded.pending_libraries.len();
-        loaded
-            .pending_libraries
-            .retain(|_, spec| spec.lib_path != state.target_path);
-        mutated |= loaded.pending_libraries.len() != pending_before;
-        if mutated && mark_dirty {
-            // Remove from Project also dirties the .snxprj so the project root
-            // row gets the red dot until the metadata change is saved.
-            self.document_state.mark_document_dirty(&project_path);
-        }
-        mutated
+        (self.document_state).drop_listed_file(id, &state.target_path, !mark_dirty)
     }
 }
 
@@ -513,7 +496,7 @@ fn handle_path_deleted(app: &mut Signex, done: DeleteDone) -> iced::Task<Message
                     .and_then(|idx| app.document_state.projects.get(idx))
                     .map(|p| p.path.clone());
                 if let Some(project_file) = project_file {
-                    app.document_state.mark_document_dirty(&project_file);
+                    app.document_state.note_entry_lost_on_disk(&project_file);
                 }
             }
             crate::diagnostics::log_error(
@@ -586,12 +569,8 @@ fn drop_documents_where(
     let unsaved = app.unsaved_documents(folder, fold);
     let discarded = unsaved.iter().filter(|p| gone(p)).count();
     let tasks = close_tabs_where(app, &gone);
-    // The file is gone: a replace that read it earlier must not bring it back.
-    app.document_state.note_document_written_behind_engines();
-    drop_gone_documents(app, &gone);
-    let doc = &mut app.document_state;
-    doc.discard_documents_where(&gone);
-    doc.document_saves.forget_where(&gone);
+    let notebooks = app.document_state.drop_deleted(&gone);
+    drop_gone_views(app, &gone, &notebooks);
     if discarded > 0 {
         crate::diagnostics::log_warning(format!(
             "Deleted {}: discarded {discarded} unsaved document(s)",

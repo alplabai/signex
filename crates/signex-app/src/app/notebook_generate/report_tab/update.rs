@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use iced::keyboard::{self, Key};
-use signex_notebook::generate::{GeneratedNotebook, generated_path, report_sources};
+use signex_notebook::generate::{GeneratedNotebook, report_sources};
 use signex_notebook::{
     CompileOptions, CompiledNotebook, DiagnosticSeverity, PageColours, PageImage, compile, outline,
 };
@@ -17,7 +17,7 @@ use crate::app::notebook_generate::{GenerateRequest, settled};
 use crate::app::notebook_tab::{
     OutlinePages, PREVIEW_PIXELS_PER_PT, ShownPage, page_colours, page_handle,
 };
-use crate::app::state::ProjectId;
+use crate::app::state::{ProjectId, ReportTabSave};
 use crate::app::{Message, Signex, TabInfo, TabKind};
 
 /// Blocking: compile the report `text` and draw `page` in `colours`.
@@ -104,21 +104,17 @@ impl Signex {
 
     /// Where `id`'s report is written, which its tab's path is.
     pub(crate) fn report_tab_path(&self, id: ProjectId) -> Option<PathBuf> {
-        let project = self.document_state.project_by_id(id)?;
-        Some(project.dir().join(generated_path()))
+        self.document_state.report_tab_path(id)
     }
 
     /// The index of `id`'s design report tab, if it is open.
     pub(crate) fn report_tab_index(&self, id: ProjectId) -> Option<usize> {
-        self.document_state
-            .tabs
-            .iter()
-            .position(|tab| tab.kind.as_design_report() == Some(id))
+        self.document_state.report_tab_index(id)
     }
 
     /// Whether `id` holds a report that is not saved.
     pub(crate) fn report_is_unsaved(&self, id: ProjectId) -> bool {
-        self.document_state.generated_reports.contains_key(&id)
+        self.document_state.is_report_unsaved(id)
     }
 
     /// A run of the dialog or of Regenerate landed: `id`'s report tab
@@ -275,17 +271,13 @@ impl Signex {
     /// Save from the tab: the held report is written in a task (as Save All
     /// writes it); with `close_after`, the tab closes once it is written.
     fn save_report_from_tab(&mut self, id: ProjectId, close_after: bool) -> Task<Message> {
-        let Some(path) = self.report_tab_path(id) else {
-            return Task::none();
+        let path = match self.document_state.report_tab_save(id) {
+            Some(ReportTabSave::Held(path)) => path,
+            Some(ReportTabSave::AlreadySaved) if close_after => {
+                return self.close_report_tab_of(id);
+            }
+            Some(ReportTabSave::AlreadySaved) | None => return Task::none(),
         };
-        if self.generated_report_at(&path) != Some(id) {
-            // Nothing held: the report is already saved.
-            return if close_after {
-                self.close_report_tab_of(id)
-            } else {
-                Task::none()
-            };
-        }
         let asked_by = self.window_subject();
         let started = self.begin_generated_report_save_at(&path, asked_by);
         let Some(tab) = self.ui_state.notebook_generate.reports.get_mut(&id) else {
@@ -357,7 +349,7 @@ impl Signex {
             CloseAnswer::Save => self.save_report_from_tab(id, true),
             CloseAnswer::Discard => {
                 if let Some(path) = self.report_tab_path(id) {
-                    self.discard_generated_report_at(&path);
+                    self.document_state.discard_generated_report(&path);
                 }
                 self.close_report_tab_of(id)
             }
@@ -371,29 +363,16 @@ impl Signex {
         }
     }
 
-    /// `close_tab`'s arm for a design report tab: the tab and its view go;
-    /// a report still held stays for Save All and the close and quit
-    /// prompts, as any closed document with unsaved work does.
+    /// `close_tab`'s arm for a design report tab: the tab and its view go.
     pub(crate) fn close_design_report_tab(
         &mut self,
         idx: usize,
         keep_session: bool,
     ) -> Task<Message> {
-        let Some(id) = self
-            .document_state
-            .tabs
-            .get(idx)
-            .and_then(|tab| tab.kind.as_design_report())
-        else {
+        let Some(id) = self.document_state.take_report_tab(idx) else {
             return Task::none();
         };
-        self.document_state.tabs.remove(idx);
         self.ui_state.notebook_generate.reports.remove(&id);
-        let len = self.document_state.tabs.len();
-        let active = self.document_state.active_tab;
-        if active > 0 && (idx < active || active >= len) {
-            self.document_state.active_tab = active - 1;
-        }
         if keep_session {
             self.settle_document_tiling();
         } else {

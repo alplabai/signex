@@ -19,7 +19,6 @@ use super::{
     SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
-use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_primitive_row;
@@ -30,7 +29,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::sheet_stamp::stamp_of;
-use crate::app::state::{DocumentState, QuitWaitUnsaved, StepLease};
+use crate::app::state::{DocumentState, QuitWaitUnsaved, SaveCause, StepLease, draft_saved_on};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -201,7 +200,7 @@ impl OpenDocumentKind for SymbolKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+        begin_draft_tab_save(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -322,8 +321,8 @@ impl OpenDocumentKind for SymbolKind {
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.keep_owed_cascade(path);
-        app.document_state.symbol_editors.remove(path);
-        close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
+        let tab = app.document_state.discard_symbol_draft(path);
+        close_draft_tab(app, tab)
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
@@ -350,8 +349,8 @@ impl OpenDocumentKind for SymbolKind {
         }
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        self.held(&app.document_state)
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -667,7 +666,7 @@ impl OpenDocumentKind for FootprintKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+        begin_draft_tab_save(app, tab, path, asked_by)
     }
 
     fn waiting_save(&self) -> Option<WaitingSave> {
@@ -784,8 +783,8 @@ impl OpenDocumentKind for FootprintKind {
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.keep_owed_cascade(path);
-        app.document_state.footprint_editors.remove(path);
-        close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
+        let tab = app.document_state.discard_footprint_draft(path);
+        close_draft_tab(app, tab)
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
@@ -813,8 +812,8 @@ impl OpenDocumentKind for FootprintKind {
         }
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        self.held(&app.document_state)
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -1089,61 +1088,43 @@ impl StepHistory for FootprintKind {
     }
 }
 
-/// Ctrl+S on the tab at `tab_path`: save the draft at `editor`, or at the
-/// tab's own path when the tab is a page of it (the Pin table).
+/// Ctrl+S on `tab`, at `tab_path`: save the draft it is of.
 fn begin_draft_tab_save(
     app: &mut Signex,
+    tab: &TabKind,
     tab_path: &Path,
-    editor: Option<&PathBuf>,
     asked_by: Subject,
 ) -> anyhow::Result<Task<Message>> {
     refuse_tab_save(app, tab_path)?;
-    let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
+    let path = draft_saved_on(tab, tab_path).to_path_buf();
     Ok(app.save_primitive_document(path, asked_by))
 }
 
 /// The dialog of the draft's own editor tab, or of a Pin table's symbol.
 fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Task<Message> {
-    let draft = match tab {
-        TabKind::SymbolEditor(path) | TabKind::FootprintEditor(path) => path.clone(),
-        _ => path.to_path_buf(),
-    };
+    let draft = draft_saved_on(tab, path).to_path_buf();
     let picker = app.ui_state.io.picker.clone();
     spawn_save_as_for_primitive(picker, &app.ui_state.i18n, draft)
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to
 /// close a dirty one: that draft is parked with its dirty marker, so Save
-/// All can still write it. A dropped draft takes its marker with it: a stale
-/// mark with no editor behind it would make quit's Save All fail on a file
-/// nobody can save.
+/// All can still write it.
 fn release_editor(app: &mut Signex, path: &Path, park_dirty: bool) {
-    if park_dirty && app.document_state.is_document_dirty(path) {
+    if app.document_state.outlives_its_tab(path, park_dirty) {
         return;
     }
     app.keep_owed_cascade(path);
-    app.document_state.symbol_editors.remove(path);
     let pending = &mut app.library.pending_symbol_delete;
     if pending.as_ref().is_some_and(|delete| delete.path == path) {
         *pending = None;
     }
-    app.document_state.footprint_editors.remove(path);
-    app.document_state.mark_document_clean(path);
+    app.document_state.drop_primitive_draft(path);
 }
 
-/// Close the tab at `path` that `is_editor` accepts, so a discarded draft
-/// cannot linger as a clean-looking editor that a later edit would re-dirty
-/// and Ctrl+S would write. Such a tab can have `project_id: None` (a library
-/// nested under the project), so the project-close sweep by `project_id`
-/// would never reach it.
-fn close_draft_tab(
-    app: &mut Signex,
-    path: &Path,
-    is_editor: fn(&TabKind) -> bool,
-) -> Task<Message> {
-    let tab =
-        (app.document_state.tabs.iter()).position(|tab| tab.path == path && is_editor(&tab.kind));
-    match tab {
+/// Close the tab at `idx` of a draft just discarded, if it has one.
+fn close_draft_tab(app: &mut Signex, idx: Option<usize>) -> Task<Message> {
+    match idx {
         Some(idx) => app.close_tab_now(idx),
         None => Task::none(),
     }

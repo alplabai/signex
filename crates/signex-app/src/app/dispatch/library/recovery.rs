@@ -305,32 +305,7 @@ pub(super) fn handle_recovery_library_missing(
                 }
             };
             let held = held_projects_listing(app, &missing);
-            let mut changed = Vec::new();
-            for project in app.document_state.projects.iter_mut() {
-                if held.contains(&project.path) {
-                    continue;
-                }
-                let before = project.data.libraries.len();
-                let resolved: Vec<std::path::PathBuf> = project
-                    .data
-                    .libraries
-                    .iter()
-                    .map(|e| project.data.resolve_library_path(e))
-                    .collect();
-                let mut idx = 0usize;
-                project.data.libraries.retain(|_| {
-                    let keep = resolved[idx] != missing;
-                    idx += 1;
-                    keep
-                });
-                if project.data.libraries.len() != before {
-                    changed.push(project.path.clone());
-                }
-            }
-            // The change is unsaved until the user saves the project.
-            for path in &changed {
-                app.document_state.mark_document_dirty(path);
-            }
+            app.document_state.drop_missing_library(&missing, &held);
             app.library.finish_recovery();
             Task::none()
         }
@@ -417,59 +392,8 @@ fn relocate_project_entries(
     old: &std::path::Path,
     new: &std::path::Path,
 ) -> bool {
-    use crate::app::state::library_entry::library_entry_location;
-    use signex_types::project::LibraryEntryKind;
     let held = held_projects_listing(app, old);
-    let mut changed = Vec::new();
-    for project in app.document_state.projects.iter_mut() {
-        if held.contains(&project.path) {
-            continue;
-        }
-        let dir = std::path::PathBuf::from(&project.data.dir);
-        let fold = project.case_fold;
-        let (path, kind) = library_entry_location(&dir, new, fold);
-        let hits: Vec<usize> = project
-            .data
-            .libraries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| project.data.resolve_library_path(e) == old)
-            .map(|(i, _)| i)
-            .collect();
-        if hits.is_empty() {
-            continue;
-        }
-        changed.push(project.path.clone());
-        let lists_new = project
-            .data
-            .libraries
-            .iter()
-            .any(|e| project.data.resolve_library_path(e) == new);
-        if lists_new {
-            // Already listed at the new place: drop the stale entries
-            // instead of making a second entry for the same library.
-            let mut idx = 0usize;
-            project.data.libraries.retain(|_| {
-                let keep = !hits.contains(&idx);
-                idx += 1;
-                keep
-            });
-            continue;
-        }
-        for &i in &hits {
-            let entry = &mut project.data.libraries[i];
-            // A Global entry stays Global when the new place is outside
-            // the project.
-            entry.kind = match (entry.kind, kind) {
-                (LibraryEntryKind::Global, LibraryEntryKind::Shared) => LibraryEntryKind::Global,
-                (_, kind) => kind,
-            };
-            entry.path = path.clone();
-        }
-    }
-    for path in &changed {
-        app.document_state.mark_document_dirty(path);
-    }
+    app.document_state.repoint_library(old, new, &held);
     !held.is_empty()
 }
 
@@ -480,10 +404,7 @@ fn held_projects_listing(
     app: &mut Signex,
     old: &std::path::Path,
 ) -> std::collections::HashSet<std::path::PathBuf> {
-    let listing: Vec<std::path::PathBuf> = (app.document_state.projects.iter())
-        .filter(|p| (p.data.libraries.iter()).any(|e| p.data.resolve_library_path(e) == old))
-        .map(|p| p.path.clone())
-        .collect();
+    let listing = app.document_state.projects_listing_library(old);
     let edit = crate::extension::EditKind::Edit;
     listing
         .into_iter()

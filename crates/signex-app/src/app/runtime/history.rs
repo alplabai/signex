@@ -1,7 +1,7 @@
 use super::super::*;
 use super::history_source::{note_folder_reached, source_of};
 use crate::app::history_port::may_look;
-use crate::app::state::document_kinds::document_kind_shown;
+use crate::app::state::document_kinds::history_file_of;
 use crate::panels::history::HistoryPanelState;
 
 impl Signex {
@@ -359,16 +359,7 @@ fn history_target_of(
     library: &crate::library::state::LibraryState,
     active: &crate::app::TabInfo,
 ) -> Option<std::path::PathBuf> {
-    if let crate::app::TabKind::LibraryBrowser(library_path) = &active.kind {
-        // A library on a server keeps no git history to list.
-        let is_local = !library.is_server_library_at(library_path);
-        return is_local.then(|| library_path.clone());
-    }
-    // No kind shows a Gerber Viewer: its files are read, never written, so
-    // there is nothing to restore.
-    document_kind_shown(&active.kind)?
-        .history_file(&active.kind, &active.path)
-        .map(std::path::Path::to_path_buf)
+    history_file_of(active, |root| library.is_server_library_at(root))
 }
 
 /// Blocking: find the repository a library's own file `target` belongs to and

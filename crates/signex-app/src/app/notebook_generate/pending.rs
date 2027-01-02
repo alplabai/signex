@@ -112,12 +112,4 @@ impl Signex {
             self.document_state.clear_saved_document_dirty(&path);
         }
     }
-
-    /// Discard All: the held report goes, and its dirty mark.
-    pub(crate) fn discard_generated_report_at(&mut self, path: &Path) {
-        if let Some(id) = self.generated_report_at(path) {
-            self.document_state.generated_reports.remove(&id);
-            self.document_state.clear_document_dirty(path);
-        }
-    }
 }

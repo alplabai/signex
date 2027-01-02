@@ -310,7 +310,7 @@ impl OpenDocumentKind for NotebookKind {
     /// (`app/notebook_tab/open`).
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -587,7 +587,7 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// The held report goes; its tab stays open.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
-        app.discard_generated_report_at(path);
+        app.document_state.discard_generated_report(path);
         Task::none()
     }
 
@@ -608,7 +608,7 @@ impl OpenDocumentKind for DesignReportKind {
     /// Nothing: held by project, its path follows the project's folder.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

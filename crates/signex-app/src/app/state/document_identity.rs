@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_types::document_id::DocumentId;
+use signex_types::object_id::IdSource;
 use signex_types::project::{ErcWaiver, ProjectData};
 use uuid::Uuid;
 
@@ -57,9 +58,11 @@ pub(crate) struct WaiverRekey {
 }
 
 /// Give the project just read an id when its file holds none (an older build
-/// wrote it); the next save writes it. Not an edit, so not dirty.
-pub(crate) fn give_read_project_an_id(data: &mut ProjectData) {
-    data.document_id.get_or_insert_with(DocumentId::new);
+/// wrote it), drawn from `ids`; the next save writes it. Not an edit, so not
+/// dirty.
+pub(crate) fn give_read_project_an_id(data: &mut ProjectData, ids: &mut dyn IdSource) {
+    data.document_id
+        .get_or_insert_with(|| DocumentId::from_source(ids));
 }
 
 /// The documents whose ids stand, while a repair goes through the rest.
@@ -86,8 +89,13 @@ impl Claims {
 impl DocumentState {
     /// Make every loaded document's id present and unique. `opened`: the
     /// documents with a tab, in tab order; a copy seen later than its
-    /// original gives way. The documents given a new id, in that order.
-    pub(crate) fn repair_document_ids(&mut self, opened: &[DocumentKey]) -> Vec<IdRepair> {
+    /// original gives way. The documents given a new id from `ids`, in that
+    /// order.
+    pub(crate) fn repair_document_ids(
+        &mut self,
+        opened: &[DocumentKey],
+        ids: &mut dyn IdSource,
+    ) -> Vec<IdRepair> {
         let held = self.held_as_first_seen(opened);
         let mut claims = Claims::default();
         let mut repairs = Vec::new();
@@ -112,14 +120,17 @@ impl DocumentState {
                         continue;
                     }
                     let document = label;
-                    (DocumentId::new(), Some(RepeatedId { document, owner }))
+                    (
+                        DocumentId::from_source(ids),
+                        Some(RepeatedId { document, owner }),
+                    )
                 }
                 None => {
                     // Two spellings of one file are one document: they get
                     // the one id, so both encode alike.
                     let shared = (entry.path.as_deref())
                         .and_then(|path| claims.id_of_file(|other| self.is_one_file(path, other)));
-                    let id = shared.unwrap_or_else(DocumentId::new);
+                    let id = shared.unwrap_or_else(|| DocumentId::from_source(ids));
                     if let Some(path) = entry.path {
                         claims.minted.push((path, id));
                     }

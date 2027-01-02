@@ -178,6 +178,31 @@ fn owing_editor(t: &mut Two) {
         .cascade_owed = vec![uuid];
 }
 
+/// Discarding the draft closes its own tab and no other at its path; the
+/// file still owes the rows.
+#[test]
+fn discarding_an_editor_that_owes_rows_keeps_the_debt_and_closes_its_tab() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut t = two_libraries(tmp.path(), true);
+    owing_editor(&mut t);
+    let uuid = symbol_uuid(&t);
+    let beside = TabInfo {
+        title: "GATEDRV8".into(),
+        path: t.symbol_path.clone(),
+        project_id: None,
+        kind: TabKind::LibraryBrowser(t.symbol_path.clone()),
+    };
+    t.app.document_state.tabs.insert(0, beside);
+    let _ = t.app.discard_document_draft(&t.symbol_path.clone());
+    let docs = &t.app.document_state;
+    assert!(!docs.symbol_editors.contains_key(&t.symbol_path));
+    assert!(!docs.is_document_dirty(&t.symbol_path));
+    assert_eq!(docs.tabs.len(), 1, "its tab closed");
+    let left = &docs.tabs[0].kind;
+    assert!(matches!(left, TabKind::LibraryBrowser(_)), "{left:?}");
+    assert_eq!(t.app.library.owed_cascades.of(&t.symbol_path), [uuid]);
+}
+
 #[test]
 fn closing_an_editor_that_owes_rows_keeps_the_debt_for_the_next_save() {
     let _ = crate::diagnostics::init_logging();

@@ -492,15 +492,7 @@ fn table_rename_refusal(
     library_path: &std::path::Path,
     table: &str,
 ) -> Option<String> {
-    let row_saving = app
-        .document_state
-        .row_drafts
-        .iter()
-        .any(|(address, draft)| {
-            address.library_path == library_path
-                && (draft.saving_row.is_some() || draft.binding_primitive)
-        });
-    if !row_saving {
+    if !app.document_state.writes_a_row_of(library_path) {
         return None;
     }
     Some(app.ui_state.i18n.message_plain(

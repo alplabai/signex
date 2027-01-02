@@ -43,14 +43,7 @@ fn park_or_drop_closing_pcb(app: &mut Signex, idx: usize, park_dirty: bool) {
     app.end_board_sketch_of(&path);
     app.end_board_3d_of(&path);
     app.end_only_unrouted_of(&path);
-    let keep = park_dirty && app.document_state.is_document_dirty(&path);
-    // The board leaves the store with its tab: parked, or dropped here.
-    let engine = app.document_state.take_tab_board_engine(idx);
-    if keep && let Some(engine) = engine {
-        app.document_state.park_pcb_board(path, engine);
-        return;
-    }
-    app.document_state.mark_document_clean(&path);
+    app.document_state.release_closing_board(idx, park_dirty);
 }
 
 fn attach_parked_pcb_tab(app: &mut Signex, path: PathBuf, title: String) -> bool {

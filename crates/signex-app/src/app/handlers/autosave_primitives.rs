@@ -82,7 +82,7 @@ fn primitive_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>,
 fn autosave_primitive_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     // A file that opened repaired gets no recovery copy: only the
     // person's Save writes its repair (#3129).
-    if app.repaired_symbol_write_refusal(path).is_some() {
+    if app.document_state.symbol_save_refusal(path).is_some() {
         return None;
     }
     let bytes = match app.primitive_autosave_bytes(path)? {

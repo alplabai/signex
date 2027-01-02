@@ -247,10 +247,15 @@ impl LibraryFolder {
     /// The library was renamed: the app hears of the move as it does from the
     /// worker. The store moves no folder, so the test does.
     fn rename(&mut self) {
+        self.rename_with(EntryPatch::NotListed);
+    }
+
+    /// [`Self::rename`], where `patch` says what became of the saved project.
+    fn rename_with(&mut self, patch: EntryPatch) {
         let new = self.new_library();
         std::fs::rename(&self.old, &new).expect("the folder moves");
         let request = running_rename(&mut self.app, &self.old, &new);
-        let result = Ok(EntryPatch::NotListed);
+        let result = Ok(patch);
         let done = Box::new(LibraryRenameDone { request, result });
         let task = (self.app).update(Message::Rename(RenameMsg::LibraryRenamed(done)));
         run_task(&mut self.app, task);
@@ -311,6 +316,36 @@ fn a_library_that_is_a_folder_is_not_renamed() {
     );
     assert!(f.board.is_file() && !f.new_library().exists());
     assert!(f.app.document_state.pending_path_ops.is_empty());
+}
+
+/// Only the project's own entry follows; the project is unsaved only when its
+/// saved file could not be given the new name.
+#[test]
+fn a_renamed_library_leaves_the_project_unsaved_only_when_its_file_was_not_patched() {
+    let patched = EntryPatch::Patched(
+        std::sync::Arc::new(b"{}".to_vec()),
+        ContentHash::of(b"before"),
+    );
+    for (patch, unsaved) in [
+        (patched, false),
+        (EntryPatch::NotListed, true),
+        (EntryPatch::NoProjectFile, true),
+    ] {
+        let mut f = LibraryFolder::new();
+        let libraries = &mut f.app.document_state.projects[0].data.libraries;
+        let mut shared = libraries[0].clone();
+        shared.path.clone_from(&f.old);
+        shared.kind = LibraryEntryKind::Shared;
+        libraries.push(shared);
+
+        f.rename_with(patch.clone());
+
+        let project = &f.app.document_state.projects[0];
+        let paths = [0, 1].map(|at| project.data.libraries[at].path.as_path());
+        assert_eq!(paths, [Path::new(MOVED_NAME), &*f.old], "{patch:?}");
+        let dirty = f.app.document_state.is_document_dirty(&project.path);
+        assert_eq!(dirty, unsaved, "{patch:?}");
+    }
 }
 
 #[test]
@@ -494,6 +529,29 @@ fn a_rollback_of_an_unsaved_project_moves_the_file_back() {
 
     assert!(old_path.exists() && !new_path.exists(), "moved back");
     assert!(!app.document_state.is_document_dirty(&project_path));
+}
+
+/// The window side too: a tab undocked to a window of its own, the board the
+/// 3D view shows and the board being sketched. What lies outside the folder
+/// is not named.
+#[test]
+fn a_library_folder_rename_names_what_only_a_window_or_a_board_mode_shows() {
+    use crate::app::state::{Board3dSession, BoardSketchSession, WindowKind};
+    let (mut app, _task) = Signex::new();
+    let root = Path::new("/w/Lib.snxlib");
+    for path in [root.join("a.snxsch"), "/w/b.snxsch".into()] {
+        let title = String::new();
+        let window = WindowKind::UndockedTab { path, title };
+        (app.ui_state.windows).insert(iced::window::Id::unique(), window);
+    }
+    let board = root.join("b.snxpcb");
+    app.interaction_state.board_3d = Some(Board3dSession::open(&board));
+    let sketched = root.join("c.snxpcb");
+    let session = BoardSketchSession::open(&sketched, &empty_board());
+    app.interaction_state.board_sketch = Some(session);
+
+    let want = [root.join("a.snxsch"), board, sketched];
+    assert_eq!(app.library_keyed_paths(root, Default::default()), want);
 }
 
 /// A folder rename moves what is held under the folder without a tab too:

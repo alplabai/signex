@@ -43,6 +43,15 @@ pub(crate) enum HeldPage {
     Report,
 }
 
+/// What Save on a design report tab does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReportTabSave {
+    /// The held report is written here.
+    Held(PathBuf),
+    /// Nothing is held: the report is in its file.
+    AlreadySaved,
+}
+
 /// Where a held notebook's file is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NotebookPlace {
@@ -179,6 +188,47 @@ impl DocumentState {
         let is_at = |id| (self.generated_report_path(id)).is_some_and(|at| at == path);
         let mut held = self.generated_reports.keys().copied();
         held.find(|id| is_at(*id))
+    }
+
+    /// Where `id`'s design report tab saves, which is the tab's path.
+    pub(crate) fn report_tab_path(&self, id: ProjectId) -> Option<PathBuf> {
+        let project = self.project_by_id(id)?;
+        Some(
+            project
+                .dir()
+                .join(signex_notebook::generate::generated_path()),
+        )
+    }
+
+    /// The index of `id`'s design report tab, if it is open.
+    pub(crate) fn report_tab_index(&self, id: ProjectId) -> Option<usize> {
+        (self.tabs.iter()).position(|tab| tab.kind.as_design_report() == Some(id))
+    }
+
+    /// Whether `id` holds a report that is not saved: closing its tab by hand
+    /// asks first.
+    pub(crate) fn is_report_unsaved(&self, id: ProjectId) -> bool {
+        self.generated_reports.contains_key(&id)
+    }
+
+    /// What Save on `id`'s design report tab writes. `None` once the project
+    /// is closed.
+    pub(crate) fn report_tab_save(&self, id: ProjectId) -> Option<ReportTabSave> {
+        let path = self.report_tab_path(id)?;
+        Some(if self.generated_report_at(&path) == Some(id) {
+            ReportTabSave::Held(path)
+        } else {
+            ReportTabSave::AlreadySaved
+        })
+    }
+
+    /// Take the design report tab at `idx` off the strip; its project. A
+    /// report still held stays for Save All and the close and quit prompts,
+    /// as any closed document with unsaved work does.
+    pub(crate) fn take_report_tab(&mut self, idx: usize) -> Option<ProjectId> {
+        let id = self.tabs.get(idx)?.kind.as_design_report()?;
+        self.take_tab(idx);
+        Some(id)
     }
 
     /// Begin the store write of `bytes` to `path`, made from the file as

@@ -149,13 +149,15 @@ impl Signex {
     /// was computed. A tier, or a fab profile naming a router tool or a min
     /// slot, also sets the project's router tool diameter or min slot in
     /// the same step (mockup row 179d), so an undo restores them; a profile
-    /// naming none leaves each as it is.
+    /// naming none leaves each as it is. Refused while typed rules text
+    /// waits (`text_waits`).
     pub(crate) fn apply_preset(
         &mut self,
         id: ProjectId,
         preview: &PresetPreview,
+        text_waits: bool,
     ) -> Result<(), String> {
-        apply_preset(self, id, preview)
+        apply_preset(self, id, preview, text_waits)
     }
 
     /// `rules_preset_diff`: what applying `preset` changes. A profile
@@ -287,13 +289,13 @@ fn seed_tier_rules(app: &mut Signex, id: ProjectId, tier: FabTemplate) {
     }
 }
 
-fn apply_preset(app: &mut Signex, id: ProjectId, preview: &PresetPreview) -> Result<(), String> {
-    let now = app
-        .rules_drc_of(id)
-        .ok_or("the project is no longer open")?;
-    if now != preview.base {
-        return Err("the rules changed since the preview; pick the preset again".into());
-    }
+fn apply_preset(
+    app: &mut Signex,
+    id: ProjectId,
+    preview: &PresetPreview,
+    text_waits: bool,
+) -> Result<(), String> {
+    (app.document_state).preset_may_apply(id, &preview.base, text_waits)?;
     let result: DrcRuleSet = preview.result.clone();
     let fab = preview.fab.as_ref();
     let router = fab.and_then(|fab| fab.router_tool_diameter);
@@ -369,7 +371,8 @@ pub(crate) fn rules_preset_apply(app: &mut Signex, args: &CommandArgs) -> Ran {
         }
         Err(reason) => return refused(reason),
     };
-    match app.apply_preset(id, &preview) {
+    // No command is asked about typed rules text.
+    match app.apply_preset(id, &preview, false) {
         Ok(()) => answered(preview_json(&preview)),
         Err(reason) => refused(reason),
     }

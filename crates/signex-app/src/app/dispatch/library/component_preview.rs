@@ -8,6 +8,7 @@
 use super::*;
 use crate::library::messages::DatasheetMsg;
 use crate::library::refresh::RefreshFollowUp;
+use crate::library::state::has_typed_text;
 use crate::library::writes::{
     ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, WritePermit,
     row_edit_task,
@@ -132,73 +133,6 @@ impl Signex {
         prepare_row_write(self, address, written_assets, stamp)
     }
 
-    /// The row write, and the edited model it points at (attached by the
-    /// caller, which picks the library it is saved in).
-    fn row_write_of(
-        address: &EditorAddress,
-        state: &mut RowEditorMut<'_>,
-        written_assets: &[String],
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
-        use anyhow::Context as _;
-        if state.draft.saving_row.is_none() {
-            // A typed number still in its edit buffer is part of the row.
-            crate::library::component_preview::updates::flush_edit_buffers(state)
-                .map_err(anyhow::Error::msg)?;
-        }
-        let mut row = state
-            .draft
-            .saving_row
-            .clone()
-            .unwrap_or_else(|| state.draft.row.clone());
-        let saved_hashes: Vec<String> = state
-            .draft
-            .staged_assets_pinned_by(&row)
-            .into_iter()
-            .map(|asset| asset.hash)
-            .collect();
-        let needed =
-            super::datasheet_save::asset_rel_paths(&state.draft.staged_assets_pinned_by(&row));
-        if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
-            anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
-        }
-        let sim = super::sim_model_save::unsaved_sim_of(state.draft, &row);
-        // A document added and never filled in is not saved (#1231).
-        row.drop_empty_documents();
-        row.updated = now;
-        // A stale hash would be written alongside the new content, so a
-        // hash failure fails the save instead of being warned past.
-        row.refresh_content_hash()
-            .context("refresh row content hash")?;
-        let write = RowWrite {
-            library_path: address.library_path.clone(),
-            table: address.table.clone(),
-            row,
-            needed,
-            saved_hashes,
-            sim: None,
-        };
-        Ok((write, sim))
-    }
-
-    /// A row save was refused or failed: the editor is no longer saving, and
-    /// offers "Reload saved version" when the row moved on.
-    fn row_write_failed(&mut self, address: &EditorAddress, stale: bool) {
-        row_write_failed(self, address, stale)
-    }
-
-    /// The row was written at `revision`: settle the editor.
-    fn apply_row_written(
-        &mut self,
-        address: &EditorAddress,
-        row: signex_library::ComponentRow,
-        saved_hashes: &[String],
-        saved_sim: Option<&signex_library::SimModel>,
-        revision: Option<u64>,
-    ) {
-        apply_row_written(self, address, row, saved_hashes, saved_sim, revision)
-    }
-
     /// Replace the working copy of one Component Preview with the row the
     /// library stores now (content and base revision), dropping its unsaved
     /// edits. A row that cannot be read keeps the working copy.
@@ -238,8 +172,9 @@ impl Signex {
         library_path: &std::path::Path,
         rows: &[RowId],
     ) {
-        self.forget_dirty_editors_of(library_path, rows);
-        for address in self.clean_editors_of(library_path, rows) {
+        self.document_state
+            .forget_saved_positions(library_path, rows);
+        for address in open_rows_of(self, library_path, rows, false) {
             let (library, drafts, asker) = library_parts(self);
             library.reload_editor_blocking(drafts, &asker, &address, true);
         }
@@ -266,35 +201,10 @@ impl Signex {
         library_path: &std::path::Path,
         rows: &[RowId],
     ) {
-        for address in self.dirty_editors_of(library_path, rows) {
+        for address in open_rows_of(self, library_path, rows, true) {
             let (library, drafts, asker) = library_parts(self);
             library.rebase_editor_blocking(drafts, &asker, &address);
         }
-    }
-
-    fn dirty_editors_of(
-        &self,
-        library_path: &std::path::Path,
-        rows: &[RowId],
-    ) -> Vec<EditorAddress> {
-        dirty_editors_of(self, library_path, rows)
-    }
-
-    /// An editor of a written row keeps its old base until a reload lands
-    /// (a clean one's reload yields to an edit typed first), so its saved
-    /// position names disk content the library no longer stores: undo must
-    /// not read it clean. An editor whose own save is in flight is left
-    /// alone.
-    fn forget_dirty_editors_of(&mut self, library_path: &std::path::Path, rows: &[RowId]) {
-        forget_dirty_editors_of(self, library_path, rows)
-    }
-
-    fn clean_editors_of(
-        &self,
-        library_path: &std::path::Path,
-        rows: &[RowId],
-    ) -> Vec<EditorAddress> {
-        clean_editors_of(self, library_path, rows)
     }
 
     /// Close one Component Preview editor, discarding its draft: closes
@@ -410,9 +320,7 @@ fn handle_editor_event(app: &mut Signex, address: EditorAddress, msg: EditorMsg)
             return saved;
         }
         EditorMsg::ReloadRequested | EditorMsg::ReloadConfirmed
-            if app.row_editor(&address).is_some_and(|state| {
-                state.draft.saving_row.is_some() || state.draft.binding_primitive
-            }) =>
+            if (app.row_editor(&address)).is_some_and(|state| state.draft.is_being_written()) =>
         {
             // The row is being saved: reloading now would drop the copy
             // being saved. Reload once the save has finished.
@@ -607,9 +515,8 @@ fn preview_row_saved(
     // closed (and maybe reopened, even saved again) meanwhile: the
     // editor then holds a different live row, which this result must
     // not settle.
-    let current = app.row_editor(&address).is_some_and(|state| {
-        state.draft.saving_row.is_some() && state.draft.saving_generation == generation
-    });
+    let current =
+        (app.row_editor(&address)).is_some_and(|state| state.draft.is_saving_as(generation));
     // A final save releases the edit lock with the write (#3425).
     app.library.database.locks.saved(&address, outcome.is_ok());
     let mut cleanup = Task::none();
@@ -627,7 +534,19 @@ fn preview_row_saved(
             if current {
                 let row = written.map_or(saved.row, |row| *row);
                 let sim = saved.sim.as_ref();
-                app.apply_row_written(&address, row, &saved.saved_hashes, sim, revision);
+                let edited_since_save = (app.document_state).row_save_landed(
+                    &address,
+                    row,
+                    &saved.saved_hashes,
+                    sim,
+                    revision,
+                );
+                if let Some(view) = app.library.editors.get_mut(&address) {
+                    view.reload_confirming = false;
+                    if edited_since_save == Some(false) {
+                        view.datasheet_errors.clear();
+                    }
+                }
                 // The library holds what the recovery copy held (#2141).
                 if app.row_editor(&address).is_some_and(|s| !s.draft.dirty) {
                     cleanup = app.autosave_after_save(&address.synthetic_tab_path());
@@ -641,7 +560,8 @@ fn preview_row_saved(
             app.settle_model_debt(saved.row.sim_ref, &saved.cascaded_elsewhere);
             model_refresh = app.refresh_moved_elsewhere(&address, &saved.cascaded_elsewhere.moved);
             if current {
-                app.row_write_failed(&address, failure.row_changed);
+                app.document_state
+                    .row_save_failed(&address, failure.row_changed);
             }
             let error =
                 anyhow::anyhow!("update row in table {}: {}", address.table, failure.reason);
@@ -689,7 +609,7 @@ fn prepare_row_write(
     };
     let prepared = permitted
         .and_then(|permit| {
-            let write = Signex::row_write_of(address, &mut state, written_assets, now)?;
+            let write = row_write_of(address, &mut state, written_assets, now)?;
             Ok((write, permit))
         })
         .and_then(|((mut write, sim), permit)| {
@@ -711,69 +631,35 @@ fn prepare_row_write(
             };
             Ok((write, permit))
         });
-    if prepared.is_err()
-        && let Some(state) = app.row_editor_mut(address)
-    {
-        state.draft.abort_save();
+    if prepared.is_err() {
+        app.document_state.row_save_failed(address, false);
     }
     prepared.map(Some)
 }
 
-fn row_write_failed(app: &mut Signex, address: &EditorAddress, stale: bool) {
-    if let Some(state) = app.row_editor_mut(address) {
-        state.draft.abort_save();
-        if stale {
-            state.draft.stale_base = true;
-        }
-    }
-}
-
-fn apply_row_written(
-    app: &mut Signex,
+/// The row write, and the edited model it points at (attached by the
+/// caller, which picks the library it is saved in).
+fn row_write_of(
     address: &EditorAddress,
-    mut row: signex_library::ComponentRow,
-    saved_hashes: &[String],
-    saved_sim: Option<&signex_library::SimModel>,
-    revision: Option<u64>,
-) {
-    row.server_revision = revision;
-    let Some(state) = app.row_editor_mut(address) else {
-        return;
-    };
-    let snapshot = state.draft.saving_row.take();
-    let edited_since_save = snapshot.is_some_and(|saved| saved != state.draft.row);
-    state.draft.stale_base = false;
-    state.gui.reload_confirming = false;
-    if edited_since_save {
-        // The saved copy is stored; what was typed since is not.
-        // Only the new base revision is taken over, and the pins and
-        // version a cascade moved the saved copy to (#1840).
-        state.draft.rebase_onto_cascade(&row);
-        // Whatever the history says, the row differs from the copy
-        // stored: no undo may read it clean.
-        if !state.draft.history.is_dirty() {
-            state.draft.history.forget();
-        }
-        state.draft.dirty = true;
-        super::sim_model_save::settle_saved_sim(state.draft, saved_sim, &row);
-    } else {
-        // The pins the write set (the SPICE model version) reach every
-        // history state, so an undo cannot bring back an older pin.
-        state.draft.history.rebase_onto_cascade(&row);
-        super::sim_model_save::settle_saved_sim(state.draft, saved_sim, &row);
-        state.draft.row = row;
-        // Clean at the saved position; a position forgotten meanwhile
-        // (an edit the history cannot reproduce) stays dirty.
-        state.draft.sync_dirty();
-        state.draft.dirty |= state.draft.has_unsaved_sim;
-        state.gui.datasheet_errors.clear();
+    state: &mut RowEditorMut<'_>,
+    written_assets: &[String],
+    now: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
+    if state.draft.saving_row.is_none() {
+        // A typed number still in its edit buffer is part of the row.
+        crate::library::component_preview::updates::flush_edit_buffers(state)
+            .map_err(anyhow::Error::msg)?;
     }
-    // Written and committed: those staged copies are spent (a PDF
-    // picked since stays staged).
-    state
-        .draft
-        .staged_datasheets
-        .retain(|hash, _| !saved_hashes.contains(hash));
+    let content = state.draft.save_content(written_assets, now)?;
+    let write = RowWrite {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row: content.row,
+        needed: content.needed,
+        saved_hashes: content.saved_hashes,
+        sim: None,
+    };
+    Ok((write, content.sim))
 }
 
 fn reload_editor_from_server(
@@ -800,8 +686,8 @@ fn refresh_clean_editors(
     library_path: &std::path::Path,
     rows: &[RowId],
 ) -> Task<Message> {
-    app.forget_dirty_editors_of(library_path, rows);
-    let clean = app.clean_editors_of(library_path, rows);
+    (app.document_state).forget_saved_positions(library_path, rows);
+    let clean = open_rows_of(app, library_path, rows, false);
     let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = clean
         .iter()
@@ -820,7 +706,7 @@ fn rebase_dirty_editors(
     library_path: &std::path::Path,
     rows: &[RowId],
 ) -> Task<Message> {
-    let dirty = app.dirty_editors_of(library_path, rows);
+    let dirty = open_rows_of(app, library_path, rows, true);
     let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = dirty
         .iter()
@@ -830,47 +716,17 @@ fn rebase_dirty_editors(
     Task::batch(tasks)
 }
 
-fn dirty_editors_of(
+/// The open previews of `rows` with unsaved edits, or (not `unsaved`) those
+/// without.
+fn open_rows_of(
     app: &Signex,
     library_path: &std::path::Path,
     rows: &[RowId],
+    unsaved: bool,
 ) -> Vec<EditorAddress> {
-    app.document_state
-        .row_drafts
-        .keys()
-        .filter(|a| {
-            a.library_path == library_path
-                && rows.contains(&a.row_id)
-                && app.row_has_unsaved_edits(a)
-        })
-        .cloned()
-        .collect()
-}
-
-fn forget_dirty_editors_of(app: &mut Signex, library_path: &std::path::Path, rows: &[RowId]) {
-    for (a, draft) in app.document_state.row_drafts.iter_mut() {
-        if a.library_path == library_path && rows.contains(&a.row_id) && draft.saving_row.is_none()
-        {
-            draft.history.forget();
-        }
-    }
-}
-
-fn clean_editors_of(
-    app: &Signex,
-    library_path: &std::path::Path,
-    rows: &[RowId],
-) -> Vec<EditorAddress> {
-    app.document_state
-        .row_drafts
-        .keys()
-        .filter(|a| {
-            a.library_path == library_path
-                && rows.contains(&a.row_id)
-                && !app.row_has_unsaved_edits(a)
-        })
-        .cloned()
-        .collect()
+    (app.document_state).open_rows_of(library_path, rows, unsaved, |at| {
+        has_typed_text(&app.library.editors, at)
+    })
 }
 
 fn close_component_preview(app: &mut Signex, address: &EditorAddress) -> Task<Message> {

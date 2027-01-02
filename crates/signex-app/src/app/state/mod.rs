@@ -82,7 +82,9 @@ pub(crate) mod ownership_index;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
+pub(crate) mod parent_references;
 mod pasted_pictures;
+mod path_op_cover;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
@@ -100,14 +102,18 @@ mod placement;
 pub(crate) mod placement_checks;
 pub(crate) mod pour_report;
 mod preview;
+mod primitive_saves;
 mod profile_update;
 mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
+mod project_entries;
 mod project_extension_data;
+mod project_files;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod project_libraries;
 mod project_modules;
 pub(crate) mod project_names;
 mod project_steps;
@@ -122,6 +128,7 @@ mod reference_policy;
 mod revisions;
 mod root_binds;
 mod row_retable;
+mod row_saves;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 mod save_all;
@@ -134,6 +141,7 @@ pub(crate) mod sheet_change;
 pub(crate) mod sheet_group;
 #[cfg(test)]
 mod sheet_in_view_tests;
+pub(crate) mod sheet_prefixes;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
@@ -142,6 +150,7 @@ mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod text_widths;
+mod typed_rules_text;
 mod ui;
 pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
@@ -190,10 +199,11 @@ pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use page_saves::PageExpect;
-pub(crate) use page_saves::{HeldPage, PagePlan};
+pub(crate) use page_saves::{HeldPage, PagePlan, ReportTabSave};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 pub(crate) use pasted_pictures::AfterPastedRead;
+pub(crate) use path_op_cover::names_one_of;
 #[cfg(test)]
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
@@ -216,8 +226,13 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
+pub(crate) use primitive_saves::{PrimitiveRefusal, PrimitiveSnapshot, SaveCause, draft_saved_on};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
+pub(crate) use project_entries::{RenamedFile, SaveAsListing};
+#[cfg(test)]
+pub(crate) use project_files::register_sheet_entry;
+pub(crate) use project_files::{FileListing, project_entry_name};
 pub(crate) use project_steps::{ProjectStep, TextViewRequest};
 pub use quit_profile_writes::{
     Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
@@ -234,6 +249,7 @@ pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
 pub(crate) use step_lease::StepLease;
 pub use tab_placements::{TabPlacements, default_placement};
+pub(crate) use typed_rules_text::TEXT_UNAPPLIED;
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
 pub(crate) use write_start::{
     FileWritePlan, NotLetIn, PrimitiveAsk, PrimitiveStart, key_in_project, no_store,

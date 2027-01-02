@@ -1127,6 +1127,7 @@ mod refresh_tests;
 mod relocate;
 mod row_draft;
 mod row_editor;
+mod row_saves;
 #[cfg(test)]
 mod scale_bench_tests;
 mod stock_copy;
@@ -1164,6 +1165,7 @@ pub(crate) use row_editor::{
     close_row_editor, close_rows_of_library, dirty_rows, has_typed_text, open_row_editor,
     reconcile_views, row_editor, row_editor_mut, row_has_unsaved_edits,
 };
+pub(crate) use row_saves::{RereadEffect, RowReread, RowSaveStart, asset_rel_paths};
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

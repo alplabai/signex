@@ -290,7 +290,7 @@ impl Signex {
 
     /// Whether an Export Job tab shows `job`.
     pub(crate) fn has_output_job_tab(&self, job: &Path) -> bool {
-        has_output_job_tab(self, job)
+        self.document_state.has_output_job_tab(job)
     }
 
     /// A run of `job` started: its tab shows the flow.
@@ -334,13 +334,6 @@ fn output_jobs(app: &Signex) -> &OutputJobUi {
 
 fn output_jobs_mut(app: &mut Signex) -> &mut OutputJobUi {
     &mut app.ui_state.output_jobs
-}
-
-fn has_output_job_tab(app: &Signex, job: &Path) -> bool {
-    app.document_state
-        .tabs
-        .iter()
-        .any(|tab| tab.kind.is_output_job() && tab.path == job)
 }
 
 fn show_run_flow(app: &mut Signex, job: &Path) {

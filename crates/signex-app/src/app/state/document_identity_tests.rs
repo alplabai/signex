@@ -3,10 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_types::object_id::{SequentialIds, UuidV7Ids};
 use signex_types::project::{ErcWaiver, ProjectRules};
 use uuid::Uuid;
 
 use super::{WaiverFollow, give_read_project_an_id};
+use crate::app::core::case_probe::CaseProbeOutcome;
 use crate::app::core::document_key::DocumentKey;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{DocumentState, SymbolDocument};
@@ -14,7 +16,7 @@ use crate::app::{DocumentState, SymbolDocument};
 /// The project `/w/foo`, its own id given already.
 fn docs() -> DocumentState {
     let mut docs = app_workspace("/w/foo", &[]).document_state;
-    docs.repair_document_ids(&[]);
+    docs.repair_document_ids(&[], &mut UuidV7Ids);
     docs
 }
 
@@ -42,7 +44,7 @@ fn the_document_opened_first_keeps_the_id_two_claim() {
     let original = hold_symbol(&mut docs, "z.snxsym", shared);
     let copy = hold_symbol(&mut docs, "a.snxsym", shared);
 
-    let repairs = docs.repair_document_ids(&[original.clone(), copy.clone()]);
+    let repairs = docs.repair_document_ids(&[original.clone(), copy.clone()], &mut UuidV7Ids);
 
     assert_eq!(repairs.len(), 1);
     let repair = &repairs[0];
@@ -61,7 +63,30 @@ fn the_document_opened_first_keeps_the_id_two_claim() {
     assert!(!docs.symbol_editors[path].is_dirty(), "not an edit");
 
     // Each has an id of its own now: nothing is left to repair.
-    assert!(docs.repair_document_ids(&[copy, original]).is_empty());
+    let left = docs.repair_document_ids(&[copy, original], &mut UuidV7Ids);
+    assert!(left.is_empty());
+}
+
+/// The ids are the caller's, one per document in the order of opening; two
+/// spellings of one file share theirs.
+#[test]
+fn the_new_ids_are_drawn_from_the_callers_source_in_the_order_of_opening() {
+    let mut docs = docs();
+    let project = docs.projects[0].id;
+    docs.apply_case_probe(project, CaseProbeOutcome::Decided(true));
+    let shared = Uuid::from_u128(7);
+    let original = hold_symbol(&mut docs, "z.snxsym", shared);
+    let copy = hold_symbol(&mut docs, "y.snxsym", shared);
+    let [lower, upper, other] =
+        ["a.snxsym", "A.snxsym", "b.snxsym"].map(|name| hold_symbol(&mut docs, name, Uuid::nil()));
+    let opened = [original, copy, lower, upper, other];
+
+    let repairs = docs.repair_document_ids(&opened, &mut SequentialIds::default());
+
+    let keys: Vec<_> = repairs.iter().map(|repair| repair.key.clone()).collect();
+    assert_eq!(keys, opened[1..]);
+    let ids: Vec<_> = repairs.iter().map(|repair| repair.id.as_uuid()).collect();
+    assert_eq!(ids, [1, 2, 2, 3].map(Uuid::from_u128));
 }
 
 #[test]
@@ -69,22 +94,22 @@ fn a_document_without_an_id_is_given_one() {
     let mut docs = docs();
     let key = hold_symbol(&mut docs, "a.snxsym", Uuid::nil());
 
-    let repairs = docs.repair_document_ids(&[]);
+    let repairs = docs.repair_document_ids(&[], &mut UuidV7Ids);
 
     assert_eq!(repairs.len(), 1);
     assert!(repairs[0].repeated.is_none(), "nothing to say");
     assert!(!id_of(&docs, &key).is_nil());
-    assert!(docs.repair_document_ids(&[]).is_empty());
+    assert!(docs.repair_document_ids(&[], &mut UuidV7Ids).is_empty());
 }
 
 #[test]
 fn a_project_read_without_an_id_is_given_one_and_keeps_it() {
     let mut data = docs().projects[0].data.clone();
     data.document_id = None;
-    give_read_project_an_id(&mut data);
+    give_read_project_an_id(&mut data, &mut UuidV7Ids);
     let given = data.document_id;
     assert!(given.is_some());
-    give_read_project_an_id(&mut data);
+    give_read_project_an_id(&mut data, &mut UuidV7Ids);
     assert_eq!(data.document_id, given);
 }
 

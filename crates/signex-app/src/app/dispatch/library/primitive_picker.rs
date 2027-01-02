@@ -766,34 +766,15 @@ fn preview_row_bound(
     address: EditorAddress,
     outcome: Result<Option<u64>, WriteFailure>,
 ) -> Task<Message> {
-    if let Some(state) = app.row_editor_mut(&address) {
-        state.draft.binding_primitive = false;
-    }
-    match outcome {
-        // Keep the editor's base revision current, or its next save
-        // would be refused as stale.
-        Ok(revision) => {
-            if let Some(state) = app.row_editor_mut(&address) {
-                state.draft.row.server_revision = revision;
-            }
-        }
-        Err(failure) => {
-            if let Some(state) = app.row_editor_mut(&address) {
-                // The bound row never reached disk: no clean mark holds.
-                state.draft.history.forget();
-                state.draft.dirty = true;
-                // Offer "Reload saved version" when the row moved on.
-                if failure.row_changed {
-                    state.draft.stale_base = true;
-                }
-            }
-            crate::diagnostics::log_warning(format!(
-                "Primitive binding for row {} was not saved: {}",
-                address.row_id, failure.reason
-            ));
-            app.sync_diagnostics_panel_ctx();
-            return Task::none();
-        }
+    let landed = (outcome.as_ref().copied()).map_err(|failure| failure.row_changed);
+    app.document_state.row_bind_landed(&address, landed);
+    if let Err(failure) = outcome {
+        crate::diagnostics::log_warning(format!(
+            "Primitive binding for row {} was not saved: {}",
+            address.row_id, failure.reason
+        ));
+        app.sync_diagnostics_panel_ctx();
+        return Task::none();
     }
     app.refresh_library_task(&address.library_path, RefreshFollowUp::Nothing)
 }

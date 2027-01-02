@@ -6,11 +6,10 @@ use iced::Task;
 use signex_drc::WrittenRuleEdit;
 use signex_drc_dsl::table::{self, RuleDraft, RuleField, RuleKind};
 
-use super::source::TEXT_UNAPPLIED;
 use super::{CellEdit, RulesTabMsg, RulesTabState, RulesText};
 use crate::app::state::commands::drc_rules::{field_follow, rule_name};
 use crate::app::state::queries::rules::severity_str;
-use crate::app::state::{ProjectId, TextViewRequest};
+use crate::app::state::{ProjectId, TEXT_UNAPPLIED, TextViewRequest};
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -201,16 +200,6 @@ fn apply_rules_tab_message(app: &mut Signex, msg: RulesTabMsg) {
             }
         }
         RulesTabMsg::TextApplied { project_id } => app.apply_rules_text(project_id),
-        // These rewrite the stored text, which Apply of the typed text
-        // would then replace.
-        RulesTabMsg::SetRedefined { project_id, .. }
-        | RulesTabMsg::SetApplied { project_id, .. }
-        | RulesTabMsg::SetUseRemoved { project_id, .. }
-        | RulesTabMsg::PresetApplied { project_id }
-            if app.rules_text_unapplied(project_id) =>
-        {
-            app.rules_tab_mut(project_id).refused = Some(TEXT_UNAPPLIED.to_string());
-        }
         msg @ (RulesTabMsg::ClearanceViewPicked { .. }
         | RulesTabMsg::MatrixCellCommitted { .. }
         | RulesTabMsg::MatrixCellCleared { .. }

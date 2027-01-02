@@ -52,7 +52,7 @@ pub(crate) use analysis::RulesAnalysis;
 pub(crate) use commands::run_rules_plan;
 pub(crate) use grid::RulesGrid;
 pub(crate) use presets::rules_preset_apply;
-pub(crate) use source::{RulesOrigin, TEXT_UNAPPLIED};
+pub(crate) use source::RulesOrigin;
 
 use iced::widget::text_editor;
 use signex_drc_dsl::table::catalog::Domain;

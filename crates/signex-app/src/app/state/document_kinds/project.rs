@@ -24,8 +24,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::rules_tab::TEXT_UNAPPLIED;
-use crate::app::state::{DocumentState, ProjectStep, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, ProjectStep, QuitWaitUnsaved, TEXT_UNAPPLIED};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -327,7 +326,7 @@ impl OpenDocumentKind for ProjectKind {
     /// Nothing: the project's rename sets the loaded project's own path.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

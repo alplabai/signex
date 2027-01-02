@@ -15,8 +15,8 @@ use super::access::{LibraryAccess, LibraryAsker};
 use super::resolve::{ResolvedKind, report_read_failure};
 use super::shared_resolver::{OneShotCell, SharedResolver};
 use super::state::{
-    ComponentPreviewState, EditorAddress, LibraryState, PreviewTab, RowDrafts, RowEditor,
-    RowEditorMut, open_row_editor, row_editor, row_editor_mut, row_has_unsaved_edits,
+    ComponentPreviewState, EditorAddress, LibraryState, PreviewTab, RereadEffect, RowDrafts,
+    RowEditor, RowEditorMut, RowReread, open_row_editor, row_editor, row_editor_mut,
 };
 
 /// Which primitives a preview tab needs that the preview does not hold yet.
@@ -408,47 +408,49 @@ impl LibraryState {
         let Some(old) = row_editor(drafts, &self.editors, &address) else {
             return ReloadApplied::Dropped;
         };
-        // A typed name or pin override bumps the epoch without counting as
-        // unsaved, so a cascade reload rebases then too rather than drop.
-        let unsaved = row_has_unsaved_edits(drafts, &self.editors, &address);
-        if rebase && (unsaved || old.draft.edit_epoch != epoch_at_plan) {
-            if old.draft.saving_row.is_some() || old.draft.binding_primitive {
-                return ReloadApplied::Dropped;
+        let read = RowReread {
+            rebase,
+            require_clean,
+            epoch_at_plan,
+        };
+        match old.draft.reread_effect(read, old.gui.has_typed_text()) {
+            RereadEffect::Replace => {}
+            RereadEffect::LeaveToWrite => return ReloadApplied::Dropped,
+            RereadEffect::KeepEdits => {
+                return refused(
+                    requested,
+                    "Reload was ignored: this row was edited after the reload was asked for. \
+                     Reload again to discard the new edits.",
+                );
             }
-            let base = old.draft.row.server_revision;
-            if !self.writes.only_cascaded_since(
-                &address.library_path,
-                address.row_id,
-                base,
-                row.server_revision,
-            ) {
-                crate::diagnostics::log_warning(format!(
-                    "Row {} was also changed by something other than the symbol or footprint \
-                     save, so your unsaved edit was kept as it is; saving it will be refused \
-                     until you reload the row.",
-                    address.row_id
-                ));
-                return ReloadApplied::Dropped;
+            RereadEffect::BeingWritten => {
+                return refused(
+                    requested,
+                    "Reload was ignored: this row is being saved. Reload again once the save has finished.",
+                );
             }
-            if let Some(edited) = drafts.get_mut(&address) {
-                edited.rebase_onto_cascade(&row);
-                edited.stale_base = false;
+            RereadEffect::Rebase => {
+                let base = old.draft.row.server_revision;
+                if !self.writes.only_cascaded_since(
+                    &address.library_path,
+                    address.row_id,
+                    base,
+                    row.server_revision,
+                ) {
+                    crate::diagnostics::log_warning(format!(
+                        "Row {} was also changed by something other than the symbol or footprint \
+                         save, so your unsaved edit was kept as it is; saving it will be refused \
+                         until you reload the row.",
+                        address.row_id
+                    ));
+                    return ReloadApplied::Dropped;
+                }
+                if let Some(edited) = drafts.get_mut(&address) {
+                    edited.rebase_onto_cascade(&row);
+                    edited.stale_base = false;
+                }
+                return ReloadApplied::Rebased;
             }
-            return ReloadApplied::Rebased;
-        }
-        let edited_since = old.draft.edit_epoch != epoch_at_plan || (require_clean && unsaved);
-        if edited_since {
-            return refused(
-                requested,
-                "Reload was ignored: this row was edited after the reload was asked for. \
-                 Reload again to discard the new edits.",
-            );
-        }
-        if old.draft.saving_row.is_some() || old.draft.binding_primitive {
-            return refused(
-                requested,
-                "Reload was ignored: this row is being saved. Reload again once the save has finished.",
-            );
         }
         let current_tab = old.gui.active_tab;
         let mut fresh = ComponentPreviewState::from_row(row);

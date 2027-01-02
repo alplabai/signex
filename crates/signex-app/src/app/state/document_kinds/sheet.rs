@@ -393,8 +393,8 @@ impl OpenDocumentKind for SheetKind {
         }
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.document_state.engines.keys().cloned().collect()
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {

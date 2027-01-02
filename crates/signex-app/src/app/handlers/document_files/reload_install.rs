@@ -136,7 +136,7 @@ pub(crate) fn drop_unread_board(app: &mut Signex, tab: usize, path: &Path, card:
 /// nothing reads back comes here too: it holds no editor to drop.
 pub(crate) fn drop_unread_primitive(app: &mut Signex, path: &Path, card: String) {
     app.warn_if_cascade_owed(path);
-    app.document_state.drop_unread_primitive(path);
+    app.document_state.drop_primitive_draft(path);
     report_restore_failure(app, card);
 }
 

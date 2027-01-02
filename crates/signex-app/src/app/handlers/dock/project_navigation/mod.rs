@@ -4,9 +4,10 @@ use super::super::super::*;
 
 mod add;
 pub(crate) mod add_io;
-pub(crate) use add::register_sheet_entry;
 #[cfg(test)]
 mod add_library_tests;
+#[cfg(test)]
+mod add_listing_tests;
 #[cfg(test)]
 mod add_subdir_tests;
 #[cfg(test)]
@@ -22,6 +23,8 @@ mod exclude_dirty_tests;
 mod lease_tests;
 #[cfg(test)]
 mod library_row_tests;
+#[cfg(test)]
+mod listed_changes_tests;
 mod missing_child;
 #[cfg(test)]
 mod nested_row_incomplete_tests;

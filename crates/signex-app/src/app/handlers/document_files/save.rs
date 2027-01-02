@@ -7,12 +7,12 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use super::save_start::may_save_start;
-use crate::app::dispatch::library::SaveCause;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_from,
 };
-use crate::app::state::save_order;
+use crate::app::state::library_entry::is_inside_project;
+use crate::app::state::{FileListing, SaveCause, save_order};
 
 /// Messages trims an entry to this many bytes.
 const MESSAGES_ENTRY_BYTES: usize = 160;
@@ -294,15 +294,9 @@ impl Signex {
         // would only happen if the user opened a primitive without an
         // active project, which the rest of the flow doesn't really
         // support). Skip silently when there's no project at all.
-        let project_idx = match self.document_state.active_project {
-            Some(active_id) => self
-                .document_state
-                .projects
-                .iter()
-                .position(|p| p.id == active_id),
-            None => None,
-        };
-        let Some(project_idx) = project_idx else {
+        let active = (self.document_state.active_project)
+            .filter(|id| self.document_state.project_by_id(*id).is_some());
+        let Some(project_id) = active else {
             crate::diagnostics::log_warning(format!(
                 "[save-as] no active project to attach library {} to",
                 lib_dir.display()
@@ -310,71 +304,36 @@ impl Signex {
             return;
         };
 
-        let loaded = &self.document_state.projects[project_idx];
-        let project_dir = std::path::PathBuf::from(&loaded.data.dir);
-        let fold = loaded.case_fold;
-
-        // Already in the project? Match by library_id when we have one
-        // (handles renames); otherwise compare resolved paths.
-        use crate::app::state::library_entry::library_entry_location;
-        use crate::app::state::scope::path_key_with;
-        let wanted = path_key_with(lib_dir, fold);
-        let already_attached = loaded.data.libraries.iter().any(|entry| {
-            if let (Some(eid), Some(lid)) = (entry.library_id, library_id) {
-                eid == lid
-            } else {
-                path_key_with(&loaded.data.resolve_library_path(entry), fold) == wanted
-            }
-        });
-        if already_attached {
+        // Nothing to change, so a held project file is not asked about.
+        if (self.document_state).project_lists_library(project_id, lib_dir, library_id) {
             self.refresh_panel_ctx();
             return;
         }
         // A held project file is not given the entry (#3076).
-        let project_id = loaded.id;
-        if self
-            .refuse_if_project_leased(project_id, crate::extension::EditKind::Edit)
-            .is_some()
-        {
+        let edit = crate::extension::EditKind::Edit;
+        let held = self.refuse_if_project_leased(project_id, edit).is_some();
+        let listing =
+            (self.document_state).list_saved_library(project_id, lib_dir, library_id, held);
+        if listing == FileListing::Held {
             crate::diagnostics::log_warning(format!(
                 "[save-as] library {} not attached: the project file is held",
                 lib_dir.display()
             ));
             return;
         }
-        let loaded = &mut self.document_state.projects[project_idx];
-
-        // Project-local when the library lives inside the project dir,
-        // Shared otherwise. Project-local stores the path relative to
-        // the project so a project move doesn't break the binding.
-        let (stored_path, kind) = library_entry_location(&project_dir, lib_dir, fold);
-
-        loaded
-            .data
-            .libraries
-            .push(signex_types::project::LibraryEntry {
-                path: stored_path,
-                kind,
-                library_id,
-                unknown: Default::default(),
-            });
-
-        // Mark the `.snxprj` dirty so the project tree's red dot lights
-        // up and the project-close prompt asks the user to persist the
-        // new binding.
-        let project_path = loaded.path.clone();
-
-        let scope = match kind {
-            signex_types::project::LibraryEntryKind::Shared => "Shared",
-            _ => "project-local",
-        };
-        crate::diagnostics::log_info(format!(
-            "[save-as] Attached library {} to project {} as {scope}",
-            lib_dir.display(),
-            loaded.path.display()
-        ));
-        self.document_state.mark_document_dirty(&project_path);
-
+        if let Some(loaded) = self.document_state.project_by_id(project_id) {
+            let dir = std::path::Path::new(&loaded.data.dir);
+            let scope = if is_inside_project(dir, lib_dir, loaded.case_fold) {
+                "project-local"
+            } else {
+                "Shared"
+            };
+            crate::diagnostics::log_info(format!(
+                "[save-as] Attached library {} to project {} as {scope}",
+                lib_dir.display(),
+                loaded.path.display()
+            ));
+        }
         self.refresh_panel_ctx();
     }
 }

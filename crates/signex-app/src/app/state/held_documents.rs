@@ -109,8 +109,10 @@ impl DocumentState {
         self.mark_document_clean(path);
     }
 
-    /// The same for a symbol or a footprint, whose draft goes.
-    pub(crate) fn drop_unread_primitive(&mut self, path: &Path) {
+    /// The same for a symbol or a footprint, whose draft goes. So does one
+    /// whose tab closed for good: a mark with no editor behind it would make
+    /// quit's Save All fail on a file nobody can save.
+    pub(crate) fn drop_primitive_draft(&mut self, path: &Path) {
         self.footprint_editors.remove(path);
         self.symbol_editors.remove(path);
         self.mark_document_clean(path);

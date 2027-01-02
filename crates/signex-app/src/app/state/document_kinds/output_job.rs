@@ -264,7 +264,7 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// Only a parked draft goes: one with a tab stays with it.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
-        app.discard_parked_output_job(path);
+        app.document_state.discard_parked_output_job(path);
         Task::none()
     }
 
@@ -286,8 +286,8 @@ impl OpenDocumentKind for OutputJobKind {
         app.rekey_output_job(old, new);
     }
 
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
-        app.document_state.output_jobs.keys().cloned().collect()
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.output_jobs.keys().cloned().collect()
     }
 
     fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {

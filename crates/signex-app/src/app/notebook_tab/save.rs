@@ -285,12 +285,10 @@ fn notebook_saved(
 }
 
 fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {
-    let Some(id) = app.notebook_at_path(path) else {
+    let Some(id) = app.document_state.discard_notebook(path) else {
         return Task::none();
     };
-    app.document_state.notebooks.remove(&id);
     app.ui_state.notebook_tabs.remove(&id);
-    app.document_state.clear_document_dirty(path);
     match app.notebook_tab_index(id) {
         Some(idx) => app.close_notebook_tab(idx, false),
         None => Task::none(),

@@ -9,9 +9,10 @@ use signex_notebook::{
 };
 use uuid::Uuid;
 
-use super::{HeldPage, PageExpect, PagePlan};
+use super::{HeldPage, PageExpect, PagePlan, ReportTabSave};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::{DocumentState, ProjectId};
+use crate::app::{TabInfo, TabKind};
 use crate::persist::ContentHash;
 
 const TEXT: &str = "+++\nformat = \"snxnbk/1\"\n+++\n= Power\n";
@@ -196,6 +197,31 @@ fn a_report_save_replaces_whatever_its_file_holds() {
     let plan = Some((id, PagePlan { text, expect }));
     assert_eq!(docs.plan_report_save(&path), plan);
     assert_eq!(docs.plan_report_save(&notebook), None);
+}
+
+#[test]
+fn a_report_tab_saves_what_is_held_and_leaves_it_held_when_it_closes() {
+    let (mut docs, id, _) = with_notebook();
+    let saved = Some(ReportTabSave::AlreadySaved);
+    assert_eq!(docs.report_tab_save(id), saved, "nothing held");
+    let path = hold_report(&mut docs, id);
+    assert!(docs.is_report_unsaved(id));
+    let held = Some(ReportTabSave::Held(path.clone()));
+    assert_eq!(docs.report_tab_save(id), held);
+
+    docs.tabs.push(TabInfo {
+        title: String::new(),
+        path,
+        project_id: Some(id),
+        kind: TabKind::DesignReport(id),
+    });
+    let idx = docs.report_tab_index(id).expect("its tab");
+    assert_eq!(docs.take_report_tab(idx), Some(id));
+    assert_eq!(docs.report_tab_index(id), None);
+    assert!(docs.is_report_unsaved(id), "held for Save All");
+
+    docs.projects.clear();
+    assert_eq!(docs.report_tab_save(id), None, "the project is closed");
 }
 
 #[test]

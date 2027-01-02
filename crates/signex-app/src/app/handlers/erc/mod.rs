@@ -58,7 +58,7 @@ pub(crate) use annotate_preview::rows::{
 pub(crate) use annotate_preview::{
     AnnotatePreviewCache, AnnotatePreviewEntry, AnnotatePreviewLoad,
 };
-pub(crate) use annotate_sheet_prefix::{StoredSheetPrefixes, rekey_sheet_prefix};
+pub(crate) use annotate_sheet_prefix::StoredSheetPrefixes;
 pub(crate) use erc_check::ERC_CHECK;
 pub(crate) use live::{LiveErc, LiveErcMsg};
 pub(crate) use reprefix_confirm::ReprefixConfirm;

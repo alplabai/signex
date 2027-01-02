@@ -334,7 +334,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         }
     }
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

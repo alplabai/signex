@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::app::parent_reference_disk::{ParentDisk, ParentDiskOutcomes};
 use crate::app::project_sheets::{assemble_project_sheets, project_root_sheet_path};
-use crate::app::state::library_entry::with_new_leaf;
+use crate::app::state::parent_references::plan_references;
 use crate::app::state::scope::path_key_with;
 use signex_commands::admission::Subject;
 
@@ -41,6 +41,26 @@ pub(crate) struct SaveAsParentsLeft {
     pub(crate) not_rewritten: Vec<String>,
     /// Sheets that could not be read, so their references are unknown.
     pub(crate) unchecked: Vec<String>,
+}
+
+impl SaveAsParentsLeft {
+    /// The parents of `behind` by name and the lines of those that `failed`,
+    /// each once.
+    fn new(behind: &[ReferenceRewrite], failed: Vec<String>, unchecked: Vec<String>) -> Self {
+        let name = |rewrite: &ReferenceRewrite| {
+            rewrite.parent.file_name().map_or_else(
+                || rewrite.parent.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            )
+        };
+        let mut not_rewritten: Vec<String> = behind.iter().map(name).chain(failed).collect();
+        not_rewritten.sort();
+        not_rewritten.dedup();
+        Self {
+            not_rewritten,
+            unchecked,
+        }
+    }
 }
 
 /// What applying a [`ReferencePlan`] could not finish.
@@ -235,35 +255,7 @@ fn plan_reference_rewrites(
         .collect();
     let root = project_root_sheet_path(project).unwrap_or_else(|| old_path.to_path_buf());
     let set = assemble_project_sheets(&app.document_state, &pages, &root, project.case_fold);
-    let fold = project.case_fold;
-    let old_key = path_key_with(old_path, fold);
-
-    let mut plan = Vec::new();
-    let mut read_only_parents = Vec::new();
-    for (parent, sheet) in &set.sheets {
-        if path_key_with(parent, fold) == old_key {
-            continue;
-        }
-        let parent_dir = parent.parent().unwrap_or_else(|| Path::new(""));
-        for child in &sheet.child_sheets {
-            if path_key_with(&parent_dir.join(&child.filename), fold) != old_key {
-                continue;
-            }
-            let rewrite = ReferenceRewrite {
-                parent: parent.clone(),
-                from: child.filename.clone(),
-                to: with_new_leaf(&child.filename, new_name),
-            };
-            plan.push(rewrite);
-            if sheet.is_read_only() && !read_only_parents.contains(parent) {
-                read_only_parents.push(parent.clone());
-            }
-        }
-    }
-    // Sort first so the dedupe is a single pass and the result order
-    // does not depend on the hierarchy walk.
-    plan.sort();
-    plan.dedup();
+    let plan = plan_references(&set.sheets, project.case_fold, old_path, new_name);
     let mut unchecked: Vec<String> = set
         .unreadable
         .iter()
@@ -275,12 +267,7 @@ fn plan_reference_rewrites(
         })
         .collect();
     unchecked.sort();
-    read_only_parents.sort();
-    ReferencePlan {
-        rewrites: plan,
-        unchecked,
-        read_only_parents,
-    }
+    ReferencePlan { unchecked, ..plan }
 }
 
 fn apply_reference_rewrites(
@@ -314,10 +301,9 @@ fn apply_reference_rewrites_for(
             ));
         }
         if let Err(why) = app.apply_one_rewrite(rewrite, &mut parents, on_disk) {
-            // The disk holds the new reference but memory does not: the
-            // two differ, so the parent has something to save.
-            if on_disk && app.document_state.engines.contains_key(&rewrite.parent) {
-                app.document_state.mark_document_dirty(&rewrite.parent);
+            if on_disk {
+                app.document_state
+                    .note_parent_ahead_on_disk(&rewrite.parent);
             }
             failures.push(format!("{} — {why}", rewrite.parent.display()));
         }
@@ -359,7 +345,7 @@ fn settle_unplanned_parents(
         let open = app.document_state.engines.contains_key(parent);
         match outcome {
             ParentDisk::Written(..) if open => {
-                app.document_state.mark_document_dirty(parent);
+                app.document_state.note_parent_ahead_on_disk(parent);
                 crate::diagnostics::log_warning(format!(
                     "{context}: {} names the renamed sheet only in its saved file; the \
                          saved copy now names the new file, so undoing the unsaved change in \
@@ -496,31 +482,13 @@ fn repoint_open_parents_after_save_as(
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let mut plan = app.plan_reference_rewrites(project_idx, from, &leaf);
-    let mut left = SaveAsParentsLeft {
-        unchecked: std::mem::take(&mut plan.unchecked),
-        ..Default::default()
-    };
-    plan.rewrites.retain(|rewrite| {
-        if app.document_state.engines.contains_key(&rewrite.parent) {
-            return true;
-        }
-        left.not_rewritten
-            .push(rewrite.parent.file_name().map_or_else(
-                || rewrite.parent.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            ));
-        false
-    });
-    let outcome = app.apply_reference_rewrites_for(
-        &plan,
-        ParentSheets::new(),
-        &ParentDiskOutcomes::new(),
-        "save-as",
-    );
-    left.not_rewritten.extend(outcome.failed);
-    left.not_rewritten.sort();
-    left.not_rewritten.dedup();
-    left
+    let unchecked = std::mem::take(&mut plan.unchecked);
+    let disk = ParentDiskOutcomes::new();
+    let (followed, behind) =
+        (app.document_state).split_save_as_rewrites(std::mem::take(&mut plan.rewrites), &disk);
+    plan.rewrites = followed;
+    let outcome = app.apply_reference_rewrites_for(&plan, ParentSheets::new(), &disk, "save-as");
+    SaveAsParentsLeft::new(&behind, outcome.failed, unchecked)
 }
 
 fn follow_save_as_parents(
@@ -528,38 +496,20 @@ fn follow_save_as_parents(
     plan: &ReferencePlan,
     disk: &ParentDiskOutcomes,
 ) -> SaveAsParentsLeft {
-    let mut left = SaveAsParentsLeft {
-        unchecked: plan.unchecked.clone(),
+    let (rewrites, behind) =
+        (app.document_state).split_save_as_rewrites(plan.rewrites.clone(), disk);
+    let followed = ReferencePlan {
+        rewrites,
         ..Default::default()
     };
-    let mut followed = ReferencePlan::default();
-    for rewrite in &plan.rewrites {
-        let written = disk
-            .get(&rewrite.parent)
-            .is_some_and(ParentDisk::is_written);
-        if written || app.document_state.engines.contains_key(&rewrite.parent) {
-            followed.rewrites.push(rewrite.clone());
-        } else {
-            left.not_rewritten
-                .push(rewrite.parent.file_name().map_or_else(
-                    || rewrite.parent.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                ));
-        }
-    }
-    // A planned parent left behind is reported once, through `left`.
+    // A planned parent left behind is reported once, through the result.
     let mut disk = disk.clone();
-    for rewrite in &plan.rewrites {
-        if !followed.rewrites.contains(rewrite) {
-            disk.remove(&rewrite.parent);
-        }
+    for rewrite in &behind {
+        disk.remove(&rewrite.parent);
     }
     let outcome =
         app.apply_reference_rewrites_for(&followed, ParentSheets::new(), &disk, "save-as");
-    left.not_rewritten.extend(outcome.failed);
-    left.not_rewritten.sort();
-    left.not_rewritten.dedup();
-    left
+    SaveAsParentsLeft::new(&behind, outcome.failed, plan.unchecked.clone())
 }
 
 fn apply_one_rewrite(

@@ -5,9 +5,8 @@
 //! `docs/architecture/library-writes.md`, "Disk conflicts".
 
 use super::container_save::ContainerWrite;
-use super::primitive_save::SaveCause;
 use super::*;
-use crate::app::state::PrimitiveAsk;
+use crate::app::state::{PrimitiveAsk, SaveCause};
 use crate::persist::{DiskDrift, PrimitiveConflict, SaveAsOrigin};
 
 /// The Messages line (and the blocking save's error) of a save stopped for

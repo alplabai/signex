@@ -361,6 +361,54 @@ fn a_reload_after_a_tab_change_asks_for_the_new_tab_to_be_looked_up() {
     );
 }
 
+/// An edit typed since is named before a write that runs.
+#[test]
+fn a_requested_reload_names_the_newer_edit_before_a_running_write() {
+    for (is_edited, said) in [(true, "was edited after"), (false, "is being saved")] {
+        let lines = crate::test_scope::OwnLines::begin();
+        let mut f = fixture();
+        let outcome = f.plan_reload(false, true).expect("a plan").read();
+        let draft = f.drafts.get_mut(&f.address).expect("open");
+        draft.binding_primitive = true;
+        if is_edited {
+            draft.note_edit();
+        }
+
+        let applied = f.state.apply_editor_reload(&mut f.drafts, outcome);
+
+        assert_eq!(applied, ReloadApplied::Refused);
+        assert_eq!(lines.count("Reload was ignored"), 1);
+        assert!(lines.said(said), "{:?}", lines.messages());
+        assert_eq!(f.description(), "Old");
+    }
+}
+
+/// A cascade moves the base of an edited row only while no write of the row
+/// runs: that write settles the base itself.
+#[test]
+fn a_cascade_leaves_an_edited_row_alone_while_it_is_being_written() {
+    for is_binding in [false, true] {
+        let lines = crate::test_scope::OwnLines::begin();
+        let mut f = fixture();
+        let draft = f.drafts.get_mut(&f.address).expect("open");
+        draft.mark_dirty();
+        let plan = as_person(|person| (f.state).plan_editor_rebase(&f.drafts, person, &f.address));
+        let outcome = plan.expect("a plan").read();
+        let draft = f.drafts.get_mut(&f.address).expect("open");
+        if is_binding {
+            draft.binding_primitive = true;
+        } else {
+            draft.begin_save();
+        }
+
+        let applied = f.state.apply_editor_reload(&mut f.drafts, outcome);
+
+        assert_eq!(applied, ReloadApplied::Dropped);
+        assert!(!lines.said("was also changed by something other"));
+        assert_eq!(f.description(), "Old");
+    }
+}
+
 #[test]
 fn a_requested_reload_that_meets_a_save_says_so_and_an_unrequested_one_does_not() {
     for (requested, expected) in [

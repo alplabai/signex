@@ -292,7 +292,7 @@ impl OpenDocumentKind for RowKind {
     /// Nothing: a row is addressed by its library, not by a file.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 
-    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+    fn keyed_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

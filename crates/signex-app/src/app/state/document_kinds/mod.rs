@@ -42,7 +42,7 @@ use crate::app::document::UnsavedDocuments;
 use crate::app::document_read::LoadedDocument;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::autosave::RestoredDocument;
 
 mod block_diagram;
@@ -364,7 +364,7 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The paths this kind keeps what it holds by, with or without a tab: a
     /// library folder's rename re-keys those inside it. Empty for a kind it
     /// moves only by what every kind shares (tab, dirty mark, save records).
-    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf>;
+    fn keyed_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
 
     /// [`Self::keyed_paths`] for the rename of a project's folder, whose list
     /// is another one: it takes the diagrams too. What a kind holds with no
@@ -545,6 +545,22 @@ pub(crate) fn show_parked_document(
 /// Gerber Viewer, which show no document.
 pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
     document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// The file the History panel lists for `tab`: what its kind names, or the
+/// library a Library Browser shows, unless `is_on_server`, which keeps no git
+/// history. No kind shows a Gerber Viewer: its files are read, never written,
+/// so there is nothing to restore.
+pub(crate) fn history_file_of(
+    tab: &TabInfo,
+    is_on_server: impl FnOnce(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let TabKind::LibraryBrowser(library) = &tab.kind {
+        return (!is_on_server(library)).then(|| library.clone());
+    }
+    document_kind_shown(&tab.kind)?
+        .history_file(&tab.kind, &tab.path)
+        .map(Path::to_path_buf)
 }
 
 /// Does `tab` show a document that follows its file on disk, itself or as one

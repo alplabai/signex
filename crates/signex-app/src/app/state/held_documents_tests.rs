@@ -170,7 +170,7 @@ fn a_document_whose_file_cannot_be_read_leaves_nothing_to_save() {
     let symbol = Path::new("/w/s.snxsym");
     let mut docs = with_symbol(symbol);
     docs.mark_document_dirty(symbol);
-    docs.drop_unread_primitive(symbol);
+    docs.drop_primitive_draft(symbol);
     assert!(docs.symbol_editors.is_empty());
     assert!(!docs.is_document_dirty(symbol));
 }

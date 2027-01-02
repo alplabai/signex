@@ -140,7 +140,7 @@ impl Signex {
             ));
             return false;
         }
-        let Some(loaded) = self.document_state.project_by_id_mut(project) else {
+        let Some(loaded) = self.document_state.project_by_id(project) else {
             return false;
         };
         let board = rules
@@ -149,10 +149,8 @@ impl Signex {
             .or_else(|| loaded.data.new_board())
             .unwrap_or_else(|| SetupProfile::Standard.pcb(FALLBACK_LAYERS).new_board());
         let project_path = loaded.path.clone();
-        if loaded.data.pcb_file.is_none() {
-            loaded.data.pcb_file = Some(file_name(&path));
-            self.document_state.mark_document_dirty(&project_path);
-        }
+        self.document_state
+            .name_new_board(project, file_name(&path));
         let opened = self.open_new_pcb_tab(path.clone(), board);
         if let Some(tier) = fab {
             self.seed_tier_rules(project, tier);

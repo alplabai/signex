@@ -8,6 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
+use crate::app::engine_ids::app_ids;
 use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
 use crate::io_ports::is_nothing_at;
 
@@ -677,7 +678,7 @@ fn load_or_activate_project(
     // A parameter named `pi` (#2684) and a setting this build cannot read
     // (#4210) keep their values and are said once.
     crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
-    crate::app::state::give_read_project_an_id(&mut data);
+    crate::app::state::give_read_project_an_id(&mut data, &mut app_ids());
     let id = app.document_state.mint_project_id();
     // Auto-mount every library referenced by `Project::libraries`
     // so the project tree picks them up before the panel rebuild

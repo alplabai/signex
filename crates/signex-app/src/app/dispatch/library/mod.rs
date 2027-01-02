@@ -33,7 +33,7 @@ use crate::library::messages::{
 use crate::library::state::{
     CloseLibraryConfirmState, DeleteConfirmState, DocumentOptionsModalState, EditRowModalState,
     EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab, PrimitivePickerState,
-    PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
+    PrimitivePickerTarget, RowEditorMut, row_editor_mut,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 
@@ -106,6 +106,8 @@ mod rename_guard;
 pub(crate) mod row_command;
 #[cfg(test)]
 mod row_flows_tests;
+#[cfg(test)]
+mod row_landing_tests;
 mod row_locks;
 #[cfg(test)]
 mod row_locks_tests;
@@ -116,7 +118,6 @@ mod save_admission;
 mod server_refusal;
 #[cfg(test)]
 mod thumbs_mount_tests;
-pub(crate) use editor::SaveCause;
 #[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;

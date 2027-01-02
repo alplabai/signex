@@ -18,6 +18,7 @@ use signex_library::PdfAsset;
 use super::component_preview::RowStamp;
 use super::*;
 use crate::library::messages::{DatasheetMsg, PickedFile, PickedPdf};
+use crate::library::state::{RowSaveStart, asset_rel_paths};
 
 /// Validate and hash a picked file's bytes. CPU work: call from a worker.
 pub(super) fn picked_file(bytes: Vec<u8>, filename: String) -> Result<PickedFile, String> {
@@ -36,14 +37,6 @@ fn refuse_oversize(len: u64, filename: &str) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// Paths, relative to the library root, of `assets` as git names them.
-pub(super) fn asset_rel_paths(assets: &[PdfAsset]) -> Vec<String> {
-    assets
-        .iter()
-        .filter_map(|a| signex_library::datasheet_asset_rel_path(&a.hash))
-        .collect()
 }
 
 /// Write `assets` beside `library_file` (atomic, content-addressed) and
@@ -270,20 +263,22 @@ fn begin_save_row(app: &mut Signex, address: &EditorAddress) -> anyhow::Result<T
     let Some(state) = app.row_editor(address) else {
         return Ok(Task::none());
     };
-    if state.draft.binding_primitive {
-        crate::diagnostics::log_info(
-            "Save was ignored: a primitive bind of this row is still being saved. Save again once it has finished.",
-        );
-        app.sync_diagnostics_panel_ctx();
-        return Ok(Task::none());
+    match state.draft.save_start() {
+        RowSaveStart::AwaitsBind => {
+            crate::diagnostics::log_info(
+                "Save was ignored: a primitive bind of this row is still being saved. Save again once it has finished.",
+            );
+            app.sync_diagnostics_panel_ctx();
+            Ok(Task::none())
+        }
+        RowSaveStart::Saving => Ok(Task::none()),
+        RowSaveStart::Ready {
+            has_staged_pdfs: true,
+        } => app.start_staged_store(address, asked_by, None),
+        RowSaveStart::Ready {
+            has_staged_pdfs: false,
+        } => app.start_plain_row_save(address, asked_by, None),
     }
-    if state.draft.saving_row.is_some() {
-        return Ok(Task::none());
-    }
-    if state.draft.staged_assets_in_use().is_empty() {
-        return app.start_plain_row_save(address, asked_by, None);
-    }
-    app.start_staged_store(address, asked_by, None)
 }
 
 fn begin_save_row_in_batch(
@@ -295,12 +290,11 @@ fn begin_save_row_in_batch(
     let Some(state) = app.row_editor(address) else {
         return Ok(None);
     };
-    if state.draft.saving_row.is_some() || state.draft.binding_primitive {
+    let RowSaveStart::Ready { has_staged_pdfs } = state.draft.save_start() else {
         anyhow::bail!("this row is still being saved; try again in a moment");
-    }
-    let has_staged = !state.draft.staged_assets_in_use().is_empty();
+    };
     let (asked_by, batch) = (asked_by.clone(), Some(batch));
-    if has_staged {
+    if has_staged_pdfs {
         app.start_staged_store(address, asked_by, batch).map(Some)
     } else {
         app.start_plain_row_save(address, asked_by, batch).map(Some)
@@ -321,9 +315,7 @@ fn start_plain_row_save(
     // the copy saved is the row as it is now.
     crate::library::component_preview::updates::flush_edit_buffers(&mut state)
         .map_err(anyhow::Error::msg)?;
-    state.draft.begin_save();
-    state.draft.saving_generation = generation;
-    state.draft.saving_batch = None;
+    state.draft.start_save(generation, None);
     app.begin_row_write(address, &[], RowStamp::For(asked_by), batch)
 }
 
@@ -355,10 +347,8 @@ fn start_staged_store(
     };
     crate::library::component_preview::updates::flush_edit_buffers(&mut state)
         .map_err(anyhow::Error::msg)?;
-    state.draft.begin_save();
-    state.draft.saving_batch = batch;
     let generation = app.document_state.document_saves.mint_generation();
-    state.draft.saving_generation = generation;
+    state.draft.start_save(generation, batch);
     if let Some(batch) = batch {
         // Settled by `preview_row_saved` or an early exit below.
         app.library
@@ -411,9 +401,8 @@ fn finish_staged_asset_store(
     // editor now holds a different live row, or a newer save, so this
     // completion must not act on it. The written PDFs stay beside the
     // library, unreferenced.
-    let still_saving = app.row_editor(address).is_some_and(|state| {
-        state.draft.saving_row.is_some() && state.draft.saving_generation == generation
-    });
+    let still_saving =
+        (app.row_editor(address)).is_some_and(|state| state.draft.is_saving_as(generation));
     if !still_saving {
         match result {
             Err(e) => app.report_save_row_failure(&anyhow::Error::msg(e)),
@@ -432,11 +421,7 @@ fn finish_staged_asset_store(
     // The permit goes only with the save itself (`stop_row_write`).
     let stored = result
         .and_then(|written| Ok((written, permit.ok_or("the save lost its admission")?)))
-        .inspect_err(|_| {
-            if let Some(state) = app.row_editor_mut(address) {
-                state.draft.abort_save();
-            }
-        })
+        .inspect_err(|_| app.document_state.row_save_failed(address, false))
         .map_err(anyhow::Error::msg);
     let started = stored.and_then(|(written, permit)| {
         app.begin_row_write(address, &written, RowStamp::Admitted(permit), batch)

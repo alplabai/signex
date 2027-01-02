@@ -9,9 +9,8 @@ use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameRequest, LibraryRollbackDone, PathOpKind, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
-use crate::app::state::document_kinds::{document_kind_shown, document_kinds, draft_kinds};
+use crate::app::state::document_kinds::{document_kind_shown, document_kinds};
 use crate::app::state::{ErrorNotice, ProjectId};
-use crate::app::undo_groups::UndoGroupSheets;
 use crate::library::access::library_parts;
 use crate::library::state::rebase_path;
 use crate::persist::ContentHash;
@@ -148,33 +147,16 @@ impl Signex {
             project, asked_by, ..
         } = request;
         let (project, old_path, new_path) = (*project, &*request.old, &*request.new);
-        let new_name = new_path
-            .file_name()
-            .ok_or_else(|| "the new library path has no file name".to_string())?;
-        let project_idx = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project)
-            .ok_or_else(|| "the owning project was closed while the library moved".to_string())?;
-        let (project_path, entry_idxs) = {
-            let loaded = &self.document_state.projects[project_idx];
-            let entry_idxs: Vec<usize> = loaded
-                .data
-                .libraries
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| {
-                    e.kind == LibraryEntryKind::ProjectLocal
-                        && loaded.data.resolve_library_path(e) == old_path
-                })
-                .map(|(i, _)| i)
-                .collect();
-            if entry_idxs.is_empty() {
-                return Err("the project no longer lists this library".to_string());
+        if new_path.file_name().is_none() {
+            return Err("the new library path has no file name".to_string());
+        }
+        match self.document_state.project_owns_library(project, old_path) {
+            None => {
+                return Err("the owning project was closed while the library moved".to_string());
             }
-            (loaded.path.clone(), entry_idxs)
-        };
+            Some(false) => return Err("the project no longer lists this library".to_string()),
+            Some(true) => {}
+        }
 
         // As the rename was admitted: for the project's folder, both names.
         let stamp = self
@@ -185,17 +167,11 @@ impl Signex {
             .relocate_library_with_drafts((old_path, new_path), drafts, &asker, stamp)
             .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
 
-        for idx in entry_idxs {
-            let entry = &mut self.document_state.projects[project_idx].data.libraries[idx];
-            entry.path = entry.path.with_file_name(new_name);
-        }
         // A saved project was patched on disk and needs nothing more (its
         // other unsaved edits keep their own dirty flag). Without a saved
         // entry to patch, the project is marked dirty so Close Project and
         // quit prompt for the new path.
-        if !is_patched {
-            self.document_state.mark_document_dirty(&project_path);
-        }
+        (self.document_state).follow_renamed_library(project, old_path, new_path, is_patched);
 
         let fold = self.document_state.fold_for_project(project);
         self.rekey_library_documents(old_path, new_path, fold);
@@ -658,10 +634,8 @@ fn report_library_rollback(
     }
     match moved_back {
         Ok(()) => {
-            let project_is_open =
-                |path: &Path| app.document_state.projects.iter().any(|p| p.path == path);
-            if let Some(project) = stale_project.filter(|p| project_is_open(p)) {
-                app.document_state.mark_document_dirty(&project);
+            if let Some(project) = stale_project {
+                app.document_state.note_entry_lost_on_disk(&project);
             }
             app.report_library_rename_failure(
                 old,
@@ -778,11 +752,7 @@ fn library_draft_paths(
     root: &Path,
     fold: crate::app::state::CaseFold,
 ) -> impl Iterator<Item = PathBuf> {
-    draft_kinds()
-        .flat_map(|drafts| drafts.held(&app.document_state))
-        .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
-        .collect::<Vec<_>>()
-        .into_iter()
+    (app.document_state.draft_paths_under(root, fold)).into_iter()
 }
 
 fn library_keyed_paths(
@@ -790,33 +760,15 @@ fn library_keyed_paths(
     root: &Path,
     fold: crate::app::state::CaseFold,
 ) -> Vec<PathBuf> {
-    let d = &app.document_state;
-    let held: Vec<PathBuf> = (document_kinds().into_iter())
-        .flat_map(|kind| kind.keyed_paths(app))
-        .collect();
     let windows = app.ui_state.windows.values().filter_map(|kind| match kind {
         crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path),
         _ => None,
     });
-    let dirty: Vec<PathBuf> = d.dirty_document_paths().into_iter().collect();
-    let mut under: Vec<PathBuf> = d
-        .tabs
-        .iter()
-        .map(|t| &t.path)
-        .chain(&held)
-        .chain(d.active_path.iter())
-        .chain(d.undo_groups.values().flat_map(UndoGroupSheets::paths))
-        .chain(windows)
-        .chain(&dirty)
-        .map(PathBuf::as_path)
-        .chain(d.document_saves.record_paths())
-        .chain(d.autosave.document_keys())
-        .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
-        .map(Path::to_path_buf)
-        .collect();
-    under.sort();
-    under.dedup();
-    under
+    let modes = &app.interaction_state;
+    let sketch = modes.board_sketch.as_ref().map(|s| &s.board_path);
+    let scene = modes.board_3d.as_ref().map(|s| &s.board_path);
+    let shown: Vec<PathBuf> = windows.chain(sketch).chain(scene).cloned().collect();
+    app.document_state.keyed_paths_under(root, fold, &shown)
 }
 
 fn rekey_library_documents(

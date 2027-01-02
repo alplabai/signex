@@ -89,7 +89,8 @@ fn redefine_rule_set(
     values: &str,
     severity: Option<&str>,
 ) -> Result<NamedRuleSet, String> {
-    let planned = (app.document_state).rule_set_redefined(id, name, values, severity);
+    let waits = app.rules_text_unapplied(id);
+    let planned = (app.document_state).rule_set_redefined(id, name, values, severity, waits);
     store(app, id, planned)
 }
 
@@ -99,7 +100,8 @@ fn apply_rule_set(
     name: &str,
     scope: &str,
 ) -> Result<NamedRuleSet, String> {
-    let planned = app.document_state.rule_set_applied(id, name, scope);
+    let waits = app.rules_text_unapplied(id);
+    let planned = (app.document_state).rule_set_applied(id, name, scope, waits);
     store(app, id, planned)
 }
 
@@ -109,7 +111,8 @@ fn unapply_rule_set(
     name: &str,
     scope: &str,
 ) -> Result<NamedRuleSet, String> {
-    let planned = app.document_state.rule_set_unapplied(id, name, scope);
+    let waits = app.rules_text_unapplied(id);
+    let planned = (app.document_state).rule_set_unapplied(id, name, scope, waits);
     store(app, id, planned)
 }
 

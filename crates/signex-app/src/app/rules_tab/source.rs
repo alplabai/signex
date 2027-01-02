@@ -15,13 +15,8 @@ use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::commands::drc_rules::set_rule_text;
 pub(crate) use crate::app::state::queries::rules::RulesOrigin;
 use crate::app::state::rules_history::RuleState;
-use crate::app::state::{ProjectId, ProjectStep};
+use crate::app::state::{ProjectId, ProjectStep, TEXT_UNAPPLIED};
 use crate::app::{Message, Signex};
-
-/// Why an undo, redo or a switch to the table waits: the text view holds
-/// typed text not applied, which it would drop.
-pub(crate) const TEXT_UNAPPLIED: &str =
-    "the text view holds typed text that is not applied: Apply or Discard it first";
 
 #[cfg(test)]
 thread_local! {

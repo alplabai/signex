@@ -285,12 +285,6 @@ impl Signex {
         close_output_job_tab(self, idx, park_dirty, keep_session)
     }
 
-    /// A discard of `job`'s edits: a draft parked with no tab goes, so the
-    /// next open reads the file.
-    pub(crate) fn discard_parked_output_job(&mut self, job: &Path) {
-        discard_parked_output_job(self, job)
-    }
-
     /// A job file was renamed or saved under a new name: its draft, view
     /// state and dirty mark follow it.
     pub(crate) fn rekey_output_job(&mut self, from: &Path, to: &Path) {
@@ -685,20 +679,14 @@ fn close_output_job_tab(
     park_dirty: bool,
     keep_session: bool,
 ) -> Task<Message> {
-    let path = app.document_state.tabs.remove(idx).path;
+    let Some(TabInfo { path, .. }) = app.document_state.take_tab(idx) else {
+        return Task::none();
+    };
     app.output_jobs_mut().tabs.remove(&path);
     // A card still waiting its turn goes with the tab; one that is up
     // stays, and the next save asks again either way.
     app.document_view.drop_queued_disk_cards(&path);
-    let dirty = app.document_state.is_document_dirty(&path);
-    if !(park_dirty && dirty) {
-        app.document_state.output_jobs.remove(&path);
-    }
-    let len = app.document_state.tabs.len();
-    let active = app.document_state.active_tab;
-    if active > 0 && (idx < active || active >= len) {
-        app.document_state.active_tab = active - 1;
-    }
+    (app.document_state).release_closed_output_job(&path, park_dirty);
     if keep_session {
         app.settle_document_tiling();
     } else {
@@ -706,12 +694,6 @@ fn close_output_job_tab(
     }
     app.refresh_panel_ctx();
     Task::none()
-}
-
-fn discard_parked_output_job(app: &mut Signex, job: &Path) {
-    if !app.has_output_job_tab(job) {
-        app.document_state.set_output_job(job.to_path_buf(), None);
-    }
 }
 
 fn rekey_output_job(app: &mut Signex, from: &Path, to: &Path) {
