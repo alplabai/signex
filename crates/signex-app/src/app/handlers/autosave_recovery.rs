@@ -10,13 +10,12 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use iced::Task;
-use signex_i18n::{Translatable, ids};
+use signex_i18n::Translatable;
 
 use super::autosave_filing::file_copy_to;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
-use crate::app::state::sheet_refs::file_label;
-use crate::app::state::{CheckEnd, CopyRead, ErrorNotice, RecoveryAnswer};
+use crate::app::state::{CheckEnd, CopyPlace, CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
@@ -132,20 +131,19 @@ impl Signex {
         // A held document takes no copy (#3076); the prompt comes back.
         let held = (kind.leased_path(self, &path))
             .and_then(|leased| self.refuse_if_leased(&leased, crate::extension::EditKind::Edit));
-        // A held document is refused before its tab is brought forward.
-        if held.is_some() || (kind.shows_restored_copy() && !self.activate_tab_for_path(&path)) {
-            self.document_state.offer_copy_again(offer);
-            match held {
-                Some(line) => {
-                    self.document_view.error_notice =
-                        Some(ErrorNotice::recovery(crate::app::state::untranslated(line)));
-                }
-                None => self.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_TAB_NOT_ACTIVATED)
-                        .arg("name", file_label(&path)),
-                ),
+        match self.document_state.place_copy(&path, &offer, held) {
+            CopyPlace::InItsTab => {
+                self.activate_tab_for_path(&path);
             }
-            return Task::none();
+            CopyPlace::BehindTheView => {}
+            CopyPlace::Held(text) => {
+                self.document_view.error_notice = Some(ErrorNotice::recovery(text));
+                return Task::none();
+            }
+            CopyPlace::NoTab(text) => {
+                self.report_recovery_failure(text);
+                return Task::none();
+            }
         }
         // Reads the open document, so before the copy is installed.
         self.document_state
@@ -166,24 +164,13 @@ impl Signex {
                 );
                 self.mark_active_document_dirty();
             }
-            // The kind that read the copy takes it. If it does not, the copy
-            // stays on offer: it may be all that is left of the edits.
             Err(_) => {
-                self.document_state.offer_copy_again(offer);
-                let reason = format!(
-                    "the recovery copy of {} holds no {}",
-                    path.display(),
-                    kind.noun()
-                );
-                self.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason),
-                );
+                let text = self.document_state.copy_not_taken(&path, offer);
+                self.report_recovery_failure(text);
                 return Task::none();
             }
         }
-        self.document_state.recovery_copy_restored(&path);
-        // A copy whose move failed was read where it was; it goes on now.
-        match self.document_state.copy_left_behind(&path) {
+        match self.document_state.copy_taken(&path) {
             Some((from, to)) => file_copy_to(self, path, from, to),
             None => Task::none(),
         }

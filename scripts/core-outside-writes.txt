@@ -85,8 +85,9 @@ stays active_tab
 #   history is taken in app/state/project_steps.rs (#2326). 26: what a delete
 #   or an exclusion drops goes in app/state/path_op_cover.rs (#2326). 25: a
 #   net-class pick is stepped in app/state/sheet_steps.rs (#2326). 24: a
-#   checklist edit is one of app/state/project_checklist.rs (#2326).
-group whole_struct 24
+#   checklist edit is one of app/state/project_checklist.rs (#2326). 23: a
+#   project takes its recovery copy in app/state/recovery_install.rs (#2326).
+group whole_struct 23
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -170,9 +171,11 @@ field documents reuse_blocks
 #   85 once app/state/primitive_saves.rs takes what a save of one writes and
 #   drops a discarded one (#2326). 81 once app/state/row_saves.rs settles a
 #   landed or failed save of a row, 77 once it settles a bind too, 76 once it
-#   ends the save of a row whose Save All write stopped (#2326).
+#   ends the save of a row whose Save All write stopped, 73 once
+#   app/state/recovery_install.rs puts the recovery copy of a symbol, a
+#   footprint and a row in (#2326).
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 76
+group drafts 73
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts

@@ -32,31 +32,13 @@ impl Signex {
     /// Restore a project copy as unsaved edits. Nothing is written to the
     /// real file; the project is marked modified so a save writes the copy.
     pub(in crate::app) fn restore_project_copy(&mut self, path: &Path, data: ProjectData) -> bool {
-        let document = &mut self.document_state;
-        let document_view = &mut self.document_view;
-        let Some(project) = document.projects.iter_mut().find(|p| p.path == path) else {
+        let Some(id) = self.document_state.take_project_copy(path, data) else {
             return false;
         };
-        let id = project.id;
-        let fonts_moved = data.project_fonts_raw() != project.data.project_fonts_raw();
-        project.data = data;
-        // A copy with another font list reads the files, as an undo of the
-        // list does, so the boards draw from the fonts it lists (#4408).
-        if fonts_moved {
-            document.owe_font_read(id);
-        }
-        // The undo steps were recorded against the data just replaced.
-        document_view
+        self.document_view
             .project_tabs
             .entry(id)
             .and_modify(|tab| tab.default_drafts.clear());
-        document.general_history.remove(&id);
-        document.rules_history.remove(&id);
-        document
-            .net_class_history
-            .entry(id)
-            .and_modify(signex_engine::NetClassHistory::restart);
-        document.mark_document_dirty(path);
         self.clear_schematic_content_caches();
         self.refresh_panel_ctx();
         true

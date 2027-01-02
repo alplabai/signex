@@ -142,6 +142,7 @@ mod quit_unsaved;
 mod quit_wait_unsaved;
 mod rail_checks;
 pub(crate) mod reads;
+mod recovery_install;
 mod recovery_landing;
 mod reference_policy;
 mod restore_landing;
@@ -295,6 +296,7 @@ pub use quit_profile_writes::{
 };
 pub(crate) use quit_unsaved::{QuitUnsaved, ShownQuit};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use recovery_install::CopyPlace;
 pub(crate) use recovery_landing::{CheckEnd, CopyRead, RecoveryAnswer};
 pub(crate) use restore_landing::{EndedRestore, RestoreEnd};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};

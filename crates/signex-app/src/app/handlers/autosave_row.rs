@@ -70,21 +70,5 @@ fn row_baseline_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, Strin
 }
 
 fn restore_row_copy(app: &mut Signex, path: &Path, row: ComponentRow) -> bool {
-    let Some(address) = app
-        .document_state
-        .row_drafts
-        .keys()
-        .find(|address| address.synthetic_tab_path() == path)
-        .cloned()
-    else {
-        return false;
-    };
-    let Some(draft) = app.document_state.row_drafts.get_mut(&address) else {
-        return false;
-    };
-    let scope = draft.begin_edit();
-    draft.row = row;
-    draft.mark_dirty();
-    draft.finish_edit(scope);
-    true
+    app.document_state.take_row_copy(path, row)
 }
