@@ -773,6 +773,9 @@ mod guide_tests;
 mod guide_canvas_tests;
 
 #[cfg(test)]
+#[path = "board_sketch_close_project_tests.rs"]
+mod close_project_tests;
+#[cfg(test)]
 #[path = "board_sketch_delete_tests.rs"]
 mod delete_tests;
 #[cfg(test)]

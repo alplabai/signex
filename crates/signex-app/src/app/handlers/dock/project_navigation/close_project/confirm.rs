@@ -78,6 +78,11 @@ fn handle_project_close_confirm(
     // A field typed while the prompt was up is an edit of this project too.
     if answer.lands_typed_values() {
         settle_typed_drafts(app, SettleScope::Project(state.project_id));
+        // So is a board sketch (#4563); a refused bake leaves the prompt up.
+        if !settle_open_modes(app, SettleScope::Project(state.project_id)) {
+            app.ui_state.project_close_confirm = Some(state);
+            return Task::none();
+        }
     }
     let work_now = app.listed_work(&state.dirty_paths, &state.dirty_rows);
     let confirmed = app.document_state.confirmed_close(

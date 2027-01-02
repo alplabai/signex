@@ -290,7 +290,7 @@ fn held_board() -> Held {
 }
 
 /// Open an empty project in `dir`.
-fn add_project(app: &mut Signex, dir: &Path) -> ProjectId {
+pub(super) fn add_project(app: &mut Signex, dir: &Path) -> ProjectId {
     let mut other = app_workspace(&dir.to_string_lossy(), &[]);
     let mut project = other.document_state.projects.remove(0);
     project.id = app.document_state.mint_project_id();

@@ -104,7 +104,8 @@ impl Signex {
     /// Every dirty document of the project ends up in exactly one place: the
     /// modal's save / discard list, or the kept list (another open project
     /// claims it) which the modal and the Messages panel name and which stays
-    /// open when the project closes.
+    /// open when the project closes. A board sketch that cannot be applied
+    /// keeps the project open, with no modal.
     pub(crate) fn handle_close_refs_resolved(
         &mut self,
         project_id: ProjectId,
@@ -256,6 +257,12 @@ fn handle_close_refs_resolved(
     // The gate below reads the dirty marks: a draft typed while the read
     // ran is an edit of its sheet like any other.
     settle_typed_drafts(app, SettleScope::Project(project_id));
+    // So is a board sketch drawn since the close began (#4563); a refused
+    // bake ends the close.
+    if !settle_open_modes(app, SettleScope::Project(project_id)) {
+        crate::extension::close_anyway::forget_notices(app, CloseTarget::Project(project_id));
+        return Task::none();
+    }
     // A timing source refused while the read ran asks again (#3579);
     // its Export Jobs already ran.
     if app.ask_before_closing_project(project_id, true) {
