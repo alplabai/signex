@@ -35,6 +35,7 @@ use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::request::admission_refusal;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::ports::admission::{Action, NotAdmitted};
+use crate::app::rules_tab::rule_refusal;
 use crate::app::state::project_case::fold_of;
 use crate::app::state::queries::{QueryAnswer, QueryRefusal};
 use crate::app::state::reads::{
@@ -642,6 +643,7 @@ fn refusal_words(refusal: QueryRefusal) -> Translatable {
     match refusal {
         QueryRefusal::Text(why) => not_answered(why),
         QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason) => reason,
+        QueryRefusal::Rules(refusal) => not_answered(rule_refusal(refusal)),
     }
 }
 

@@ -119,13 +119,14 @@ fn only_some_queries_read_the_missing_heads() {
     for (id, operands) in reading {
         assert!(jobs_started(&mut app, id, operands) > 0, "{id}");
     }
-    let quiet: [(&str, &[&str]); 11] = [
+    let quiet: [(&str, &[&str]); 12] = [
         ("rules_list", &[sheet]),
         ("rules_get", &[sheet, "id=none"]),
         ("rules_effective", &[sheet, "net=GND"]),
         ("rules_explain", &[sheet, "violation=0"]),
         ("rules_conflicts", &[sheet]),
         ("rules_matrix_get", &[sheet]),
+        ("rules_preset_diff", &[sheet, "preset=tier:hdi"]),
         ("get_schematic_layout_rules", &[sheet]),
         ("list_modules", &[sheet]),
         ("project_checklist", &[sheet]),

@@ -115,6 +115,7 @@ pub(crate) mod replace_text;
 mod reuse_blocks;
 pub(crate) mod room_answer;
 pub(crate) mod rooms_from_sheets;
+pub(crate) mod rule_presets;
 pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;
@@ -783,6 +784,7 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("rules_add", DocumentState::plan_rules_add),
     ("rules_enable", DocumentState::plan_rules_enable),
     ("rules_matrix_set", DocumentState::plan_rules_matrix_set),
+    ("rules_preset_apply", DocumentState::plan_rules_preset_apply),
     ("rules_remove", DocumentState::plan_rules_remove),
     ("rules_set", DocumentState::plan_rules_set),
     ("rules_set_apply", DocumentState::plan_rules_set_apply),

@@ -75,6 +75,7 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         person_busy: None,
         sketch_steps: None,
         shown_designators: None,
+        rule_profiles: None,
         ids: CallIds::new(app_ids()),
         stamp: app.checklist_stamp(),
         catalog: Arc::clone(app.commands.catalog()),

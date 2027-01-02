@@ -39,7 +39,7 @@ use crate::app::output_job::run_job_edit;
 use crate::app::project_sheets::log_refusal;
 use crate::app::project_tab::{font_problem_words, no_parts_words, part_not_found, unread_refusal};
 use crate::app::projector::{log_notice, log_notices};
-use crate::app::rules_tab::{rule_refusal, run_rules_plan};
+use crate::app::rules_tab::{rules_refused, run_rules_plan};
 use crate::app::runtime::designators::log_designator_refusal;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
@@ -117,6 +117,9 @@ pub(super) fn run_core(
         implied_board: implied_board(app, command, args),
         linked_sheet: linked_sheet(app, command, args),
         from_view: args.context.from_view,
+        rule_profiles: (command.as_str() == "rules_preset_apply")
+            .then(|| app.told_rule_profiles())
+            .flatten(),
         ..app.call_context(target)
     };
     let ran = plan_and_run(app, command, handler, &call, args, own_step);
@@ -161,6 +164,7 @@ fn leaves_typing_run(app: &Signex, command: &AppCommandId) -> bool {
             | "project_set_variant_alternate"
             | "project_set_variant_fit"
             | "project_set_variant_override"
+            | "rules_preset_apply"
             | "set_net_drawing_policy"
     ) || !takes_document(app, command)
 }
@@ -356,7 +360,7 @@ fn run_grouped(
 fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
     match refusal {
         PlanRefusal::Text(reason) => refused(reason),
-        PlanRefusal::Rules(refusal) => refused(rule_refusal(refusal)),
+        PlanRefusal::Rules(refusal) => rules_refused(refusal),
         PlanRefusal::Variants(refusal) => variant_refused(refusal),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())

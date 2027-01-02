@@ -130,8 +130,6 @@ repour_selected
 reset_schematic_designators
 restore_revisions
 revert
-rules_preset_apply
-rules_preset_diff
 run_drc
 run_erc
 run_notebook_cells

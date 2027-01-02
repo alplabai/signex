@@ -223,10 +223,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "generate_design_notebook",
         crate::app::notebook_generate::generate_design_notebook,
     ),
-    (
-        "rules_preset_apply",
-        crate::app::rules_tab::rules_preset_apply,
-    ),
     ("repour_all", crate::app::handlers::pcb_pour::repour_all),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     // #1689-#1693: the Project tab's section edits.

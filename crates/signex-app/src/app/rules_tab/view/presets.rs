@@ -16,10 +16,9 @@ use signex_widgets::{LengthFormat, button, text, tooltip};
 
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
-use crate::app::rules_tab::presets::{
-    change_kind, change_values, profile_preset, tier_preset, tier_spec,
-};
+use crate::app::rules_tab::presets::{change_kind, change_values, tier_spec};
 use crate::app::rules_tab::{PresetPreview, RulesTabMsg};
+use crate::app::state::commands::rule_presets::{profile_preset, tier_preset};
 use crate::kit::svg_glyph::svg_ink;
 use crate::kit::{inset, surface, tab_faces};
 use crate::styles::{PillTone, Radii, ti, tokens, tokens::resolve};

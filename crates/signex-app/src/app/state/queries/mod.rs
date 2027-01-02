@@ -12,6 +12,7 @@ use serde_json::Value;
 use signex_i18n_ids::Translatable;
 
 use super::DocumentState;
+use super::commands::RuleRefusal;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
@@ -79,6 +80,15 @@ pub(crate) enum QueryRefusal {
     /// The block diagram named is not open. The router reads it first where
     /// it can, and the query is asked again.
     DiagramNotOpen(Translatable),
+    /// A preset of the DRC rules cannot be worked out; said as the command
+    /// that applies it says it.
+    Rules(RuleRefusal),
+}
+
+impl From<RuleRefusal> for QueryRefusal {
+    fn from(refusal: RuleRefusal) -> Self {
+        Self::Rules(refusal)
+    }
 }
 
 impl From<String> for QueryRefusal {
@@ -110,6 +120,9 @@ pub(crate) struct CoreQuery {
     /// Whether the router tells it which held documents their library takes
     /// no save of (`CallContext::library_refusals`).
     pub(crate) asks_libraries: bool,
+    /// Whether the router puts the rule profiles of this machine in the call
+    /// (`CallContext`, field `rule_profiles`).
+    pub(crate) takes_rule_profiles: bool,
 }
 
 impl CoreQuery {
@@ -120,6 +133,7 @@ impl CoreQuery {
             reads_heads: false,
             lists_sketch_steps: false,
             asks_libraries: false,
+            takes_rule_profiles: false,
         }
     }
 
@@ -143,6 +157,14 @@ impl CoreQuery {
     pub(crate) const fn told_sketch_steps(self) -> Self {
         Self {
             lists_sketch_steps: true,
+            ..self
+        }
+    }
+
+    /// This query, told the rule profiles of this machine.
+    pub(crate) const fn told_rule_profiles(self) -> Self {
+        Self {
+            takes_rule_profiles: true,
             ..self
         }
     }
@@ -216,6 +238,10 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     ("rules_explain", CoreQuery::new(rules::rules_explain)),
     ("rules_conflicts", CoreQuery::new(rules::rules_conflicts)),
     ("rules_matrix_get", CoreQuery::new(rules::rules_matrix_get)),
+    (
+        "rules_preset_diff",
+        CoreQuery::new(rules::rules_preset_diff).told_rule_profiles(),
+    ),
     (
         "get_schematic_layout_rules",
         CoreQuery::new(project_reads::get_schematic_layout_rules),

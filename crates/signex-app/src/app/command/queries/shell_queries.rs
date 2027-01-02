@@ -90,8 +90,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
     ("project_settings", lookup(project_settings)),
     // The Variant Manager's Open in BOM Studio (#2949).
     ("variant_bom", over(SheetsAndBoards, lookup(variant_bom))),
-    // A profile preset may need the profile library read first.
-    ("rules_preset_diff", lookup(rules_preset_diff)),
     // #1116: answered once the scan of the folder lands.
     ("list_image_assets", over(Sheets, lookup(list_image_assets))),
     // #1283: answered once the project's and the library's folders are read.
@@ -127,10 +125,6 @@ fn variant_bom(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
         Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
         Err(refusal) => (refusal_outcome(refusal), Task::none()),
     }
-}
-
-fn rules_preset_diff(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    app.rules_preset_diff(args)
 }
 
 fn list_image_assets(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {

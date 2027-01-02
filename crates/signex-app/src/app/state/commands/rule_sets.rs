@@ -15,6 +15,7 @@ use signex_drc_dsl::table::{self, EditError, RuleTable, sets};
 use signex_i18n_ids::Translatable;
 use signex_types::project::{DrcRuleSet, NamedRuleSet};
 
+use super::drc_rules::FabLimits;
 use super::{CommandCall, CommandPlan, DrcRulesPlan, PlanRefusal, RuleRefusal, RulesAnswer};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::queries::text;
@@ -108,6 +109,7 @@ fn planned(project: ProjectId, drc: DrcRuleSet, answer: RulesAnswer) -> CommandP
     CommandPlan::DrcRules(DrcRulesPlan {
         project,
         drc: Some(drc),
+        fab: FabLimits::default(),
         answer,
     })
 }

@@ -4,8 +4,8 @@
 //! answered once their run lands, and
 //! the Rules manager reads `rules_list`, `rules_get`, `rules_effective`,
 //! `rules_explain`, `rules_conflicts`, `rules_matrix_get` and
-//! `rules_preset_diff` (#2398, `app::rules_tab`; a profile preset reads the
-//! rule profile library, read off the update loop first), the notebook's
+//! `rules_preset_diff` (#2398, `app::state::queries::rules`; a profile preset
+//! needs the rule profile library, read off the update loop first), the notebook's
 //! `notebook_measurements`, `notebook_timeline` and `notebook_attachments`
 //! (mockup row 199, `app::notebook_measurements`), and the board
 //! queries `measure_board`, `query_board_nets` and `find_similar_items`
@@ -99,6 +99,7 @@ use signex_i18n::RenderTranslatable;
 use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::core::call_context::{CallContext, SketchSteps};
+use crate::app::rules_tab::rules_refused;
 use crate::app::state::command_registry::QueryRoute;
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
@@ -191,6 +192,9 @@ pub(crate) fn run_core_query(
         sketch_steps: (query.lists_sketch_steps)
             .then(|| sketch_steps(app))
             .flatten(),
+        rule_profiles: (query.takes_rule_profiles)
+            .then(|| app.told_rule_profiles())
+            .flatten(),
         ..app.call_context(())
     };
     if query.asks_libraries {
@@ -202,16 +206,16 @@ pub(crate) fn run_core_query(
     {
         return waiting;
     }
-    let outcome = match answer {
-        Ok(answer) => CommandOutcome::Answered(in_words(answer)),
-        Err(refusal) => refusal_outcome(refusal),
+    let (outcome, started) = match answer {
+        Ok(answer) => (CommandOutcome::Answered(in_words(answer)), Task::none()),
+        Err(QueryRefusal::Rules(refusal)) => rules_refused(refusal),
+        Err(refusal) => (refusal_outcome(refusal), Task::none()),
     };
-    let task = if query.reads_heads {
-        app.read_all_missing_document_headers()
-    } else {
-        Task::none()
-    };
-    (outcome, task)
+    if !query.reads_heads {
+        return (outcome, started);
+    }
+    let heads = app.read_all_missing_document_headers();
+    (outcome, Task::batch([started, heads]))
 }
 
 /// The outcome of a query refused at once.
@@ -221,6 +225,7 @@ fn refusal_outcome(refusal: QueryRefusal) -> CommandOutcome {
         QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason) => {
             CommandOutcome::Disabled { reason }
         }
+        QueryRefusal::Rules(refusal) => rules_refused(refusal).0,
     }
 }
 

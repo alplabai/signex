@@ -13,7 +13,7 @@ use crate::app::core::save_refusal::LibraryRefusal;
 use signex_commands::catalog::InstalledCatalog;
 use signex_engine::AppliedStep;
 use signex_types::object_id::IdSource;
-use signex_types::project::EditStamp;
+use signex_types::project::{EditStamp, RuleProfile};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
@@ -53,6 +53,11 @@ pub(crate) struct CallContext<Target = PathBuf> {
     /// (`CoreQuery::asks_libraries`) and leaves it empty for every other
     /// call. It goes away once the core holds the open libraries.
     pub(crate) library_refusals: HashMap<DocumentKey, LibraryRefusal>,
+    /// The rule profiles of this machine that hold DRC rules, for the command
+    /// and the query that take one as a preset. `None` while the library was
+    /// never read, and for every other call. It goes away once the core holds
+    /// the library.
+    pub(crate) rule_profiles: Option<Vec<RuleProfile>>,
     /// The day and the person an edit is stamped with, where a document
     /// keeps them (an item of the design checklist).
     pub(crate) stamp: EditStamp,
