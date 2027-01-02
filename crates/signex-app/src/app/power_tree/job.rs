@@ -10,7 +10,8 @@ use super::plan::PowerTreePlan;
 use crate::app::Signex;
 use crate::app::core::power_tree_read::PowerTreeRead;
 use crate::app::project_sheets::{
-    OpenSheets, assemble_project_sheets_guarded_from, open_sheets_snapshot, project_pages,
+    OpenSheets, assemble_project_sheets_guarded_from, confined_guard, open_sheets_snapshot,
+    project_pages,
 };
 use crate::app::state::LoadedProject;
 use crate::app::state::scope::CaseFold;
@@ -52,12 +53,7 @@ impl PowerTreeJob {
     pub(crate) fn read(self) -> Result<PowerTreeRead, String> {
         let root = self.plan.root()?;
         let confine = self.confine.as_deref();
-        let guard = |path: &Path| {
-            confine.map_or(Ok(()), |dir| {
-                crate::app::document_ids::confined_read(dir, path)
-                    .map_err(|why| format!("is not read: {why}"))
-            })
-        };
+        let guard = |path: &Path| confined_guard(confine, path);
         let set =
             assemble_project_sheets_guarded_from(&self.open, &self.pages, root, self.fold, &guard);
         self.plan.read(&set)

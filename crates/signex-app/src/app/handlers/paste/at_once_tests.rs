@@ -261,6 +261,50 @@ fn an_unread_sheet_stops_a_rewrite_and_is_named() {
     assert!(reason.contains("bad.snxsch"), "{reason}");
 }
 
+/// #4122 with #2744 on one flat project whose page 2 is deleted: a
+/// whole-project query names page 2 as missing, and a paste that rewrites
+/// nets goes through while no sheet symbol places page 2. Once the root
+/// places it, the same paste stops and names it.
+#[test]
+fn a_deleted_page_is_unread_for_a_query_and_stops_a_paste_only_when_placed() {
+    use crate::app::handlers::menu::export::tests::sheet_with_net;
+    use crate::app::project_sheets::{OpenSheets, assemble_project_sheets_from};
+    use crate::app::unread_sheets::unread_sheets_with_reasons;
+    use signex_types::path_key::CaseFold;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("page1.snxsch");
+    let page2 = dir.path().join("page2.snxsch");
+    let pages = [root.clone(), page2.clone()];
+    let read = |children: &[&str]| {
+        let open = OpenSheets::from([(root.clone(), sheet_with_net("R1", "N", children))]);
+        assemble_project_sheets_from(&open, &pages, &root, CaseFold::host_default())
+    };
+
+    let flat = read(&[]);
+    let unread: Vec<_> = unread_sheets_with_reasons(&flat, &pages)
+        .into_iter()
+        .map(|sheet| (sheet.path, sheet.reason.as_str()))
+        .collect();
+    assert_eq!(unread, [(page2.clone(), "missing")]);
+    let mut app = app_with_copy(sheet_to_copy());
+    let mut state = array(&app, 1);
+    assert!(
+        app.smart_paste_at_once(&mut state, &PasteSeed::of(&flat), None)
+            .is_ok(),
+        "a page no symbol places does not stop the paste"
+    );
+
+    let placed = read(&["page2.snxsch"]);
+    let mut app = app_with_copy(sheet_to_copy());
+    let mut state = array(&app, 1);
+    let reason = app
+        .smart_paste_at_once(&mut state, &PasteSeed::of(&placed), None)
+        .expect_err("refused")
+        .render_en_us();
+    assert!(reason.contains("page2.snxsch"), "{reason}");
+}
+
 /// Without `at` the copies are laid from the copy's own place: copy 1 one
 /// offset from the original.
 #[test]

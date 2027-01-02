@@ -14,11 +14,11 @@ use signex_output::VariantMatrix;
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
 use super::{PartsReadError, WholeReadError};
-use crate::app::document_ids::{confined_read, open_sheets_inside};
+use crate::app::document_ids::open_sheets_inside;
 use crate::app::handlers::menu::export::export_metadata_with;
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_guarded_from,
-    assemble_project_sheets_quiet_from, open_sheets_snapshot, project_pages,
+    assemble_project_sheets_quiet_from, confined_guard, open_sheets_snapshot, project_pages,
     project_root_sheet_path,
 };
 use crate::app::saved_channel_naming::SavedChannelNaming;
@@ -226,11 +226,7 @@ pub(crate) fn read_whole_parts(
     let Some(root) = read.root.clone() else {
         return Err(WholeReadError::Parts(PartsReadError::NoRootSheet));
     };
-    let guard = |path: &Path| {
-        confine.map_or(Ok(()), |dir| {
-            confined_read(dir, path).map_err(|why| format!("is not read: {why}"))
-        })
-    };
+    let guard = |path: &Path| confined_guard(confine, path);
     let set = {
         let open = open_sheets_inside(&read.open, confine);
         assemble_project_sheets_guarded_from(&open, &read.pages, &root, read.fold, &guard)

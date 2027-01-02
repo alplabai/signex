@@ -433,6 +433,42 @@ mod tests {
         );
     }
 
+    /// #4122: a page the read guard refused as outside the project folder
+    /// or over the size limit says which after the word, and the size limit
+    /// answers its size.
+    #[test]
+    fn a_guard_refusal_says_which_after_the_word() {
+        let mut set = set_with_child("here.snxsch");
+        for (name, cause) in [
+            ("far.snxsch", UnreadableCause::RefusedOutside),
+            ("big.snxsch", UnreadableCause::RefusedOverLimit { bytes: 9 }),
+        ] {
+            let path = PathBuf::from(format!("/p/{name}"));
+            set.unreadable.push((path.clone(), "why".to_string()));
+            set.unreadable_causes.insert(path, cause);
+        }
+
+        let unread = unread_sheets_with_reasons(&set, &[]);
+
+        let said: Vec<_> = unread.iter().map(|s| s.reason.in_words()).collect();
+        assert_eq!(
+            said,
+            [
+                format!("refused: 9 bytes, the limit is {MAX_FILE_BYTES} bytes"),
+                "refused: outside the project folder".to_string(),
+            ]
+        );
+        assert_eq!(
+            unread[0].to_json(),
+            json!({
+                "path": "/p/big.snxsch",
+                "reason": "refused",
+                "size": 9,
+                "limit": MAX_FILE_BYTES,
+            })
+        );
+    }
+
     #[test]
     fn an_unread_sheet_answers_its_path_and_reason() {
         let sheet = UnreadSheet::new("page.snxsch", UnreadReason::Missing);
