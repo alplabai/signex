@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
+use signex_library::{Footprint, FootprintFile, FpGrid, Symbol, SymbolFile};
 use uuid::Uuid;
 
 use super::SettledPrimitive;
@@ -208,6 +208,43 @@ fn an_editor_opened_meanwhile_and_edited_stays_unsaved_once_its_rows_are_paid() 
     assert!(docs.primitive_owed_rows(&path).is_empty());
     assert!(symbol(&mut docs).is_dirty());
     assert_eq!(symbol(&mut docs).draft.file.symbols[0].name, "Mine");
+}
+
+/// The snap grids are content of the file like a pad is (#4576).
+#[test]
+fn a_footprint_opened_meanwhile_with_only_its_grids_changed_stays_unsaved() {
+    let mut docs = Signex::new().0.document_state;
+    let path = PathBuf::from(FOOTPRINT);
+    let file = FootprintFile::from_footprint(Footprint::empty("F"));
+    docs.footprint_editors.insert(
+        path.clone(),
+        FootprintDocument::new(path.clone(), file.clone()),
+    );
+    show(&mut docs, TabKind::FootprintEditor(path.clone()), FOOTPRINT);
+    docs.mark_document_dirty(&path);
+    let snapshot = docs.take_primitive_snapshot(&path, long_ago(), SAVE, &[]);
+    let done = written(snapshot.expect("a footprint is open"), Vec::new());
+
+    let mut reopened = FootprintDocument::new(path.clone(), file);
+    assert!(!reopened.is_dirty(), "fixture: as its file");
+    reopened.draft.cascade_owed = vec![Uuid::now_v7()];
+    let grids = vec![FpGrid::base(), FpGrid::base()];
+    reopened.draft.file.grids.clone_from(&grids);
+    let draft = &reopened.draft;
+    assert!(
+        draft.file.changed_since(&draft.baseline).is_empty(),
+        "fixture: no footprint changed"
+    );
+    docs.footprint_editors.insert(path.clone(), reopened);
+    docs.mark_document_dirty(&path);
+    assert!(!docs.is_primitive_saved_from(&path, SAVE), "fixture");
+
+    docs.settle_written_primitive(&path, SAVE, done, &HashSet::new());
+
+    assert!(docs.primitive_owed_rows(&path).is_empty(), "paid");
+    let editor = &docs.footprint_editors[&path];
+    assert!(editor.is_dirty(), "the grids are not saved");
+    assert_eq!(editor.draft.file.grids, grids);
 }
 
 #[test]
