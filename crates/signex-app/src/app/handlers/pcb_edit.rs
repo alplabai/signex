@@ -11,7 +11,7 @@ use signex_engine::pcb::{BoardCommand, BoardPatch};
 use signex_renderer::pcb::PcbSnapshot;
 
 use crate::app::Signex;
-use crate::app::core::person_work::PersonWork;
+use crate::app::core::person_work::board_work_of_person;
 use crate::app::document_lease::step_kind;
 use crate::app::state::StepLease;
 use crate::app::state::pcb_edit::{BoardEditError, CheckedStep};
@@ -202,12 +202,10 @@ fn person_busy_on_board(app: &Signex, path: &Path) -> Option<&'static str> {
     let polygons = &app.document_view.panel_ctx.pcb_panel.polygons;
     let typed_pour =
         polygons.is_for(path) && !(polygons.drafts.is_empty() && polygons.bulk_drafts.is_empty());
-    let work = PersonWork {
-        drawing: tool.is_some_and(|s| !s.points.is_empty() || s.paused.is_some()),
-        typing: typed_primitive || typed_footprint || typed_component || typed_pour,
-        move_armed: (interaction.pcb_carry.as_ref()).is_some_and(|carry| carry.path == path),
-    };
-    work.holds_board()
+    let is_drawing = tool.is_some_and(|s| !s.points.is_empty() || s.paused.is_some());
+    let is_typing = typed_primitive || typed_footprint || typed_component || typed_pour;
+    let is_move_armed = (interaction.pcb_carry.as_ref()).is_some_and(|carry| carry.path == path);
+    board_work_of_person(is_drawing, is_typing, is_move_armed)
 }
 
 fn after_board_change(app: &mut Signex, path: &Path) {

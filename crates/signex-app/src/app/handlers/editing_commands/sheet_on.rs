@@ -19,7 +19,7 @@ use crate::app::Signex;
 use crate::app::agent::as_step_events;
 use crate::app::core::event::{ChangeCause, DocumentChanged};
 use crate::app::core::mutation_outcome::MutationOutcome;
-use crate::app::core::person_work::PersonWork;
+use crate::app::core::person_work::sheet_held_by_person;
 use crate::app::projector::RefreshScope;
 
 impl Signex {
@@ -157,12 +157,10 @@ fn person_busy_on(app: &Signex, path: &Path) -> Option<&'static str> {
             || !slot.polyline_points.is_empty()
             || slot.shape_anchor.is_some()
     };
-    let work = PersonWork {
-        drawing: app.is_drawing_on(path) || slots.iter().copied().any(drawing),
-        typing: app.text_edit_targets_sheet_at(path),
-        // A move is armed on the slot of the window it was armed from
-        // (`arm_move_pick`); `ui_state.move_pick` is one for the whole app.
-        move_armed: slots.iter().any(|slot| slot.move_pick.is_some()),
-    };
-    work.holds_sheet()
+    let is_drawing = app.is_drawing_on(path) || slots.iter().copied().any(drawing);
+    let is_typing = app.text_edit_targets_sheet_at(path);
+    // A move is armed on the slot of the window it was armed from
+    // (`arm_move_pick`); `ui_state.move_pick` is one for the whole app.
+    let is_move_armed = slots.iter().any(|slot| slot.move_pick.is_some());
+    sheet_held_by_person(is_drawing, is_typing, is_move_armed)
 }

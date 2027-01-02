@@ -147,7 +147,7 @@ fn a_row_being_written_starts_no_second_save() {
 
         let asked_by = app.command_subject();
         let batch = app.begin_save_row_in_batch(&address, &asked_by, 1);
-        let refusal = batch.err().expect("refused").to_string();
+        let refusal = batch.expect_err("refused").to_string();
         assert!(refusal.contains("still being saved"), "{refusal}");
         let draft = editor(&app, &address).draft;
         assert_eq!(draft.saving_row.is_some(), is_saving);

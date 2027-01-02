@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use iced::window::Id;
 use serde_json::{Value, json};
+use signex_engine::MultiEdit;
 use signex_types::schematic::{SelectedItem, SelectedKind, Symbol};
 
 use super::panels_own_window::{list_on, send, typing_a_name_on_b};
@@ -110,6 +111,63 @@ fn a_value_typed_for_two_parts_stays_when_an_agent_edits_one_of_them() {
     );
 }
 
+/// A revert runs outside an edit list and keeps the typed value all the same.
+#[test]
+fn a_value_typed_for_two_parts_stays_when_an_agent_reverts_its_list() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = app_selecting(dir.path(), &[R1, R2]);
+    let reply = agent_sets_r1(&mut app, &b, "4k7");
+    let _ = app.update(Message::Dock(typing_a_value()));
+
+    let document = b.display().to_string();
+    let args = json!({"document": document, "group": &reply["data"]["group"]});
+    let reverted = call(&mut app, "revert", args);
+
+    assert_eq!(reverted["status"], "answered", "{reverted}");
+    let ctx = &app.document_view.panel_ctx;
+    let symbols = ctx.multi_groups.symbols.as_ref().expect("two parts");
+    assert_eq!(symbols.value.same().map(String::as_str), Some("10k"));
+    let typed = ctx.multi_draft.as_ref().map(|(_, text)| text.as_str());
+    assert_eq!(typed, Some("22k"));
+}
+
+/// The person's own edit of another field ends the typing, here and in an
+/// undocked window on the same sheet, and no line quotes the text.
+#[test]
+fn a_value_typed_for_two_parts_goes_with_the_persons_own_edit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = app_selecting(dir.path(), &[R1, R2]);
+    let parts = [R1, R2].map(|id| SelectedItem::new(id, SelectedKind::Symbol));
+    let window = undocked_on(&mut app, &b, parts.to_vec());
+    let typing = || {
+        let typing = MultiEditMsg::DraftChanged(MultiField::SymbolValue, "ValueOfPerson".into());
+        DockMessage::Panel(PanelMsg::MultiEdit(typing))
+    };
+    send_in(&mut app, window, typing());
+    let _ = app.update(Message::Dock(typing()));
+    assert!(app.document_view.panel_ctx.multi_draft.is_some());
+    let in_window = |app: &Signex| {
+        let ctx = &app.document_view.window_panel_ctx[&window];
+        ctx.multi_draft.is_some()
+    };
+    assert!(in_window(&app));
+
+    let picked = MultiEditMsg::Picked(MultiEdit::SymbolDnp(true));
+    let picked = DockMessage::Panel(PanelMsg::MultiEdit(picked));
+    let _ = app.update(Message::Dock(picked));
+    app.refresh_window_panel_ctxs(None);
+
+    let document = app.document_state.engines[&b].document();
+    let is_part = |symbol: &&Symbol| [R1, R2].contains(&symbol.uuid);
+    let mut edited = document.symbols.iter().filter(is_part);
+    assert!(edited.all(|symbol| symbol.dnp && symbol.value == "10k"));
+    assert!(app.document_view.panel_ctx.multi_draft.is_none());
+    assert!(!in_window(&app));
+    let entries = recent_entries();
+    let quoted = entries.iter().any(|e| e.message.contains("ValueOfPerson"));
+    assert!(!quoted);
+}
+
 /// The person types the value "22k" for every selected part.
 fn typing_a_value() -> DockMessage {
     let typing = MultiEditMsg::DraftChanged(MultiField::SymbolValue, "22k".into());
@@ -188,7 +246,9 @@ fn assert_a_typed_name_is_dropped(removed: uuid::Uuid, typed: &str, why: &str) {
 
     let line = line_for_the_person(typed, &reply);
     assert!(line.contains(why), "{line}");
-    assert!(line.ends_with(typed), "whole: {line}");
+    // The catalog closes each argument with an invisible isolation mark.
+    let shown = line.trim_end_matches('\u{2069}');
+    assert!(shown.ends_with(typed), "whole: {line}");
 }
 
 #[test]

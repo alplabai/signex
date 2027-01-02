@@ -66,7 +66,7 @@ impl Signex {
             self.refresh_erc_after_edit();
         }
         if update_selection_info {
-            self.refill_selection_after_edit();
+            self.update_selection_info();
         }
     }
 
@@ -87,6 +87,8 @@ impl Signex {
 
     /// The windows and tile pane showing `path`; when it is the main
     /// window's active sheet the same refresh keeps that canvas current.
+    /// Properties follows by the caller: a client's request in
+    /// `agent::keeping_typed_text`, a person's edit in its own handler.
     fn repaint_sheet(&mut self, path: &Path, patch: DocumentPatch) {
         let is_active = self.document_state.active_path.as_deref() == Some(path);
         self.refresh_slots_from_engine(path, is_active, patch.into(), false);
@@ -95,10 +97,6 @@ impl Signex {
             self.prune_selected_wires();
             if !patch.is_display_only() {
                 self.refresh_erc_after_edit();
-            }
-            // After the person's own edit the caller or the next pick does it.
-            if patch != DocumentPatch::NONE && self.agent.origin.is_agent() {
-                self.refill_selection_after_edit();
             }
         }
     }

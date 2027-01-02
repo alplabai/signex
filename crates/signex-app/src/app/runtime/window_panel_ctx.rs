@@ -369,7 +369,7 @@ fn refresh_window_panel_ctxs(app: &mut Signex, skip: Option<iced::window::Id>) {
         drop(app.run_in_window(window, true, |app| {
             app.refresh_main_panel_ctx();
             if revision_changed {
-                app.refill_selection_after_edit();
+                app.update_selection_info();
             } else if findings_changed {
                 // The window's Harness panel reads its sheet's findings.
                 app.refresh_harness_panel();

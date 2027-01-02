@@ -278,6 +278,14 @@ fn run_agent_request(
             task,
         );
     }
+    crate::app::agent::keeping_typed_text(app, |app| serve_agent_request(app, command, args))
+}
+
+fn serve_agent_request(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (RequestOutcome, Task<Message>) {
     app.settle_person_values_before(command, args);
     // What those settles recorded is the person's, not this request's
     // group (#4218), as for an edit list.
